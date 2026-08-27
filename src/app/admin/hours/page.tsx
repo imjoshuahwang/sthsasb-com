@@ -1,8 +1,10 @@
 import { Wide, PageHeader } from "@/components/shell/page-header";
 import { HoursTabs } from "@/components/admin/hours-tabs";
+import { StatTile } from "@/components/shell/stat-tile";
 import { db } from "@/lib/data";
 import { ops } from "@/lib/data/ops";
 import { roundUpHours } from "@/lib/hours";
+import { categorizeHours, HOURS_CATEGORY_LABEL, type HoursCategory } from "@/lib/hours-category";
 
 /**
  * Hours, split by who earned them.
@@ -36,6 +38,20 @@ export default async function AdminHoursPage(props: PageProps<"/admin/hours">) {
     }),
   );
 
+  // Where hours came from, in the four buckets a graduation or NHS requirement
+  // might actually distinguish — inferred from title/note text, since nothing
+  // asks a student or an admin to pick a category by hand.
+  const categoryTotals = new Map<HoursCategory | "other", number>();
+  for (const s of students) {
+    for (const e of s.entries) {
+      const cat = categorizeHours(e.opportunityTitle, e.note);
+      categoryTotals.set(cat, (categoryTotals.get(cat) ?? 0) + e.hours);
+    }
+  }
+  const byCategory = (["athletics", "dances", "clubs", "office", "other"] as const)
+    .map((id) => ({ id, label: HOURS_CATEGORY_LABEL[id], hours: roundUpHours(categoryTotals.get(id) ?? 0) }))
+    .filter((c) => c.hours > 0);
+
   const staffHours = ops.listStaffHours();
   const staffTotals = ops.listStaff().map((s) => ({
     email: s.email,
@@ -53,6 +69,18 @@ export default async function AdminHoursPage(props: PageProps<"/admin/hours">) {
         title="Hours"
         subtitle="Every credited hour, and where it came from. Adjustments round up to the nearest whole hour."
       />
+      {byCategory.length > 0 && (
+        <section className="flex flex-col gap-1.5">
+          <h2 className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+            Student hours by category
+          </h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {byCategory.map((c) => (
+              <StatTile key={c.id} label={c.label} value={`${c.hours}h`} />
+            ))}
+          </div>
+        </section>
+      )}
       <HoursTabs students={students} staff={staffTotals} initialTab={initialTab} />
     </Wide>
   );

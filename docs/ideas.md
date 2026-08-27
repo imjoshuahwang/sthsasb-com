@@ -51,8 +51,10 @@ a feature request. Marked **[built]** where it now exists in this branch.
     shifts" is actionable; "0%" is a scold.
 18. **Retroactive credit with a reason.** Someone always covers for someone.
     Manual adjustment exists **[built]**; a "covered for X" shorthand doesn't.
-19. **Hours by category.** Athletics vs. dances vs. clubs vs. office. Some
-    graduation requirements distinguish; the data already can.
+19. **Hours by category.** **[built]** Athletics vs. dances vs. clubs vs.
+    office, inferred from each shift's title rather than a field nobody would
+    reliably fill in — a row of stat tiles on `/admin/hours`, categories with
+    no hours yet simply don't appear rather than showing a wall of "0h".
 20. **Class and club aggregates.** **[built]** "Class of 2028 has 340 hours"
     is the number that makes a class competition possible — a "By class /
     By club" toggle on the leaderboard, aggregate only, so it carries none of
