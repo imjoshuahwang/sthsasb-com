@@ -7,7 +7,49 @@ twice the same day — once by the chat that shipped the club → activation
 relation, again by the chat that committed everything and started working
 through `docs/ideas.md` one by one, which hit the context guard mid-list.
 
-## Third session (2026-08-26, ideas pass) — read this first
+## Fourth session (2026-08-26, UI polish pass) — read this first
+
+Josh: "continue from handoff.md ... they should be like UI polishing features.
+You should be making the UI better to use, the UX better to use, functionality,
+making sure that the spacing and the visuals look nice."
+
+Nine items, nine commits, all verified in a headless browser rather than
+asserted. The blow-by-blow with evidence for each is **`docs/ui-polish-log.md`**
+— read that, not this summary, if you need the detail. Working tree clean.
+
+**Shipped:**
+1. **Phones scrolled sideways into blank space.** `/admin` was 587px of document
+   in a 390px viewport, `/admin/opportunities` 1004px. Two causes: grid items
+   sized by their own non-wrapping text, and absolutely-positioned `sr-only`
+   labels escaping a scroll box that wasn't a positioning context.
+2. **Pinned column headers** on all five admin tables (roster is 40 rows, audit
+   is 200). Shared classes now live in `src/components/admin/table-shell.tsx`.
+3. Not a bug: the dark circle over the account name in every screenshot is the
+   **Next.js dev-tools badge**, not our avatar. Don't chase it again.
+4. **The Gatsby launcher** shrank from a 121px pill to a 44px circle that
+   expands on hover. It had been parked on top of a date on `/me`.
+5. **Real `not-found.tsx` and `error.tsx`** in the app's own type, inside the
+   shell. Note: Next 16 renamed the error boundary's `reset` prop to `retry`.
+6. **`/admin/today` was telling Mr. Pham he was done** on days nothing was
+   scheduled, with four unverified students listed underneath.
+7. **Keyboard focus on the eight search boxes** went from 1.4:1 to 7.1:1
+   contrast against their rest state, 1px to 2px.
+8. **A nav click now shows it landed** — the clicked item's icon spins, via
+   `useLinkStatus` (imported from `next/link`, not `next/navigation`).
+9. **Edge shadows on the tables** so a column cut off at a phone's edge no
+   longer looks like a column that ends there.
+
+**Still open, with reasoning:** the last section of `docs/ui-polish-log.md`.
+Short version — the roster wants a card layout on phones rather than a table you
+swipe; dark mode is half-wired (`.dark` tokens exist, nothing sets the class);
+`loading.tsx` is deliberately absent until Supabase is behind these pages.
+
+**Method that worked, reuse it.** Measure in the browser before changing
+anything (`document.documentElement.scrollWidth` at 390px found three real bugs
+in one command), then re-sweep all 19 routes at 390x844 and 1440x900 after each
+change. That sweep caught a regression I introduced in item 9 within a minute.
+
+## Third session (2026-08-26, ideas pass)
 
 Josh: "commit it" (done — see git log) then "I dispatched a list of 25 ideas
 ... start building them one by one, sequentially." The list is
