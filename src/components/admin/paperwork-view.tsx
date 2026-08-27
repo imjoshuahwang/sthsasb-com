@@ -115,7 +115,6 @@ export function PaperworkView({
           label="Will be tabled"
           value={blockedCount}
           sub={blockedAmount ? `${money.format(blockedAmount)} on hold` : "no activation on file"}
-          href="/admin/clubs"
           tone={blockedCount ? "warn" : "good"}
         />
         <StatTile label="Tabled" value={tabledCount} sub="blocking a club" tone={tabledCount ? "warn" : "good"} />

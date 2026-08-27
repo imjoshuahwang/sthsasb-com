@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { signOutAction } from "@/app/login/actions";
 
 export function SignOutButton() {
   const router = useRouter();
@@ -11,8 +12,8 @@ export function SignOutButton() {
   async function handleClick() {
     setPending(true);
     try {
-      await fetch("/api/auth/mock", { method: "DELETE" });
-      router.push("/");
+      await signOutAction();
+      router.push("/login");
       router.refresh();
     } finally {
       setPending(false);

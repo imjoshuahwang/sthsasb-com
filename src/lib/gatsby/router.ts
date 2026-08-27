@@ -191,10 +191,9 @@ const RULES: Rule[] = [
     match: /\b(club|charter|advisor|start a club|club rush)\b/,
     build: () => ({
       read: "This is about clubs.",
-      answer: "The club roster is public; the intake form replaces the old Google Form. A paper packet is still required either way.",
+      answer: "Club paperwork runs through the ASB office — a club needs an approved activation on file before it can spend. The paper packet is still required.",
       destinations: [
-        { label: "Clubs", href: "/clubs", why: "Active roster and the intake form." },
-        { label: "Club forms", href: "/admin/clubs", why: "What's been submitted, staff only." },
+        { label: "Paperwork", href: "/admin/paperwork", why: "Activations and what's blocked, staff only." },
       ],
     }),
   },

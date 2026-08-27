@@ -49,7 +49,7 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
           <p className="text-sm leading-relaxed text-foreground">{opportunity.description}</p>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="ghost">{opportunity.hoursValue}h credit</Badge>
+            <Badge variant="ghost">{opportunity.hoursValue}h</Badge>
             <Badge variant={opportunity.spotsLeft > 0 ? "outline" : "secondary"}>
               {spotsLabel(opportunity)}
             </Badge>
@@ -58,6 +58,9 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
               {opportunity.waitlistCount > 0 ? ` · ${opportunity.waitlistCount} waiting` : ""}
             </Badge>
           </div>
+          <p className="-mt-2 text-xs text-muted-foreground">
+            Hours are credited after Mr. Pham marks you attended — not at signup.
+          </p>
 
           <div className="pt-2">
             <SignupButton

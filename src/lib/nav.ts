@@ -25,7 +25,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Opportunities", icon: "CalendarDays", section: "main", hint: "Sign up for a shift or event", keywords: ["signup", "shifts", "volunteer", "events", "board"] },
   { href: "/me", label: "My Hours", icon: "Clock", roles: ["student"], section: "main", hint: "Your own hours and signups", keywords: ["hours", "progress", "credit", "history"] },
   { href: "/leaderboard", label: "Leaderboard", icon: "Trophy", section: "main", hint: "Who's earned the most hours", keywords: ["ranking", "top", "average"] },
-  { href: "/clubs", label: "Clubs", icon: "Users", section: "main", hint: "The active club roster and the intake form", keywords: ["club", "charter", "activation"] },
   { href: "/gatsby", label: "Gatsby", icon: "Sparkles", section: "main", hint: "Say what you're trying to do and get taken there", keywords: ["ai", "assistant", "help", "ask"] },
 
   // --- staff + admin ---
@@ -40,7 +39,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/admin/tasks", label: "Tasks", icon: "SquareCheck", roles: ["staff", "admin"], section: "ops", hint: "Delegate a job and see who accepted", keywords: ["delegate", "assign", "todo"] },
   { href: "/admin/messages", label: "Messages", icon: "MessageSquare", roles: ["staff", "admin"], section: "ops", hint: "Group threads with officers and clubs", keywords: ["chat", "groups", "remind"] },
   { href: "/admin/paperwork", label: "Paperwork", icon: "FileText", roles: ["staff", "admin"], section: "ops", hint: "RPOs, fundraisers, activations, transfers", keywords: ["rpo", "fundraiser", "activation", "transfer", "minutes", "drive"] },
-  { href: "/admin/clubs", label: "Clubs & activations", icon: "FolderOpen", roles: ["staff", "admin"], section: "ops", hint: "Which clubs are cleared to spend, and the forms behind it", keywords: ["club", "intake", "activation", "tabled"] },
   { href: "/admin/resets", label: "Password resets", icon: "KeyRound", roles: ["staff", "admin"], section: "ops", hint: "Approve or deny, and message the student", keywords: ["password", "locked out", "reset"] },
   { href: "/admin/audit", label: "Audit", icon: "ScrollText", roles: ["staff", "admin"], section: "ops", hint: "Every change, split by what kind it was", keywords: ["log", "history", "who changed"] },
 ];

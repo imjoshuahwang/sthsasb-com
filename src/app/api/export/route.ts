@@ -4,7 +4,7 @@
 // EXPORT_CRON_SECRET (for Vercel Cron, which has no browser session to
 // send). If EXPORT_CRON_SECRET is unset, the secret path is disabled
 // outright — this never falls through to allow-all. Mirrors the pattern in
-// src/app/api/gatsby/_lib/auth.ts.
+// the shared-secret header pattern.
 //
 // GET /api/export — { lastRun: ExportResult | null }, kept in a
 // module-level variable. Resets on cold start / redeploy; fine for v1 since

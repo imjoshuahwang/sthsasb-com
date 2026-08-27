@@ -4,7 +4,12 @@ import { LoginCard } from "./login-card";
 
 export default async function LoginPage(props: PageProps<"/login">) {
   const searchParams = await props.searchParams;
-  const raw = typeof searchParams.return === "string" ? searchParams.return : "/";
+  // Both spellings are live: the board links with ?return=, the admin layout
+  // and club form redirect with ?next=.
+  const raw =
+    typeof searchParams.next === "string" ? searchParams.next
+    : typeof searchParams.return === "string" ? searchParams.return
+    : "/";
   // Only ever redirect to a path within this app.
   const returnTo = raw.startsWith("/") ? raw : "/";
 
@@ -12,15 +17,11 @@ export default async function LoginPage(props: PageProps<"/login">) {
     <Container className="flex min-h-[calc(100vh-56px)] items-center justify-center py-16">
       <Card className="w-full max-w-sm">
         <CardHeader className="items-center gap-1 text-center">
-          <span className="text-lg font-semibold tracking-tight text-foreground">sthsasb</span>
-          <CardTitle className="text-xl">Sign in</CardTitle>
-          <CardDescription>Santa Teresa ASB signups &amp; volunteer hours</CardDescription>
+          <CardTitle className="text-2xl">Santa Teresa ASB</CardTitle>
+          <CardDescription>Sign in to sign up for events and track your hours.</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
+        <CardContent>
           <LoginCard returnTo={returnTo} />
-          <p className="text-center text-xs text-muted-foreground">
-            Use your real full name — this is how your hours are recorded.
-          </p>
         </CardContent>
       </Card>
     </Container>

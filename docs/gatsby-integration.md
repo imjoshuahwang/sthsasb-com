@@ -246,6 +246,131 @@ These are gaps in *this app's* Gatsby API, not things to patch around in Python:
    as nothing on this app's side quietly reimplements a second copy of "25 hours" or
    "Tue/Wed/Thu."
 
+## v2 endpoints (Phase G)
+
+Three additions on top of the original five routes, plus a stamp on the existing signup
+route. Same auth contract throughout: `Authorization: Bearer <GATSBY_SHARED_SECRET>`,
+503 `{"error": "bridge not configured"}` when the secret is unset, 401
+`{"error": "unauthorized"}` on a missing/wrong token.
+
+### `source`/`via` stamping on bridge writes
+
+`POST /api/gatsby/signup` now passes `via: "gatsby"` into `db.signUp(...)`. The resulting
+`Signup` row carries `via: "gatsby"` (see `Signup` in `src/lib/types.ts`), which is what
+`<GatsbyMark />` (`src/components/gatsby-mark.tsx`) keys off to render the AI-sparkle badge
+on the admin roster and the student's own signup list — "booked with Gatsby" is now a real,
+inspectable fact on the row, not just documentation. `PaperworkRequest.source` already has a
+`"gatsby"` variant in the type for the same purpose once paperwork actions can be created
+through the bridge (not yet — Phase B territory).
+
+### `GET /api/gatsby/notifications`
+
+The drain half of the notifications outbox. Every paperwork status transition (Phase P2,
+minutes-driven approvals) writes an `AppNotification` row; this is how the bot turns that
+into an outbound text ("your RPO for Cases of Tennis Balls was approved"). Returns
+**undelivered** notifications only — once the bot has actually sent the message, it must
+call the ack endpoint below or the same notification will be returned again next poll.
+
+```bash
+curl -s https://sthsasb.com/api/gatsby/notifications \
+  -H "Authorization: Bearer $GATSBY_SHARED_SECRET"
+```
+
+Response `200`:
+
+```json
+{
+  "notifications": [
+    {
+      "id": "ntf_1001",
+      "recipientEmail": "atran12@students.esuhsd.org",
+      "kind": "paperwork_status",
+      "title": "RPO approved",
+      "body": "Your RPO for \"Cases of tennis balls\" was approved at Meeting #5.",
+      "paperworkId": "pw_2044",
+      "createdAt": "2026-08-24T23:59:00Z"
+    }
+  ]
+}
+```
+
+`kind` is one of `"paperwork_status" | "reminder" | "general"`. `paperworkId` is `null` for
+notifications not tied to a paperwork record. No ordering guarantee is made beyond whatever
+`db.listUndeliveredNotifications()` returns — poll on an interval and ack everything you
+successfully deliver each pass.
+
+### `POST /api/gatsby/notifications/ack`
+
+```json
+{ "ids": ["ntf_1001", "ntf_1002"] }
+```
+
+```bash
+curl -s -X POST https://sthsasb.com/api/gatsby/notifications/ack \
+  -H "Authorization: Bearer $GATSBY_SHARED_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"ids":["ntf_1001","ntf_1002"]}'
+```
+
+Response `200`: `{ "acked": 2 }` — the count of ids that were still undelivered at call
+time (already-acked or unknown ids are silently no-ops and don't add to the count, so a
+retried ack call is safe to send twice). Errors: `400` if `ids` is missing, not an array,
+or empty.
+
+**Call this only after the text has actually been sent.** Acking before delivery is how a
+notification gets permanently lost — there's no "redeliver" path once
+`deliveredToGatsbyAt` is set.
+
+### `GET /api/gatsby/role?email=...`
+
+Role + verification + club offices held, for Gatsby's "are you really the officer for that
+club?" dialogue (Phase 0's role-verification model: self-reported roles are `unverified`
+until an admin or advisor confirms them).
+
+```bash
+curl -s "https://sthsasb.com/api/gatsby/role?email=atran12@students.esuhsd.org" \
+  -H "Authorization: Bearer $GATSBY_SHARED_SECRET"
+```
+
+Response `200` — profile found:
+
+```json
+{
+  "email": "atran12@students.esuhsd.org",
+  "name": "Alex Tran",
+  "role": "club_officer",
+  "roleDetail": "Cross Country",
+  "roleVerified": false,
+  "loginCount": 6,
+  "clubs": [
+    { "id": "club_9", "name": "Cross Country", "office": "officer" }
+  ]
+}
+```
+
+Response `200` — no profile on file yet (role never self-reported):
+
+```json
+{
+  "email": "newkid@students.esuhsd.org",
+  "role": null,
+  "roleVerified": false,
+  "clubs": []
+}
+```
+
+`clubs` is computed fresh from `db.listClubs()` on every call (not cached on the profile):
+an entry appears once per club where the email matches `presidentEmail` (`office:
+"president"`) or appears in `officerEmails` (`office: "officer"`) — president wins if
+somehow both are true for the same club. This is independent of `role`/`roleVerified`, on
+purpose: a claimed role can be unverified while club membership (an admin-maintained list)
+is a harder fact. The suggested bot dialogue: if the caller claims to be an officer for a
+club that doesn't appear in `clubs`, or `roleVerified` is `false`, prompt to verify with an
+advisor rather than trusting the claim outright.
+
+Errors: `400` if `email` is missing or malformed (same `.includes("@")` check as the other
+bridge routes).
+
 ## The one rule that matters more than any endpoint shape
 
 Once `signup()`'s `sign_up`/`cancel` branches and `totals()` are repointed at this API,

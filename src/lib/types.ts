@@ -1,6 +1,6 @@
-// Domain vocabulary for sthsasb.com. Every surface (student, admin, Gatsby API,
-// clubs) builds against these shapes. The mock backend implements them today;
-// the Supabase backend replaces it behind the same interface.
+// Domain vocabulary for sthsasb.com. Every surface (student pages, Mr. Pham's
+// dashboard) builds against these shapes. The mock backend implements them
+// today; the Supabase backend replaces it behind the same interface.
 
 export type OpportunityStatus = "draft" | "scheduled" | "open" | "closed" | "archived";
 
@@ -58,7 +58,7 @@ export interface HoursEntry {
   opportunityId?: string | null;
   opportunityTitle?: string | null;
   hours: number;
-  source: "attendance" | "admin_manual" | "gatsby";
+  source: "attendance" | "admin_manual";
   note?: string | null;
   createdBy: string;
   createdAt: string;
@@ -259,4 +259,39 @@ export interface Recurrence {
   /** 0 = Sunday. */
   weekdays: number[];
   untilDate: string; // yyyy-MM-dd, inclusive
+}
+
+// ---------------------------------------------------------------------------
+// Accounts & sign-in.
+//
+// Two kinds of people use this site:
+//   student — creates their own account with a password, sees their own hours
+//   staff   — enters the shared staff code, gets the admin dashboard
+// Passwords are salted + scrypt-hashed; we never store the plaintext.
+
+export type AccountRole = "student" | "staff";
+
+export interface Account {
+  id: string;
+  email: string;      // lowercase, unique
+  name: string;       // full name as it appears on hours
+  role: AccountRole;
+  passwordHash: string;
+  /** Set when Mr. Pham approves a reset — the student picks a new password next sign-in. */
+  mustChangePassword: boolean;
+  createdAt: string;
+  lastLoginAt?: string | null;
+}
+
+/** A student forgot their password. Shows up on Mr. Pham's dashboard as yay/nay. */
+export interface PasswordResetRequest {
+  id: string;
+  email: string;
+  name: string;
+  status: ResetStatus;
+  requestedAt: string;
+  decidedAt?: string | null;
+  decidedBy?: string | null;
+  /** One-time code Pham reads out to the student once he approves. */
+  tempPassword?: string | null;
 }

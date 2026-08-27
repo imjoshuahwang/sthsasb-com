@@ -17,7 +17,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 
-const MOCK_COOKIE = "asb_mock_session";
+const SESSION_COOKIE = "asb_session";
 const SESSION_MAX_AGE = 400 * 24 * 60 * 60;
 const STUDENT_DETAIL = /^\/admin\/students\/([^/]+)$/;
 const STUDENT_EMAIL = /^[^\s@]+@students\.esuhsd\.org$/i;
@@ -39,9 +39,9 @@ export function proxy(req: NextRequest) {
       const missing = req.nextUrl.clone();
       missing.pathname = "/admin/students/__missing__";
       const response = NextResponse.rewrite(missing, { status: 404 });
-      const existing = req.cookies.get(MOCK_COOKIE)?.value;
+      const existing = req.cookies.get(SESSION_COOKIE)?.value;
       if (existing) {
-        response.cookies.set(MOCK_COOKIE, existing, {
+        response.cookies.set(SESSION_COOKIE, existing, {
           httpOnly: true,
           sameSite: "lax",
           path: "/",
@@ -53,9 +53,9 @@ export function proxy(req: NextRequest) {
     }
   }
   const res = NextResponse.next();
-  const existing = req.cookies.get(MOCK_COOKIE)?.value;
+  const existing = req.cookies.get(SESSION_COOKIE)?.value;
   if (existing) {
-    res.cookies.set(MOCK_COOKIE, existing, {
+    res.cookies.set(SESSION_COOKIE, existing, {
       httpOnly: true,
       sameSite: "lax",
       path: "/",

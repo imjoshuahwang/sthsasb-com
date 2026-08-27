@@ -1,14 +1,16 @@
-// Session contract. Today: a base64 mock cookie set by /api/auth/mock. When
-// DATA_BACKEND=supabase and Supabase env vars are present, getSession() tries a
-// real Supabase Auth (Google) session first — see ./supabase-auth.ts — and
-// falls back to the mock cookie otherwise. NO page may read cookies directly —
-// always go through here.
+// Session contract. A signed cookie holds the account email; everything else
+// is looked up server-side, so a tampered cookie can't grant admin.
+//
+// Two ways in:
+//   student — email + password they created
+//   staff   — email + the shared staff code (STAFF_CODE, default 3893)
+// NO page may read cookies directly — always go through here.
 
 import { cookies } from "next/headers";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SessionUser } from "../types";
-import { getSupabaseSession } from "./supabase-auth";
 
-export const MOCK_COOKIE = "asb_mock_session";
+export const SESSION_COOKIE = "asb_session";
 
 /**
  * How long a signed-in session survives, in seconds.
@@ -33,6 +35,32 @@ export function sessionCookieOptions() {
     maxAge: SESSION_MAX_AGE,
     secure: process.env.NODE_ENV === "production",
   };
+}
+
+function secret(): string {
+  return process.env.SESSION_SECRET ?? "sths-asb-dev-secret";
+}
+
+/** value = base64(email).signature — signature stops cookie forgery. */
+export function signSession(email: string): string {
+  const payload = Buffer.from(email.toLowerCase()).toString("base64url");
+  const sig = createHmac("sha256", secret()).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+export function readSignedSession(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const [payload, sig] = raw.split(".");
+  if (!payload || !sig) return null;
+  const expected = createHmac("sha256", secret()).update(payload).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    return Buffer.from(payload, "base64url").toString("utf8");
+  } catch {
+    return null;
+  }
 }
 
 export function adminEmails(): string[] {
@@ -65,28 +93,41 @@ export function isStaffEmail(email: string): boolean {
   return e.endsWith(`@${staffDomain()}`) || isAdminEmail(e);
 }
 
+/** Staff live on @esuhsd.org, students on @students.esuhsd.org. */
+export function looksLikeStaffEmail(email: string): boolean {
+  return isStaffEmail(email);
+}
+
 export function roleFor(email: string): SessionUser["role"] {
   if (isAdminEmail(email)) return "admin";
   if (isStaffEmail(email)) return "staff";
   return "student";
 }
 
+/**
+ * The signed-in person, or null. The stored account decides student-vs-staff —
+ * never the cookie — so nobody can self-grant staff by editing it. Which staff
+ * are *admins* is still an env-var list (ADMIN_EMAILS).
+ */
 export async function getSession(): Promise<SessionUser | null> {
-  if (process.env.DATA_BACKEND === "supabase" && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-    const supaSession = await getSupabaseSession();
-    if (supaSession) return supaSession;
-  }
   const jar = await cookies();
-  const raw = jar.get(MOCK_COOKIE)?.value;
-  if (!raw) return null;
-  try {
-    const { email, name } = JSON.parse(Buffer.from(raw, "base64").toString("utf8"));
-    if (typeof email !== "string" || typeof name !== "string") return null;
-    const role = roleFor(email);
-    return { email, name, role, isAdmin: role === "admin", isStaff: role !== "student" };
-  } catch {
-    return null;
-  }
+  const email = readSignedSession(jar.get(SESSION_COOKIE)?.value);
+  if (!email) return null;
+
+  const { db } = await import("../data");
+  const account = await db.getAccount(email);
+  if (!account) return null;
+
+  const role: SessionUser["role"] =
+    account.role === "staff" ? (isAdminEmail(account.email) ? "admin" : "staff") : "student";
+
+  return {
+    email: account.email,
+    name: account.name,
+    role,
+    isAdmin: role === "admin",
+    isStaff: role !== "student",
+  };
 }
 
 /** Session or bust — for surfaces that already redirect unauthenticated users. */
