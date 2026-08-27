@@ -4,6 +4,10 @@ Sequential UI/UX polish on branch `asb-dashboard-overhaul`, started 2026-08-26.
 Each item is its own commit. Evidence = a browser screenshot or a measured DOM
 value at 390px and 1440px, not "should work".
 
+Everything below is shipped and committed. The final check was a sweep of all
+19 routes at both viewports: no page overflows its viewport and every page still
+renders its `<h1>`.
+
 Verification harness: `npx next dev -p 3204`, gstack `browse` headless Chromium,
 signed in as `phamma@esuhsd.org` (admin) and a student.
 
@@ -11,7 +15,7 @@ signed in as `phamma@esuhsd.org` (admin) and a student.
 
 | # | Item | State | Evidence |
 |---|------|-------|----------|
-| 1 | Horizontal scroll on phones (390px viewport → 587px document) | **done** | `document.documentElement.scrollWidth` is 390 on all 16 routes at a 390px viewport (was 587 on `/admin`, 1004 on `/admin/opportunities`) |
+| 1 | Horizontal scroll on phones (390px viewport → 587px document) | **done** | `document.documentElement.scrollWidth` is 390 on all 19 routes at a 390px viewport (was 587 on `/admin`, 1004 on `/admin/opportunities`) |
 | 2 | Column headers scroll away on the long tables | **done** | Header pins at offset 0 in all five admin tables while 43-200 rows scroll under it |
 | 3 | ~~Sidebar avatar overlapping the name~~ — not ours | n/a | The dark circle in the bottom-left of every screenshot is the Next.js dev-tools badge, which does not ship to production |
 | 4 | Gatsby launcher covers table rows and card content | **done** | Rest footprint shrunk from 121px to 44px; zero text nodes now sit under it on `/me`, which previously had a date behind it |
@@ -222,3 +226,25 @@ whose own overflow is already scrollable, which the inner scroll box qualifies
 for and the new outer wrapper did not. So the wrapper took the table's full
 760px and dragged the page with it. `min-w-0` on the wrapper, and the
 19-route x 2-viewport sweep is clean again.
+
+## What is still open
+
+Found and deliberately not built this pass, in rough order of value:
+
+1. **Seven columns is the wrong shape for a phone.** The tables now tell you
+   they scroll sideways (#9), which is a signpost, not a fix. The roster on a
+   390px screen would be better as one card per student than as a table you
+   swipe. That is a layout redesign, not polish, so it wants a decision first.
+2. **Dark mode is half-wired.** `globals.css` carries a full `.dark` token set,
+   but nothing ever adds the class and there is no `prefers-color-scheme` rule,
+   so a phone in dark mode gets the full white app. Either finish it or delete
+   the tokens; leaving it looks like a bug to the next person who reads the CSS.
+3. **No `loading.tsx` anywhere.** Deliberate for now: renders are 30-100ms
+   against the in-memory store, and a skeleton that flashes for 40ms is worse
+   than none. Revisit when Supabase is behind these pages — that is the point
+   where a route-level fallback beats the nav spinner shipped in #8.
+4. **The signup heat map has no axis.** Twelve weeks of cells with no month or
+   weekday labels, so a busy cell can't be dated without hovering it.
+5. **The calendar's Shifts / Tasks / Meetings toggles carry no `aria-pressed`.**
+   They read correctly as filters to the eye and as three plain buttons to a
+   screen reader.
