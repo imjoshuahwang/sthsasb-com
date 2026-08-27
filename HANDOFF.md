@@ -389,3 +389,36 @@ stop when the machine stops. Restart with:
 cd /Users/joshuahwang/conductor/workspaces/sthsasb-com/surat
 npx next start -p 3000
 ```
+
+## Hyein (2026-08-27) — admin workflow polish
+
+The Hyein implementation is in `f979673` (it landed alongside the final
+dashboard-polish commit). This section records the delivery that was missing
+from the prior handoff.
+
+- **H1/H8/H11/H12:** the roster is cards below `sm`, search fields on roster,
+  audit, paperwork and hours accept `/` unless a person is already typing, the
+  mobile sidebar locks document scrolling while open, and print rules remove
+  shell/launcher/control chrome while uncapping table scrollers.
+- **H2/H7:** calendar cells now navigate to `?date=YYYY-MM-DD`; the server
+  renders that day&apos;s shifts, tasks and meetings, including a styled empty
+  state. The signups zero-roster case uses `EmptyState`; messages and the
+  zero-hours leaderboard already had their intended empty states.
+- **H3/H4/H9/H10:** opportunity rows navigate to their signups outside inner
+  controls, show active waiting counts, can duplicate details with blank dates,
+  and link to a QR poster at `/admin/opportunities/[id]/poster` with a print
+  action.
+- **H5/H6:** Hours offers one explicitly sectioned year-bundle CSV (student
+  hours, paperwork index and meetings) rather than introducing a ZIP
+  dependency; dashboard, Students and Paperwork have route-level skeletons.
+
+**Verification:** a fresh `next dev -p 3204` returned 200 for `/admin/students`,
+`/admin/calendar?date=2026-08-28`, `/admin/opportunities`, `/admin/hours`,
+`/admin/signups`, and the poster route under a staff session. The Aug. 28 day
+panel contained Club Rush plus its three Aug. 28 delegated tasks; the Club Rush
+poster HTML contained its title and exactly one QR SVG.
+`npx eslint src`, `node node_modules/typescript/lib/tsc.js --noEmit`, and
+`npm run build` were clean. Required two-viewport screenshot evidence remains
+unavailable because the configured gstack browser skill has neither its setup
+script nor its binary on disk; do not represent the responsive/print behavior
+as browser-verified until that tool is restored.
