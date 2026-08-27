@@ -12,7 +12,7 @@ import { createGroupAction } from "@/app/admin/ops-actions";
 import { bestScore, describeFacets, parseQuery } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import type { OfficerRole } from "@/lib/types";
-import { STICKY_HEAD, TABLE_SCROLLER } from "@/components/admin/table-shell";
+import { STICKY_HEAD, TableScroller } from "@/components/admin/table-shell";
 
 /** Three no-shows in a semester is a conversation, not a punishment — this is the line, not a big deal made of it. */
 const NO_SHOW_FLAG = 3;
@@ -210,7 +210,7 @@ export function RosterTable({
       {shown.length === 0 ? (
         <EmptyState title="Nobody matches that." hint="Try fewer words, or clear the filter chips — they stack with the search." />
       ) : (
-        <div className={TABLE_SCROLLER}>
+        <TableScroller>
           <table className={cn("w-full min-w-[860px] border-collapse text-sm", STICKY_HEAD)}>
             <thead>
               <tr className="text-xs">
@@ -263,7 +263,7 @@ export function RosterTable({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroller>
       )}
     </div>
   );

@@ -19,6 +19,7 @@ signed in as `phamma@esuhsd.org` (admin) and a student.
 | 6 | "Today" says "everything is signed off" when nothing ran | **done** | Three states verified live: "nothing was scheduled · 4 older still waiting", "4 still to check off", "everything on this day is signed off · 4 older still waiting" |
 | 7 | Keyboard focus on the eight search boxes is almost invisible | **done** | Rest-to-focus contrast measured 1.4:1 before, 7.1:1 after; ring thickness 1px → 2px |
 | 8 | Clicking a nav item gives no sign anything happened | **done** | Clicked "Audit" and sampled the rail every 10ms: exactly one spinner, on that link, zero at rest |
+| 9 | On a phone the tables are cut mid-column with no sign they scroll | **done** | At 390px: right shadow at the start, left shadow at the end. At 1440px, where the tables fit: zero shadows on all three |
 
 ## 1 — Horizontal scroll on phones
 
@@ -189,3 +190,27 @@ spins and the other eleven sit still. No layout shift: the spinner is the same
 
 **Evidence.** Clicked "Audit" and sampled the rail every 10ms across the
 navigation: peak of exactly one spinner, on the Audit link, and zero at rest.
+
+## 9 — Saying which way there is more table
+
+**What was wrong.** These tables are 720-980px wide and a phone is 390. On a
+phone the last column is simply cut at the edge — the roster's "Last signup"
+header reads `Pe` and stops. A cut-off column looks exactly like a column that
+ends there, so nobody swipes, and on a phone the roster looks like it has four
+columns instead of seven.
+
+**The fix.** `TableScroller` in `src/components/admin/table-shell.tsx` now wraps
+all five tables and draws a soft shadow on whichever edge has more table past
+it. Conditional, not decorative: reaching the end of the table is something you
+can see, not something you find out by trying.
+
+It re-measures on scroll and through a `ResizeObserver` on both the box and the
+table, because the two things that change the answer — filtering the roster,
+which changes the table's width, and collapsing the rail, which changes the
+box's — neither fires a scroll event. The end check carries 1px of slack, since
+fractional layout widths mean `scrollLeft` rarely lands exactly on its maximum
+and the shadow would otherwise stick on forever.
+
+**Evidence.** At 390px on the roster: right shadow only at the start, left
+shadow only at the end. At 1440px, where all three tables fit: zero shadows, so
+no false promise of content that isn't there.

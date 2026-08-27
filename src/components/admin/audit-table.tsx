@@ -10,7 +10,7 @@ import { ACTION_LABEL, AUDIT_CATEGORIES, type AuditKind } from "@/lib/audit";
 import { bestScore } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import type { AuditEvent } from "@/lib/types";
-import { STICKY_HEAD, TABLE_SCROLLER } from "@/components/admin/table-shell";
+import { STICKY_HEAD, TableScroller } from "@/components/admin/table-shell";
 
 type Row = AuditEvent & { kind: AuditKind };
 
@@ -100,7 +100,7 @@ export function AuditTable({ events, initialKind }: { events: Row[]; initialKind
           hint="Entries appear the moment somebody changes something — this list is written, never edited."
         />
       ) : (
-        <div className={TABLE_SCROLLER}>
+        <TableScroller>
           <table className={cn("w-full min-w-[720px] border-collapse text-sm", STICKY_HEAD)}>
             <thead>
               <tr className="text-xs text-muted-foreground">
@@ -127,7 +127,7 @@ export function AuditTable({ events, initialKind }: { events: Row[]; initialKind
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroller>
       )}
     </div>
   );
