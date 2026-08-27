@@ -7,7 +7,55 @@ twice the same day — once by the chat that shipped the club → activation
 relation, again by the chat that committed everything and started working
 through `docs/ideas.md` one by one, which hit the context guard mid-list.
 
-## Fourth session (2026-08-26, UI polish pass) — read this first
+## Fifth session (2026-08-27, planning pass) — read this first
+
+Josh asked for a comprehensive plan splitting the next wave across three
+sequential agents named Minji, Hyein and Haerin (NewJeans). **The plan lives in
+`docs/agents/` as three self-contained work orders** — hand each file directly
+to its agent; each carries the full shared context (Part 1, identical across
+the three, master copy in `_shared-context.md`) plus that agent's own mission
+(Part 2):
+
+- **`docs/agents/MINJI.md`** — 13 critical UI fixes, each with measured
+  evidence from this session. Headliners: the New Opportunity dialog clips
+  70px of its own content at 1440x900 (the second colour-swatch row is cut
+  mid-circle — Josh's "edges going over"); validation is toast-only and the
+  missing-fields message lists fields that were filled; the signups /
+  staff-hours / student-history / clubs tables never got the table-shell
+  treatment; unknown-student URLs silently 307; the heat map has no axes;
+  toggle chips lack aria-pressed; toasts collide with the Gatsby launcher;
+  dark mode is half-wired (finish or kill, decision rule included).
+- **`docs/agents/HYEIN.md`** — 12 polish/additions: roster as cards on phones,
+  calendar day view, duplicate-an-opportunity, poster+QR, year export,
+  skeletons, empty-state sweep, "/" focuses search, whole-row click on the
+  opportunities grid, waitlist counts in the grid, drawer scroll lock, print
+  styles. (25 items total across Minji+Hyein, 13 critical — Josh's minimum.)
+- **`docs/agents/HAERIN.md`** — Gatsby on Cerebras (`CEREBRAS_API_KEY` via
+  `.env.local`, OpenAI-compatible endpoint, falls back to OpenRouter then
+  rules; a retrieval layer feeds real role-gated data slices into CONTEXT so
+  it can answer "who has zero hours in grade 12?" — students can never query
+  other students); staff password auth (file-backed scrypt store in `.data/`,
+  uniqueness + strength rules, lockout ladder 10 fails → 1 min → 3 min → 5
+  min, 20th fail alerts Mr. Pham via the dashboard "Needs you" row); and the
+  port-3000 handover.
+
+**Recon facts established this session (evidence in the work orders):**
+- Dialog: 512x717 at 1440x900, scroller clips 70px, swatches cut. Backwards
+  dates ARE caught server-side (toast); capacity ≤ 0 caught; missing-location
+  toast wrongly lists all four fields.
+- `/admin/signups` table scrolls via the ui-table inner container but has no
+  sticky header/edge shadows/ring-border — inconsistent, not unreachable.
+- `localhost:3000` = stale `npm run start` from the **moroni** workspace (old
+  build). That's why Josh sees the old site there. Haerin's final step kills
+  it (after confirming the PID's cwd) and serves this branch's production
+  build on 3000.
+- No `.env*` exists in this workspace; `.env*` is gitignored; there is no
+  CEREBRAS key on disk — Haerin creates `.env.local` with an empty slot.
+
+Nothing else was changed this session — planning only, working tree clean
+apart from the new docs.
+
+## Fourth session (2026-08-26, UI polish pass)
 
 Josh: "continue from handoff.md ... they should be like UI polishing features.
 You should be making the UI better to use, the UX better to use, functionality,
