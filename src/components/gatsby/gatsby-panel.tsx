@@ -37,11 +37,24 @@ export function GatsbyPanel({ session }: { session: SessionUser | null }) {
         onClick={() => setOpen(true)}
         title="Ask Gatsby  ⌘J"
         aria-label="Ask Gatsby"
-        className="fixed bottom-4 right-4 z-40 flex h-9 items-center gap-2 rounded-full bg-foreground px-3.5 text-sm font-medium text-background shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
+        // Rests as a 36px circle and grows into the labelled pill on hover or
+        // keyboard focus. It used to sit there at full width permanently, which
+        // meant a black pill parked on top of the bottom-right corner of every
+        // page — it was covering the date column of the last row of the hours
+        // history and the last signup on the roster. A launcher that hides the
+        // data is worse than one you have to hover to read.
+        //
+        // The 0fr → 1fr grid track is what animates: it interpolates to the
+        // label's own width, which `width: auto` can't do.
+        className="group fixed bottom-4 right-4 z-40 flex h-9 items-center rounded-full bg-foreground px-2.5 text-sm font-medium text-background shadow-md transition-transform active:scale-[0.98]"
       >
-        <Sparkles className="size-4" />
-        Gatsby
-        <kbd className="rounded border border-background/25 px-1 font-mono text-[10px] opacity-70">⌘J</kbd>
+        <Sparkles className="size-4 shrink-0" />
+        <span className="grid grid-cols-[0fr] overflow-hidden transition-[grid-template-columns] duration-200 ease-out group-hover:grid-cols-[1fr] group-focus-visible:grid-cols-[1fr]">
+          <span className="flex min-w-0 items-center gap-2 whitespace-nowrap pl-2">
+            Gatsby
+            <kbd className="rounded border border-background/25 px-1 font-mono text-[10px] opacity-70">⌘J</kbd>
+          </span>
+        </span>
       </button>
 
       <AnimatePresence>

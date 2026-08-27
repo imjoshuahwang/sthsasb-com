@@ -14,7 +14,7 @@ signed in as `phamma@esuhsd.org` (admin) and a student.
 | 1 | Horizontal scroll on phones (390px viewport → 587px document) | **done** | `document.documentElement.scrollWidth` is 390 on all 16 routes at a 390px viewport (was 587 on `/admin`, 1004 on `/admin/opportunities`) |
 | 2 | Column headers scroll away on the long tables | **done** | Header pins at offset 0 in all five admin tables while 43-200 rows scroll under it |
 | 3 | ~~Sidebar avatar overlapping the name~~ — not ours | n/a | The dark circle in the bottom-left of every screenshot is the Next.js dev-tools badge, which does not ship to production |
-| 4 | Gatsby launcher covers table rows and card content | | |
+| 4 | Gatsby launcher covers table rows and card content | **done** | Rest footprint shrunk from 121px to 44px; zero text nodes now sit under it on `/me`, which previously had a date behind it |
 | 5 | Long tables lose their column headers when scrolled | | |
 | 6 | "Today" says "everything is signed off" when nothing ran | | |
 
@@ -76,3 +76,24 @@ circle overlapping the account name in the bottom-left of the sidebar. It looks
 exactly like a broken avatar. It's the Next.js dev-tools badge, injected by
 `next dev` into a `<nextjs-portal>` element. It does not exist in a production
 build. The sidebar footer is fine.
+
+## 4 — A launcher that stops sitting on the data
+
+**What was wrong.** The Gatsby button is fixed to the bottom-right corner of
+every page, and it was a full-width black pill: sparkle, the word "Gatsby", and
+a ⌘J key cap. On `/me` it was parked directly on top of the date of the last row
+of the hours history — you could see "Aug" and then a black pill. Same story on
+the roster, where it covered a "Last signup" cell.
+
+**The fix.** It rests as a 44px circle showing only the sparkle, and grows into
+the full labelled pill on hover or keyboard focus. The width animates through a
+`0fr → 1fr` grid track, which interpolates to the label's own width — plain
+`width: auto` can't be animated.
+
+Touch devices have no hover, so on a phone it simply stays small, which is where
+the occlusion mattered most anyway. `aria-label="Ask Gatsby"` and the ⌘J
+shortcut are unchanged, so nothing about how you reach it moved.
+
+**Evidence.** Measured on `/me`: 121px wide at rest before, 44px after. Queried
+every leaf text node in `<main>` intersecting the button's rest footprint — one
+before (the `Aug 5, 2026` cell), zero after. Screenshots of both states.
