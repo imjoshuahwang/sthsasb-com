@@ -6,6 +6,7 @@ import type {
   ResolvedSignup, Signup, Leaderboard,
 } from "../types";
 import type { DataAPI } from "./index";
+import { roundUpHours } from "../hours";
 
 interface Store {
   opportunities: Opportunity[];
@@ -73,6 +74,43 @@ function seed(): Store {
     capacity: 15, hoursValue: 2, color: "#1971c2", status: "draft",
   });
 
+  // Three weeks of shifts that have already happened. Without these the
+  // dashboard's activity heat map, the audit log and the "still unverified
+  // from earlier" path all render empty on a fresh install, which makes them
+  // look broken rather than new.
+  const past = [
+    op({
+      title: "Registration Day — Table B", location: "Gym",
+      description: "Hand out schedules and ASB cards at the B-L table.",
+      startsAt: "2026-08-05T15:00:00Z", endsAt: "2026-08-05T20:00:00Z",
+      capacity: 10, hoursValue: 5, color: "#1c7ed6", status: "closed",
+    }),
+    op({
+      title: "Welcome Week Banner Painting", location: "Room 803",
+      description: "Paint the four hallway banners for the first day.",
+      startsAt: "2026-08-10T22:30:00Z", endsAt: "2026-08-11T00:30:00Z",
+      capacity: 8, hoursValue: 2, color: "#ae3ec9", status: "closed",
+    }),
+    op({
+      title: "Freshman Orientation Guides", location: "Quad",
+      description: "Walk incoming freshmen through their schedules.",
+      startsAt: "2026-08-12T16:00:00Z", endsAt: "2026-08-12T19:00:00Z",
+      capacity: 12, hoursValue: 3, color: "#0ca678", status: "closed",
+    }),
+    op({
+      title: "ASB Storage Inventory", location: "Room 803 closet",
+      description: "Count and label everything before Club Rush.",
+      startsAt: "2026-08-18T22:30:00Z", endsAt: "2026-08-19T00:30:00Z",
+      capacity: 6, hoursValue: 2, color: "#f76707", status: "closed",
+    }),
+    op({
+      title: "Back-to-School Night Setup", location: "MPR",
+      description: "Chairs, signage and the ASB merch table.",
+      startsAt: "2026-08-24T23:00:00Z", endsAt: "2026-08-25T01:00:00Z",
+      capacity: 8, hoursValue: 2, color: "#d6336c", status: "closed",
+    }),
+  ];
+
   // Demo students (fake names on purpose — never seed real students).
   const roster: [string, string][] = [
     ["atran12@students.esuhsd.org", "Alex Tran"],
@@ -114,6 +152,44 @@ function seed(): Store {
     });
   }
 
+  // Historical signups on those past shifts. Most are confirmed and attended
+  // (which is what creates the hours rows and the attendance audit trail);
+  // the Back-to-School Night roster is deliberately left unverified so the
+  // "still unverified from earlier" path on /admin/today has something real
+  // to show.
+  const historical: [Opportunity, number[], boolean | null, string][] = [
+    [past[0], [0, 1, 2, 3, 4, 5], true, "2026-08-03"],
+    [past[1], [0, 2, 4, 6], true, "2026-08-08"],
+    [past[2], [1, 3, 5, 7], true, "2026-08-10"],
+    [past[3], [0, 1, 4], true, "2026-08-16"],
+    [past[4], [2, 3, 5, 6], null, "2026-08-22"],
+  ];
+  for (const [opp, indices, attended, signedUpOn] of historical) {
+    indices.forEach((idx, n) => {
+      const [email, name] = roster[idx];
+      const su: Signup = {
+        id: id(s, "su"), opportunityId: opp.id, studentEmail: email, studentName: name,
+        state: "active", attended, wantsReminder: n % 3 === 0,
+        createdAt: `${signedUpOn}T${String(15 + n).padStart(2, "0")}:20:00Z`,
+      };
+      s.signups.push(su);
+      if (attended) {
+        s.hours.push({
+          id: id(s, "hr"), studentEmail: email, studentName: name,
+          signupId: su.id, opportunityId: opp.id, opportunityTitle: opp.title,
+          hours: roundUpHours(opp.hoursValue), source: "attendance", createdBy: ADMIN,
+          createdAt: `${opp.endsAt.slice(0, 10)}T21:00:00Z`,
+        });
+        log(s, ADMIN, "signup.attendance", "signup", su.id,
+          `${name}: attended (+${roundUpHours(opp.hoursValue)}h)`,
+          `${opp.endsAt.slice(0, 10)}T21:00:00Z`);
+      }
+      log(s, email, "signup.create", "signup", su.id, `${name} signed up (confirmed)`, su.createdAt);
+    });
+    log(s, ADMIN, "opportunity.create", "opportunity", opp.id,
+      `Created "${opp.title}" (${opp.capacity} spots)`, "2026-08-01T17:00:00Z");
+  }
+
   // The 12 clean 26-27 club submissions (real rows, Aug 2026 timestamps —
   // the block of the CSV whose submitter column checks out).
   const clubs: [string, string, string, string, string, string][] = [
@@ -139,6 +215,10 @@ function seed(): Store {
       createdAt: "2026-08-20T12:00:00Z", advisor2: null,
     });
   }
+  // log() unshifts, so seeding in chronological order leaves the list
+  // backwards. One sort at the end restores the newest-first contract every
+  // reader of s.audit assumes.
+  s.audit.sort((a, b) => b.at.localeCompare(a.at));
   return s;
 }
 
@@ -148,8 +228,9 @@ function store(): Store {
   return g.__asbStore;
 }
 
-function log(s: Store, actor: string, action: string, entity: string, entityId: string, detail: string) {
-  s.audit.unshift({ id: id(s, "au"), actor, action, entity, entityId, detail, at: new Date().toISOString() });
+/** `at` exists for the seed, which needs its rows dated when they happened rather than when the process booted. */
+function log(s: Store, actor: string, action: string, entity: string, entityId: string, detail: string, at?: string) {
+  s.audit.unshift({ id: id(s, "au"), actor, action, entity, entityId, detail, at: at ?? new Date().toISOString() });
 }
 
 function resolve(s: Store, opportunityId: string): ResolvedSignup[] {
@@ -259,14 +340,15 @@ export const mockDb: DataAPI = {
       s.hours.push({
         id: id(s, "hr"), studentEmail: su.studentEmail, studentName: su.studentName,
         signupId, opportunityId: opp.id, opportunityTitle: opp.title,
-        hours: opp.hoursValue, source: "attendance", createdBy: actor,
+        // Mr. Pham's rule: credited hours always land on a whole hour.
+        hours: roundUpHours(opp.hoursValue), source: "attendance", createdBy: actor,
         createdAt: new Date().toISOString(),
       });
     } else if (!attended && existing) {
       s.hours = s.hours.filter((h) => h.signupId !== signupId);
     }
     log(s, actor, "signup.attendance", "signup", signupId,
-      `${su.studentName}: ${attended ? `attended (+${opp?.hoursValue ?? 0}h)` : "marked not attended"}`);
+      `${su.studentName}: ${attended ? `attended (+${roundUpHours(opp?.hoursValue ?? 0)}h)` : "marked not attended"}`);
   },
 
   async listStudents() {
@@ -316,7 +398,9 @@ export const mockDb: DataAPI = {
     const avg = ranked.length ? ranked.reduce((t, r) => t + r.hours, 0) / ranked.length : 0;
     const lb: Leaderboard = {
       topEarner: ranked[0] ? { displayName: disp(ranked[0].name), hours: ranked[0].hours } : null,
-      classAverage: Math.round(avg * 10) / 10,
+      // Rounded up, not to one decimal: "the class average is 5h" is a number
+      // students can act on; "4.9h" invites arguing about the tenth.
+      classAverage: roundUpHours(avg),
       top: ranked.slice(0, 5).map((r) => ({ displayName: disp(r.name), hours: r.hours })),
     };
     return lb;

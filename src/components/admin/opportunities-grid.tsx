@@ -1,71 +1,85 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import { InfoIcon } from "lucide-react";
 import { toast } from "sonner";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
-import type { OpportunityStatus, OpportunityWithCounts } from "@/lib/types";
-import { updateOpportunityAction } from "@/app/admin/actions";
-import { OPPORTUNITY_COLORS } from "@/components/admin/opportunity-colors";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { ColorSwatches } from "@/components/admin/color-picker";
 import { NewOpportunityDialog } from "@/components/admin/new-opportunity-dialog";
 import { DeleteOpportunityDialog } from "@/components/admin/delete-opportunity-dialog";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
+import { EmptyState } from "@/components/shell/empty-state";
+import { PageHeader } from "@/components/shell/page-header";
 import { todayStamp } from "@/components/admin/csv";
+import { STATUS_LABEL } from "@/components/cards/opportunity-format";
+import { updateOpportunityAction } from "@/app/admin/actions";
+import { roundUpHours } from "@/lib/hours";
+import { cn } from "@/lib/utils";
+import type { OpportunityStatus, OpportunityWithCounts } from "@/lib/types";
 
-const STATUS_OPTIONS: { value: OpportunityStatus; label: string }[] = [
-  { value: "draft", label: "Draft" },
-  { value: "scheduled", label: "Scheduled" },
-  { value: "open", label: "Open" },
-  { value: "closed", label: "Closed" },
-  { value: "archived", label: "Archived" },
-];
+const STATUS_OPTIONS: OpportunityStatus[] = ["draft", "scheduled", "open", "closed", "archived"];
 
-const STATUS_BADGE_VARIANT: Record<OpportunityStatus, "default" | "secondary" | "outline"> = {
-  open: "default",
-  draft: "outline",
-  scheduled: "secondary",
-  closed: "secondary",
-  archived: "outline",
+const STATUS_TONE: Record<OpportunityStatus, string> = {
+  open: "bg-[#f0fdf4] text-[#15803d] ring-[#bbf7d0]",
+  scheduled: "bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe]",
+  draft: "bg-[#fffbeb] text-[#b45309] ring-[#fde68a]",
+  closed: "bg-muted text-muted-foreground ring-border",
+  archived: "bg-muted text-muted-foreground ring-border",
 };
 
-export function OpportunitiesGrid({
-  opportunities,
-}: {
-  opportunities: OpportunityWithCounts[];
-}) {
-  const csvRows = opportunities.map((o) => ({
+type View = "all" | "open" | "draft" | "scheduled" | "past";
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: "open", label: "Open" },
+  { id: "draft", label: "Drafts" },
+  { id: "scheduled", label: "Scheduled" },
+  { id: "past", label: "Past & closed" },
+  { id: "all", label: "All" },
+];
+
+export function OpportunitiesGrid({ opportunities }: { opportunities: OpportunityWithCounts[] }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const initial = (VIEWS.some((v) => v.id === params.get("view")) ? params.get("view") : "open") as View;
+  const [view, setView] = useState<View>(initial);
+
+  const counts = useMemo(() => {
+// eslint-disable-next-line react-hooks/purity -- clock read only decides "is this past yet"; a stale read costs a re-render, never a wrong write
+    const now = Date.now();
+    return {
+      all: opportunities.length,
+      open: opportunities.filter((o) => o.status === "open").length,
+      draft: opportunities.filter((o) => o.status === "draft").length,
+      scheduled: opportunities.filter((o) => o.status === "scheduled").length,
+      past: opportunities.filter(
+        (o) => o.status === "closed" || o.status === "archived" || new Date(o.endsAt).getTime() < now,
+      ).length,
+    } as Record<View, number>;
+  }, [opportunities]);
+
+  const shown = useMemo(() => {
+// eslint-disable-next-line react-hooks/purity -- clock read only decides "is this past yet"; a stale read costs a re-render, never a wrong write
+    const now = Date.now();
+    return opportunities.filter((o) => {
+      if (view === "all") return true;
+      if (view === "past") return o.status === "closed" || o.status === "archived" || new Date(o.endsAt).getTime() < now;
+      return o.status === view;
+    });
+  }, [opportunities, view]);
+
+  const csvRows = shown.map((o) => ({
     title: o.title,
     date: format(new Date(o.startsAt), "yyyy-MM-dd"),
     startsAt: o.startsAt,
     endsAt: o.endsAt,
     location: o.location,
     capacity: o.capacity,
-    hoursValue: o.hoursValue,
+    hoursValue: roundUpHours(o.hoursValue),
     status: o.status,
     confirmed: o.confirmedCount,
     waitlist: o.waitlistCount,
@@ -74,74 +88,93 @@ export function OpportunitiesGrid({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-medium text-foreground">
-            Opportunities
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {opportunities.length} total · click any cell to edit
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ExportCsvButton
-            rows={csvRows}
-            filename={`asb-opportunities-${todayStamp()}.csv`}
-          />
-          <NewOpportunityDialog />
-        </div>
+      <PageHeader
+        title="Opportunities"
+        subtitle={`${counts.open} open · ${counts.draft} in drafts · ${counts.scheduled} scheduled`}
+        actions={
+          <>
+            <ExportCsvButton rows={csvRows} filename={`asb-opportunities-${todayStamp()}.csv`} />
+            <NewOpportunityDialog />
+          </>
+        }
+      />
+
+      {/* Drafts get a real home. Before this they existed only as a status
+          value in a dropdown, which meant "where's the thing I saved?" had no
+          answer that wasn't "scroll and look". */}
+      <div className="flex flex-wrap items-center gap-0.5 self-start rounded-lg bg-muted p-0.5">
+        {VIEWS.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            onClick={() => {
+              setView(v.id);
+              router.replace(v.id === "open" ? "/admin/opportunities" : `/admin/opportunities?view=${v.id}`, { scroll: false });
+            }}
+            className={cn(
+              "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+              view === v.id ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {v.label}
+            <span className="ml-1.5 font-mono tabular-nums opacity-60">{counts[v.id]}</span>
+          </button>
+        ))}
       </div>
 
-      <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/40">
-              <TableHead className="w-6"></TableHead>
-              <TableHead className="min-w-48">Title</TableHead>
-              <TableHead>Date</TableHead>
-              <TableHead>Time</TableHead>
-              <TableHead className="min-w-36">Location</TableHead>
-              <TableHead>
-                <span className="inline-flex items-center gap-1">
-                  Capacity
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger>
-                        <InfoIcon className="size-3.5 text-muted-foreground" />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        Lowering capacity instantly re-derives who&apos;s
-                        confirmed vs. waitlisted — the waitlist auto-promotes
-                        by design.
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </span>
-              </TableHead>
-              <TableHead>Hours</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Confirmed</TableHead>
-              <TableHead>Waitlist</TableHead>
-              <TableHead className="w-10"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {opportunities.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={10} className="py-8 text-center text-muted-foreground">
-                  No opportunities yet. Create one to get started.
-                </TableCell>
-              </TableRow>
-            )}
-            {opportunities.map((o) => (
-              <OpportunityRow
-                key={`${o.id}:${o.title}:${o.location}:${o.capacity}:${o.hoursValue}:${o.status}:${o.color}`}
-                opportunity={o}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      {shown.length === 0 ? (
+        <EmptyState
+          title={view === "draft" ? "No drafts." : "Nothing here."}
+          hint={
+            view === "draft"
+              ? "Anything you save as a draft lands here — invisible to students until you open it."
+              : "Create an opportunity, or switch tabs."
+          }
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-xl ring-1 ring-border">
+          <table className="w-full min-w-[980px] border-collapse text-sm">
+            <thead>
+              <tr className="bg-muted/40 text-xs text-muted-foreground">
+                <th className="w-8 px-3 py-2" />
+                <th className="min-w-56 px-3 py-2 text-left font-medium">Title</th>
+                <th className="w-28 px-3 py-2 text-left font-medium">Date</th>
+                <th className="w-32 px-3 py-2 text-left font-medium">Time</th>
+                <th className="min-w-36 px-3 py-2 text-left font-medium">Location</th>
+                <th className="w-24 px-3 py-2 text-left font-medium">
+                  <span className="inline-flex items-center gap-1">
+                    Capacity
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger>
+                          <InfoIcon className="size-3.5" />
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          Lowering capacity instantly re-derives who&apos;s confirmed vs. waitlisted —
+                          the waitlist auto-promotes by design.
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  </span>
+                </th>
+                <th className="w-20 px-3 py-2 text-left font-medium">Hours</th>
+                <th className="w-32 px-3 py-2 text-left font-medium">Status</th>
+                <th className="w-24 px-3 py-2 text-left font-medium">Filled</th>
+                <th className="w-20 px-3 py-2 text-left font-medium">Waitlist</th>
+                <th className="w-20 px-3 py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((o) => (
+                <OpportunityRow
+                  key={`${o.id}:${o.title}:${o.location}:${o.capacity}:${o.hoursValue}:${o.status}:${o.color}`}
+                  opportunity={o}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
@@ -150,9 +183,7 @@ function OpportunityRow({ opportunity }: { opportunity: OpportunityWithCounts })
   const [pending, startTransition] = useTransition();
 
   function commit(
-    patch: Partial<
-      Pick<OpportunityWithCounts, "title" | "location" | "capacity" | "hoursValue" | "status" | "color">
-    >,
+    patch: Partial<Pick<OpportunityWithCounts, "title" | "location" | "capacity" | "hoursValue" | "status" | "color">>,
     opts?: { announce?: string },
   ) {
     startTransition(async () => {
@@ -165,50 +196,65 @@ function OpportunityRow({ opportunity }: { opportunity: OpportunityWithCounts })
     });
   }
 
+  // Inline fields carry their own affordance: transparent until you hover,
+  // then they look like inputs. That's what the removed "click any cell to
+  // edit" caption was standing in for — a caption is a worse solution to a
+  // discoverability problem than making the thing look clickable.
+  const inlineClass =
+    "h-7 border-transparent bg-transparent px-1.5 hover:border-input focus-visible:bg-background";
+
   return (
-    <TableRow className={cn(pending && "opacity-60")}>
-      <TableCell>
-        <span
-          className="block size-2.5 rounded-full"
-          style={{ backgroundColor: opportunity.color }}
-          aria-hidden
-        />
-      </TableCell>
-      <TableCell>
+    <tr className={cn("border-t border-border", pending && "opacity-60")}>
+      <td className="px-3 py-1.5">
+        <Popover>
+          <PopoverTrigger
+            render={
+              <button
+                type="button"
+                className="flex size-6 items-center justify-center rounded-md hover:bg-muted"
+                aria-label={`Change colour for ${opportunity.title}`}
+              />
+            }
+          >
+            <span className="size-3 rounded-full ring-1 ring-inset ring-foreground/10" style={{ backgroundColor: opportunity.color }} />
+          </PopoverTrigger>
+          <PopoverContent className="w-auto p-2">
+            <ColorSwatches value={opportunity.color} onChange={(c) => commit({ color: c }, { announce: "Colour updated" })} />
+          </PopoverContent>
+        </Popover>
+      </td>
+      <td className="px-3 py-1.5">
         <Input
           defaultValue={opportunity.title}
-          className="h-7 border-transparent bg-transparent px-1.5 hover:border-input focus-visible:bg-background"
+          className={inlineClass}
           onBlur={(e) => {
             const v = e.target.value.trim();
             if (v && v !== opportunity.title) commit({ title: v });
             else if (!v) e.target.value = opportunity.title;
           }}
         />
-      </TableCell>
-      <TableCell className="text-muted-foreground">
-        {format(new Date(opportunity.startsAt), "MMM d, yyyy")}
-      </TableCell>
-      <TableCell className="text-muted-foreground">
-        {format(new Date(opportunity.startsAt), "h:mm a")}–
-        {format(new Date(opportunity.endsAt), "h:mm a")}
-      </TableCell>
-      <TableCell>
+      </td>
+      <td className="px-3 py-1.5 text-muted-foreground">{format(new Date(opportunity.startsAt), "MMM d, yyyy")}</td>
+      <td className="px-3 py-1.5 text-muted-foreground">
+        {format(new Date(opportunity.startsAt), "h:mm a")}–{format(new Date(opportunity.endsAt), "h:mm a")}
+      </td>
+      <td className="px-3 py-1.5">
         <Input
           defaultValue={opportunity.location}
-          className="h-7 border-transparent bg-transparent px-1.5 hover:border-input focus-visible:bg-background"
+          className={inlineClass}
           onBlur={(e) => {
             const v = e.target.value.trim();
             if (v && v !== opportunity.location) commit({ location: v });
             else if (!v) e.target.value = opportunity.location;
           }}
         />
-      </TableCell>
-      <TableCell>
+      </td>
+      <td className="px-3 py-1.5">
         <Input
           type="number"
           min={0}
           defaultValue={opportunity.capacity}
-          className="h-7 w-16 border-transparent bg-transparent px-1.5 hover:border-input focus-visible:bg-background"
+          className={cn(inlineClass, "w-16")}
           onBlur={(e) => {
             const v = Number(e.target.value);
             if (Number.isFinite(v) && v >= 0 && v !== opportunity.capacity) {
@@ -219,111 +265,60 @@ function OpportunityRow({ opportunity }: { opportunity: OpportunityWithCounts })
             }
           }}
         />
-      </TableCell>
-      <TableCell>
+      </td>
+      <td className="px-3 py-1.5">
         <Input
           type="number"
           min={0}
-          step={0.5}
-          defaultValue={opportunity.hoursValue}
-          className="h-7 w-16 border-transparent bg-transparent px-1.5 hover:border-input focus-visible:bg-background"
+          step={1}
+          defaultValue={roundUpHours(opportunity.hoursValue)}
+          className={cn(inlineClass, "w-14")}
           onBlur={(e) => {
             const v = Number(e.target.value);
             if (Number.isFinite(v) && v >= 0 && v !== opportunity.hoursValue) {
               commit({ hoursValue: v });
             } else if (!Number.isFinite(v) || v < 0) {
-              e.target.value = String(opportunity.hoursValue);
+              e.target.value = String(roundUpHours(opportunity.hoursValue));
               toast.error("Hours value must be zero or more.");
             }
           }}
         />
-      </TableCell>
-      <TableCell>
+      </td>
+      <td className="px-3 py-1.5">
         <Select
           defaultValue={opportunity.status}
-          onValueChange={(v) =>
-            commit(
-              { status: v as OpportunityStatus },
-              { announce: `Status set to ${v}` },
-            )
-          }
+          onValueChange={(v) => commit({ status: v as OpportunityStatus }, { announce: `Status set to ${STATUS_LABEL[v as OpportunityStatus]}` })}
         >
-          <SelectTrigger size="sm" className="h-7 w-28">
+          <SelectTrigger size="sm" className="h-7 w-28 border-transparent bg-transparent hover:border-input">
             <SelectValue>
-              <Badge variant={STATUS_BADGE_VARIANT[opportunity.status]} className="capitalize">
-                {opportunity.status}
-              </Badge>
+              <span
+                className={cn(
+                  "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium leading-4 ring-1 ring-inset",
+                  STATUS_TONE[opportunity.status],
+                )}
+              >
+                {STATUS_LABEL[opportunity.status]}
+              </span>
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {STATUS_OPTIONS.map((s) => (
-              <SelectItem key={s.value} value={s.value}>
-                {s.label}
+              <SelectItem key={s} value={s}>
+                {STATUS_LABEL[s]}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-      </TableCell>
-      <TableCell className="text-muted-foreground">
+      </td>
+      <td className="px-3 py-1.5 font-mono text-xs tabular-nums text-muted-foreground">
         {opportunity.confirmedCount}/{opportunity.capacity}
-      </TableCell>
-      <TableCell className="text-muted-foreground">
+      </td>
+      <td className="px-3 py-1.5 font-mono text-xs tabular-nums text-muted-foreground">
         {opportunity.waitlistCount > 0 ? opportunity.waitlistCount : "—"}
-      </TableCell>
-      <TableCell>
-        <div className="flex items-center gap-1">
-          <ColorPicker
-            value={opportunity.color}
-            onChange={(c) => commit({ color: c }, { announce: "Color updated" })}
-          />
-          <DeleteOpportunityDialog opportunityId={opportunity.id} title={opportunity.title} />
-        </div>
-      </TableCell>
-    </TableRow>
-  );
-}
-
-function ColorPicker({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (color: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            className="flex size-6 items-center justify-center rounded-md hover:bg-muted"
-            aria-label="Change color"
-          />
-        }
-      >
-        <span className="size-3.5 rounded-full ring-1 ring-foreground/10" style={{ backgroundColor: value }} />
-      </PopoverTrigger>
-      <PopoverContent className="w-auto p-2">
-        <div className="flex gap-1.5">
-          {OPPORTUNITY_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-label={c}
-              onClick={() => {
-                onChange(c);
-                setOpen(false);
-              }}
-              className={cn(
-                "size-6 rounded-full ring-offset-2 ring-offset-popover transition-shadow",
-                value === c ? "ring-2 ring-foreground" : "hover:ring-2 hover:ring-border",
-              )}
-              style={{ backgroundColor: c }}
-            />
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover>
+      </td>
+      <td className="px-3 py-1.5">
+        <DeleteOpportunityDialog opportunityId={opportunity.id} title={opportunity.title} />
+      </td>
+    </tr>
   );
 }

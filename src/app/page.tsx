@@ -1,48 +1,38 @@
-import { Container } from "@/components/shell/container";
-import { OpportunityCard } from "@/components/cards/opportunity-card";
-import { LeaderboardPanel } from "@/components/student/leaderboard-panel";
+import Link from "next/link";
+import { Wide, PageHeader } from "@/components/shell/page-header";
+import { OpportunityBoard } from "@/components/cards/opportunity-board";
+import { Button } from "@/components/ui/button";
 import { db } from "@/lib/data";
 import { getSession } from "@/lib/auth";
+import type { ResolvedSignup } from "@/lib/types";
 
 export default async function Home() {
-  const [opportunities, leaderboard, session] = await Promise.all([
-    db.listOpportunities(),
-    db.leaderboard(),
-    getSession(),
-  ]);
+  const [opportunities, session] = await Promise.all([db.listOpportunities(), getSession()]);
 
   // Only the signed-in student's own signups — never another student's.
   const mySignups = session ? await db.listSignupsForStudent(session.email) : [];
-  const mySignupByOpportunity = new Map(mySignups.map((s) => [s.opportunityId, s]));
+  const byOpportunity: Record<string, ResolvedSignup> = {};
+  for (const s of mySignups) byOpportunity[s.opportunityId] = s;
 
   return (
-    <Container className="grid gap-8 py-10 lg:grid-cols-[1fr_280px] lg:items-start">
-      <div className="flex flex-col gap-5">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Opportunities</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Sign up for ASB volunteer shifts and events. Tap a card for details.
-          </p>
-        </div>
-
-        {opportunities.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No opportunities posted yet — check back soon.</p>
-        ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {opportunities.map((opportunity) => (
-              <OpportunityCard
-                key={opportunity.id}
-                opportunity={opportunity}
-                hasSession={!!session}
-                existingSignup={mySignupByOpportunity.get(opportunity.id) ?? null}
-                returnTo="/"
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      <LeaderboardPanel leaderboard={leaderboard} />
-    </Container>
+    <Wide className="flex flex-col gap-5">
+      <PageHeader
+        title="Opportunities"
+        subtitle="Sign up for ASB volunteer shifts and events. Hours land after an adult confirms you were there."
+        actions={
+          session?.isStaff ? (
+            <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/admin/opportunities" />}>
+              Manage
+            </Button>
+          ) : null
+        }
+      />
+      <OpportunityBoard
+        opportunities={opportunities}
+        mySignupIds={mySignups.map((s) => s.opportunityId)}
+        mySignups={byOpportunity}
+        hasSession={!!session}
+      />
+    </Wide>
   );
 }

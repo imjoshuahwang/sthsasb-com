@@ -1,16 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
+import { requireStaff } from "@/lib/auth";
 import type { ActionResult } from "@/app/admin/actions";
 import type { HoursEntry } from "@/lib/types";
-
-async function requireAdmin() {
-  const session = await getSession();
-  if (!session?.isAdmin) throw new Error("Not signed in as an admin.");
-  return session;
-}
 
 export async function adjustHoursAction(
   studentEmail: string,
@@ -19,7 +13,7 @@ export async function adjustHoursAction(
   note: string,
 ): Promise<ActionResult<HoursEntry>> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     if (!Number.isFinite(hours) || hours === 0) {
       return { ok: false, error: "Enter a non-zero number of hours." };
     }

@@ -1,68 +1,133 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { format } from "date-fns";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import type { AuditEvent } from "@/lib/types";
+import { Search } from "lucide-react";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
+import { EmptyState } from "@/components/shell/empty-state";
 import { todayStamp } from "@/components/admin/csv";
+import { ACTION_LABEL, AUDIT_CATEGORIES, type AuditKind } from "@/lib/audit";
+import { bestScore } from "@/lib/search";
+import { cn } from "@/lib/utils";
+import type { AuditEvent } from "@/lib/types";
 
-export function AuditTable({ events }: { events: AuditEvent[] }) {
-  const csvRows = events.map((e) => ({
-    time: e.at,
-    actor: e.actor,
-    action: e.action,
-    entity: e.entity,
-    detail: e.detail,
-  }));
+type Row = AuditEvent & { kind: AuditKind };
+
+/**
+ * The audit log, split by kind.
+ *
+ * As one undifferentiated stream it was technically complete and practically
+ * unusable — "who gave that student four hours" and "who changed the capacity
+ * on Club Rush" scrolled past each other in the same column. The categories
+ * are the questions people actually arrive with; each one carries a line
+ * saying what it covers, so picking the right tab doesn't require guessing.
+ */
+export function AuditTable({ events, initialKind }: { events: Row[]; initialKind: string }) {
+  const [kind, setKind] = useState<AuditKind | "all">(
+    AUDIT_CATEGORIES.some((c) => c.id === initialKind) ? (initialKind as AuditKind) : "all",
+  );
+  const [query, setQuery] = useState("");
+
+  const counts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const e of events) map.set(e.kind, (map.get(e.kind) ?? 0) + 1);
+    return map;
+  }, [events]);
+
+  const shown = useMemo(
+    () =>
+      events.filter((e) => {
+        if (kind !== "all" && e.kind !== kind) return false;
+        if (query.trim() && bestScore([e.detail, e.actor, e.action], query.trim()) < 0.45) return false;
+        return true;
+      }),
+    [events, kind, query],
+  );
+
+  const active = AUDIT_CATEGORIES.find((c) => c.id === kind);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-medium text-foreground">Audit log</h2>
-          <p className="text-sm text-muted-foreground">
-            Every manual change, newest first — the accountability trail.
-          </p>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-0.5 rounded-lg bg-muted p-0.5">
+          <button
+            type="button"
+            onClick={() => setKind("all")}
+            className={cn(
+              "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+              kind === "all" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            Everything <span className="ml-1 font-mono tabular-nums opacity-60">{events.length}</span>
+          </button>
+          {AUDIT_CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setKind(c.id)}
+              className={cn(
+                "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                kind === c.id ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {c.label} <span className="ml-1 font-mono tabular-nums opacity-60">{counts.get(c.id) ?? 0}</span>
+            </button>
+          ))}
         </div>
-        <ExportCsvButton rows={csvRows} filename={`asb-audit-${todayStamp()}.csv`} />
+
+        <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-border focus-within:ring-foreground/25 sm:max-w-xs">
+          <Search className="size-4 shrink-0 text-muted-foreground" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Find a name or a change"
+            className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          />
+        </label>
+
+        <ExportCsvButton
+          rows={shown.map((e) => ({ time: e.at, kind: e.kind, actor: e.actor, action: e.action, detail: e.detail }))}
+          filename={`asb-audit-${kind}-${todayStamp()}.csv`}
+        />
       </div>
 
-      <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/40">
-              <TableHead className="min-w-40">Time</TableHead>
-              <TableHead className="min-w-48">Actor</TableHead>
-              <TableHead>Detail</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {events.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={3} className="py-8 text-center text-muted-foreground">
-                  No activity yet.
-                </TableCell>
-              </TableRow>
-            )}
-            {events.map((e) => (
-              <TableRow key={e.id}>
-                <TableCell className="text-muted-foreground">
-                  {format(new Date(e.at), "MMM d, yyyy h:mm:ss a")}
-                </TableCell>
-                <TableCell className="text-muted-foreground">{e.actor}</TableCell>
-                <TableCell className="whitespace-normal">{e.detail}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      {active && <p className="text-xs text-muted-foreground">{active.blurb}</p>}
+
+      {shown.length === 0 ? (
+        <EmptyState
+          title="Nothing logged here yet."
+          hint="Entries appear the moment somebody changes something — this list is written, never edited."
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-xl ring-1 ring-border">
+          <table className="w-full min-w-[720px] border-collapse text-sm">
+            <thead>
+              <tr className="bg-muted/40 text-xs text-muted-foreground">
+                <th className="w-44 px-3 py-2 text-left font-medium">When</th>
+                <th className="w-32 px-3 py-2 text-left font-medium">What</th>
+                <th className="w-52 px-3 py-2 text-left font-medium">Who</th>
+                <th className="px-3 py-2 text-left font-medium">Detail</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((e) => (
+                <tr key={e.id} className="border-t border-border">
+                  <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">
+                    {format(new Date(e.at), "MMM d, yyyy h:mm a")}
+                  </td>
+                  <td className="px-3 py-2">
+                    <span className="rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[11px] font-medium text-foreground">
+                      {ACTION_LABEL[e.action] ?? e.action}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{e.actor}</td>
+                  <td className="px-3 py-2 text-foreground">{e.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

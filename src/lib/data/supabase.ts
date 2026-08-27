@@ -17,6 +17,7 @@ import type {
   OpportunityStatus, OpportunityWithCounts, ResolvedSignup, SignupState,
 } from "../types";
 import type { DataAPI } from "./index";
+import { roundUpHours } from "../hours";
 
 // ---------------------------------------------------------------------------
 // Client (lazy singleton)
@@ -365,7 +366,8 @@ export const supabaseDb: DataAPI = {
       const { error: insErr } = await sb.from("hours_entries").insert({
         student_email: su.student_email, student_name: su.student_name,
         signup_id: signupId, opportunity_id: opportunity.id, opportunity_title: opportunity.title,
-        hours: opportunity.hoursValue, source: "attendance", created_by: actor,
+        // Same whole-hour rule as the mock backend (see lib/hours.ts).
+        hours: roundUpHours(opportunity.hoursValue), source: "attendance", created_by: actor,
       });
       if (insErr) throw new Error(`hours_entries insert failed: ${insErr.message}`);
     } else if (!attended && existingHours) {
@@ -374,7 +376,7 @@ export const supabaseDb: DataAPI = {
     }
 
     await logAudit(sb, actor, "signup.attendance", "signup", signupId,
-      `${su.student_name}: ${attended ? `attended (+${opportunity?.hoursValue ?? 0}h)` : "marked not attended"}`);
+      `${su.student_name}: ${attended ? `attended (+${roundUpHours(opportunity?.hoursValue ?? 0)}h)` : "marked not attended"}`);
   },
 
   async listStudents() {
@@ -440,7 +442,7 @@ export const supabaseDb: DataAPI = {
     const avg = ranked.length ? ranked.reduce((t, r) => t + r.hours, 0) / ranked.length : 0;
     const lb: Leaderboard = {
       topEarner: ranked[0] ? { displayName: disp(ranked[0].name), hours: ranked[0].hours } : null,
-      classAverage: Math.round(avg * 10) / 10,
+      classAverage: roundUpHours(avg),
       top: ranked.slice(0, 5).map((r) => ({ displayName: disp(r.name), hours: r.hours })),
     };
     return lb;

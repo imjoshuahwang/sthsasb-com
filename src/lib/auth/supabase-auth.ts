@@ -55,7 +55,10 @@ export async function getSupabaseSession(): Promise<SessionUser | null> {
   if (!email) return null;
 
   const admin = isAdmin(email);
-  if (!admin && !email.endsWith(`@${allowedStudentDomain()}`)) {
+  const student = email.endsWith(`@${allowedStudentDomain()}`);
+  const staffDomain = process.env.STAFF_DOMAIN ?? "esuhsd.org";
+  const staff = admin || (!student && email.endsWith(`@${staffDomain}`));
+  if (!admin && !student && !staff) {
     // District-domain enforcement. The dev-only mock cookie (index.ts)
     // intentionally skips this check; real Google sign-in must not.
     return null;
@@ -67,5 +70,11 @@ export async function getSupabaseSession(): Promise<SessionUser | null> {
     (typeof meta?.name === "string" && meta.name) ||
     email;
 
-  return { email, name, isAdmin: admin };
+  return {
+    email,
+    name,
+    role: admin ? "admin" : staff ? "staff" : "student",
+    isAdmin: admin,
+    isStaff: admin || staff,
+  };
 }

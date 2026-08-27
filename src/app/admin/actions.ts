@@ -2,19 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { db } from "@/lib/data";
+import { MAX_OCCURRENCES, expandOccurrences } from "@/lib/recurrence";
 import type { Opportunity, OpportunityStatus } from "@/lib/types";
 
 export type ActionResult<T = void> =
   | { ok: true; data: T }
   | { ok: false; error: string };
 
-async function requireAdmin() {
-  const session = await getSession();
-  if (!session?.isAdmin) throw new Error("Not signed in as an admin.");
-  return session;
-}
+// Every /admin mutation gates on staff, not on the two hard-coded admin
+// addresses: an advisor chaperoning a game has to be able to mark attendance,
+// and the alternative is texting Mr. Pham a list of names — the workflow this
+// site exists to delete. The guard itself lives in lib/auth so it isn't
+// exported from a "use server" module, where it would become a callable
+// server action.
+const requireAdmin = requireStaff;
 
 const patchSchema = z.object({
   title: z.string().min(1).optional(),
@@ -52,11 +55,16 @@ const createSchema = z.object({
   color: z.string().min(1),
   status: z.enum(["draft", "scheduled", "open"]),
   publishAt: z.string().nullable().optional(),
+  // Repeat-weekly. One form, N opportunities: Mr. Pham's after-school help
+  // runs three days a week for a semester, and filing that by hand is 45
+  // identical forms nobody is going to fill in.
+  repeatWeekdays: z.array(z.number().int().min(0).max(6)).optional(),
+  repeatUntil: z.string().optional().nullable(),
 });
 
 export async function createOpportunityAction(
   input: z.infer<typeof createSchema>,
-): Promise<ActionResult<Opportunity>> {
+): Promise<ActionResult<Opportunity> & { count?: number }> {
   try {
     const session = await requireAdmin();
     const parsed = createSchema.parse(input);
@@ -65,12 +73,10 @@ export async function createOpportunityAction(
     if (new Date(endsAtIso) <= new Date(startsAtIso)) {
       return { ok: false, error: "End time must be after the start time." };
     }
-    const created = await db.createOpportunity({
+    const base = {
       title: parsed.title,
       description: parsed.description,
       location: parsed.location,
-      startsAt: startsAtIso,
-      endsAt: endsAtIso,
       capacity: parsed.capacity,
       hoursValue: parsed.hoursValue,
       color: parsed.color,
@@ -80,10 +86,29 @@ export async function createOpportunityAction(
         : null,
       imageUrl: null,
       createdBy: session.email,
-    });
+    };
+
+    const occurrences = expandOccurrences(
+      startsAtIso,
+      endsAtIso,
+      parsed.repeatWeekdays ?? [],
+      parsed.repeatUntil ?? null,
+    );
+    if (occurrences.length > MAX_OCCURRENCES) {
+      return { ok: false, error: `That repeats ${occurrences.length} times. Shorten the end date — ${MAX_OCCURRENCES} is the cap.` };
+    }
+
+    let created = await db.createOpportunity({ ...base, startsAt: occurrences[0].startsAt, endsAt: occurrences[0].endsAt });
+    for (const occ of occurrences.slice(1)) {
+      created = await db.createOpportunity({ ...base, startsAt: occ.startsAt, endsAt: occ.endsAt });
+    }
+
     revalidatePath("/admin");
+    revalidatePath("/admin/opportunities");
+    revalidatePath("/admin/calendar");
+    revalidatePath("/");
     revalidatePath("/admin/audit");
-    return { ok: true, data: created };
+    return { ok: true, data: created, count: occurrences.length };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Failed to create opportunity." };
   }
@@ -100,3 +125,4 @@ export async function deleteOpportunityAction(id: string): Promise<ActionResult>
     return { ok: false, error: e instanceof Error ? e.message : "Failed to delete opportunity." };
   }
 }
+

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
-import { NavBar } from "@/components/shell/nav-bar";
+import { AppShell } from "@/components/shell/app-shell";
 import "./globals.css";
 
 const inter = Inter({
@@ -12,15 +12,14 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Santa Teresa ASB",
   description:
-    "Signup and volunteer-hours site for Santa Teresa High School ASB.",
+    "Signups, volunteer hours and ASB operations for Santa Teresa High School.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">
-        <NavBar />
-        <main className="flex-1">{children}</main>
+      <body className="min-h-full">
+        <AppShell>{children}</AppShell>
         <Toaster />
       </body>
     </html>

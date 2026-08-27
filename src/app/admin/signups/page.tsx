@@ -1,3 +1,4 @@
+import { Wide, PageHeader } from "@/components/shell/page-header";
 import { db } from "@/lib/data";
 import { SignupsView } from "@/components/admin/signups-view";
 
@@ -14,10 +15,16 @@ export default async function AdminSignupsPage({
   const selectedOpportunity = opportunities.find((o) => o.id === selectedId) ?? null;
 
   return (
-    <SignupsView
-      opportunities={opportunities}
-      selectedOpportunity={selectedOpportunity}
-      roster={roster}
-    />
+    <Wide className="flex flex-col gap-5">
+      <PageHeader
+        title="Signups"
+        subtitle="One event's roster at a time — confirmed, waitlisted, and who was actually there."
+      />
+      <SignupsView
+        opportunities={opportunities}
+        selectedOpportunity={selectedOpportunity}
+        roster={roster}
+      />
+    </Wide>
   );
 }
