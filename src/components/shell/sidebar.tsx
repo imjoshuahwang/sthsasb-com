@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronsLeft, Menu, Search, X } from "lucide-react";
+import { ChevronsLeft, LoaderCircle, Menu, Search, X } from "lucide-react";
 import { NAV_ICONS } from "@/components/shell/icons";
 import { SECTION_LABELS, type NavItem } from "@/lib/nav";
 import { cn } from "@/lib/utils";
@@ -125,7 +125,7 @@ export function Sidebar({ items, session, defaultCollapsed }: SidebarProps) {
                       className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-foreground"
                     />
                   )}
-                  {Icon ? <Icon className="size-4 shrink-0" /> : null}
+                  <NavIcon Icon={Icon} />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </Link>
               );
@@ -207,6 +207,25 @@ export function Sidebar({ items, session, defaultCollapsed }: SidebarProps) {
       </AnimatePresence>
     </>
   );
+}
+
+/**
+ * The icon slot, which turns into a spinner while its own link is loading.
+ *
+ * Every page here reads the session cookie, so every route is dynamic and none
+ * of them can be fully prefetched — the click always waits on a server render.
+ * Locally that's 30-100ms and you'd never notice; against a real database over
+ * school wifi it is long enough that a second click feels like the right move,
+ * and the second click is what produces the double-submit.
+ *
+ * `useLinkStatus` comes from `next/link`, not `next/navigation`, and only
+ * reports on the `<Link>` it is rendered inside — which is exactly what we
+ * want. The one you clicked spins; the other eleven sit still.
+ */
+function NavIcon({ Icon }: { Icon?: React.ComponentType<{ className?: string }> }) {
+  const { pending } = useLinkStatus();
+  if (pending) return <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />;
+  return Icon ? <Icon className="size-4 shrink-0" /> : null;
 }
 
 function groupBySection(items: NavItem[]): [NavItem["section"], NavItem[]][] {

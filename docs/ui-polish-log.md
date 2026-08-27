@@ -18,6 +18,7 @@ signed in as `phamma@esuhsd.org` (admin) and a student.
 | 5 | A dead link and a thrown error both dump you on Next's stock screen | **done** | `/admin/nope` renders the app's own 404 with two ways out; a probe route that throws renders the error screen with a retry and a reference number, HTTP 500 |
 | 6 | "Today" says "everything is signed off" when nothing ran | **done** | Three states verified live: "nothing was scheduled · 4 older still waiting", "4 still to check off", "everything on this day is signed off · 4 older still waiting" |
 | 7 | Keyboard focus on the eight search boxes is almost invisible | **done** | Rest-to-focus contrast measured 1.4:1 before, 7.1:1 after; ring thickness 1px → 2px |
+| 8 | Clicking a nav item gives no sign anything happened | **done** | Clicked "Audit" and sampled the rail every 10ms: exactly one spinner, on that link, zero at rest |
 
 ## 1 — Horizontal scroll on phones
 
@@ -169,3 +170,22 @@ console.
 **Evidence.** Tabbed there with real key presses (not programmatic focus, which
 does not always trigger `:focus-visible`), read the computed box-shadow —
 `0 0 0 2px oklab(… / 0.7)` — and screenshotted the focused field.
+
+## 8 — Telling you the click landed
+
+**What was wrong.** Click "Roster" and nothing happens until the page arrives.
+No highlight moves, no spinner, nothing. Locally the server render is 30-100ms
+so you'd never notice — but every page here reads the session cookie, which
+makes every route dynamic, which means none of them can be fully prefetched and
+the click always waits on a real round trip. Against a database over school wifi
+that is long enough that clicking again feels like the right move, and the
+second click is what produces the double navigation.
+
+**The fix.** The nav item's icon becomes a spinner while its own link is
+loading. `useLinkStatus` — from `next/link`, not `next/navigation` — reports the
+pending state of the `<Link>` it is rendered inside, so the item you clicked
+spins and the other eleven sit still. No layout shift: the spinner is the same
+16px box the icon was.
+
+**Evidence.** Clicked "Audit" and sampled the rail every 10ms across the
+navigation: peak of exactly one spinner, on the Audit link, and zero at rest.
