@@ -12,6 +12,7 @@ import { createGroupAction } from "@/app/admin/ops-actions";
 import { bestScore, describeFacets, parseQuery } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import type { OfficerRole } from "@/lib/types";
+import { STICKY_HEAD, TABLE_SCROLLER } from "@/components/admin/table-shell";
 
 /** Three no-shows in a semester is a conversation, not a punishment — this is the line, not a big deal made of it. */
 const NO_SHOW_FLAG = 3;
@@ -209,10 +210,10 @@ export function RosterTable({
       {shown.length === 0 ? (
         <EmptyState title="Nobody matches that." hint="Try fewer words, or clear the filter chips — they stack with the search." />
       ) : (
-        <div className="relative overflow-x-auto rounded-xl ring-1 ring-border">
-          <table className="w-full min-w-[860px] border-collapse text-sm">
+        <div className={TABLE_SCROLLER}>
+          <table className={cn("w-full min-w-[860px] border-collapse text-sm", STICKY_HEAD)}>
             <thead>
-              <tr className="bg-muted/40 text-xs">
+              <tr className="text-xs">
                 {header("name", "Student")}
                 {header("grade", "Grade", "w-20")}
                 <th className="w-24 px-3 py-2 text-left font-medium text-muted-foreground">Period</th>

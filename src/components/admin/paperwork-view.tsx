@@ -11,6 +11,7 @@ import { bestScore } from "@/lib/search";
 import { buildClubStandings, requestVerdict, standingFor, type RequestVerdict } from "@/lib/clubs";
 import { cn } from "@/lib/utils";
 import type { ClubSubmission, MeetingRecord, PaperworkItem, PaperworkKind, PaperworkStatus } from "@/lib/types";
+import { STICKY_HEAD, TABLE_SCROLLER } from "@/components/admin/table-shell";
 
 const KINDS: { id: PaperworkKind | "all"; label: string }[] = [
   { id: "all", label: "Everything" },
@@ -198,10 +199,10 @@ export function PaperworkView({
         {shown.length === 0 ? (
           <EmptyState title="Nothing matches." hint="Clear the filters, or search by club name." />
         ) : (
-          <div className="relative overflow-x-auto rounded-xl ring-1 ring-border">
-            <table className="w-full min-w-[760px] border-collapse text-sm">
+          <div className={TABLE_SCROLLER}>
+            <table className={cn("w-full min-w-[760px] border-collapse text-sm", STICKY_HEAD)}>
               <thead>
-                <tr className="bg-muted/40 text-xs text-muted-foreground">
+                <tr className="text-xs text-muted-foreground">
                   <th className="w-24 px-3 py-2 text-left font-medium">Status</th>
                   <th className="min-w-40 px-3 py-2 text-left font-medium">Club</th>
                   <th className="px-3 py-2 text-left font-medium">Purpose</th>

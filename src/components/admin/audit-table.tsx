@@ -10,6 +10,7 @@ import { ACTION_LABEL, AUDIT_CATEGORIES, type AuditKind } from "@/lib/audit";
 import { bestScore } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import type { AuditEvent } from "@/lib/types";
+import { STICKY_HEAD, TABLE_SCROLLER } from "@/components/admin/table-shell";
 
 type Row = AuditEvent & { kind: AuditKind };
 
@@ -99,10 +100,10 @@ export function AuditTable({ events, initialKind }: { events: Row[]; initialKind
           hint="Entries appear the moment somebody changes something — this list is written, never edited."
         />
       ) : (
-        <div className="relative overflow-x-auto rounded-xl ring-1 ring-border">
-          <table className="w-full min-w-[720px] border-collapse text-sm">
+        <div className={TABLE_SCROLLER}>
+          <table className={cn("w-full min-w-[720px] border-collapse text-sm", STICKY_HEAD)}>
             <thead>
-              <tr className="bg-muted/40 text-xs text-muted-foreground">
+              <tr className="text-xs text-muted-foreground">
                 <th className="w-44 px-3 py-2 text-left font-medium">When</th>
                 <th className="w-32 px-3 py-2 text-left font-medium">What</th>
                 <th className="w-52 px-3 py-2 text-left font-medium">Who</th>

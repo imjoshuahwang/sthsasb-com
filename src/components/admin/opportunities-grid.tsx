@@ -21,6 +21,7 @@ import { updateOpportunityAction } from "@/app/admin/actions";
 import { roundUpHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
 import type { OpportunityStatus, OpportunityWithCounts } from "@/lib/types";
+import { STICKY_HEAD, TABLE_SCROLLER } from "@/components/admin/table-shell";
 
 const STATUS_OPTIONS: OpportunityStatus[] = ["draft", "scheduled", "open", "closed", "archived"];
 
@@ -132,10 +133,10 @@ export function OpportunitiesGrid({ opportunities }: { opportunities: Opportunit
           }
         />
       ) : (
-        <div className="relative overflow-x-auto rounded-xl ring-1 ring-border">
-          <table className="w-full min-w-[980px] border-collapse text-sm">
+        <div className={TABLE_SCROLLER}>
+          <table className={cn("w-full min-w-[980px] border-collapse text-sm", STICKY_HEAD)}>
             <thead>
-              <tr className="bg-muted/40 text-xs text-muted-foreground">
+              <tr className="text-xs text-muted-foreground">
                 <th className="w-8 px-3 py-2" />
                 <th className="min-w-56 px-3 py-2 text-left font-medium">Title</th>
                 <th className="w-28 px-3 py-2 text-left font-medium">Date</th>

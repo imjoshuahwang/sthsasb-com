@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, CircleDashed, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/shell/empty-state";
 import type { ActivationState, ClubStanding } from "@/lib/clubs";
+import { STICKY_HEAD, TABLE_SCROLLER } from "@/components/admin/table-shell";
 
 /**
  * Every club, and whether it is actually cleared to spend.
@@ -53,10 +54,10 @@ export function ClubStandings({ standings }: { standings: ClubStanding[] }) {
   const rows = [...standings].sort((a, b) => rank(a) - rank(b) || a.club.localeCompare(b.club));
 
   return (
-    <div className="relative overflow-x-auto rounded-xl ring-1 ring-border">
-      <table className="w-full min-w-[720px] border-collapse text-sm">
+    <div className={TABLE_SCROLLER}>
+      <table className={cn("w-full min-w-[720px] border-collapse text-sm", STICKY_HEAD)}>
         <thead>
-          <tr className="bg-muted/40 text-xs text-muted-foreground">
+          <tr className="text-xs text-muted-foreground">
             <th className="min-w-44 px-3 py-2 text-left font-medium">Club</th>
             <th className="w-44 px-3 py-2 text-left font-medium">Activation</th>
             <th className="w-28 px-3 py-2 text-left font-medium">Info form</th>

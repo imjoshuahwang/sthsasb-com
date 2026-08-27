@@ -12,8 +12,8 @@ signed in as `phamma@esuhsd.org` (admin) and a student.
 | # | Item | State | Evidence |
 |---|------|-------|----------|
 | 1 | Horizontal scroll on phones (390px viewport → 587px document) | **done** | `document.documentElement.scrollWidth` is 390 on all 16 routes at a 390px viewport (was 587 on `/admin`, 1004 on `/admin/opportunities`) |
-| 2 | Sidebar footer: avatar overlaps the name and email | | |
-| 3 | Sidebar footer renders as a floating orphan circle on mobile | | |
+| 2 | Column headers scroll away on the long tables | **done** | Header pins at offset 0 in all five admin tables while 43-200 rows scroll under it |
+| 3 | ~~Sidebar avatar overlapping the name~~ — not ours | n/a | The dark circle in the bottom-left of every screenshot is the Next.js dev-tools badge, which does not ship to production |
 | 4 | Gatsby launcher covers table rows and card content | | |
 | 5 | Long tables lose their column headers when scrolled | | |
 | 6 | "Today" says "everything is signed off" when nothing ran | | |
@@ -42,3 +42,37 @@ so hidden labels stay inside the box they belong to.
 
 **Evidence.** Measured across all 16 routes at 390x844: every one now reports a
 390px document width. `/admin` was 587, `/admin/opportunities` was 1004.
+
+## 2 — Column headers that stay put
+
+**What was wrong.** The roster is 40 rows and the audit log is 200. Scroll past
+the fold and the header row is gone, so a bare `4` in the sixth column stops
+meaning anything — you have to scroll back to the top to remember whether that
+column is hours or signups, then find your row again.
+
+**The fix.** All five admin tables (roster, audit, paperwork, opportunities,
+club standings) now scroll inside their own box with the header pinned to the
+top of it, sharing one set of classes in `src/components/admin/table-shell.ts`.
+
+Two things had to be true for that to work. The header needed an *opaque*
+background — the old `bg-muted/40` would have let rows read through it as they
+slid underneath. And the box needed a height cap: `overflow-x: auto`, which
+these tables need because they're wider than a phone, silently forces
+`overflow-y: auto` too, and an unbounded box never scrolls, so a pinned header
+would have been pinned to something that slides away anyway. The cap is
+`100dvh - 13rem`, which leaves the page title and the filter row above it.
+
+The rule under the header is an inset shadow rather than a border, because a
+border on a sticky cell drifts a pixel during subpixel scrolling and flickers.
+
+**Evidence.** Scrolled each of the five tables 400px and measured the header's
+offset from the top of its scroll box: 0 on all five. Screenshots of the roster
+and audit tables mid-scroll show the header in place with rows moving under it.
+
+## 3 — The floating circle in the corner is not ours
+
+Worth writing down because it cost a diversion: every screenshot shows a dark
+circle overlapping the account name in the bottom-left of the sidebar. It looks
+exactly like a broken avatar. It's the Next.js dev-tools badge, injected by
+`next dev` into a `<nextjs-portal>` element. It does not exist in a production
+build. The sidebar footer is fine.
