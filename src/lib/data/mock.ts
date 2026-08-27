@@ -2,8 +2,8 @@
 // This is what every page runs on until DATA_BACKEND=supabase exists.
 
 import type {
-  AuditEvent, ClubSubmission, HoursEntry, Opportunity, OpportunityWithCounts,
-  ResolvedSignup, Signup, Leaderboard,
+  AsbMessage, AsbTask, AuditEvent, ClubSubmission, HoursEntry, Opportunity,
+  OpportunityWithCounts, PaperworkItem, ResolvedSignup, Signup, Leaderboard,
 } from "../types";
 import type { DataAPI } from "./index";
 
@@ -13,6 +13,9 @@ interface Store {
   hours: HoursEntry[];
   clubs: ClubSubmission[];
   audit: AuditEvent[];
+  tasks: AsbTask[];
+  messages: AsbMessage[];
+  paperwork: PaperworkItem[];
   seq: number;
 }
 
@@ -24,7 +27,7 @@ function id(s: Store, prefix: string) {
 const ADMIN = "phamm@esuhsd.org";
 
 function seed(): Store {
-  const s: Store = { opportunities: [], signups: [], hours: [], clubs: [], audit: [], seq: 1000 };
+  const s: Store = { opportunities: [], signups: [], hours: [], clubs: [], audit: [], tasks: [], messages: [], paperwork: [], seq: 1000 };
   const op = (o: Omit<Opportunity, "id" | "createdAt" | "createdBy">): Opportunity => {
     const full: Opportunity = { ...o, id: id(s, "op"), createdBy: ADMIN, createdAt: "2026-08-20T09:00:00Z" };
     s.opportunities.push(full);
@@ -139,6 +142,12 @@ function seed(): Store {
       createdAt: "2026-08-20T12:00:00Z", advisor2: null,
     });
   }
+  s.tasks.push(
+    { id: id(s, "task"), title: "Confirm spirit-week themes", stage: "backlog", event: "Homecoming", assignee: null, createdBy: ADMIN, createdAt: "2026-08-21T16:00:00Z" },
+    { id: id(s, "task"), title: "Hang HOCO posters", stage: "in_progress", event: "Homecoming", assignee: "Underclassmen team", createdBy: ADMIN, createdAt: "2026-08-22T16:00:00Z" },
+    { id: id(s, "task"), title: "Review rally run of show", stage: "review", event: "Rallies", assignee: "Rally committee", createdBy: ADMIN, createdAt: "2026-08-23T16:00:00Z" },
+  );
+  s.messages.push({ id: id(s, "msg"), channel: "mr-pham", body: "Homecoming poster plan is ready for review.", author: "Gatsby", createdAt: "2026-08-25T18:00:00Z" });
   return s;
 }
 
@@ -288,11 +297,11 @@ export const mockDb: DataAPI = {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
   },
-  async adjustHours({ studentEmail, studentName, hours, note, actor }) {
+  async adjustHours({ studentEmail, studentName, hours, note, actor, source }) {
     const s = store();
     const h: HoursEntry = {
       id: id(s, "hr"), studentEmail, studentName, hours,
-      note: note ?? null, source: "admin_manual", createdBy: actor,
+      note: note ?? null, source: source ?? "admin_manual", createdBy: actor,
       createdAt: new Date().toISOString(),
     };
     s.hours.push(h);
@@ -336,5 +345,53 @@ export const mockDb: DataAPI = {
 
   async listAudit(limit = 100) {
     return store().audit.slice(0, limit);
+  },
+
+  async listTasks() {
+    return [...store().tasks].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+  async createTask(input) {
+    const s = store();
+    const task: AsbTask = { ...input, id: id(s, "task"), createdAt: new Date().toISOString() };
+    s.tasks.unshift(task);
+    log(s, input.createdBy, "task.create", "task", task.id, `Assigned "${task.title}"${task.assignee ? ` to ${task.assignee}` : ""}`);
+    return task;
+  },
+  async updateTaskStage(taskId, stage, actor) {
+    const s = store();
+    const task = s.tasks.find((item) => item.id === taskId);
+    if (!task) throw new Error("task not found");
+    task.stage = stage;
+    log(s, actor, "task.stage", "task", task.id, `Moved "${task.title}" to ${stage.replace("_", " ")}`);
+    return task;
+  },
+  async listMessages(channel) {
+    return store().messages.filter((message) => !channel || message.channel === channel)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  },
+  async sendMessage(input) {
+    const s = store();
+    const message: AsbMessage = { ...input, id: id(s, "msg"), createdAt: new Date().toISOString() };
+    s.messages.push(message);
+    log(s, input.author, "message.send", "message", message.id, `Message sent to ${message.channel}`);
+    return message;
+  },
+  async listPaperwork() {
+    return [...store().paperwork].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+  async createPaperwork(input) {
+    const s = store();
+    const item: PaperworkItem = { ...input, id: id(s, "paper"), createdAt: new Date().toISOString() };
+    s.paperwork.unshift(item);
+    log(s, input.createdBy, "paperwork.create", "paperwork", item.id, `Filed ${item.type}: "${item.title}"`);
+    return item;
+  },
+  async updatePaperworkState(itemId, state, actor) {
+    const s = store();
+    const item = s.paperwork.find((entry) => entry.id === itemId);
+    if (!item) throw new Error("paperwork item not found");
+    item.state = state;
+    log(s, actor, "paperwork.state", "paperwork", item.id, `Moved "${item.title}" to ${state.replaceAll("_", " ")}`);
+    return item;
   },
 };

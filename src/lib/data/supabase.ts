@@ -13,8 +13,9 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  AuditEvent, ClubSubmission, HoursEntry, Leaderboard, Opportunity,
-  OpportunityStatus, OpportunityWithCounts, ResolvedSignup, SignupState,
+  AsbMessage, AsbTask, AuditEvent, ClubSubmission, HoursEntry, Leaderboard,
+  MessageChannel, Opportunity, OpportunityStatus, OpportunityWithCounts,
+  PaperworkItem, PaperworkState, ResolvedSignup, SignupState, TaskStage,
 } from "../types";
 import type { DataAPI } from "./index";
 
@@ -74,6 +75,20 @@ interface ClubRow {
   meeting_location: string; submitted_by: string; school_year: string; created_at: string;
 }
 
+interface TaskRow {
+  id: string; title: string; stage: TaskStage; event: string | null; assignee: string | null;
+  created_by: string; created_at: string;
+}
+
+interface MessageRow {
+  id: string; channel: MessageChannel; body: string; author: string; created_at: string;
+}
+
+interface PaperworkRow {
+  id: string; title: string; type: string; state: PaperworkState; drive_url: string | null;
+  created_by: string; created_at: string;
+}
+
 // Postgres `numeric` columns come back from PostgREST as strings (to avoid
 // silent float precision loss) — always coerce before doing arithmetic.
 const num = (v: string | number): number => (typeof v === "number" ? v : parseFloat(v));
@@ -116,6 +131,18 @@ function clubFromRow(r: ClubRow): ClubSubmission {
     meetingLocation: r.meeting_location, submittedBy: r.submitted_by, schoolYear: r.school_year,
     createdAt: r.created_at,
   };
+}
+
+function taskFromRow(r: TaskRow): AsbTask {
+  return { id: r.id, title: r.title, stage: r.stage, event: r.event, assignee: r.assignee, createdBy: r.created_by, createdAt: r.created_at };
+}
+
+function messageFromRow(r: MessageRow): AsbMessage {
+  return { id: r.id, channel: r.channel, body: r.body, author: r.author, createdAt: r.created_at };
+}
+
+function paperworkFromRow(r: PaperworkRow): PaperworkItem {
+  return { id: r.id, title: r.title, type: r.type, state: r.state, driveUrl: r.drive_url, createdBy: r.created_by, createdAt: r.created_at };
 }
 
 // ---------------------------------------------------------------------------
@@ -404,12 +431,12 @@ export const supabaseDb: DataAPI = {
     return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
   },
 
-  async adjustHours({ studentEmail, studentName, hours, note, actor }) {
+  async adjustHours({ studentEmail, studentName, hours, note, actor, source }) {
     const sb = client();
     await touchStudent(sb, studentEmail, studentName);
     const { data, error } = await sb.from("hours_entries").insert({
       student_email: studentEmail, student_name: studentName, hours,
-      note: note ?? null, source: "admin_manual", created_by: actor,
+      note: note ?? null, source: source ?? "admin_manual", created_by: actor,
     }).select().single();
     if (error) throw new Error(`hours_entries insert failed: ${error.message}`);
     const entry = hoursFromRow(data as HoursRow);
@@ -473,5 +500,69 @@ export const supabaseDb: DataAPI = {
     const { data, error } = await sb.from("audit_log").select("*").order("at", { ascending: false }).limit(limit);
     if (error) throw new Error(`audit_log list failed: ${error.message}`);
     return (data ?? []).map((r) => auditFromRow(r as AuditRow));
+  },
+
+  async listTasks() {
+    const { data, error } = await client().from("asb_tasks").select("*").order("created_at", { ascending: false });
+    if (error) throw new Error(`asb_tasks list failed: ${error.message}`);
+    return (data ?? []).map((row) => taskFromRow(row as TaskRow));
+  },
+  async createTask(input) {
+    const sb = client();
+    const { data, error } = await sb.from("asb_tasks").insert({
+      title: input.title, stage: input.stage, event: input.event, assignee: input.assignee, created_by: input.createdBy,
+    }).select().single();
+    if (error) throw new Error(`asb_tasks insert failed: ${error.message}`);
+    const task = taskFromRow(data as TaskRow);
+    await logAudit(sb, input.createdBy, "task.create", "task", task.id, `Assigned "${task.title}"${task.assignee ? ` to ${task.assignee}` : ""}`);
+    return task;
+  },
+  async updateTaskStage(id, stage, actor) {
+    const sb = client();
+    const { data, error } = await sb.from("asb_tasks").update({ stage }).eq("id", id).select().single();
+    if (error) throw new Error(`asb_tasks update failed: ${error.message}`);
+    const task = taskFromRow(data as TaskRow);
+    await logAudit(sb, actor, "task.stage", "task", task.id, `Moved "${task.title}" to ${stage.replace("_", " ")}`);
+    return task;
+  },
+  async listMessages(channel) {
+    let query = client().from("asb_messages").select("*");
+    if (channel) query = query.eq("channel", channel);
+    const { data, error } = await query.order("created_at", { ascending: true });
+    if (error) throw new Error(`asb_messages list failed: ${error.message}`);
+    return (data ?? []).map((row) => messageFromRow(row as MessageRow));
+  },
+  async sendMessage(input) {
+    const sb = client();
+    const { data, error } = await sb.from("asb_messages").insert({
+      channel: input.channel, body: input.body, author: input.author,
+    }).select().single();
+    if (error) throw new Error(`asb_messages insert failed: ${error.message}`);
+    const message = messageFromRow(data as MessageRow);
+    await logAudit(sb, input.author, "message.send", "message", message.id, `Message sent to ${message.channel}`);
+    return message;
+  },
+  async listPaperwork() {
+    const { data, error } = await client().from("paperwork_items").select("*").order("created_at", { ascending: false });
+    if (error) throw new Error(`paperwork_items list failed: ${error.message}`);
+    return (data ?? []).map((row) => paperworkFromRow(row as PaperworkRow));
+  },
+  async createPaperwork(input) {
+    const sb = client();
+    const { data, error } = await sb.from("paperwork_items").insert({
+      title: input.title, type: input.type, state: input.state, drive_url: input.driveUrl, created_by: input.createdBy,
+    }).select().single();
+    if (error) throw new Error(`paperwork_items insert failed: ${error.message}`);
+    const item = paperworkFromRow(data as PaperworkRow);
+    await logAudit(sb, input.createdBy, "paperwork.create", "paperwork", item.id, `Filed ${item.type}: "${item.title}"`);
+    return item;
+  },
+  async updatePaperworkState(id, state, actor) {
+    const sb = client();
+    const { data, error } = await sb.from("paperwork_items").update({ state }).eq("id", id).select().single();
+    if (error) throw new Error(`paperwork_items update failed: ${error.message}`);
+    const item = paperworkFromRow(data as PaperworkRow);
+    await logAudit(sb, actor, "paperwork.state", "paperwork", item.id, `Moved "${item.title}" to ${state.replaceAll("_", " ")}`);
+    return item;
   },
 };

@@ -9,6 +9,7 @@ const TABS = [
   { href: "/admin/signups", label: "Signups" },
   { href: "/admin/hours", label: "Hours" },
   { href: "/admin/clubs", label: "Clubs" },
+  { href: "/admin/gatsby", label: "Gatsby" },
   { href: "/admin/audit", label: "Audit" },
 ];
 
@@ -16,7 +17,7 @@ export function AdminTabNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="-mb-px flex gap-1 overflow-x-auto">
+    <nav className="-mb-px flex min-w-0 gap-1 overflow-x-auto">
       {TABS.map((tab) => {
         const active =
           tab.href === "/admin"

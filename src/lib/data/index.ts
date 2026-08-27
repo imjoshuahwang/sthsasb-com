@@ -3,8 +3,9 @@
 // `db` export on process.env.DATA_BACKEND === "supabase". Do not change shapes.
 
 import type {
-  AuditEvent, ClubSubmission, HoursEntry, Leaderboard, Opportunity,
-  OpportunityWithCounts, ResolvedSignup,
+  AsbMessage, AsbTask, AuditEvent, ClubSubmission, HoursEntry, Leaderboard,
+  MessageChannel, Opportunity, OpportunityWithCounts, PaperworkItem,
+  PaperworkState, ResolvedSignup, TaskStage,
 } from "../types";
 import { mockDb } from "./mock";
 import { supabaseDb } from "./supabase";
@@ -29,6 +30,7 @@ export interface DataAPI {
   listStudents(): Promise<{ email: string; name: string; totalHours: number }[]>;
   adjustHours(input: {
     studentEmail: string; studentName: string; hours: number; note?: string; actor: string;
+    source?: HoursEntry["source"];
   }): Promise<HoursEntry>;
   leaderboard(): Promise<Leaderboard>;
 
@@ -36,6 +38,15 @@ export interface DataAPI {
   listClubForms(): Promise<ClubSubmission[]>;
 
   listAudit(limit?: number): Promise<AuditEvent[]>;
+
+  listTasks(): Promise<AsbTask[]>;
+  createTask(input: Omit<AsbTask, "id" | "createdAt">): Promise<AsbTask>;
+  updateTaskStage(id: string, stage: TaskStage, actor: string): Promise<AsbTask>;
+  listMessages(channel?: MessageChannel): Promise<AsbMessage[]>;
+  sendMessage(input: Omit<AsbMessage, "id" | "createdAt">): Promise<AsbMessage>;
+  listPaperwork(): Promise<PaperworkItem[]>;
+  createPaperwork(input: Omit<PaperworkItem, "id" | "createdAt">): Promise<PaperworkItem>;
+  updatePaperworkState(id: string, state: PaperworkState, actor: string): Promise<PaperworkItem>;
 }
 
 export const db: DataAPI = process.env.DATA_BACKEND === "supabase" ? supabaseDb : mockDb;
