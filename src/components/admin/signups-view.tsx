@@ -38,7 +38,6 @@ export function SignupsView({
   roster: ResolvedSignup[];
 }) {
   const router = useRouter();
-  const ended = selectedOpportunity ? new Date(selectedOpportunity.endsAt) < new Date() : false;
 
   const csvRows = roster.map((s) => ({
     name: s.studentName,
@@ -91,13 +90,6 @@ export function SignupsView({
         </div>
       )}
 
-      {ended && (
-        <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm text-foreground">
-          This event has ended — check off attendance below. Confirming
-          attendance is what awards hours to a student.
-        </div>
-      )}
-
       <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
         <Table>
           <TableHeader>
@@ -106,12 +98,7 @@ export function SignupsView({
               <TableHead>Email</TableHead>
               <TableHead>Slot</TableHead>
               <TableHead>Signed up</TableHead>
-              <TableHead>
-                Attended
-                <span className="ml-1 font-normal text-muted-foreground">
-                  (awards {selectedOpportunity?.hoursValue ?? 0}h)
-                </span>
-              </TableHead>
+              <TableHead>Attended</TableHead>
               <TableHead className="w-24"></TableHead>
             </TableRow>
           </TableHeader>

@@ -9,6 +9,7 @@ import { ExternalLink } from "lucide-react";
 const NAV_LINKS = [
   { label: "Opportunities", href: "/" },
   { label: "My Hours", href: "/me" },
+  { label: "Leaderboard", href: "/leaderboard" },
   { label: "Clubs", href: "/clubs" },
 ];
 

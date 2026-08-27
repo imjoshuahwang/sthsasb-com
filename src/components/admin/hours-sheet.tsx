@@ -15,13 +15,32 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import type { HoursEntry } from "@/lib/types";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { GRADE_LABELS, GRADE_LEVELS, type GradeLevel, type HoursEntry } from "@/lib/types";
 import { adjustHoursAction } from "@/app/admin/hours/actions";
+import { setStudentGradeAction } from "@/app/admin/actions";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { cn } from "@/lib/utils";
 
-type StudentRow = { email: string; name: string; total: number; entries: HoursEntry[] };
+type StudentRow = {
+  email: string;
+  name: string;
+  gradeLevel: GradeLevel | null;
+  /** False for staff/admin accounts — they get no grade and never rank. */
+  isStudent: boolean;
+  total: number;
+  entries: HoursEntry[];
+};
+
+// A Select can't hold a null value, so "no grade on file" needs a token.
+const NO_GRADE = "none";
 
 const SOURCE_LABEL: Record<HoursEntry["source"], string> = {
   attendance: "Attendance",
@@ -44,18 +63,14 @@ export function HoursSheet({ students }: { students: StudentRow[] }) {
   const csvRows = students.map((s) => ({
     name: s.name,
     email: s.email,
+    grade: s.gradeLevel ?? "",
     totalHours: s.total,
   }));
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-medium text-foreground">Hours</h2>
-          <p className="text-sm text-muted-foreground">
-            {students.length} students with hours or signups
-          </p>
-        </div>
+        <h2 className="text-base font-medium text-foreground">Hours</h2>
         <ExportCsvButton rows={csvRows} filename={`asb-hours-${todayStamp()}.csv`} />
       </div>
 
@@ -66,13 +81,14 @@ export function HoursSheet({ students }: { students: StudentRow[] }) {
               <TableHead className="w-6"></TableHead>
               <TableHead>Name</TableHead>
               <TableHead>Email</TableHead>
+              <TableHead>Grade</TableHead>
               <TableHead>Total hours</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {students.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
                   No students yet.
                 </TableCell>
               </TableRow>
@@ -108,7 +124,7 @@ function StudentRows({
   function submitAdjustment() {
     const hours = Number(delta);
     if (!Number.isFinite(hours) || hours === 0) {
-      toast.error("Enter a non-zero number of hours (use a minus sign to subtract).");
+      toast.error("Enter a non-zero number of hours.");
       return;
     }
     startTransition(async () => {
@@ -139,13 +155,20 @@ function StudentRows({
         </TableCell>
         <TableCell className="font-medium">{student.name}</TableCell>
         <TableCell className="text-muted-foreground">{student.email}</TableCell>
+        <TableCell onClick={(e) => e.stopPropagation()}>
+          {student.isStudent ? (
+            <GradePicker student={student} />
+          ) : (
+            <span className="text-xs text-muted-foreground">Staff</span>
+          )}
+        </TableCell>
         <TableCell>
           <Badge variant="secondary">{student.total}h</Badge>
         </TableCell>
       </TableRow>
       {open && (
         <TableRow className="bg-muted/20 hover:bg-muted/20">
-          <TableCell colSpan={4} className="whitespace-normal py-3">
+          <TableCell colSpan={5} className="whitespace-normal py-3">
             <div className="flex flex-col gap-3">
               {student.entries.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No entries yet.</p>
@@ -202,5 +225,44 @@ function StudentRows({
         </TableRow>
       )}
     </>
+  );
+}
+
+/** The only place a student's grade level is set. Class standings read it. */
+function GradePicker({ student }: { student: StudentRow }) {
+  const [pending, startTransition] = useTransition();
+
+  function change(value: string) {
+    const gradeLevel = value === NO_GRADE ? null : (Number(value) as GradeLevel);
+    startTransition(async () => {
+      const result = await setStudentGradeAction({
+        email: student.email,
+        name: student.name,
+        gradeLevel,
+      });
+      if (!result.ok) toast.error(result.error);
+    });
+  }
+
+  return (
+    <Select
+      value={student.gradeLevel ? String(student.gradeLevel) : NO_GRADE}
+      onValueChange={(v) => change((v as string) ?? NO_GRADE)}
+      disabled={pending}
+    >
+      <SelectTrigger size="sm" className="h-7 w-32">
+        <SelectValue>
+          {student.gradeLevel ? GRADE_LABELS[student.gradeLevel] : "No grade"}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NO_GRADE}>No grade</SelectItem>
+        {GRADE_LEVELS.map((g) => (
+          <SelectItem key={g} value={String(g)}>
+            {GRADE_LABELS[g]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

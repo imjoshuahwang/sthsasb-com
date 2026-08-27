@@ -4,11 +4,18 @@
 
 export type OpportunityStatus = "draft" | "scheduled" | "open" | "closed" | "archived";
 
+// Category drives the tab strip on the opportunity board. Free text in the
+// database so Mr. Pham can add one without a deploy; CATEGORIES is only the
+// ordering hint for tabs whose category is known.
+export const CATEGORIES = ["Events", "Athletics", "Club support", "Workroom", "Fundraising"] as const;
+export type OpportunityCategory = (typeof CATEGORIES)[number] | (string & {});
+
 export interface Opportunity {
   id: string;
   title: string;
   description: string; // the why + how to coordinate
   location: string;
+  category: string; // tab bucket on the board; "" means uncategorised
   startsAt: string; // ISO
   endsAt: string; // ISO
   capacity: number;
@@ -89,12 +96,78 @@ export interface ClubSubmission {
   submittedBy: string;
   schoolYear: string; // "2026-27"
   createdAt: string;
+  /** Set by the triage deck. "pending" until Mr. Pham approves or defers it. */
+  reviewStatus: ClubReviewStatus;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+}
+
+export type ClubReviewStatus = "pending" | "approved" | "deferred";
+
+// Grade level is the only grouping the leaderboard uses. Anything else
+// (advisory group, committee, "the poster crew") is an admin-side breakdown,
+// never a public standing.
+export type GradeLevel = 9 | 10 | 11 | 12;
+export const GRADE_LEVELS: GradeLevel[] = [9, 10, 11, 12];
+export const GRADE_LABELS: Record<GradeLevel, string> = {
+  9: "Freshmen",
+  10: "Sophomores",
+  11: "Juniors",
+  12: "Seniors",
+};
+
+export interface StudentSummary {
+  email: string;
+  name: string;
+  totalHours: number;
+  gradeLevel: GradeLevel | null;
+}
+
+export interface ClassStanding {
+  grade: GradeLevel;
+  label: string;
+  studentCount: number; // students in that grade with any hours
+  totalHours: number;
+  averageHours: number; // totalHours / studentCount, 1dp
 }
 
 export interface Leaderboard {
   topEarner: { displayName: string; hours: number } | null;
   classAverage: number; // mean total across students with any hours
   top: { displayName: string; hours: number }[]; // top 5
+  /** Grade-level standings, best average first. Students only. */
+  classStandings: ClassStanding[];
+  topClass: ClassStanding | null;
+  /** Students with hours but no grade on file — admin-only surface. */
+  ungraded: { displayName: string; hours: number }[];
+  /** Non-student accounts excluded from every ranking above. */
+  excludedNonStudents: number;
+}
+
+export interface Announcement {
+  id: string;
+  body: string;
+  /** ISO date (inclusive). null = runs until deleted. */
+  activeUntil: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+export type TriageKind = "attendance" | "staffing" | "club_review";
+
+/**
+ * One decision card in the Gatsby triage deck. `id` is deterministic — it
+ * encodes the kind and the subject — so a decision can be replayed against
+ * the underlying record without the client holding any state.
+ */
+export interface TriageCard {
+  id: string;
+  kind: TriageKind;
+  question: string; // the whole card, in one line
+  context: string; // when/where, one line
+  meta: string | null; // consequence of Yes, e.g. "+4h"
+  yesLabel: string;
+  noLabel: string;
 }
 
 export type TaskStage = "backlog" | "in_progress" | "review" | "completed";

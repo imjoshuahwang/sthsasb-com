@@ -21,25 +21,17 @@ export default async function ClubsPage() {
   const clubs = await db.listClubForms();
 
   return (
-    <Container className="flex flex-col gap-10 py-12 sm:py-16">
-      <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          Club information — {CLUB_SCHOOL_YEAR}
-        </h1>
-        <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
-          Every club re-files every year. This form is ASB&apos;s contact record for your
-          club — who to reach, when you meet, and where — and takes about two minutes.
-        </p>
-      </div>
+    <Container className="flex flex-col gap-6 py-8">
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+        Club information — {CLUB_SCHOOL_YEAR}
+      </h1>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/60 p-5">
-        <p className="text-sm text-foreground">
-          <span className="font-semibold">Paper still required:</span> the district
-          requires signed hard copies of the full club packet for financial and audit
-          records. Filing this form does not replace them.
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Bring these five documents, signed, to Mr. Pham in Room 803:
+      {/* District audit rules require the signed paper packet regardless of
+          what gets filed here — that fact stays, the paragraph around it
+          doesn't. */}
+      <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/60 p-4">
+        <p className="text-sm font-medium text-foreground">
+          Signed paper packet still required — Room 803
         </p>
         <ul className="list-disc pl-5 text-sm text-muted-foreground">
           {PAPER_PACKET.map((doc) => (
@@ -54,10 +46,8 @@ export default async function ClubsPage() {
         </Button>
       </div>
 
-      <div className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold text-foreground">
-          Filed so far for {CLUB_SCHOOL_YEAR}
-        </h2>
+      <div className="flex flex-col gap-3">
+        <h2 className="text-sm font-medium text-foreground">Filed</h2>
         <ClubsTable clubs={clubs} schoolYear={CLUB_SCHOOL_YEAR} />
       </div>
     </Container>

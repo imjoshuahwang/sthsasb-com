@@ -1,97 +1,27 @@
-// Minimal Google Sheets REST client — zero new dependencies. A service
-// account JWT is signed by hand (RS256 via node:crypto) and exchanged for
-// an OAuth2 access token, then plain fetch() drives the Sheets v4 REST API.
-// No googleapis package: that's a large dependency for "write some cells".
+// Minimal Google Sheets REST client — zero new dependencies. Plain fetch()
+// drives the Sheets v4 REST API; no googleapis package, which is a large
+// dependency for "write some cells". The service-account token comes from
+// src/lib/google/token.ts, shared with the Slides deck builder.
 //
 // Env required:
-//   GOOGLE_SERVICE_ACCOUNT_EMAIL — the service account's client_email
-//   GOOGLE_PRIVATE_KEY           — the service account's private_key (PEM).
-//                                   When this is pasted into a .env file the
-//                                   real newlines usually get escaped as
-//                                   literal "\n" — this module un-escapes
-//                                   them before handing the key to crypto.
-//   SHEET_ID                     — the spreadsheet id (the long token in
-//                                   the sheet's URL, between /d/ and /edit)
+//   GOOGLE_SERVICE_ACCOUNT_EMAIL / GOOGLE_PRIVATE_KEY — see google/token.ts
+//   SHEET_ID — the spreadsheet id (the long token in the sheet's URL,
+//              between /d/ and /edit)
 //
 // The target spreadsheet must be shared with the service account's email as
 // Editor, or every call below fails with a 403 — see docs/sheet-export.md.
 
-import { createSign } from "node:crypto";
+import { googleAccessToken, requiredEnv } from "@/lib/google/token";
 
-const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
 const SCOPE = "https://www.googleapis.com/auth/spreadsheets";
-
-function base64url(input: Buffer | string): string {
-  return (Buffer.isBuffer(input) ? input : Buffer.from(input))
-    .toString("base64")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-}
-
-function requiredEnv(name: string): string {
-  const v = process.env[name];
-  if (!v) throw new Error(`sheetexport: missing required env ${name}`);
-  return v;
-}
-
-function privateKey(): string {
-  // .env files can't hold real newlines in a single-line value, so the key
-  // is normally stored with \n escapes — turn those back into real breaks.
-  return requiredEnv("GOOGLE_PRIVATE_KEY").replace(/\\n/g, "\n");
-}
-
-function serviceAccountEmail(): string {
-  return requiredEnv("GOOGLE_SERVICE_ACCOUNT_EMAIL");
-}
 
 export function sheetId(): string {
   return requiredEnv("SHEET_ID");
 }
 
-// Access tokens are valid ~1h; cache in module scope so a single export run
-// (or a warm serverless instance handling several requests) doesn't mint a
-// fresh one per Sheets API call.
-let cachedToken: { accessToken: string; expiresAt: number } | null = null;
-
-async function getAccessToken(): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-  if (cachedToken && cachedToken.expiresAt - 60 > now) {
-    return cachedToken.accessToken;
-  }
-
-  const header = { alg: "RS256", typ: "JWT" };
-  const claims = {
-    iss: serviceAccountEmail(),
-    scope: SCOPE,
-    aud: TOKEN_URL,
-    iat: now,
-    exp: now + 3600,
-  };
-  const signingInput = `${base64url(JSON.stringify(header))}.${base64url(JSON.stringify(claims))}`;
-  const signature = createSign("RSA-SHA256").update(signingInput).sign(privateKey());
-  const assertion = `${signingInput}.${base64url(signature)}`;
-
-  const res = await fetch(TOKEN_URL, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion,
-    }),
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`sheetexport: token exchange failed (${res.status}): ${body.slice(0, 500)}`);
-  }
-  const json = (await res.json()) as { access_token: string; expires_in: number };
-  cachedToken = { accessToken: json.access_token, expiresAt: now + json.expires_in };
-  return json.access_token;
-}
-
 async function sheetsFetch(path: string, init: RequestInit = {}): Promise<unknown> {
-  const token = await getAccessToken();
+  const token = await googleAccessToken(SCOPE);
   const res = await fetch(`${SHEETS_API}/${sheetId()}${path}`, {
     ...init,
     headers: {

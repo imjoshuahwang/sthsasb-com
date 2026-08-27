@@ -68,12 +68,7 @@ export function ClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-medium text-foreground">Clubs</h2>
-          <p className="text-sm text-muted-foreground">
-            {clubs.length} submitted club forms · read-only
-          </p>
-        </div>
+        <h2 className="text-base font-medium text-foreground">Clubs</h2>
         <ExportCsvButton rows={csvRows} filename={`asb-clubs-${todayStamp()}.csv`} />
       </div>
 

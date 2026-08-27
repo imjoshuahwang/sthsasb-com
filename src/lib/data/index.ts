@@ -3,9 +3,10 @@
 // `db` export on process.env.DATA_BACKEND === "supabase". Do not change shapes.
 
 import type {
-  AsbMessage, AsbTask, AuditEvent, ClubSubmission, HoursEntry, Leaderboard,
-  MessageChannel, Opportunity, OpportunityWithCounts, PaperworkItem,
-  PaperworkState, ResolvedSignup, TaskStage,
+  Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
+  HoursEntry, Leaderboard, MessageChannel, Opportunity, OpportunityWithCounts,
+  PaperworkItem, PaperworkState, ResolvedSignup, StudentSummary, TaskStage,
+  TriageCard,
 } from "../types";
 import { mockDb } from "./mock";
 import { supabaseDb } from "./supabase";
@@ -26,16 +27,35 @@ export interface DataAPI {
   setAttendance(input: { signupId: string; attended: boolean; actor: string }): Promise<void>;
 
   getHours(studentEmail: string): Promise<{ entries: HoursEntry[]; total: number }>;
-  /** Every known student (from signups AND hours entries) with their total. */
-  listStudents(): Promise<{ email: string; name: string; totalHours: number }[]>;
+  /** Every known person (from signups AND hours entries) with their total.
+   *  Includes staff — callers that rank people must filter with isStudentEmail. */
+  listStudents(): Promise<StudentSummary[]>;
+  setStudentGrade(input: {
+    email: string; name: string; gradeLevel: GradeLevel | null; actor: string;
+  }): Promise<void>;
   adjustHours(input: {
     studentEmail: string; studentName: string; hours: number; note?: string; actor: string;
     source?: HoursEntry["source"];
   }): Promise<HoursEntry>;
   leaderboard(): Promise<Leaderboard>;
 
-  submitClubForm(input: Omit<ClubSubmission, "id" | "createdAt">): Promise<ClubSubmission>;
+  submitClubForm(
+    input: Omit<ClubSubmission, "id" | "createdAt" | "reviewStatus" | "reviewedBy" | "reviewedAt">,
+  ): Promise<ClubSubmission>;
   listClubForms(): Promise<ClubSubmission[]>;
+
+  /** Announcements feed the daily slide deck; activeOnly drops expired ones. */
+  listAnnouncements(opts?: { activeOnly?: boolean }): Promise<Announcement[]>;
+  createAnnouncement(input: {
+    body: string; activeUntil?: string | null; createdBy: string;
+  }): Promise<Announcement>;
+  deleteAnnouncement(id: string, actor: string): Promise<void>;
+
+  /** The Gatsby triage deck: every decision waiting on an adult, newest need first. */
+  listTriageCards(): Promise<TriageCard[]>;
+  resolveTriageCard(input: {
+    cardId: string; decision: "yes" | "no"; actor: string;
+  }): Promise<{ ok: boolean; message: string }>;
 
   listAudit(limit?: number): Promise<AuditEvent[]>;
 
@@ -51,9 +71,4 @@ export interface DataAPI {
 
 export const db: DataAPI = process.env.DATA_BACKEND === "supabase" ? supabaseDb : mockDb;
 
-/** "Joshua Hwang" -> "Joshua H." — the only form a name takes on any public surface. */
-export function displayName(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0];
-  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
-}
+export { displayName } from "../students";

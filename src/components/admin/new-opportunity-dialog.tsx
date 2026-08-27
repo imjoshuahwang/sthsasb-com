@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -26,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 import { createOpportunityAction } from "@/app/admin/actions";
 import { OPPORTUNITY_COLORS } from "@/components/admin/opportunity-colors";
+import { CATEGORIES } from "@/lib/types";
 
 type CreateStatus = "draft" | "scheduled" | "open";
 
@@ -33,6 +33,7 @@ const EMPTY_FORM = {
   title: "",
   description: "",
   location: "",
+  category: CATEGORIES[0] as string,
   startsAt: "",
   endsAt: "",
   capacity: "8",
@@ -71,6 +72,7 @@ export function NewOpportunityDialog() {
         title: form.title.trim(),
         description: form.description.trim(),
         location: form.location.trim(),
+        category: form.category,
         startsAt: form.startsAt,
         endsAt: form.endsAt,
         capacity,
@@ -104,10 +106,6 @@ export function NewOpportunityDialog() {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New opportunity</DialogTitle>
-          <DialogDescription>
-            Create a volunteer opportunity. Students see it once it&apos;s
-            open.
-          </DialogDescription>
         </DialogHeader>
 
         <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto pr-1">
@@ -127,18 +125,33 @@ export function NewOpportunityDialog() {
               id="op-desc"
               value={form.description}
               onChange={(e) => set("description", e.target.value)}
-              placeholder="The why + how to coordinate"
+              placeholder="What the shift actually is"
             />
           </div>
 
-          <div className="grid gap-1.5">
-            <Label htmlFor="op-location">Location</Label>
-            <Input
-              id="op-location"
-              value={form.location}
-              onChange={(e) => set("location", e.target.value)}
-              placeholder="Quad"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="op-location">Location</Label>
+              <Input
+                id="op-location"
+                value={form.location}
+                onChange={(e) => set("location", e.target.value)}
+                placeholder="Quad"
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="op-category">Category</Label>
+              <Select value={form.category} onValueChange={(v) => set("category", (v as string) ?? "")}>
+                <SelectTrigger id="op-category" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CATEGORIES.map((c) => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
