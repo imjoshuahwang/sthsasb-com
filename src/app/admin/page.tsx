@@ -152,7 +152,11 @@ export default async function AdminDashboardPage() {
               <Link
                 key={row.href}
                 href={row.href}
-                className="group flex items-center gap-3 rounded-xl bg-card px-3.5 py-3 ring-1 ring-border transition-colors hover:bg-muted/50"
+                // min-w-0: a grid item defaults to min-width:auto, so the
+                // non-wrapping label inside sized the *track* instead of being
+                // truncated by it — which pushed the whole page 200px wider
+                // than a phone screen.
+                className="group flex min-w-0 items-center gap-3 rounded-xl bg-card px-3.5 py-3 ring-1 ring-border transition-colors hover:bg-muted/50"
               >
                 <row.icon className="size-4 shrink-0 text-[#b45309]" />
                 <span className="min-w-0 flex-1">
@@ -206,7 +210,7 @@ export default async function AdminDashboardPage() {
       </section>
 
       <section className="grid gap-3 lg:grid-cols-3">
-        <div className="rounded-xl bg-card p-4 ring-1 ring-border lg:col-span-2">
+        <div className="min-w-0 rounded-xl bg-card p-4 ring-1 ring-border lg:col-span-2">
           <div className="flex items-baseline justify-between">
             <h3 className="text-sm font-medium tracking-tight text-foreground">Coming up</h3>
             <Link href="/admin/calendar" className="text-xs text-muted-foreground hover:text-foreground">
@@ -237,7 +241,7 @@ export default async function AdminDashboardPage() {
           )}
         </div>
 
-        <div className="rounded-xl bg-card p-4 ring-1 ring-border">
+        <div className="min-w-0 rounded-xl bg-card p-4 ring-1 ring-border">
           <div className="flex items-baseline justify-between">
             <h3 className="text-sm font-medium tracking-tight text-foreground">Top contributors</h3>
             <Link href="/leaderboard" className="text-xs text-muted-foreground hover:text-foreground">

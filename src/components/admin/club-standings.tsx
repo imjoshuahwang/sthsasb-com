@@ -53,7 +53,7 @@ export function ClubStandings({ standings }: { standings: ClubStanding[] }) {
   const rows = [...standings].sort((a, b) => rank(a) - rank(b) || a.club.localeCompare(b.club));
 
   return (
-    <div className="overflow-x-auto rounded-xl ring-1 ring-border">
+    <div className="relative overflow-x-auto rounded-xl ring-1 ring-border">
       <table className="w-full min-w-[720px] border-collapse text-sm">
         <thead>
           <tr className="bg-muted/40 text-xs text-muted-foreground">

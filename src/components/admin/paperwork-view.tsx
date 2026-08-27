@@ -198,7 +198,7 @@ export function PaperworkView({
         {shown.length === 0 ? (
           <EmptyState title="Nothing matches." hint="Clear the filters, or search by club name." />
         ) : (
-          <div className="overflow-x-auto rounded-xl ring-1 ring-border">
+          <div className="relative overflow-x-auto rounded-xl ring-1 ring-border">
             <table className="w-full min-w-[760px] border-collapse text-sm">
               <thead>
                 <tr className="bg-muted/40 text-xs text-muted-foreground">

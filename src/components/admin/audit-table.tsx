@@ -99,7 +99,7 @@ export function AuditTable({ events, initialKind }: { events: Row[]; initialKind
           hint="Entries appear the moment somebody changes something — this list is written, never edited."
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl ring-1 ring-border">
+        <div className="relative overflow-x-auto rounded-xl ring-1 ring-border">
           <table className="w-full min-w-[720px] border-collapse text-sm">
             <thead>
               <tr className="bg-muted/40 text-xs text-muted-foreground">

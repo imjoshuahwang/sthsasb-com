@@ -209,7 +209,7 @@ export function RosterTable({
       {shown.length === 0 ? (
         <EmptyState title="Nobody matches that." hint="Try fewer words, or clear the filter chips — they stack with the search." />
       ) : (
-        <div className="overflow-x-auto rounded-xl ring-1 ring-border">
+        <div className="relative overflow-x-auto rounded-xl ring-1 ring-border">
           <table className="w-full min-w-[860px] border-collapse text-sm">
             <thead>
               <tr className="bg-muted/40 text-xs">
