@@ -43,6 +43,26 @@ Authorization: Bearer <GATSBY_SHARED_SECRET>
 Base URL is whatever this app is deployed at, e.g. `https://sthsasb.com` (or
 `http://localhost:3204` in dev).
 
+### `GET` / `POST /api/gatsby/manage`
+
+Gatsby's authenticated ASB manager endpoint. `GET` returns the current event,
+Kanban, message-channel, and paperwork state alongside the STHS operating context. `POST`
+executes one explicit action and records it in the audit log. Supported actions
+are `create_event`, `log_hours`, `assign_task`, `move_task`, `send_message`,
+`file_paperwork`, and `move_paperwork`.
+
+Every write uses the same data layer as the admin dashboard; it is not a
+suggestion queue. The bearer secret remains required for every request. The
+school context points Gatsby to `STHS_GOOGLE_DRIVE_URL` for current bell
+schedules, the ASB constitution, Homecoming plans, and district guidelines.
+Those materials are intentionally not copied into this application because
+they change and may be district-controlled. Gatsby must request the source
+document when a fact is not in the returned context rather than invent it.
+
+Paperwork rows hold only workflow status and an optional Drive URL. Keep source
+files, signatures, phone numbers, and other student-sensitive content in the
+district-controlled Drive.
+
 ### `GET /api/gatsby/opportunities`
 
 Open shifts/events, with live counts. This is what answers "what's available" before a

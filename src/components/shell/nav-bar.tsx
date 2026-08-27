@@ -3,6 +3,8 @@ import { Container } from "@/components/shell/container";
 import { Button } from "@/components/ui/button";
 import { SignOutButton } from "@/components/student/sign-out-button";
 import { getSession } from "@/lib/auth";
+import { STHS_GOOGLE_DRIVE_URL } from "@/lib/gatsby/school-context";
+import { ExternalLink } from "lucide-react";
 
 const NAV_LINKS = [
   { label: "Opportunities", href: "/" },
@@ -59,6 +61,14 @@ export async function NavBar() {
         </div>
         <nav className="flex items-center gap-4 sm:flex-1 sm:justify-center sm:gap-6">
           {navLinks}
+          <a
+            href={STHS_GOOGLE_DRIVE_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-medium text-foreground transition-colors hover:text-primary"
+          >
+            STHS Drive <ExternalLink className="size-3.5" aria-hidden />
+          </a>
         </nav>
       </Container>
     </header>
