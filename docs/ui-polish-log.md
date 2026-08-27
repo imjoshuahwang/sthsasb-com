@@ -15,7 +15,7 @@ signed in as `phamma@esuhsd.org` (admin) and a student.
 | 2 | Column headers scroll away on the long tables | **done** | Header pins at offset 0 in all five admin tables while 43-200 rows scroll under it |
 | 3 | ~~Sidebar avatar overlapping the name~~ — not ours | n/a | The dark circle in the bottom-left of every screenshot is the Next.js dev-tools badge, which does not ship to production |
 | 4 | Gatsby launcher covers table rows and card content | **done** | Rest footprint shrunk from 121px to 44px; zero text nodes now sit under it on `/me`, which previously had a date behind it |
-| 5 | Long tables lose their column headers when scrolled | | |
+| 5 | A dead link and a thrown error both dump you on Next's stock screen | **done** | `/admin/nope` renders the app's own 404 with two ways out; a probe route that throws renders the error screen with a retry and a reference number, HTTP 500 |
 | 6 | "Today" says "everything is signed off" when nothing ran | | |
 
 ## 1 — Horizontal scroll on phones
@@ -97,3 +97,34 @@ shortcut are unchanged, so nothing about how you reach it moved.
 **Evidence.** Measured on `/me`: 121px wide at rest before, 44px after. Queried
 every leaf text node in `<main>` intersecting the button's rest footprint — one
 before (the `Aug 5, 2026` cell), zero after. Screenshots of both states.
+
+## 5 — Real screens for a dead link and a broken page
+
+**What was wrong.** `/admin/nope` gave Next's stock 404: the characters `404`, a
+divider, and "This page could not be found.", in a system font, floating in the
+middle of the page with no link anywhere on it. And there was no error boundary
+at all, so any thrown error meant a blank screen in production — no explanation,
+no way back, and no clue whether the thing you'd just saved had saved.
+
+**The fix.** `src/app/not-found.tsx` and `src/app/error.tsx`, both in the app's
+own type and both inside the shell, so the rail is still there to click.
+
+The 404 says the link is probably stale and points at ⌘K, which searches
+everything by name and is the fastest route to whatever they were looking for.
+
+The error screen answers the three questions someone actually has: whose fault
+was it (ours), was my work lost (no — hours, signups and attendance are all
+written before a page renders), and what now (try again; twice means report it).
+It prints Next's `digest` on screen as a reference number, because that hash is
+the only handle Mr. Pham can quote to whoever reads the logs, and it is no use
+to him in a console he will never open.
+
+**One Next 16 gotcha, worth knowing.** The retry callback is now `retry`, not
+`reset`. `reset` still exists but only clears the boundary's state *without*
+refetching, so on a server-render failure it re-throws immediately and the
+button looks broken. Confirmed against
+`node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/error.md`.
+
+**Evidence.** `/admin/nope` screenshotted showing the new page. For the error
+screen, a throwaway route that throws was added, hit, screenshotted (HTTP 500,
+reference `2164337336` on screen), and deleted — `/probe-error` is back to 404.
