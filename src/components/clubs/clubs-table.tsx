@@ -1,4 +1,10 @@
 import type { ClubSubmission } from "@/lib/types";
+import { TableScroller } from "@/components/admin/table-shell";
+import { cn } from "@/lib/utils";
+
+// This is a Server Component, so it cannot import a non-component value from
+// the client table shell. Keep the shared sticky-header contract literal here.
+const STICKY_HEAD = "[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-muted [&_thead_th]:shadow-[inset_0_-1px_0_var(--border)]";
 
 /**
  * A club re-files every year, and a "duplicate" filing is allowed — it's
@@ -30,30 +36,16 @@ export function ClubsTable({ clubs, schoolYear }: { clubs: ClubSubmission[]; sch
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border">
-      {rows.map((club, i) => {
+    <TableScroller>
+      <table className={cn("w-full min-w-[680px] border-collapse text-sm", STICKY_HEAD)}>
+        <thead><tr className="text-xs text-muted-foreground"><th className="px-5 py-2 text-left font-medium">Club</th><th className="px-5 py-2 text-left font-medium">Advisor</th><th className="px-5 py-2 text-left font-medium">Student leader</th><th className="px-5 py-2 text-left font-medium">Meeting</th></tr></thead>
+        <tbody>{rows.map((club) => {
         const advisors = [club.advisor1, club.advisor2].filter(Boolean).join(", ");
         return (
-          <div
-            key={club.id}
-            className={
-              "flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6" +
-              (i !== rows.length - 1 ? " border-b border-border" : "")
-            }
-          >
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium text-foreground">{club.clubName}</span>
-              <span className="text-xs text-muted-foreground">Advised by {advisors}</span>
-            </div>
-            <div className="flex flex-col gap-0.5 sm:items-end sm:text-right">
-              <span className="text-sm text-foreground">{club.presidentName}</span>
-              <span className="text-xs text-muted-foreground">
-                {club.meetingSchedule} · {club.meetingLocation}
-              </span>
-            </div>
-          </div>
+          <tr key={club.id} className="border-t border-border transition-colors hover:bg-muted/40"><td className="px-5 py-3 font-medium text-foreground">{club.clubName}</td><td className="px-5 py-3 text-muted-foreground">{advisors || "—"}</td><td className="px-5 py-3 text-foreground">{club.presidentName}</td><td className="px-5 py-3 text-muted-foreground">{club.meetingSchedule} · {club.meetingLocation}</td></tr>
         );
-      })}
-    </div>
+      })}</tbody>
+      </table>
+    </TableScroller>
   );
 }

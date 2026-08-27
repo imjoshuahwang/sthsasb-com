@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { addHours, format } from "date-fns";
 import { PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,8 @@ import { createOpportunityAction } from "@/app/admin/actions";
 import { cn } from "@/lib/utils";
 
 type CreateStatus = "draft" | "scheduled" | "open";
+type FieldName = "title" | "location" | "startsAt" | "endsAt";
+type FieldErrors = Partial<Record<FieldName, string>>;
 
 const WEEKDAYS = [
   { value: 0, label: "S" }, { value: 1, label: "M" }, { value: 2, label: "T" },
@@ -45,7 +48,33 @@ const EMPTY_FORM = {
  *
  * Opens automatically on `?new=1` so the ⌘K shortcut lands straight in it.
  */
-export function NewOpportunityDialog() {
+export type OpportunityDefaults = Partial<{
+  title: string;
+  description: string;
+  location: string;
+  capacity: number;
+  hoursValue: number;
+  color: string;
+  status: CreateStatus;
+}>;
+
+function formFromDefaults(defaults?: OpportunityDefaults) {
+  return {
+    ...EMPTY_FORM,
+    ...defaults,
+    capacity: defaults?.capacity === undefined ? EMPTY_FORM.capacity : String(defaults.capacity),
+    hoursValue: defaults?.hoursValue === undefined ? EMPTY_FORM.hoursValue : String(defaults.hoursValue),
+    // A clone intentionally never carries dates or recurrence: its purpose is
+    // reuse of the shift details, not an accidental second shift today.
+    startsAt: "",
+    endsAt: "",
+    publishAt: "",
+    repeatWeekdays: [],
+    repeatUntil: "",
+  };
+}
+
+export function NewOpportunityDialog({ defaults, trigger }: { defaults?: OpportunityDefaults; trigger?: React.ReactNode }) {
   const router = useRouter();
   const params = useSearchParams();
   // Deep links from the command palette: ?new=1 opens the dialog, and
@@ -54,9 +83,11 @@ export function NewOpportunityDialog() {
   // render late and fight anyone who closed it.
   const [open, setOpen] = useState(() => params.get("new") === "1");
   const [form, setForm] = useState(() =>
-    params.get("repeat") === "1" ? { ...EMPTY_FORM, repeatWeekdays: [2] } : EMPTY_FORM,
+    params.get("repeat") === "1" ? { ...formFromDefaults(defaults), repeatWeekdays: [2] } : formFromDefaults(defaults),
   );
   const [pending, startTransition] = useTransition();
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const fields = useRef<Partial<Record<FieldName, HTMLInputElement>>>({});
 
   function set<K extends keyof typeof EMPTY_FORM>(key: K, value: (typeof EMPTY_FORM)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -65,9 +96,32 @@ export function NewOpportunityDialog() {
   function close(next: boolean) {
     setOpen(next);
     if (!next) {
-      setForm(EMPTY_FORM);
+      setForm(formFromDefaults(defaults));
       if (params.get("new")) router.replace("/admin/opportunities");
     }
+  }
+
+  function inputClass(field: FieldName) {
+    return cn(
+      "h-9 rounded-lg ring-1 ring-border focus-visible:ring-2 focus-visible:ring-foreground/70",
+      errors[field] && "ring-destructive focus-visible:ring-destructive",
+    );
+  }
+
+  function changeStart(startsAt: string) {
+    setForm((current) => {
+      const currentEnd = current.endsAt ? new Date(current.endsAt) : null;
+      const nextStart = new Date(startsAt);
+      const shouldSetEnd = !currentEnd || Number.isNaN(currentEnd.getTime()) || currentEnd <= nextStart;
+      return {
+        ...current,
+        startsAt,
+        endsAt: shouldSetEnd && !Number.isNaN(nextStart.getTime())
+          ? format(addHours(nextStart, 2), "yyyy-MM-dd'T'HH:mm")
+          : current.endsAt,
+      };
+    });
+    setErrors((current) => ({ ...current, startsAt: undefined, endsAt: undefined }));
   }
 
   // Live preview of what "repeat" will actually produce, so nobody discovers
@@ -88,13 +142,24 @@ export function NewOpportunityDialog() {
   }, [form.startsAt, form.endsAt, form.repeatWeekdays, form.repeatUntil]);
 
   function submit() {
+    const nextErrors: FieldErrors = {};
+    if (!form.title.trim()) nextErrors.title = "Give this shift a title.";
+    if (!form.location.trim()) nextErrors.location = "Where is it?";
+    if (!form.startsAt) nextErrors.startsAt = "When does it start?";
+    if (!form.endsAt) nextErrors.endsAt = "When does it end?";
+    if (form.startsAt && form.endsAt && new Date(form.endsAt) <= new Date(form.startsAt)) {
+      nextErrors.endsAt = "End time must be after the start time.";
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      const firstInvalid = Object.keys(nextErrors)[0] as FieldName;
+      requestAnimationFrame(() => fields.current[firstInvalid]?.focus());
+      return;
+    }
+    setErrors({});
     startTransition(async () => {
       const capacity = Number(form.capacity);
       const hoursValue = Number(form.hoursValue);
-      if (!form.title.trim() || !form.location.trim() || !form.startsAt || !form.endsAt) {
-        toast.error("Fill in title, location, start, and end.");
-        return;
-      }
       if (!Number.isFinite(capacity) || capacity < 1) {
         toast.error("Capacity must be a positive number.");
         return;
@@ -139,23 +204,28 @@ export function NewOpportunityDialog() {
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <Button size="sm" onClick={() => setOpen(true)}>
-        <PlusIcon />
-        New opportunity
-      </Button>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>New opportunity</DialogTitle>
+      {trigger ? (
+        <span onClick={() => setOpen(true)}>{trigger}</span>
+      ) : (
+        <Button size="sm" onClick={() => setOpen(true)}>
+          <PlusIcon />
+          New opportunity
+        </Button>
+      )}
+      <DialogContent className="flex max-h-[calc(100dvh-4rem)] flex-col overflow-hidden sm:max-w-xl">
+        <DialogHeader className="shrink-0">
+          <DialogTitle>{defaults ? "Duplicate opportunity" : "New opportunity"}</DialogTitle>
           <DialogDescription>
             Students see it as soon as it&apos;s open. Not sure of the date yet? Save it as a draft —
             drafts are invisible to students and live on their own tab.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto pr-1">
+        <div className="flex shrink flex-col gap-3 overflow-y-auto pb-6 pr-1">
           <div className="grid gap-1.5">
             <Label htmlFor="op-title">Title</Label>
-            <Input id="op-title" value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="Club Rush Setup" />
+            <Input ref={(node) => { fields.current.title = node ?? undefined; }} id="op-title" value={form.title} onChange={(e) => { set("title", e.target.value); setErrors((current) => ({ ...current, title: undefined })); }} placeholder="Club Rush Setup" aria-invalid={!!errors.title} aria-describedby={errors.title ? "op-title-error" : undefined} className={inputClass("title")} />
+            {errors.title && <p id="op-title-error" className="text-xs text-destructive">{errors.title}</p>}
           </div>
 
           <div className="grid gap-1.5">
@@ -170,17 +240,20 @@ export function NewOpportunityDialog() {
 
           <div className="grid gap-1.5">
             <Label htmlFor="op-location">Location</Label>
-            <Input id="op-location" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="Quad" />
+            <Input ref={(node) => { fields.current.location = node ?? undefined; }} id="op-location" value={form.location} onChange={(e) => { set("location", e.target.value); setErrors((current) => ({ ...current, location: undefined })); }} placeholder="Quad" aria-invalid={!!errors.location} aria-describedby={errors.location ? "op-location-error" : undefined} className={inputClass("location")} />
+            {errors.location && <p id="op-location-error" className="text-xs text-destructive">{errors.location}</p>}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="op-starts">Starts</Label>
-              <Input id="op-starts" type="datetime-local" value={form.startsAt} onChange={(e) => set("startsAt", e.target.value)} />
+              <Input ref={(node) => { fields.current.startsAt = node ?? undefined; }} id="op-starts" type="datetime-local" value={form.startsAt} onChange={(e) => changeStart(e.target.value)} aria-invalid={!!errors.startsAt} aria-describedby={errors.startsAt ? "op-starts-error" : undefined} className={inputClass("startsAt")} />
+              {errors.startsAt && <p id="op-starts-error" className="text-xs text-destructive">{errors.startsAt}</p>}
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="op-ends">Ends</Label>
-              <Input id="op-ends" type="datetime-local" value={form.endsAt} onChange={(e) => set("endsAt", e.target.value)} />
+              <Input ref={(node) => { fields.current.endsAt = node ?? undefined; }} id="op-ends" type="datetime-local" min={form.startsAt || undefined} value={form.endsAt} onChange={(e) => { set("endsAt", e.target.value); setErrors((current) => ({ ...current, endsAt: undefined })); }} aria-invalid={!!errors.endsAt} aria-describedby={errors.endsAt ? "op-ends-error" : undefined} className={inputClass("endsAt")} />
+              {errors.endsAt && <p id="op-ends-error" className="text-xs text-destructive">{errors.endsAt}</p>}
             </div>
           </div>
 
@@ -270,7 +343,7 @@ export function NewOpportunityDialog() {
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0">
           <Button variant="outline" onClick={() => close(false)} disabled={pending}>Cancel</Button>
           <Button onClick={submit} disabled={pending}>
             {pending ? "Creating…" : preview && preview > 1 ? `Create ${preview} dates` : "Create opportunity"}

@@ -38,6 +38,7 @@ export function GroupStandings({ byClass, byClub }: { byClass: GroupRow[]; byClu
             <button
               key={t}
               type="button"
+              aria-pressed={tab === t}
               onClick={() => setTab(t)}
               className={cn(
                 "rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors",

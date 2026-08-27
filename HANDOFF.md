@@ -55,6 +55,34 @@ the three, master copy in `_shared-context.md`) plus that agent's own mission
 Nothing else was changed this session — planning only, working tree clean
 apart from the new docs.
 
+## Sixth session (2026-08-27, Minji critical UI pass)
+
+All 13 Minji work-order items are now covered. The New Opportunity dialog is
+576×823 at 1440×900 and its form body is fully visible (`646px` scroll height
+and client height); at 1280×720 it scrolls while the footer remains visible.
+It gives inline, focused errors only on the fields that need attention,
+auto-fills End to two hours after Start, and gives datetime controls the same
+form treatment as the text inputs.
+
+Signups, staff hours, the student hours history, and public clubs now use the
+same scroll shell, sticky headers and mobile horizontal affordance. The signup
+heatmap has month and weekday axes plus count-and-date hover language. Toggle
+chips announce their selected state. Desktop toasts sit above the Gatsby
+launcher; phone toasts move to top-center. The half-wired dark theme was
+removed in favour of a deliberate light-only interface, including the Next 16
+viewport color-scheme export.
+
+The student detail page already used `notFound()` for absent records, but Next
+16 Cache Components streamed that as a soft 404. `src/proxy.ts` now turns an
+impossible student address into a true 404 before streaming while retaining
+the styled in-app not-found screen. Proof: `curl` for
+`/admin/students/nobody@x.org` returns `404`; the browser shows “There’s
+nothing at this address.” with `robots=noindex`.
+
+Verification: `npx eslint src` and `tsc --noEmit` clean. Browser sweep passed
+all 19 routes at 1440×900 and 390×844: every route rendered an `<h1>`, no page
+had horizontal document overflow, and none rendered the error boundary.
+
 ## Fourth session (2026-08-26, UI polish pass)
 
 Josh: "continue from handoff.md ... they should be like UI polishing features.

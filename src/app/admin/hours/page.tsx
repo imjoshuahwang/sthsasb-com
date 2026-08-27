@@ -5,6 +5,7 @@ import { db } from "@/lib/data";
 import { ops } from "@/lib/data/ops";
 import { roundUpHours } from "@/lib/hours";
 import { categorizeHours, HOURS_CATEGORY_LABEL, type HoursCategory } from "@/lib/hours-category";
+import { YearBundleExport } from "@/components/admin/year-bundle-export";
 
 /**
  * Hours, split by who earned them.
@@ -53,6 +54,8 @@ export default async function AdminHoursPage(props: PageProps<"/admin/hours">) {
     .filter((c) => c.hours > 0);
 
   const staffHours = ops.listStaffHours();
+  const paperwork = ops.listPaperwork();
+  const meetings = ops.listMeetings();
   const staffTotals = ops.listStaff().map((s) => ({
     email: s.email,
     name: s.name,
@@ -68,6 +71,13 @@ export default async function AdminHoursPage(props: PageProps<"/admin/hours">) {
       <PageHeader
         title="Hours"
         subtitle="Every credited hour, and where it came from. Adjustments round up to the nearest whole hour."
+        actions={
+          <YearBundleExport
+            students={students.map((student) => ({ name: student.name, email: student.email, totalHours: student.total, entries: student.entries.length }))}
+            paperwork={paperwork.map((item) => ({ id: item.id, kind: item.kind, club: item.club, summary: item.summary, status: item.status, amount: item.amount ?? "", meeting: item.meetingNumber ?? "" }))}
+            meetings={meetings.map((meeting) => ({ number: meeting.number, date: meeting.date, location: meeting.location, present: meeting.present.length, absent: meeting.absent.length }))}
+          />
+        }
       />
       {byCategory.length > 0 && (
         <section className="flex flex-col gap-1.5">

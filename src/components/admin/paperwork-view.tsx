@@ -10,6 +10,7 @@ import { todayStamp } from "@/components/admin/csv";
 import { bestScore } from "@/lib/search";
 import { buildClubStandings, requestVerdict, standingFor, type RequestVerdict } from "@/lib/clubs";
 import { cn } from "@/lib/utils";
+import { useSlashFocus } from "@/lib/hooks/use-slash-focus";
 import type { ClubSubmission, MeetingRecord, PaperworkItem, PaperworkKind, PaperworkStatus } from "@/lib/types";
 import { STICKY_HEAD, TableScroller } from "@/components/admin/table-shell";
 
@@ -66,6 +67,7 @@ export function PaperworkView({
   );
   const [query, setQuery] = useState("");
   const [blockedOnly, setBlockedOnly] = useState(initialBlocked);
+  const searchRef = useSlashFocus();
 
   // The club -> activation join. Recomputed here rather than on the server so
   // that filtering stays instant: it is a pass over a few dozen rows.
@@ -129,12 +131,13 @@ export function PaperworkView({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="print-controls flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-0.5 rounded-lg bg-muted p-0.5">
           {KINDS.map((k) => (
             <button
               key={k.id}
               type="button"
+              aria-pressed={kind === k.id}
               onClick={() => setKind(k.id)}
               className={cn(
                 "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
@@ -153,6 +156,7 @@ export function PaperworkView({
             <button
               key={s}
               type="button"
+              aria-pressed={status === s}
               onClick={() => setStatus(s)}
               className={cn(
                 "rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors",
@@ -165,6 +169,7 @@ export function PaperworkView({
         </div>
         <button
           type="button"
+          aria-pressed={blockedOnly}
           onClick={() => setBlockedOnly((b) => !b)}
           className={cn(
             "h-8 rounded-lg px-2.5 text-xs font-medium ring-1 transition-colors",
@@ -179,9 +184,10 @@ export function PaperworkView({
         <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-border focus-within:ring-2 focus-within:ring-foreground/70 sm:max-w-xs">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
+            ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Club, vendor or purpose"
+            placeholder="Club, vendor or purpose  /"
             className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
         </label>

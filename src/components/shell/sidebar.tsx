@@ -48,6 +48,16 @@ export function Sidebar({ items, session, defaultCollapsed }: SidebarProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [toggle]);
 
+  // A fixed drawer must own the scroll gesture. Otherwise a swipe on its
+  // scrim moves the page behind it and returns the person somewhere else when
+  // they close the navigation.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [mobileOpen]);
+
   const grouped = groupBySection(items);
 
   const railContent = (

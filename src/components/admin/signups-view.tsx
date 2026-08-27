@@ -4,14 +4,6 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -27,6 +19,8 @@ import { RemoveSignupDialog } from "@/components/admin/remove-signup-dialog";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { cn } from "@/lib/utils";
+import { EmptyState } from "@/components/shell/empty-state";
+import { STICKY_HEAD, TableScroller } from "@/components/admin/table-shell";
 
 export function SignupsView({
   opportunities,
@@ -98,37 +92,41 @@ export function SignupsView({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/40">
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Slot</TableHead>
-              <TableHead>Signed up</TableHead>
-              <TableHead>
+      {selectedOpportunity && roster.length === 0 ? (
+        <EmptyState title="No signups yet." hint="Students appear here once they claim a spot or join the waitlist." />
+      ) : (
+      <TableScroller>
+        <table className={cn("w-full min-w-[760px] border-collapse text-sm", STICKY_HEAD)}>
+          <thead>
+            <tr className="text-xs text-muted-foreground">
+              <th className="px-3 py-2 text-left font-medium">Name</th>
+              <th className="px-3 py-2 text-left font-medium">Email</th>
+              <th className="px-3 py-2 text-left font-medium">Slot</th>
+              <th className="px-3 py-2 text-left font-medium">Signed up</th>
+              <th className="px-3 py-2 text-left font-medium">
                 Attended
                 <span className="ml-1 font-normal text-muted-foreground">
                   (awards {selectedOpportunity?.hoursValue ?? 0}h)
                 </span>
-              </TableHead>
-              <TableHead className="w-24"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {roster.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
+              </th>
+              <th className="w-24 px-3 py-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {!selectedOpportunity && roster.length === 0 && (
+              <tr>
+                <td colSpan={6} className="py-8 text-center text-muted-foreground">
                   {selectedOpportunity ? "No signups yet." : "Choose an opportunity above."}
-                </TableCell>
-              </TableRow>
+                </td>
+              </tr>
             )}
             {roster.map((s) => (
               <SignupRow key={s.id} signup={s} hoursValue={selectedOpportunity?.hoursValue ?? 0} />
             ))}
-          </TableBody>
-        </Table>
-      </div>
+          </tbody>
+        </table>
+      </TableScroller>
+      )}
     </div>
   );
 }
@@ -158,28 +156,28 @@ function SignupRow({
   }
 
   return (
-    <TableRow className={cn(pending && "opacity-60")}>
-      <TableCell className="font-medium">{signup.studentName}</TableCell>
-      <TableCell className="text-muted-foreground">{signup.studentEmail}</TableCell>
-      <TableCell>
+    <tr className={cn("border-t border-border transition-colors hover:bg-muted/40", pending && "opacity-60")}>
+      <td className="px-3 py-2 font-medium">{signup.studentName}</td>
+      <td className="px-3 py-2 text-muted-foreground">{signup.studentEmail}</td>
+      <td className="px-3 py-2">
         <Badge variant={signup.slot === "confirmed" ? "default" : "secondary"}>
           {signup.slot === "confirmed" ? "Confirmed" : `Waitlist #${signup.position}`}
         </Badge>
-      </TableCell>
-      <TableCell className="text-muted-foreground">
+      </td>
+      <td className="px-3 py-2 text-muted-foreground">
         {format(new Date(signup.createdAt), "MMM d, h:mm a")}
-      </TableCell>
-      <TableCell>
+      </td>
+      <td className="px-3 py-2">
         <Checkbox
           checked={!!signup.attended}
           onCheckedChange={(checked) => toggleAttendance(checked === true)}
           disabled={pending}
           className="size-5"
         />
-      </TableCell>
-      <TableCell>
+      </td>
+      <td className="px-3 py-2">
         <RemoveSignupDialog signupId={signup.id} studentName={signup.studentName} />
-      </TableCell>
-    </TableRow>
+      </td>
+    </tr>
   );
 }

@@ -33,6 +33,7 @@ export function GatsbyPanel({ session }: { session: SessionUser | null }) {
   return (
     <>
       <button
+        data-gatsby-launcher
         type="button"
         onClick={() => setOpen(true)}
         title="Ask Gatsby  ⌘J"

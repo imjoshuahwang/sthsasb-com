@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 /** The scroll box. Cap leaves room for the page header and filter row above. */
 export const TABLE_SCROLLER =
-  "relative max-h-[calc(100dvh-13rem)] overflow-auto rounded-xl ring-1 ring-border";
+  "relative max-h-[calc(100dvh-13rem)] overflow-auto rounded-xl ring-1 ring-border print:max-h-none print:overflow-visible print:ring-0";
 
 /**
  * Pins the header row. Opaque `bg-muted` on purpose — the translucent

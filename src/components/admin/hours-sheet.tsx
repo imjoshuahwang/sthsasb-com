@@ -13,6 +13,7 @@ import { todayStamp } from "@/components/admin/csv";
 import { adjustHoursAction } from "@/app/admin/hours/actions";
 import { bestScore } from "@/lib/search";
 import { cn } from "@/lib/utils";
+import { useSlashFocus } from "@/lib/hooks/use-slash-focus";
 
 export interface StudentHoursEntry {
   id: string;
@@ -38,6 +39,7 @@ const SOURCE_LABEL: Record<string, string> = {
 export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
+  const searchRef = useSlashFocus();
 
   const shown = useMemo(() => {
     if (!query.trim()) return students;
@@ -55,13 +57,14 @@ export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="print-controls flex flex-wrap items-center justify-between gap-2">
         <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-border focus-within:ring-2 focus-within:ring-foreground/70 sm:max-w-xs">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
+            ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Find a student"
+            placeholder="Find a student  /"
             className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
         </label>

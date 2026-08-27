@@ -10,6 +10,8 @@ import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { EmptyState } from "@/components/shell/empty-state";
 import { todayStamp } from "@/components/admin/csv";
 import { addStaffHoursAction } from "@/app/admin/ops-actions";
+import { STICKY_HEAD, TableScroller } from "@/components/admin/table-shell";
+import { cn } from "@/lib/utils";
 
 export interface StaffHoursRow {
   email: string;
@@ -99,34 +101,19 @@ export function StaffHoursSheet({ staff }: { staff: StaffHoursRow[] }) {
               filename={`asb-staff-hours-${todayStamp()}.csv`}
             />
           </div>
-          <div className="overflow-hidden rounded-xl ring-1 ring-border">
-            {staff.map((s) => (
-              <div key={s.email} className="border-b border-border px-3 py-2.5 last:border-b-0">
-                <div className="flex items-center gap-3">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-foreground">{s.name}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {s.department} · <span className="font-mono">{s.email}</span>
-                    </span>
-                  </span>
-                  <span className="shrink-0 rounded-full bg-foreground/[0.06] px-2 py-0.5 font-mono text-xs tabular-nums text-foreground">
-                    {s.total}h
-                  </span>
-                </div>
-                {s.entries.length > 0 && (
-                  <ul className="mt-1.5 flex flex-col gap-0.5 pl-0.5">
-                    {s.entries.map((e) => (
-                      <li key={e.id} className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <span className="w-8 shrink-0 text-right font-mono tabular-nums">{e.hours}h</span>
-                        <span className="min-w-0 flex-1 truncate">{e.note || "—"}</span>
-                        <span className="shrink-0 font-mono text-[11px]">{format(new Date(e.createdAt), "MMM d")}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ))}
-          </div>
+          <TableScroller>
+            <table className={cn("w-full min-w-[680px] border-collapse text-sm", STICKY_HEAD)}>
+              <thead><tr className="text-xs text-muted-foreground"><th className="px-3 py-2 text-left font-medium">Staff member</th><th className="px-3 py-2 text-left font-medium">Department</th><th className="px-3 py-2 text-left font-medium">Recent entries</th><th className="px-3 py-2 text-right font-medium">Hours</th></tr></thead>
+              <tbody>{staff.map((s) => (
+                <tr key={s.email} className="border-t border-border align-top transition-colors hover:bg-muted/40">
+                  <td className="px-3 py-2"><span className="block font-medium text-foreground">{s.name}</span><span className="block font-mono text-[11px] text-muted-foreground">{s.email}</span></td>
+                  <td className="px-3 py-2 text-muted-foreground">{s.department}</td>
+                  <td className="px-3 py-2 text-xs text-muted-foreground">{s.entries.length ? s.entries.map((e) => `${e.hours}h ${e.note || "—"} · ${format(new Date(e.createdAt), "MMM d")}`).join("\n") : "—"}</td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">{s.total}h</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </TableScroller>
         </>
       )}
     </div>

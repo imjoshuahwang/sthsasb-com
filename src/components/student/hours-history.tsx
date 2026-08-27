@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { STICKY_HEAD, TableScroller } from "@/components/admin/table-shell";
 
 interface Entry { id: string; what: string; when: string; hours: number; source: string }
 interface SemesterBlock { id: string; label: string; total: number; entries: Entry[] }
@@ -32,6 +33,7 @@ export function HoursHistory({ semesters }: { semesters: SemesterBlock[] }) {
             <button
               key={s.id}
               type="button"
+              aria-pressed={s.id === active}
               onClick={() => setActive(s.id)}
               className={cn(
                 "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
@@ -49,26 +51,14 @@ export function HoursHistory({ semesters }: { semesters: SemesterBlock[] }) {
           No hours logged in {block.label} yet.
         </p>
       ) : (
-        <div className="overflow-hidden rounded-xl ring-1 ring-border">
-          {block.entries.map((e) => (
-            <div key={e.id} className="flex items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0">
-              <span
-                className={cn(
-                  "w-10 shrink-0 text-right font-mono text-sm tabular-nums",
-                  e.hours < 0 ? "text-destructive" : "text-foreground",
-                )}
-              >
-                {e.hours > 0 ? "+" : ""}
-                {e.hours}h
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm text-foreground">{e.what}</p>
-                <p className="truncate text-xs text-muted-foreground">{SOURCE_LABEL[e.source] ?? e.source}</p>
-              </div>
-              <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{e.when}</span>
-            </div>
-          ))}
-        </div>
+        <TableScroller>
+          <table className={cn("w-full min-w-[540px] border-collapse text-sm", STICKY_HEAD)}>
+            <thead><tr className="text-xs text-muted-foreground"><th className="px-3 py-2 text-right font-medium">Hours</th><th className="px-3 py-2 text-left font-medium">Activity</th><th className="px-3 py-2 text-left font-medium">How it was added</th><th className="px-3 py-2 text-left font-medium">Date</th></tr></thead>
+            <tbody>{block.entries.map((e) => (
+              <tr key={e.id} className="border-t border-border transition-colors hover:bg-muted/40"><td className={cn("px-3 py-2 text-right font-mono tabular-nums", e.hours < 0 ? "text-destructive" : "text-foreground")}>{e.hours > 0 ? "+" : ""}{e.hours}h</td><td className="px-3 py-2 text-foreground">{e.what}</td><td className="px-3 py-2 text-muted-foreground">{SOURCE_LABEL[e.source] ?? e.source}</td><td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">{e.when}</td></tr>
+            ))}</tbody>
+          </table>
+        </TableScroller>
       )}
     </div>
   );

@@ -19,8 +19,39 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const MOCK_COOKIE = "asb_mock_session";
 const SESSION_MAX_AGE = 400 * 24 * 60 * 60;
+const STUDENT_DETAIL = /^\/admin\/students\/([^/]+)$/;
+const STUDENT_EMAIL = /^[^\s@]+@students\.esuhsd\.org$/i;
 
 export function proxy(req: NextRequest) {
+  const detailMatch = req.nextUrl.pathname.match(STUDENT_DETAIL);
+  if (detailMatch) {
+    let email = "";
+    try {
+      email = decodeURIComponent(detailMatch[1]);
+    } catch {
+      // Keep the empty value below: malformed URL encoding is not a student.
+    }
+    // Cache Components stream a route shell before page-level `notFound()` can
+    // run, which correctly renders our styled 404 but sends HTTP 200. Reject
+    // an address that can never identify a student here, before streaming,
+    // then rewrite to the normal page-level notFound boundary for its UI.
+    if (!STUDENT_EMAIL.test(email)) {
+      const missing = req.nextUrl.clone();
+      missing.pathname = "/admin/students/__missing__";
+      const response = NextResponse.rewrite(missing, { status: 404 });
+      const existing = req.cookies.get(MOCK_COOKIE)?.value;
+      if (existing) {
+        response.cookies.set(MOCK_COOKIE, existing, {
+          httpOnly: true,
+          sameSite: "lax",
+          path: "/",
+          maxAge: SESSION_MAX_AGE,
+          secure: process.env.NODE_ENV === "production",
+        });
+      }
+      return response;
+    }
+  }
   const res = NextResponse.next();
   const existing = req.cookies.get(MOCK_COOKIE)?.value;
   if (existing) {

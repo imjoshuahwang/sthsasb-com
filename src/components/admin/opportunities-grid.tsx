@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { format } from "date-fns";
 import { InfoIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -161,7 +162,6 @@ export function OpportunitiesGrid({ opportunities }: { opportunities: Opportunit
                 <th className="w-20 px-3 py-2 text-left font-medium">Hours</th>
                 <th className="w-32 px-3 py-2 text-left font-medium">Status</th>
                 <th className="w-24 px-3 py-2 text-left font-medium">Filled</th>
-                <th className="w-20 px-3 py-2 text-left font-medium">Waitlist</th>
                 <th className="w-20 px-3 py-2" />
               </tr>
             </thead>
@@ -181,6 +181,7 @@ export function OpportunitiesGrid({ opportunities }: { opportunities: Opportunit
 }
 
 function OpportunityRow({ opportunity }: { opportunity: OpportunityWithCounts }) {
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   function commit(
@@ -204,8 +205,17 @@ function OpportunityRow({ opportunity }: { opportunity: OpportunityWithCounts })
   const inlineClass =
     "h-7 border-transparent bg-transparent px-1.5 hover:border-input focus-visible:bg-background";
 
+  function openSignups(event: React.MouseEvent<HTMLTableRowElement>) {
+    const target = event.target as HTMLElement;
+    if (target.closest("button, input, a, [role=combobox], [data-row-action]")) return;
+    router.push(`/admin/signups?opportunityId=${opportunity.id}`);
+  }
+
   return (
-    <tr className={cn("border-t border-border", pending && "opacity-60")}>
+    <tr
+      onClick={openSignups}
+      className={cn("cursor-pointer border-t border-border transition-colors hover:bg-muted/40", pending && "opacity-60")}
+    >
       <td className="px-3 py-1.5">
         <Popover>
           <PopoverTrigger
@@ -312,13 +322,26 @@ function OpportunityRow({ opportunity }: { opportunity: OpportunityWithCounts })
         </Select>
       </td>
       <td className="px-3 py-1.5 font-mono text-xs tabular-nums text-muted-foreground">
-        {opportunity.confirmedCount}/{opportunity.capacity}
+        <span>{opportunity.confirmedCount}/{opportunity.capacity}</span>
+        {opportunity.waitlistCount > 0 && <span className="block text-[11px] text-muted-foreground">· {opportunity.waitlistCount} waiting</span>}
       </td>
-      <td className="px-3 py-1.5 font-mono text-xs tabular-nums text-muted-foreground">
-        {opportunity.waitlistCount > 0 ? opportunity.waitlistCount : "—"}
-      </td>
-      <td className="px-3 py-1.5">
-        <DeleteOpportunityDialog opportunityId={opportunity.id} title={opportunity.title} />
+      <td className="px-3 py-1.5" data-row-action onClick={(event) => event.stopPropagation()}>
+        <div className="flex items-center justify-end gap-1">
+          <NewOpportunityDialog
+            defaults={{
+              title: opportunity.title,
+              description: opportunity.description,
+              location: opportunity.location,
+              capacity: opportunity.capacity,
+              hoursValue: opportunity.hoursValue,
+              color: opportunity.color,
+              status: opportunity.status === "scheduled" ? "open" : opportunity.status === "draft" ? "draft" : "open",
+            }}
+            trigger={<button type="button" className="rounded px-1.5 py-1 text-xs text-muted-foreground hover:bg-background hover:text-foreground">Duplicate</button>}
+          />
+          <Link href={`/admin/opportunities/${opportunity.id}/poster`} className="rounded px-1.5 py-1 text-xs text-muted-foreground hover:bg-background hover:text-foreground">Poster</Link>
+          <DeleteOpportunityDialog opportunityId={opportunity.id} title={opportunity.title} />
+        </div>
       </td>
     </tr>
   );

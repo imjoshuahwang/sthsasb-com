@@ -9,6 +9,7 @@ import { todayStamp } from "@/components/admin/csv";
 import { ACTION_LABEL, AUDIT_CATEGORIES, type AuditKind } from "@/lib/audit";
 import { bestScore } from "@/lib/search";
 import { cn } from "@/lib/utils";
+import { useSlashFocus } from "@/lib/hooks/use-slash-focus";
 import type { AuditEvent } from "@/lib/types";
 import { STICKY_HEAD, TableScroller } from "@/components/admin/table-shell";
 
@@ -28,6 +29,7 @@ export function AuditTable({ events, initialKind }: { events: Row[]; initialKind
     AUDIT_CATEGORIES.some((c) => c.id === initialKind) ? (initialKind as AuditKind) : "all",
   );
   const [query, setQuery] = useState("");
+  const searchRef = useSlashFocus();
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -49,10 +51,11 @@ export function AuditTable({ events, initialKind }: { events: Row[]; initialKind
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="print-controls flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-0.5 rounded-lg bg-muted p-0.5">
           <button
             type="button"
+            aria-pressed={kind === "all"}
             onClick={() => setKind("all")}
             className={cn(
               "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
@@ -65,6 +68,7 @@ export function AuditTable({ events, initialKind }: { events: Row[]; initialKind
             <button
               key={c.id}
               type="button"
+              aria-pressed={kind === c.id}
               onClick={() => setKind(c.id)}
               className={cn(
                 "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
@@ -79,9 +83,10 @@ export function AuditTable({ events, initialKind }: { events: Row[]; initialKind
         <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-border focus-within:ring-2 focus-within:ring-foreground/70 sm:max-w-xs">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
+            ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Find a name or a change"
+            placeholder="Find a name or a change  /"
             className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
         </label>

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { createGroupAction } from "@/app/admin/ops-actions";
 import { bestScore, describeFacets, parseQuery } from "@/lib/search";
 import { cn } from "@/lib/utils";
+import { useSlashFocus } from "@/lib/hooks/use-slash-focus";
 import type { OfficerRole } from "@/lib/types";
 import { STICKY_HEAD, TableScroller } from "@/components/admin/table-shell";
 
@@ -73,6 +74,7 @@ export function RosterTable({
   const [sort, setSort] = useState<SortKey>("name");
   const [desc, setDesc] = useState(false);
   const [pending, startTransition] = useTransition();
+  const searchRef = useSlashFocus();
 
   const facets = useMemo(() => parseQuery(query), [query]);
 // eslint-disable-next-line react-hooks/purity -- clock read only decides "is this past yet"; a stale read costs a re-render, never a wrong write
@@ -163,13 +165,14 @@ export function RosterTable({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="print-controls flex flex-wrap items-center gap-2">
         <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-border focus-within:ring-2 focus-within:ring-foreground/70 sm:max-w-md">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
+            ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="seniors in 5th with no hours"
+            placeholder="seniors in 5th with no hours  /"
             className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
           {query && (
@@ -183,6 +186,7 @@ export function RosterTable({
             <button
               key={f.id}
               type="button"
+              aria-pressed={filter === f.id}
               onClick={() => setFilter(f.id)}
               className={cn(
                 "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
@@ -210,6 +214,29 @@ export function RosterTable({
       {shown.length === 0 ? (
         <EmptyState title="Nobody matches that." hint="Try fewer words, or clear the filter chips — they stack with the search." />
       ) : (
+        <>
+          <div className="flex flex-col gap-2 sm:hidden">
+            {shown.map((r) => (
+              <Link
+                key={r.email}
+                href={`/admin/students/${encodeURIComponent(r.email)}`}
+                className="rounded-xl bg-card p-3 ring-1 ring-border transition-colors hover:bg-muted/40"
+              >
+                <span className="block truncate text-sm font-medium text-foreground">{r.name}</span>
+                <span className="block truncate font-mono text-[11px] text-muted-foreground">{r.email}</span>
+                <span className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  <span>Grade {r.grade}</span><span aria-hidden>·</span><span>{r.period ? `Period ${r.period}` : "No period"}</span>
+                  {r.officerRole && <span className="truncate rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[11px] font-medium text-foreground">{r.officerRole}{r.officerClass ? ` ’${String(r.officerClass).slice(2)}` : ""}</span>}
+                </span>
+                <span className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className={cn("font-mono font-medium tabular-nums", r.hours === 0 ? "text-[#b45309]" : "text-foreground")}>{r.hours}h</span>
+                  <span>{r.signups} signup{r.signups === 1 ? "" : "s"}</span>
+                  <span className="ml-auto">{r.lastSignupAt ? `${formatDistanceToNowStrict(new Date(r.lastSignupAt))} ago` : "never"}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+          <div className="hidden sm:block">
         <TableScroller>
           <table className={cn("w-full min-w-[860px] border-collapse text-sm", STICKY_HEAD)}>
             <thead>
@@ -264,6 +291,8 @@ export function RosterTable({
             </tbody>
           </table>
         </TableScroller>
+          </div>
+        </>
       )}
     </div>
   );

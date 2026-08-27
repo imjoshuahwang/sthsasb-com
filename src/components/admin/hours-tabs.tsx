@@ -23,6 +23,7 @@ export function HoursTabs({
       <div className="flex items-center gap-0.5 self-start rounded-lg bg-muted p-0.5">
         <button
           type="button"
+          aria-pressed={tab === "students"}
           onClick={() => setTab("students")}
           className={cn(
             "rounded-md px-3 py-1 text-xs font-medium transition-colors",
@@ -33,6 +34,7 @@ export function HoursTabs({
         </button>
         <button
           type="button"
+          aria-pressed={tab === "staff"}
           onClick={() => setTab("staff")}
           className={cn(
             "rounded-md px-3 py-1 text-xs font-medium transition-colors",
