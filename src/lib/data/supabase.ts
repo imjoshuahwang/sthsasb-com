@@ -18,6 +18,7 @@ import type {
 } from "../types";
 import type { DataAPI } from "./index";
 import { roundUpHours } from "../hours";
+import { isSignupWindowClosed, SIGNUP_CLOSE_HOURS_BEFORE } from "../signup-policy";
 
 // ---------------------------------------------------------------------------
 // Client (lazy singleton)
@@ -271,6 +272,10 @@ export const supabaseDb: DataAPI = {
     if (existing) {
       signupId = (existing as SignupRow).id;
     } else {
+      const oppRow = await fetchOpportunityRow(sb, opportunityId);
+      if (oppRow && isSignupWindowClosed(oppRow.starts_at, Date.now())) {
+        throw new Error(`Signups closed ${SIGNUP_CLOSE_HOURS_BEFORE}h before the shift starts.`);
+      }
       const { data: inserted, error: insertErr } = await sb.from("signups").insert({
         opportunity_id: opportunityId, student_email: studentEmail, student_name: studentName,
         state: "active", attended: null, wants_reminder: !!wantsReminder,

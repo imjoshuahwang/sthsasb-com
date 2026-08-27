@@ -109,6 +109,7 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
               opportunityId={opportunity.id}
               opportunityTitle={opportunity.title}
               status={opportunity.status}
+              startsAt={opportunity.startsAt}
               spotsLeft={opportunity.spotsLeft}
               hasSession={hasSession}
               existingSignup={existingSignup}

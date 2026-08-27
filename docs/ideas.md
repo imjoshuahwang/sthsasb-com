@@ -20,8 +20,12 @@ a feature request. Marked **[built]** where it now exists in this branch.
 5. **Clone last year's calendar.** Homecoming, Club Rush and Back-to-School
    Night happen every year with the same shape. Starting from last year's dates
    beats starting from an empty form.
-6. **Auto-close signups N hours before start.** A student signing up at 3:35 for
-   a 3:40 shift isn't a plan, and it breaks the roster you printed.
+6. **Auto-close signups N hours before start.** **[built]** A student signing
+   up at 3:35 for a 3:40 shift isn't a plan, and it breaks the roster you
+   printed — signups now close 1h before start automatically, enforced
+   server-side (both backends) and shown on the button before a student
+   bothers clicking it, independent of whether an admin remembered to flip
+   the opportunity to "closed".
 7. **Shift swaps.** Let a confirmed student offer their spot; the first person
    on the waitlist takes it without an adult in the loop.
 8. **A poster mode with a QR code.** One page per shift, print it, tape it to

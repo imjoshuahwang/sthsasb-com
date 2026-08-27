@@ -7,6 +7,7 @@ import type {
 } from "../types";
 import type { DataAPI } from "./index";
 import { roundUpHours } from "../hours";
+import { isSignupWindowClosed, SIGNUP_CLOSE_HOURS_BEFORE } from "../signup-policy";
 
 interface Store {
   opportunities: Opportunity[];
@@ -297,6 +298,10 @@ export const mockDb: DataAPI = {
       (x) => x.opportunityId === opportunityId && x.studentEmail === studentEmail && x.state === "active",
     );
     if (existing) return resolve(s, opportunityId).find((x) => x.id === existing.id)!;
+    const opp = s.opportunities.find((o) => o.id === opportunityId);
+    if (opp && isSignupWindowClosed(opp.startsAt, Date.now())) {
+      throw new Error(`Signups closed ${SIGNUP_CLOSE_HOURS_BEFORE}h before the shift starts.`);
+    }
     const su: Signup = {
       id: id(s, "su"), opportunityId, studentEmail, studentName,
       state: "active", attended: null, wantsReminder: !!wantsReminder,

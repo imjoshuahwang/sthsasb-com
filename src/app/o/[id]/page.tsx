@@ -64,6 +64,7 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
               opportunityId={opportunity.id}
               opportunityTitle={opportunity.title}
               status={opportunity.status}
+              startsAt={opportunity.startsAt}
               spotsLeft={opportunity.spotsLeft}
               hasSession={!!session}
               existingSignup={mySignup}

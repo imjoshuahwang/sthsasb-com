@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PostSignupModal } from "@/components/telegram/post-signup-modal";
 import { cancelMySignup, signUpForOpportunity } from "@/components/student/actions";
+import { isSignupWindowClosed, SIGNUP_CLOSE_HOURS_BEFORE } from "@/lib/signup-policy";
 import { cn } from "@/lib/utils";
 import type { OpportunityStatus, ResolvedSignup } from "@/lib/types";
 
@@ -14,6 +15,8 @@ export interface SignupButtonProps {
   opportunityId: string;
   opportunityTitle: string;
   status: OpportunityStatus;
+  /** ISO start time — used only to grey out new signups once the closing window has passed. Existing signups (cancel) are unaffected. */
+  startsAt: string;
   spotsLeft: number;
   /** Whether the viewer has a session at all — controls the "go sign in" path. */
   hasSession: boolean;
@@ -28,6 +31,7 @@ export function SignupButton({
   opportunityId,
   opportunityTitle,
   status,
+  startsAt,
   spotsLeft,
   hasSession,
   existingSignup,
@@ -103,6 +107,18 @@ export function SignupButton({
             {pending ? "Cancelling…" : "Cancel"}
           </Button>
         </div>
+        {successDialog}
+      </>
+    );
+  }
+
+  // eslint-disable-next-line react-hooks/purity -- clock read only decides "is this past yet"; a stale read costs a re-render, never a wrong write
+  if (isSignupWindowClosed(startsAt, Date.now())) {
+    return (
+      <>
+        <span className={cn("text-sm text-muted-foreground", className)}>
+          Signups closed — starts within {SIGNUP_CLOSE_HOURS_BEFORE}h.
+        </span>
         {successDialog}
       </>
     );
