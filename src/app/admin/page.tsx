@@ -30,14 +30,19 @@ export default async function AdminDashboardPage() {
   const semester = currentSemester(nowIso);
   const today = nowIso.slice(0, 10);
 
-  const [opportunities, students, roster, auditEvents, clubForms] = await Promise.all([
+  const [opportunities, students, auditEvents, clubForms] = await Promise.all([
     db.listOpportunities({ includeHidden: true }),
     db.listStudents(),
-    Promise.resolve(ops.listStudents()),
     db.listAudit(200),
     db.listClubForms(),
   ]);
 
+  // One roster, not two. The hours totals and the head-count have to come from
+  // the same list of students or the page contradicts itself — "0 of 40 have
+  // hours" under "3021 hours awarded", which is what happens when the
+  // head-count comes from the ops demo roster and the totals come from the
+  // real one.
+  const roster = students;
   const hoursByEmail = new Map(students.map((s) => [s.email, s.totalHours]));
   const withHours = roster.filter((s) => (hoursByEmail.get(s.email) ?? 0) > 0);
   const zeroHours = roster.filter((s) => (hoursByEmail.get(s.email) ?? 0) <= 0);
