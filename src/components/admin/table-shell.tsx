@@ -77,7 +77,14 @@ export function TableScroller({ className, children }: { className?: string; chi
   }, [measure]);
 
   return (
-    <div className={cn("relative", className)}>
+    // min-w-0 is load-bearing. A grid or flex item is sized by its content
+    // unless told otherwise, and the exemption for that rule only applies to
+    // boxes whose own overflow is already scrollable. The scroll box inside
+    // qualifies; this outer wrapper does not, so without min-w-0 it takes the
+    // full 760px of the table and drags the page sideways — which is exactly
+    // what it did to /admin/paperwork on a phone the moment this wrapper was
+    // introduced.
+    <div className={cn("relative min-w-0", className)}>
       <div ref={ref} onScroll={measure} className={TABLE_SCROLLER}>
         {children}
       </div>

@@ -214,3 +214,11 @@ and the shadow would otherwise stick on forever.
 **Evidence.** At 390px on the roster: right shadow only at the start, left
 shadow only at the end. At 1440px, where all three tables fit: zero shadows, so
 no false promise of content that isn't there.
+
+**One bug this caused, caught by the sweep and fixed.** Adding the wrapper broke
+`/admin/paperwork` on a phone — 776px of document in a 390px viewport. The
+automatic-minimum-size rule that started all of this has an exemption for boxes
+whose own overflow is already scrollable, which the inner scroll box qualifies
+for and the new outer wrapper did not. So the wrapper took the table's full
+760px and dragged the page with it. `min-w-0` on the wrapper, and the
+19-route x 2-viewport sweep is clean again.
