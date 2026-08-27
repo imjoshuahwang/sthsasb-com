@@ -2,13 +2,11 @@ import { redirect } from "next/navigation";
 import { Narrow } from "@/components/shell/page-header";
 import { GatsbyConsole } from "@/components/gatsby/gatsby-console";
 import { getSession } from "@/lib/auth";
-import { ops } from "@/lib/data/ops";
 import { gatsbyConfigured, gatsbyModelName } from "@/lib/gatsby/model";
 
 export default async function GatsbyPage() {
   const session = await getSession();
   if (!session) redirect("/login?return=/gatsby");
-  const usage = ops.gatsbyUsage(session.email);
 
   return (
     <Narrow className="mx-auto flex max-w-2xl flex-col gap-6 py-12">
@@ -32,7 +30,7 @@ export default async function GatsbyPage() {
             {gatsbyConfigured() ? "" : " (not configured on this deployment — routing only right now)"}, capped
             at a short answer.
           </li>
-          <li>{usage.used} of {usage.limit} model-backed questions used today. Hitting the cap costs you nicer wording, never access.</li>
+          <li>The response itself shows the live model-call count. Hitting the cap costs you nicer wording, never access.</li>
           <li>Gatsby has no write access. Every link it hands you is a page you could have reached from the sidebar.</li>
         </ul>
       </div>
