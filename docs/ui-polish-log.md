@@ -16,7 +16,7 @@ signed in as `phamma@esuhsd.org` (admin) and a student.
 | 3 | ~~Sidebar avatar overlapping the name~~ — not ours | n/a | The dark circle in the bottom-left of every screenshot is the Next.js dev-tools badge, which does not ship to production |
 | 4 | Gatsby launcher covers table rows and card content | **done** | Rest footprint shrunk from 121px to 44px; zero text nodes now sit under it on `/me`, which previously had a date behind it |
 | 5 | A dead link and a thrown error both dump you on Next's stock screen | **done** | `/admin/nope` renders the app's own 404 with two ways out; a probe route that throws renders the error screen with a retry and a reference number, HTTP 500 |
-| 6 | "Today" says "everything is signed off" when nothing ran | | |
+| 6 | "Today" says "everything is signed off" when nothing ran | **done** | Three states verified live: "nothing was scheduled · 4 older still waiting", "4 still to check off", "everything on this day is signed off · 4 older still waiting" |
 
 ## 1 — Horizontal scroll on phones
 
@@ -128,3 +128,22 @@ button looks broken. Confirmed against
 **Evidence.** `/admin/nope` screenshotted showing the new page. For the error
 screen, a throwaway route that throws was added, hit, screenshotted (HTTP 500,
 reference `2164337336` on screen), and deleted — `/probe-error` is back to 404.
+
+## 6 — "Verify attendance" telling Mr. Pham he was done when he wasn't
+
+**What was wrong.** The subtitle had two states where it needed three. On a day
+with no shifts at all it said *"everything on this day is signed off"* — a clean
+bill of health for a day that never happened. Worse, it said that while four
+unverified students from earlier in the week sat listed directly underneath it,
+under the heading "Still unverified from earlier". The one screen whose whole
+job is to stop hours going uncredited was the screen telling him there was
+nothing to do.
+
+**The fix.** Nothing scheduled now reads "nothing was scheduled", and the count
+of older unverified students is appended to the subtitle whenever there are any,
+in every state.
+
+**Evidence.** Three dates checked live: Aug 27 (empty day) → "nothing was
+scheduled · 4 older still waiting"; Aug 24 (a shift, unverified) → "4 still to
+check off"; Aug 5 (a shift, verified) → "everything on this day is signed off ·
+4 older still waiting".

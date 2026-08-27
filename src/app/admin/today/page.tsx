@@ -66,14 +66,29 @@ export default async function AdminTodayPage(props: PageProps<"/admin/today">) {
   }
 
   const totalPending = events.reduce((n, e) => n + e.students.filter((s) => s.attended === null).length, 0);
+  const overduePending = overdue.reduce((n, e) => n + e.students.filter((s) => s.attended === null).length, 0);
   const prev = new Date(dayStart - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const next = new Date(dayEnd).toISOString().slice(0, 10);
+
+  // Three states, not two. "Everything is signed off" was showing on days
+  // where nothing had been scheduled in the first place — a clean bill of
+  // health for a day that never happened — and it was still showing it with
+  // four unverified students from earlier in the week listed underneath.
+  const standing =
+    events.length === 0
+      ? "nothing was scheduled"
+      : totalPending === 0
+        ? "everything on this day is signed off"
+        : `${totalPending} still to check off`;
+  const subtitle = `${format(new Date(`${day}T12:00:00`), "EEEE, MMMM d")} · ${standing}${
+    overduePending ? ` · ${overduePending} older still waiting` : ""
+  }`;
 
   return (
     <Wide className="flex flex-col gap-5">
       <PageHeader
         title="Verify attendance"
-        subtitle={`${format(new Date(`${day}T12:00:00`), "EEEE, MMMM d")} · ${totalPending === 0 ? "everything on this day is signed off" : `${totalPending} still to check off`}`}
+        subtitle={subtitle}
         actions={
           <div className="flex items-center gap-1">
             <Link
