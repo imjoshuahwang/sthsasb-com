@@ -13,8 +13,9 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  AuditEvent, ClubSubmission, HoursEntry, Leaderboard, Opportunity,
-  OpportunityStatus, OpportunityWithCounts, ResolvedSignup, SignupState,
+  Account, AccountRole, AuditEvent, HoursEntry, Opportunity,
+  OpportunityStatus, PasswordResetRequest,
+  ResolvedSignup, SignupState,
 } from "../types";
 import type { DataAPI } from "./index";
 
@@ -67,13 +68,6 @@ interface AuditRow {
   detail: string; at: string;
 }
 
-interface ClubRow {
-  id: string; club_name: string; advisor1: string; advisor2: string | null;
-  president_name: string; president_phone: string; president_email: string;
-  club_email: string | null; social_handle: string | null; meeting_schedule: string;
-  meeting_location: string; submitted_by: string; school_year: string; created_at: string;
-}
-
 // Postgres `numeric` columns come back from PostgREST as strings (to avoid
 // silent float precision loss) — always coerce before doing arithmetic.
 const num = (v: string | number): number => (typeof v === "number" ? v : parseFloat(v));
@@ -108,98 +102,91 @@ function auditFromRow(r: AuditRow): AuditEvent {
   return { id: r.id, actor: r.actor, action: r.action, entity: r.entity, entityId: r.entity_id, detail: r.detail, at: r.at };
 }
 
-function clubFromRow(r: ClubRow): ClubSubmission {
+interface AccountRow {
+  id: string; email: string; name: string; role: AccountRole;
+  password_hash: string; must_change_password: boolean;
+  created_at: string; last_login_at: string | null;
+}
+
+interface ResetRow {
+  id: string; email: string; name: string; status: PasswordResetRequest["status"];
+  requested_at: string; decided_at: string | null; decided_by: string | null;
+  temp_password: string | null;
+}
+
+function accountFromRow(r: AccountRow): Account {
   return {
-    id: r.id, clubName: r.club_name, advisor1: r.advisor1, advisor2: r.advisor2,
-    presidentName: r.president_name, presidentPhone: r.president_phone, presidentEmail: r.president_email,
-    clubEmail: r.club_email, socialHandle: r.social_handle, meetingSchedule: r.meeting_schedule,
-    meetingLocation: r.meeting_location, submittedBy: r.submitted_by, schoolYear: r.school_year,
-    createdAt: r.created_at,
+    id: r.id, email: r.email, name: r.name, role: r.role,
+    passwordHash: r.password_hash, mustChangePassword: r.must_change_password,
+    createdAt: r.created_at, lastLoginAt: r.last_login_at,
   };
 }
 
-// ---------------------------------------------------------------------------
-// Shared helpers
-// ---------------------------------------------------------------------------
+function resetFromRow(r: ResetRow): PasswordResetRequest {
+  return {
+    id: r.id, email: r.email, name: r.name, status: r.status,
+    requestedAt: r.requested_at, decidedAt: r.decided_at,
+    decidedBy: r.decided_by, tempPassword: r.temp_password,
+  };
+}
 
 async function logAudit(
   sb: SupabaseClient, actor: string, action: string, entity: string, entityId: string, detail: string,
-): Promise<void> {
-  const { error } = await sb.from("audit_log").insert({ actor, action, entity, entity_id: entityId, detail });
-  if (error) throw new Error(`audit_log insert failed: ${error.message}`);
+) {
+  await sb.from("audit_log").insert({ actor, action, entity, entity_id: entityId, detail });
 }
 
-/** Mirrors mock.ts resolve(): active signups ordered by created_at, first
- * `capacity` are confirmed, the rest are waitlist. */
+/** Confirmed vs waitlist — derived exactly as mock.ts does, in app code not SQL. */
 function resolveRows(rows: SignupRow[], capacity: number): ResolvedSignup[] {
-  const sorted = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at));
-  return sorted.map((r, i) => ({
-    ...signupFromRow(r),
-    slot: i < capacity ? "confirmed" : "waitlist",
-    position: i < capacity ? i + 1 : i - capacity + 1,
-  }));
+  return rows
+    .filter((r) => r.state === "active")
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .map((r, i) => ({
+      ...signupFromRow(r),
+      slot: i < capacity ? ("confirmed" as const) : ("waitlist" as const),
+      position: i < capacity ? i + 1 : i - capacity + 1,
+    }));
 }
 
-async function fetchOpportunityRow(sb: SupabaseClient, id: string): Promise<OpportunityRow | null> {
-  const { data, error } = await sb.from("opportunities").select("*").eq("id", id).maybeSingle();
-  if (error) throw new Error(`opportunities select failed: ${error.message}`);
-  return data as OpportunityRow | null;
-}
+const round = (n: number) => Math.round(n * 100) / 100;
 
-async function fetchActiveSignupRows(sb: SupabaseClient, opportunityId: string): Promise<SignupRow[]> {
-  const { data, error } = await sb
-    .from("signups").select("*")
-    .eq("opportunity_id", opportunityId).eq("state", "active")
-    .order("created_at", { ascending: true });
-  if (error) throw new Error(`signups select failed: ${error.message}`);
-  return (data ?? []) as SignupRow[];
+type Window = { startsAt: string; endsAt: string } | undefined;
+/** Semester window -> inclusive timestamp bounds on created_at. */
+function bounds(w: Window): { from: string; to: string } | null {
+  if (!w) return null;
+  return { from: `${w.startsAt}T00:00:00Z`, to: `${w.endsAt}T23:59:59Z` };
 }
-
-async function resolveForOpportunity(sb: SupabaseClient, opportunityId: string): Promise<ResolvedSignup[]> {
-  const oppRow = await fetchOpportunityRow(sb, opportunityId);
-  const rows = await fetchActiveSignupRows(sb, opportunityId);
-  return resolveRows(rows, oppRow?.capacity ?? 0);
-}
-
-async function withCounts(sb: SupabaseClient, o: Opportunity): Promise<OpportunityWithCounts> {
-  const { count, error } = await sb
-    .from("signups").select("id", { count: "exact", head: true })
-    .eq("opportunity_id", o.id).eq("state", "active");
-  if (error) throw new Error(`signups count failed: ${error.message}`);
-  const active = count ?? 0;
-  const confirmedCount = Math.min(active, o.capacity);
-  return { ...o, confirmedCount, waitlistCount: active - confirmedCount, spotsLeft: Math.max(0, o.capacity - confirmedCount) };
-}
-
-/** Best-effort directory sync — never blocks the primary write it's attached to. */
-async function touchStudent(sb: SupabaseClient, email: string, name: string): Promise<void> {
-  try {
-    await sb.from("students").upsert({ email, name }, { onConflict: "email" });
-  } catch {
-    // non-critical
-  }
-}
-
-// ---------------------------------------------------------------------------
-// DataAPI implementation
-// ---------------------------------------------------------------------------
 
 export const supabaseDb: DataAPI = {
   async listOpportunities(opts) {
     const sb = client();
-    let q = sb.from("opportunities").select("*");
+    let q = sb.from("opportunities").select("*").order("starts_at", { ascending: true });
     if (!opts?.includeHidden) q = q.in("status", ["open", "closed"]);
-    const { data, error } = await q.order("starts_at", { ascending: true });
+    const { data, error } = await q;
     if (error) throw new Error(`opportunities list failed: ${error.message}`);
     const opps = (data ?? []).map((r) => oppFromRow(r as OpportunityRow));
-    return Promise.all(opps.map((o) => withCounts(sb, o)));
+    if (!opps.length) return [];
+    const { data: sus, error: suErr } = await sb.from("signups")
+      .select("*").in("opportunity_id", opps.map((o) => o.id));
+    if (suErr) throw new Error(`signups list failed: ${suErr.message}`);
+    return opps.map((o) => {
+      const rows = ((sus ?? []) as SignupRow[]).filter((r) => r.opportunity_id === o.id);
+      const resolved = resolveRows(rows, o.capacity);
+      const confirmed = resolved.filter((r) => r.slot === "confirmed").length;
+      return { ...o, confirmedCount: confirmed, waitlistCount: resolved.length - confirmed, spotsLeft: Math.max(0, o.capacity - confirmed) };
+    });
   },
 
-  async getOpportunity(id) {
+  async getOpportunity(oid) {
     const sb = client();
-    const row = await fetchOpportunityRow(sb, id);
-    if (!row) return null;
-    return withCounts(sb, oppFromRow(row));
+    const { data, error } = await sb.from("opportunities").select("*").eq("id", oid).maybeSingle();
+    if (error) throw new Error(`opportunity get failed: ${error.message}`);
+    if (!data) return null;
+    const o = oppFromRow(data as OpportunityRow);
+    const { data: sus } = await sb.from("signups").select("*").eq("opportunity_id", oid);
+    const resolved = resolveRows((sus ?? []) as SignupRow[], o.capacity);
+    const confirmed = resolved.filter((r) => r.slot === "confirmed").length;
+    return { ...o, confirmedCount: confirmed, waitlistCount: resolved.length - confirmed, spotsLeft: Math.max(0, o.capacity - confirmed) };
   },
 
   async createOpportunity(input) {
@@ -210,262 +197,282 @@ export const supabaseDb: DataAPI = {
       hours_value: input.hoursValue, color: input.color, image_url: input.imageUrl ?? null,
       status: input.status, publish_at: input.publishAt ?? null, created_by: input.createdBy,
     }).select().single();
-    if (error) throw new Error(`opportunities insert failed: ${error.message}`);
+    if (error) throw new Error(`opportunity insert failed: ${error.message}`);
     const o = oppFromRow(data as OpportunityRow);
     await logAudit(sb, input.createdBy, "opportunity.create", "opportunity", o.id, `Created "${o.title}" (${o.capacity} spots)`);
     return o;
   },
 
-  async updateOpportunity(id, patch, actor) {
+  async updateOpportunity(oid, patch, actor) {
     const sb = client();
-    const before = await fetchOpportunityRow(sb, id);
-    if (!before) throw new Error("opportunity not found");
-    const beforeOpp = oppFromRow(before);
-
-    const dbPatch: Record<string, unknown> = {};
-    if ("title" in patch) dbPatch.title = patch.title;
-    if ("description" in patch) dbPatch.description = patch.description;
-    if ("location" in patch) dbPatch.location = patch.location;
-    if ("startsAt" in patch) dbPatch.starts_at = patch.startsAt;
-    if ("endsAt" in patch) dbPatch.ends_at = patch.endsAt;
-    if ("capacity" in patch) dbPatch.capacity = patch.capacity;
-    if ("hoursValue" in patch) dbPatch.hours_value = patch.hoursValue;
-    if ("color" in patch) dbPatch.color = patch.color;
-    if ("imageUrl" in patch) dbPatch.image_url = patch.imageUrl;
-    if ("status" in patch) dbPatch.status = patch.status;
-    if ("publishAt" in patch) dbPatch.publish_at = patch.publishAt;
-    if ("createdBy" in patch) dbPatch.created_by = patch.createdBy;
-
-    const { data, error } = await sb.from("opportunities").update(dbPatch).eq("id", id).select().single();
-    if (error) throw new Error(`opportunities update failed: ${error.message}`);
-    const after = oppFromRow(data as OpportunityRow);
-
-    const changed = Object.keys(patch).filter(
-      (k) => (beforeOpp as unknown as Record<string, unknown>)[k] !== (after as unknown as Record<string, unknown>)[k],
-    );
-    await logAudit(sb, actor, "opportunity.update", "opportunity", after.id, `Edited "${after.title}": ${changed.join(", ") || "no-op"}`);
-    return after;
+    const row: Record<string, unknown> = {};
+    if (patch.title !== undefined) row.title = patch.title;
+    if (patch.description !== undefined) row.description = patch.description;
+    if (patch.location !== undefined) row.location = patch.location;
+    if (patch.startsAt !== undefined) row.starts_at = patch.startsAt;
+    if (patch.endsAt !== undefined) row.ends_at = patch.endsAt;
+    if (patch.capacity !== undefined) row.capacity = patch.capacity;
+    if (patch.hoursValue !== undefined) row.hours_value = patch.hoursValue;
+    if (patch.color !== undefined) row.color = patch.color;
+    if (patch.imageUrl !== undefined) row.image_url = patch.imageUrl;
+    if (patch.status !== undefined) row.status = patch.status;
+    if (patch.publishAt !== undefined) row.publish_at = patch.publishAt;
+    const { data, error } = await sb.from("opportunities").update(row).eq("id", oid).select().single();
+    if (error) throw new Error(`opportunity update failed: ${error.message}`);
+    const o = oppFromRow(data as OpportunityRow);
+    await logAudit(sb, actor, "opportunity.update", "opportunity", o.id, `Edited "${o.title}": ${Object.keys(patch).join(", ") || "no-op"}`);
+    return o;
   },
 
-  async deleteOpportunity(id, actor) {
+  async deleteOpportunity(oid, actor) {
     const sb = client();
-    const row = await fetchOpportunityRow(sb, id);
-    if (!row) return;
-    const { error } = await sb.from("opportunities").delete().eq("id", id);
-    if (error) throw new Error(`opportunities delete failed: ${error.message}`);
-    await logAudit(sb, actor, "opportunity.delete", "opportunity", id, `Deleted "${row.title}"`);
+    const { data: existing } = await sb.from("opportunities").select("title").eq("id", oid).maybeSingle();
+    const { error } = await sb.from("opportunities").delete().eq("id", oid);
+    if (error) throw new Error(`opportunity delete failed: ${error.message}`);
+    await logAudit(sb, actor, "opportunity.delete", "opportunity", oid,
+      `Deleted "${(existing as { title?: string } | null)?.title ?? oid}"`);
   },
 
   async signUp({ opportunityId, studentEmail, studentName, wantsReminder }) {
     const sb = client();
-    await touchStudent(sb, studentEmail, studentName);
+    const email = studentEmail.toLowerCase();
+    const { data: opp } = await sb.from("opportunities").select("capacity").eq("id", opportunityId).maybeSingle();
+    const capacity = (opp as { capacity?: number } | null)?.capacity ?? 0;
+    const { data: existingRows } = await sb.from("signups").select("*").eq("opportunity_id", opportunityId);
+    const mine = ((existingRows ?? []) as SignupRow[]).find((r) => r.student_email === email && r.state === "active");
+    if (mine) return resolveRows((existingRows ?? []) as SignupRow[], capacity).find((r) => r.id === mine.id)!;
 
-    const { data: existing, error: existingErr } = await sb
-      .from("signups").select("*")
-      .eq("opportunity_id", opportunityId).eq("student_email", studentEmail).eq("state", "active")
-      .maybeSingle();
-    if (existingErr) throw new Error(`signups lookup failed: ${existingErr.message}`);
-
-    let signupId: string;
-    if (existing) {
-      signupId = (existing as SignupRow).id;
-    } else {
-      const { data: inserted, error: insertErr } = await sb.from("signups").insert({
-        opportunity_id: opportunityId, student_email: studentEmail, student_name: studentName,
-        state: "active", attended: null, wants_reminder: !!wantsReminder,
-      }).select().single();
-      if (insertErr) {
-        // Unique violation (23505) = a concurrent request won the race and
-        // already created the active signup — fall back to it, matching
-        // mock.ts's idempotent "already signed up" behavior.
-        if (insertErr.code === "23505") {
-          const { data: winner, error: winnerErr } = await sb
-            .from("signups").select("*")
-            .eq("opportunity_id", opportunityId).eq("student_email", studentEmail).eq("state", "active")
-            .single();
-          if (winnerErr) throw new Error(`signups race-recovery failed: ${winnerErr.message}`);
-          signupId = (winner as SignupRow).id;
-        } else {
-          throw new Error(`signups insert failed: ${insertErr.message}`);
-        }
-      } else {
-        signupId = (inserted as SignupRow).id;
-      }
-    }
-
-    const resolved = await resolveForOpportunity(sb, opportunityId);
-    const r = resolved.find((x) => x.id === signupId);
-    if (!r) throw new Error("signup resolution failed after write");
-    if (!existing) {
-      await logAudit(sb, studentEmail, "signup.create", "signup", r.id,
-        `${studentName} signed up (${r.slot}${r.slot === "waitlist" ? ` #${r.position}` : ""})`);
-    }
+    const { error } = await sb.from("signups").insert({
+      opportunity_id: opportunityId, student_email: email, student_name: studentName,
+      state: "active", wants_reminder: !!wantsReminder,
+    });
+    if (error) throw new Error(`signup insert failed: ${error.message}`);
+    const { data: after } = await sb.from("signups").select("*").eq("opportunity_id", opportunityId);
+    const resolved = resolveRows((after ?? []) as SignupRow[], capacity);
+    const r = resolved.find((x) => x.studentEmail === email)!;
+    await logAudit(sb, email, "signup.create", "signup", r.id,
+      `${studentName} signed up (${r.slot}${r.slot === "waitlist" ? ` #${r.position}` : ""})`);
     return r;
   },
 
   async cancelSignup({ signupId, actor, asAdmin, reason }) {
     const sb = client();
-    const { data, error } = await sb
-      .from("signups")
-      .update({ state: asAdmin ? "removed_admin" : "cancelled_self", state_changed_by: actor, state_reason: reason ?? null })
-      .eq("id", signupId).eq("state", "active")
-      .select().single();
-    if (error) {
-      if (error.code === "PGRST116") return; // no active row matched — no-op, same as mock.ts
-      throw new Error(`signups cancel failed: ${error.message}`);
-    }
-    const su = data as SignupRow;
+    const { data, error } = await sb.from("signups").update({
+      state: asAdmin ? "removed_admin" : "cancelled_self",
+      state_changed_by: actor, state_reason: reason ?? null,
+    }).eq("id", signupId).eq("state", "active").select().maybeSingle();
+    if (error) throw new Error(`signup cancel failed: ${error.message}`);
+    if (!data) return;
+    const su = signupFromRow(data as SignupRow);
     await logAudit(sb, actor, asAdmin ? "signup.remove" : "signup.cancel", "signup", su.id,
-      `${asAdmin ? "Removed" : "Cancelled"} ${su.student_name}${reason ? ` — ${reason}` : ""}`);
+      `${asAdmin ? "Removed" : "Cancelled"} ${su.studentName}${reason ? ` — ${reason}` : ""}`);
   },
 
   async listSignups(opportunityId) {
-    return resolveForOpportunity(client(), opportunityId);
+    const sb = client();
+    const { data: opp } = await sb.from("opportunities").select("capacity").eq("id", opportunityId).maybeSingle();
+    const { data, error } = await sb.from("signups").select("*").eq("opportunity_id", opportunityId);
+    if (error) throw new Error(`signups list failed: ${error.message}`);
+    return resolveRows((data ?? []) as SignupRow[], (opp as { capacity?: number } | null)?.capacity ?? 0);
   },
 
   async listSignupsForStudent(studentEmail) {
     const sb = client();
-    const { data, error } = await sb.from("signups").select("*").eq("student_email", studentEmail).eq("state", "active");
+    const email = studentEmail.toLowerCase();
+    const { data: mine, error } = await sb.from("signups").select("*").eq("student_email", email).eq("state", "active");
     if (error) throw new Error(`signups list failed: ${error.message}`);
-    const mine = (data ?? []) as SignupRow[];
-    const oppIds = [...new Set(mine.map((r) => r.opportunity_id))];
-
-    const results: (ResolvedSignup & { opportunity: Opportunity })[] = [];
-    for (const oppId of oppIds) {
-      const oppRow = await fetchOpportunityRow(sb, oppId);
-      if (!oppRow) continue;
-      const opportunity = oppFromRow(oppRow);
-      const activeRows = await fetchActiveSignupRows(sb, oppId);
-      const resolved = resolveRows(activeRows, opportunity.capacity);
-      for (const r of resolved) {
-        if (r.studentEmail === studentEmail) results.push({ ...r, opportunity });
-      }
+    const rows = (mine ?? []) as SignupRow[];
+    if (!rows.length) return [];
+    const oppIds = [...new Set(rows.map((r) => r.opportunity_id))];
+    const { data: opps } = await sb.from("opportunities").select("*").in("id", oppIds);
+    const { data: allSignups } = await sb.from("signups").select("*").in("opportunity_id", oppIds);
+    const out: (ResolvedSignup & { opportunity: Opportunity })[] = [];
+    for (const o of ((opps ?? []) as OpportunityRow[]).map(oppFromRow)) {
+      const forOpp = ((allSignups ?? []) as SignupRow[]).filter((r) => r.opportunity_id === o.id);
+      const resolved = resolveRows(forOpp, o.capacity).find((r) => r.studentEmail === email);
+      if (resolved) out.push({ ...resolved, opportunity: o });
     }
-    return results;
+    return out;
   },
 
   async setAttendance({ signupId, attended, actor }) {
     const sb = client();
-    const { data: suData, error: suErr } = await sb.from("signups").select("*").eq("id", signupId).maybeSingle();
-    if (suErr) throw new Error(`signups select failed: ${suErr.message}`);
-    if (!suData) throw new Error("signup not found");
-    const su = suData as SignupRow;
+    const { data: suRow, error } = await sb.from("signups").update({ attended }).eq("id", signupId).select().maybeSingle();
+    if (error) throw new Error(`attendance update failed: ${error.message}`);
+    if (!suRow) throw new Error("signup not found");
+    const su = signupFromRow(suRow as SignupRow);
+    const { data: oppRow } = await sb.from("opportunities").select("*").eq("id", su.opportunityId).maybeSingle();
+    const opp = oppRow ? oppFromRow(oppRow as OpportunityRow) : null;
+    const { data: existing } = await sb.from("hours_entries").select("id").eq("signup_id", signupId).maybeSingle();
 
-    const { error: updErr } = await sb.from("signups").update({ attended }).eq("id", signupId);
-    if (updErr) throw new Error(`signups attendance update failed: ${updErr.message}`);
-
-    const oppRow = su.opportunity_id ? await fetchOpportunityRow(sb, su.opportunity_id) : null;
-    const opportunity = oppRow ? oppFromRow(oppRow) : null;
-
-    const { data: existingHours, error: hoursErr } = await sb
-      .from("hours_entries").select("id").eq("signup_id", signupId).maybeSingle();
-    if (hoursErr) throw new Error(`hours_entries lookup failed: ${hoursErr.message}`);
-
-    if (attended && !existingHours && opportunity) {
-      const { error: insErr } = await sb.from("hours_entries").insert({
-        student_email: su.student_email, student_name: su.student_name,
-        signup_id: signupId, opportunity_id: opportunity.id, opportunity_title: opportunity.title,
-        hours: opportunity.hoursValue, source: "attendance", created_by: actor,
+    if (attended && !existing && opp) {
+      await sb.from("hours_entries").insert({
+        student_email: su.studentEmail, student_name: su.studentName,
+        signup_id: signupId, opportunity_id: opp.id, opportunity_title: opp.title,
+        hours: opp.hoursValue, source: "attendance", created_by: actor,
       });
-      if (insErr) throw new Error(`hours_entries insert failed: ${insErr.message}`);
-    } else if (!attended && existingHours) {
-      const { error: delErr } = await sb.from("hours_entries").delete().eq("signup_id", signupId);
-      if (delErr) throw new Error(`hours_entries delete failed: ${delErr.message}`);
+    } else if (!attended && existing) {
+      await sb.from("hours_entries").delete().eq("signup_id", signupId);
     }
-
     await logAudit(sb, actor, "signup.attendance", "signup", signupId,
-      `${su.student_name}: ${attended ? `attended (+${opportunity?.hoursValue ?? 0}h)` : "marked not attended"}`);
+      `${su.studentName}: ${attended ? `attended (+${opp?.hoursValue ?? 0}h)` : "marked not attended"}`);
   },
 
-  async listStudents() {
+  async getHours(studentEmail, window) {
     const sb = client();
-    const [su, hr] = await Promise.all([
-      sb.from("signups").select("student_email, student_name"),
-      sb.from("hours_entries").select("student_email, student_name, hours"),
-    ]);
-    if (su.error) throw new Error(`signups list failed: ${su.error.message}`);
-    if (hr.error) throw new Error(`hours_entries list failed: ${hr.error.message}`);
-    const known = new Map<string, string>();
-    for (const r of su.data ?? []) known.set(r.student_email, r.student_name);
-    for (const r of hr.data ?? []) known.set(r.student_email, r.student_name);
-    const totals = new Map<string, number>();
-    for (const r of hr.data ?? []) totals.set(r.student_email, (totals.get(r.student_email) ?? 0) + Number(r.hours));
-    return [...known.entries()]
-      .map(([email, name]) => ({ email, name, totalHours: totals.get(email) ?? 0 }))
-      .sort((a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name));
-  },
-  async getHours(studentEmail) {
-    const sb = client();
-    const { data, error } = await sb
-      .from("hours_entries").select("*").eq("student_email", studentEmail)
+    let q = sb.from("hours_entries").select("*")
+      .eq("student_email", studentEmail.toLowerCase())
       .order("created_at", { ascending: false });
-    if (error) throw new Error(`hours_entries list failed: ${error.message}`);
+    const b = bounds(window);
+    if (b) q = q.gte("created_at", b.from).lte("created_at", b.to);
+    const { data, error } = await q;
+    if (error) throw new Error(`hours list failed: ${error.message}`);
     const entries = (data ?? []).map((r) => hoursFromRow(r as HoursRow));
-    return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
+    return { entries, total: round(entries.reduce((t, h) => t + h.hours, 0)) };
   },
 
-  async adjustHours({ studentEmail, studentName, hours, note, actor }) {
+  async listStudents(window) {
     const sb = client();
-    await touchStudent(sb, studentEmail, studentName);
-    const { data, error } = await sb.from("hours_entries").insert({
-      student_email: studentEmail, student_name: studentName, hours,
-      note: note ?? null, source: "admin_manual", created_by: actor,
-    }).select().single();
-    if (error) throw new Error(`hours_entries insert failed: ${error.message}`);
-    const entry = hoursFromRow(data as HoursRow);
-    await logAudit(sb, actor, "hours.adjust", "hours", entry.id, `${hours >= 0 ? "+" : ""}${hours}h for ${studentName}${note ? ` — ${note}` : ""}`);
-    return entry;
-  },
+    const { data: accts } = await sb.from("accounts").select("email,name").eq("role", "student");
+    let q = sb.from("hours_entries").select("student_email,student_name,hours");
+    const b = bounds(window);
+    if (b) q = q.gte("created_at", b.from).lte("created_at", b.to);
+    const { data: hrs, error } = await q;
+    if (error) throw new Error(`hours aggregate failed: ${error.message}`);
 
-  async leaderboard() {
-    const sb = client();
-    // Reads hours_entries directly (service role bypasses RLS) so this stays
-    // byte-for-byte identical to mock.ts's aggregation. The anon-safe,
-    // already-masked equivalent lives in the DB as the leaderboard_totals
-    // view for any future direct-from-browser read.
-    const { data, error } = await sb.from("hours_entries").select("student_email, student_name, hours");
-    if (error) throw new Error(`hours_entries aggregate failed: ${error.message}`);
-
-    const totals = new Map<string, { name: string; hours: number }>();
-    for (const h of (data ?? []) as { student_email: string; student_name: string; hours: string | number }[]) {
-      const t = totals.get(h.student_email) ?? { name: h.student_name, hours: 0 };
-      t.hours += num(h.hours);
-      totals.set(h.student_email, t);
+    const known = new Map<string, string>();
+    for (const a of (accts ?? []) as { email: string; name: string }[]) known.set(a.email, a.name);
+    const totals = new Map<string, number>();
+    for (const h of (hrs ?? []) as { student_email: string; student_name: string; hours: string | number }[]) {
+      known.set(h.student_email, known.get(h.student_email) ?? h.student_name);
+      totals.set(h.student_email, (totals.get(h.student_email) ?? 0) + num(h.hours));
     }
-    const ranked = [...totals.values()].sort((a, b) => b.hours - a.hours);
+    return [...known.entries()]
+      .map(([email, name]) => ({ email, name, totalHours: round(totals.get(email) ?? 0) }))
+      .sort((a, b2) => b2.totalHours - a.totalHours || a.name.localeCompare(b2.name));
+  },
+
+  async adjustHours({ studentEmail, studentName, hours, note, actor, occurredAt }) {
+    const sb = client();
+    const row: Record<string, unknown> = {
+      student_email: studentEmail.toLowerCase(), student_name: studentName,
+      hours, note: note ?? null, source: "admin_manual", created_by: actor,
+    };
+    if (occurredAt) row.created_at = occurredAt;
+    const { data, error } = await sb.from("hours_entries").insert(row).select().single();
+    if (error) throw new Error(`hours insert failed: ${error.message}`);
+    const h = hoursFromRow(data as HoursRow);
+    await logAudit(sb, actor, "hours.adjust", "hours", h.id,
+      `${hours >= 0 ? "+" : ""}${hours}h for ${studentName}${note ? ` — ${note}` : ""}`);
+    return h;
+  },
+
+  async leaderboard(window) {
+    const rows = await supabaseDb.listStudents(window);
+    const ranked = rows.filter((r) => r.totalHours > 0);
     const disp = (n: string) => {
       const p = n.trim().split(/\s+/);
       return p.length === 1 ? p[0] : `${p[0]} ${p[p.length - 1][0].toUpperCase()}.`;
     };
-    const avg = ranked.length ? ranked.reduce((t, r) => t + r.hours, 0) / ranked.length : 0;
-    const lb: Leaderboard = {
-      topEarner: ranked[0] ? { displayName: disp(ranked[0].name), hours: ranked[0].hours } : null,
-      classAverage: Math.round(avg * 10) / 10,
-      top: ranked.slice(0, 5).map((r) => ({ displayName: disp(r.name), hours: r.hours })),
+    const avg = ranked.length ? ranked.reduce((t, r) => t + r.totalHours, 0) / ranked.length : 0;
+    return {
+      topEarner: ranked[0] ? { displayName: disp(ranked[0].name), hours: ranked[0].totalHours } : null,
+      classAverage: round(avg),
+      top: ranked.slice(0, 5).map((r) => ({ displayName: disp(r.name), hours: r.totalHours })),
     };
-    return lb;
   },
 
-  async submitClubForm(input) {
+  async listHoursDates() {
     const sb = client();
-    const { data, error } = await sb.from("club_submissions").insert({
-      club_name: input.clubName, advisor1: input.advisor1, advisor2: input.advisor2 ?? null,
-      president_name: input.presidentName, president_phone: input.presidentPhone,
-      president_email: input.presidentEmail, club_email: input.clubEmail ?? null,
-      social_handle: input.socialHandle ?? null, meeting_schedule: input.meetingSchedule,
-      meeting_location: input.meetingLocation, submitted_by: input.submittedBy, school_year: input.schoolYear,
+    const { data, error } = await sb.from("hours_entries").select("created_at");
+    if (error) throw new Error(`hours dates failed: ${error.message}`);
+    return (data ?? []).map((r) => (r as { created_at: string }).created_at);
+  },
+
+  async getAccount(email) {
+    const sb = client();
+    const { data, error } = await sb.from("accounts").select("*").eq("email", email.trim().toLowerCase()).maybeSingle();
+    if (error) throw new Error(`account get failed: ${error.message}`);
+    return data ? accountFromRow(data as AccountRow) : null;
+  },
+
+  async createAccount({ email, name, role, passwordHash }) {
+    const sb = client();
+    const { data, error } = await sb.from("accounts").insert({
+      email: email.trim().toLowerCase(), name, role, password_hash: passwordHash,
     }).select().single();
-    if (error) throw new Error(`club_submissions insert failed: ${error.message}`);
-    const c = clubFromRow(data as ClubRow);
-    await logAudit(sb, input.submittedBy, "club.submit", "club", c.id, `Club form filed: ${c.clubName}`);
-    return c;
+    if (error) {
+      if (error.code === "23505") throw new Error("An account with that email already exists.");
+      throw new Error(`account insert failed: ${error.message}`);
+    }
+    const a = accountFromRow(data as AccountRow);
+    await logAudit(sb, a.email, "account.create", "account", a.id, `${name} created a ${role} account`);
+    return a;
   },
 
-  async listClubForms() {
+  async updateAccount(email, patch) {
     const sb = client();
-    const { data, error } = await sb.from("club_submissions").select("*").order("club_name", { ascending: true });
-    if (error) throw new Error(`club_submissions list failed: ${error.message}`);
-    return (data ?? []).map((r) => clubFromRow(r as ClubRow));
+    const row: Record<string, unknown> = {};
+    if (patch.name !== undefined) row.name = patch.name;
+    if (patch.role !== undefined) row.role = patch.role;
+    if (patch.passwordHash !== undefined) row.password_hash = patch.passwordHash;
+    if (patch.mustChangePassword !== undefined) row.must_change_password = patch.mustChangePassword;
+    if (patch.lastLoginAt !== undefined) row.last_login_at = patch.lastLoginAt;
+    const { data, error } = await sb.from("accounts").update(row).eq("email", email.trim().toLowerCase()).select().maybeSingle();
+    if (error) throw new Error(`account update failed: ${error.message}`);
+    if (!data) throw new Error("account not found");
+    return accountFromRow(data as AccountRow);
+  },
+
+  async listAccounts(role) {
+    const sb = client();
+    let q = sb.from("accounts").select("*").order("name", { ascending: true });
+    if (role) q = q.eq("role", role);
+    const { data, error } = await q;
+    if (error) throw new Error(`accounts list failed: ${error.message}`);
+    return (data ?? []).map((r) => accountFromRow(r as AccountRow));
+  },
+
+  async createResetRequest({ email, name }) {
+    const sb = client();
+    const key = email.trim().toLowerCase();
+    const { data: open } = await sb.from("password_reset_requests")
+      .select("*").eq("email", key).eq("status", "pending").maybeSingle();
+    if (open) return resetFromRow(open as ResetRow);
+    const { data, error } = await sb.from("password_reset_requests")
+      .insert({ email: key, name, status: "pending" }).select().single();
+    if (error) throw new Error(`reset request failed: ${error.message}`);
+    const req = resetFromRow(data as ResetRow);
+    await logAudit(sb, key, "reset.request", "account", key, `${name} asked for a password reset`);
+    return req;
+  },
+
+  async listResetRequests(status) {
+    const sb = client();
+    let q = sb.from("password_reset_requests").select("*").order("requested_at", { ascending: false });
+    if (status) q = q.eq("status", status);
+    const { data, error } = await q;
+    if (error) throw new Error(`reset list failed: ${error.message}`);
+    return (data ?? []).map((r) => resetFromRow(r as ResetRow));
+  },
+
+  async decideResetRequest({ id: rid, approve, actor, tempPassword, passwordHash }) {
+    const sb = client();
+    const { data, error } = await sb.from("password_reset_requests").update({
+      status: approve ? "approved" : "denied",
+      decided_at: new Date().toISOString(), decided_by: actor,
+      temp_password: approve ? tempPassword ?? null : null,
+    }).eq("id", rid).select().single();
+    if (error) throw new Error(`reset decide failed: ${error.message}`);
+    const req = resetFromRow(data as ResetRow);
+    if (approve && passwordHash) {
+      await sb.from("accounts")
+        .update({ password_hash: passwordHash, must_change_password: true })
+        .eq("email", req.email);
+    }
+    await logAudit(sb, actor, approve ? "reset.approve" : "reset.deny", "account", req.email,
+      `${approve ? "Approved" : "Denied"} password reset for ${req.name}`);
+    return req;
   },
 
   async listAudit(limit = 100) {

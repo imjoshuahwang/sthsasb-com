@@ -1,27 +1,78 @@
-import { CheckCircle2 } from "lucide-react";
+"use client";
+
+import { CheckCircle2, Clock3 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { formatOpportunityWhen } from "@/components/cards/opportunity-format";
 import type { ResolvedSignup } from "@/lib/types";
 
-// TODO(telegram agent): this is a placeholder confirmation surface. Replace
-// the contents of this component with the real "join the Telegram group"
-// modal — keep the exported name and props stable so the callers in
-// signup-button.tsx don't need to change.
-
 export interface PostSignupSlotProps {
+  open: boolean;
+  onClose: () => void;
   signup: ResolvedSignup;
   opportunityTitle: string;
+  startsAt: string;
+  endsAt: string;
+  location: string;
+  hoursValue: number;
 }
 
-export function PostSignupSlot({ signup, opportunityTitle }: PostSignupSlotProps) {
+/**
+ * Clean, Telegram-free confirmation shown right after a student signs up (or
+ * joins the waitlist). Deliberately spells out that hours aren't awarded
+ * yet — only Mr. Pham marking attendance does that.
+ */
+export function PostSignupSlot({
+  open,
+  onClose,
+  signup,
+  opportunityTitle,
+  startsAt,
+  endsAt,
+  location,
+  hoursValue,
+}: PostSignupSlotProps) {
   const isWaitlist = signup.slot === "waitlist";
+  const Icon = isWaitlist ? Clock3 : CheckCircle2;
+  const headline = isWaitlist
+    ? `You're on the waitlist for ${opportunityTitle} (#${signup.position})`
+    : `You're in for ${opportunityTitle}`;
+
   return (
-    <div className="flex flex-col items-center gap-3 py-4 text-center">
-      <CheckCircle2 className="h-10 w-10 text-primary" strokeWidth={1.5} />
-      <div>
-        <p className="text-base font-medium text-foreground">
-          {isWaitlist ? `Waitlist #${signup.position}` : "You're in"}
+    <Dialog
+      open={open}
+      onOpenChange={(next: boolean) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <Icon className="size-5" />
+          </div>
+          <DialogTitle className="text-lg">{headline}</DialogTitle>
+          <DialogDescription>
+            {formatOpportunityWhen(startsAt, endsAt)} · {location}
+          </DialogDescription>
+        </DialogHeader>
+
+        <p className="text-sm text-muted-foreground">
+          You&apos;ll earn {hoursValue}h once Mr. Pham marks you attended — signing up doesn&apos;t credit
+          hours yet.
         </p>
-        <p className="mt-1 text-sm text-muted-foreground">{opportunityTitle}</p>
-      </div>
-    </div>
+
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Got it</DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

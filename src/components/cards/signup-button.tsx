@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { PostSignupModal } from "@/components/telegram/post-signup-modal";
+import { PostSignupSlot } from "@/components/student/post-signup-slot";
 import { cancelMySignup, signUpForOpportunity } from "@/components/student/actions";
 import { cn } from "@/lib/utils";
 import type { OpportunityStatus, ResolvedSignup } from "@/lib/types";
@@ -21,6 +21,11 @@ export interface SignupButtonProps {
   existingSignup: ResolvedSignup | null;
   /** Where /login should send the student back to after signing in. */
   returnTo: string;
+  /** Passed straight through to the post-signup confirmation card. */
+  startsAt: string;
+  endsAt: string;
+  location: string;
+  hoursValue: number;
   className?: string;
 }
 
@@ -32,6 +37,10 @@ export function SignupButton({
   hasSession,
   existingSignup,
   returnTo,
+  startsAt,
+  endsAt,
+  location,
+  hoursValue,
   className,
 }: SignupButtonProps) {
   const router = useRouter();
@@ -44,17 +53,20 @@ export function SignupButton({
   // live inside an `if (existingSignup)` branch or it would never appear —
   // that branch would already be the one taken.
   const [successSignup, setSuccessSignup] = useState<ResolvedSignup | null>(null);
+  // Cancelling is a second-click confirm (no AlertDialog primitive in this
+  // app): first click arms it, second click within the window fires it.
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
 
   const successDialog = successSignup ? (
-    <PostSignupModal
+    <PostSignupSlot
       open={!!successSignup}
       onClose={() => setSuccessSignup(null)}
-      studentName={successSignup.studentName}
-      slotLabel={
-        successSignup.slot === "waitlist"
-          ? `waitlist #${successSignup.position} for ${opportunityTitle}`
-          : opportunityTitle
-      }
+      signup={successSignup}
+      opportunityTitle={opportunityTitle}
+      startsAt={startsAt}
+      endsAt={endsAt}
+      location={location}
+      hoursValue={hoursValue}
     />
   ) : null;
 
@@ -90,17 +102,23 @@ export function SignupButton({
             {existingSignup.slot === "waitlist" ? `Waitlist #${existingSignup.position}` : "You're confirmed"}
           </span>
           <Button
-            variant="outline"
+            variant={confirmingCancel ? "destructive" : "outline"}
             disabled={pending}
             onClick={() => {
+              if (!confirmingCancel) {
+                setConfirmingCancel(true);
+                return;
+              }
               startTransition(async () => {
                 const res = await cancelMySignup(existingSignup.id, opportunityId);
                 if (!res.ok) toast.error(res.message);
                 else toast.success("Signup cancelled.");
+                setConfirmingCancel(false);
               });
             }}
+            onBlur={() => setConfirmingCancel(false)}
           >
-            {pending ? "Cancelling…" : "Cancel"}
+            {pending ? "Cancelling…" : confirmingCancel ? "Click to confirm" : "Cancel"}
           </Button>
         </div>
         {successDialog}

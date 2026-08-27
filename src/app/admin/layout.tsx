@@ -1,18 +1,23 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { db } from "@/lib/data";
 import { Container } from "@/components/shell/container";
 import { AdminTabNav } from "@/components/admin/tab-nav";
 
 /**
  * Gate for every /admin/* route: server-side session check, redirect to
  * /login?next=/admin for anyone who isn't signed in as an admin. Renders the
- * tab nav (Opportunities · Signups · Hours · Clubs · Audit) shared by all tabs.
+ * tab nav (Dashboard · Events · Signups · Hours · Roster · Audit) shared by
+ * all tabs, with the pending-password-reset count badged on Dashboard so
+ * Pham never misses one.
  */
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const session = await getSession();
   if (!session?.isAdmin) {
     redirect("/login?next=/admin");
   }
+
+  const pendingResets = await db.listResetRequests("pending");
 
   return (
     <div className="flex min-h-[calc(100dvh-3.5rem)] flex-col">
@@ -28,7 +33,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           </div>
         </Container>
         <Container>
-          <AdminTabNav />
+          <AdminTabNav pendingResetsCount={pendingResets.length} />
         </Container>
       </div>
       <Container className="flex-1 py-6">{children}</Container>

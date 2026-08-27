@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { format } from "date-fns";
 import { PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -27,7 +29,9 @@ import { cn } from "@/lib/utils";
 import { createOpportunityAction } from "@/app/admin/actions";
 import { OPPORTUNITY_COLORS } from "@/components/admin/opportunity-colors";
 
-type CreateStatus = "draft" | "scheduled" | "open";
+type CreateStatus = "draft" | "open";
+
+const MAX_REPEAT_WEEKS = 12;
 
 const EMPTY_FORM = {
   title: "",
@@ -39,7 +43,8 @@ const EMPTY_FORM = {
   hoursValue: "2",
   color: OPPORTUNITY_COLORS[0],
   status: "open" as CreateStatus,
-  publishAt: "",
+  repeatEnabled: false,
+  repeatWeeks: "4",
 };
 
 export function NewOpportunityDialog() {
@@ -55,6 +60,7 @@ export function NewOpportunityDialog() {
     startTransition(async () => {
       const capacity = Number(form.capacity);
       const hoursValue = Number(form.hoursValue);
+      const repeatWeeks = form.repeatEnabled ? Number(form.repeatWeeks) : 0;
       if (!form.title.trim() || !form.location.trim() || !form.startsAt || !form.endsAt) {
         toast.error("Fill in title, location, start, and end.");
         return;
@@ -67,6 +73,13 @@ export function NewOpportunityDialog() {
         toast.error("Hours value can't be negative.");
         return;
       }
+      if (
+        form.repeatEnabled &&
+        (!Number.isInteger(repeatWeeks) || repeatWeeks < 1 || repeatWeeks > MAX_REPEAT_WEEKS)
+      ) {
+        toast.error(`Repeat weeks must be between 1 and ${MAX_REPEAT_WEEKS}.`);
+        return;
+      }
       const result = await createOpportunityAction({
         title: form.title.trim(),
         description: form.description.trim(),
@@ -77,17 +90,24 @@ export function NewOpportunityDialog() {
         hoursValue,
         color: form.color,
         status: form.status,
-        publishAt: form.status === "scheduled" ? form.publishAt || null : null,
+        repeatWeeks,
       });
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
-      toast.success(`Created "${result.data.title}"`);
+      const { opportunity, totalCreated } = result.data;
+      toast.success(
+        totalCreated > 1
+          ? `Created ${totalCreated} weekly shifts starting ${format(new Date(opportunity.startsAt), "MMM d")}`
+          : `Created "${opportunity.title}"`,
+      );
       setForm(EMPTY_FORM);
       setOpen(false);
     });
   }
+
+  const repeatWeeksNum = Math.max(0, Number(form.repeatWeeks) || 0);
 
   return (
     <Dialog
@@ -205,32 +225,46 @@ export function NewOpportunityDialog() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="op-status">Status</Label>
-              <Select
-                value={form.status}
-                onValueChange={(v) => set("status", v as CreateStatus)}
-              >
-                <SelectTrigger id="op-status" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="open">Open now</SelectItem>
-                  <SelectItem value="draft">Draft</SelectItem>
-                  <SelectItem value="scheduled">Scheduled</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {form.status === "scheduled" && (
-              <div className="grid gap-1.5">
-                <Label htmlFor="op-publish">Publish at</Label>
+          <div className="grid gap-1.5">
+            <Label htmlFor="op-status">Status</Label>
+            <Select
+              value={form.status}
+              onValueChange={(v) => set("status", v as CreateStatus)}
+            >
+              <SelectTrigger id="op-status" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="open">Open now</SelectItem>
+                <SelectItem value="draft">Draft</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid gap-2 rounded-lg border border-border p-3">
+            <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <Checkbox
+                checked={form.repeatEnabled}
+                onCheckedChange={(checked) => set("repeatEnabled", checked === true)}
+              />
+              Repeat weekly
+            </label>
+            {form.repeatEnabled && (
+              <div className="grid gap-1.5 pl-6">
+                <Label htmlFor="op-repeat-weeks">For how many more weeks?</Label>
                 <Input
-                  id="op-publish"
-                  type="datetime-local"
-                  value={form.publishAt}
-                  onChange={(e) => set("publishAt", e.target.value)}
+                  id="op-repeat-weeks"
+                  type="number"
+                  min={1}
+                  max={MAX_REPEAT_WEEKS}
+                  value={form.repeatWeeks}
+                  onChange={(e) => set("repeatWeeks", e.target.value)}
+                  className="w-24"
                 />
+                <p className="text-xs text-muted-foreground">
+                  Creates {repeatWeeksNum + 1} shifts total — this one plus{" "}
+                  {repeatWeeksNum} more, one week apart, same time of day.
+                </p>
               </div>
             )}
           </div>

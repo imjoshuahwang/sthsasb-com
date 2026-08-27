@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,9 @@ import type { Opportunity, ResolvedSignup } from "@/lib/types";
 
 export function SignupRow({ signup }: { signup: ResolvedSignup & { opportunity: Opportunity } }) {
   const [pending, startTransition] = useTransition();
+  // Cancelling is a second-click confirm (no AlertDialog primitive in this
+  // app): first click arms it, second click within the window fires it.
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
 
   return (
     <div className="flex flex-col gap-3 rounded-[11px] border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -25,18 +28,24 @@ export function SignupRow({ signup }: { signup: ResolvedSignup & { opportunity: 
           {signup.slot === "waitlist" ? `Waitlist #${signup.position}` : "Confirmed"}
         </Badge>
         <Button
-          variant="outline"
+          variant={confirmingCancel ? "destructive" : "outline"}
           size="sm"
           disabled={pending}
           onClick={() => {
+            if (!confirmingCancel) {
+              setConfirmingCancel(true);
+              return;
+            }
             startTransition(async () => {
               const res = await cancelMySignup(signup.id, signup.opportunityId);
               if (!res.ok) toast.error(res.message);
               else toast.success("Signup cancelled.");
+              setConfirmingCancel(false);
             });
           }}
+          onBlur={() => setConfirmingCancel(false)}
         >
-          {pending ? "Cancelling…" : "Cancel"}
+          {pending ? "Cancelling…" : confirmingCancel ? "Click to confirm" : "Cancel"}
         </Button>
       </div>
     </div>

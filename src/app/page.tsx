@@ -3,11 +3,13 @@ import { OpportunityCard } from "@/components/cards/opportunity-card";
 import { LeaderboardPanel } from "@/components/student/leaderboard-panel";
 import { db } from "@/lib/data";
 import { getSession } from "@/lib/auth";
+import { currentSemester } from "@/lib/semester";
 
 export default async function Home() {
+  const semester = currentSemester();
   const [opportunities, leaderboard, session] = await Promise.all([
     db.listOpportunities(),
-    db.leaderboard(),
+    db.leaderboard({ startsAt: semester.startsAt, endsAt: semester.endsAt }),
     getSession(),
   ]);
 
@@ -16,7 +18,13 @@ export default async function Home() {
   const mySignupByOpportunity = new Map(mySignups.map((s) => [s.opportunityId, s]));
 
   return (
-    <Container className="grid gap-8 py-10 lg:grid-cols-[1fr_280px] lg:items-start">
+    <Container
+      className={
+        session
+          ? "grid gap-8 py-10 lg:grid-cols-[1fr_280px] lg:items-start"
+          : "flex flex-col gap-8 py-10"
+      }
+    >
       <div className="flex flex-col gap-5">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Opportunities</h1>
@@ -42,7 +50,8 @@ export default async function Home() {
         )}
       </div>
 
-      <LeaderboardPanel leaderboard={leaderboard} />
+      {/* Names + hours are only for signed-in students — never shown to anonymous visitors. */}
+      {session ? <LeaderboardPanel leaderboard={leaderboard} semesterLabel={semester.label} /> : null}
     </Container>
   );
 }

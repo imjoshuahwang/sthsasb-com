@@ -7,7 +7,7 @@
 
 import { db } from "@/lib/data";
 import type {
-  AuditEvent, ClubSubmission, HoursEntry, Leaderboard, OpportunityWithCounts, ResolvedSignup,
+  AuditEvent, HoursEntry, Leaderboard, OpportunityWithCounts, ResolvedSignup,
 } from "@/lib/types";
 import { ensureTabs, overwriteTab } from "./google";
 
@@ -77,8 +77,7 @@ export async function runFullExport(): Promise<ExportResult> {
   );
   const allHours = hoursByStudent.flatMap((h) => h.entries);
 
-  const clubs = await db.listClubForms();
-  const audit = await db.listAudit(2000);
+    const audit = await db.listAudit(2000);
   const leaderboard = await db.leaderboard();
 
   // Sequential, not Promise.all: keeps well clear of Sheets API per-second
@@ -87,7 +86,6 @@ export async function runFullExport(): Promise<ExportResult> {
   results.push(await writeTab("Opportunities", opportunitiesRows(opportunities)));
   results.push(await writeTab("Signups", signupsRows(allSignups)));
   results.push(await writeTab("Hours", hoursRows(allHours)));
-  results.push(await writeTab("Clubs", clubsRows(clubs)));
   results.push(await writeTab("AuditLog", auditRows(audit)));
   results.push(
     await writeTab(
@@ -99,7 +97,6 @@ export async function runFullExport(): Promise<ExportResult> {
           signups: allSignups.length,
           students: students.length,
           hours: allHours.length,
-          clubs: clubs.length,
           auditEvents: audit.length,
         },
         leaderboard,
@@ -163,19 +160,6 @@ function hoursRows(entries: HoursEntry[]): string[][] {
   return [header, ...body];
 }
 
-function clubsRows(clubs: ClubSubmission[]): string[][] {
-  const header = [
-    "ID", "Club Name", "Advisor 1", "Advisor 2", "President Name", "President Phone",
-    "President Email", "Club Email", "Social Handle", "Meeting Schedule",
-    "Meeting Location", "Submitted By", "School Year", "Created At",
-  ];
-  const body = clubs.map((c) => [
-    c.id, c.clubName, c.advisor1, c.advisor2 ?? "", c.presidentName, c.presidentPhone,
-    c.presidentEmail, c.clubEmail ?? "", c.socialHandle ?? "", c.meetingSchedule,
-    c.meetingLocation, c.submittedBy, c.schoolYear, iso(c.createdAt),
-  ]);
-  return [header, ...body];
-}
 
 function auditRows(events: AuditEvent[]): string[][] {
   const header = ["ID", "At", "Actor", "Action", "Entity", "Entity ID", "Detail"];
@@ -187,7 +171,7 @@ function summaryRows(input: {
   exportedAt: string;
   counts: {
     opportunities: number; signups: number; students: number; hours: number;
-    clubs: number; auditEvents: number;
+    auditEvents: number;
   };
   leaderboard: Leaderboard;
 }): string[][] {
@@ -201,7 +185,6 @@ function summaryRows(input: {
     String(input.counts.signups),
     String(input.counts.students),
     String(input.counts.hours),
-    String(input.counts.clubs),
     String(input.counts.auditEvents),
     input.leaderboard.topEarner?.displayName ?? "",
     input.leaderboard.topEarner ? String(input.leaderboard.topEarner.hours) : "",

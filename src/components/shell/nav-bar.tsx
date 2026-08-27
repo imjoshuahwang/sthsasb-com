@@ -4,10 +4,12 @@ import { Button } from "@/components/ui/button";
 import { SignOutButton } from "@/components/student/sign-out-button";
 import { getSession } from "@/lib/auth";
 
-const NAV_LINKS = [
+// MVP scope: students get exactly two destinations. Clubs and Paperwork are
+// PARKED — their routes still work if you type the URL, they're just not
+// advertised until we unpark them.
+const BASE_NAV_LINKS = [
   { label: "Opportunities", href: "/" },
   { label: "My Hours", href: "/me" },
-  { label: "Clubs", href: "/clubs" },
 ];
 
 /**
@@ -29,9 +31,15 @@ export async function NavBar() {
     </Button>
   );
 
+  // Mr. Pham had to type /admin by hand every time — give him a real link,
+  // visible only to admins.
+  const navLinkItems = session?.isAdmin
+    ? [...BASE_NAV_LINKS, { label: "Admin", href: "/admin" }]
+    : BASE_NAV_LINKS;
+
   const navLinks = (
     <>
-      {NAV_LINKS.map((link) => (
+      {navLinkItems.map((link) => (
         <Link
           key={link.label}
           href={link.href}
@@ -51,9 +59,9 @@ export async function NavBar() {
         <div className="flex items-center justify-between gap-3 sm:contents">
           <Link
             href="/"
-            className="shrink-0 text-sm font-semibold tracking-tight text-foreground"
+            className="shrink-0 text-lg font-bold tracking-tight text-foreground sm:text-xl"
           >
-            Santa Teresa ASB
+            Santa&nbsp;Teresa <span className="text-primary">ASB</span>
           </Link>
           <div className="flex shrink-0 items-center gap-3 sm:order-3">{authControl}</div>
         </div>

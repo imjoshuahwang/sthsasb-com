@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, Info } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Info } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { SignupButton } from "@/components/cards/signup-button";
 import { formatOpportunityWhen, spotsLabel } from "@/components/cards/opportunity-format";
@@ -75,23 +76,32 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
           className="absolute inset-0 flex flex-col overflow-hidden rounded-[11px] border border-border bg-card p-4 shadow-xs [backface-visibility:hidden] [transform:rotateY(180deg)]"
           onClick={(e) => e.stopPropagation()}
         >
-          <button
-            type="button"
-            onClick={() => setFlipped(false)}
-            className="mb-2 flex items-center gap-1 self-start text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="size-3" /> Back
-          </button>
+          <div className="mb-2 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setFlipped(false)}
+              className="flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ArrowLeft className="size-3" /> Back
+            </button>
+            <Link
+              href={`/o/${opportunity.id}`}
+              className="flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Full page <ArrowUpRight className="size-3" />
+            </Link>
+          </div>
           <h3 className="text-sm font-medium leading-snug text-foreground">{opportunity.title}</h3>
           <div className="mt-2 flex-1 overflow-y-auto pr-1">
             <p className="text-xs leading-relaxed text-muted-foreground">{opportunity.description}</p>
           </div>
           <div className="mt-2 flex items-center gap-2">
-            <Badge variant="ghost">{opportunity.hoursValue}h credit</Badge>
+            <Badge variant="ghost">{opportunity.hoursValue}h</Badge>
             <Badge variant={opportunity.spotsLeft > 0 ? "outline" : "secondary"}>
               {spotsLabel(opportunity)}
             </Badge>
           </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">Credited after Mr. Pham marks attendance.</p>
           <div className="mt-3">
             <SignupButton
               opportunityId={opportunity.id}
@@ -101,6 +111,10 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
               hasSession={hasSession}
               existingSignup={existingSignup}
               returnTo={returnTo}
+              startsAt={opportunity.startsAt}
+              endsAt={opportunity.endsAt}
+              location={opportunity.location}
+              hoursValue={opportunity.hoursValue}
               className="w-full"
             />
           </div>

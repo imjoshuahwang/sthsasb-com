@@ -10,7 +10,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Santa Teresa ASB",
+  title: "Santa Teresa ASB — Hours",
   description:
     "Signup and volunteer-hours site for Santa Teresa High School ASB.",
 };

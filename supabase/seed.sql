@@ -113,3 +113,150 @@ values
   ('00000000-0000-4000-8000-000000000411', 'Women Empowerment Club', 'Jayson Chang', null, 'Ajooni Mendenhall', 'on file', 'on file', 'sthsweclub@gmail.com', null, 'Every other Friday at lunch', 'Room 201', 'seed@sthsasb.com', '2026-27', '2026-08-20T12:00:00Z'),
   ('00000000-0000-4000-8000-000000000412', 'Aerospace and Rocketry Club', 'Ms. Krempasky', null, 'Arav Kumar', 'on file', 'on file', 'arav13579kumar@gmail.com', null, 'Wednesdays 3:00-3:30', 'Room 503', 'seed@sthsasb.com', '2026-27', '2026-08-20T12:00:00Z')
 on conflict (id) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- Clubs registry — the same 12 clubs, promoted into the canonical registry
+-- that paperwork/discovery point at (purpose + category_tags from mock.ts's
+-- registryMeta). Officer emails reuse the fake demo roster so the officer
+-- paperwork views work out of the box: Alex Tran runs MUN, Bailey Lee runs
+-- Aerospace & Rocketry — never real students.
+-- ---------------------------------------------------------------------------
+insert into public.clubs
+  (id, name, school_year, purpose, advisor1, advisor2, president_name, president_email,
+   officer_emails, club_email, social_handle, meeting_schedule, meeting_location,
+   photo_urls, category_tags, asb_account_number, active, source, created_at, updated_at)
+values
+  ('00000000-0000-4000-8000-000000000501', 'Hands-on Healthcare', '2026-27',
+   'Hands-on medical skills and healthcare careers.', 'Mr. Ryan', null, 'Madison Matsui & Riya Mohari', null,
+   '{}', 'hohc.sths@gmail.com', null, 'Every other Wednesday @ lunch', 'Room 413',
+   '{}', '{medicine,career,service}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000502', 'HSAFP', '2026-27',
+   'Health sciences and future professionals.', 'Sara Bourbour', null, 'Sieun Kwon', null,
+   '{}', 'kwonsieun9470@students.esuhsd.org', null, 'Thursday Lunch', 'Room 402',
+   '{}', '{medicine,career}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000503', 'Reading Club', '2026-27',
+   'Read and discuss books together.', 'Christine Szelong', null, 'Manuel Searcy', null,
+   '{}', null, null, 'Every Thursday during lunch', 'Room 401',
+   '{}', '{arts,community}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000504', 'EconVenture', '2026-27',
+   'Economics and personal finance for real life.', 'Mr. Niazmand', null, 'Siyan Mu', null,
+   '{}', 'musiyan1351@students.esuhsd.org', null, 'Tue or Wed at lunch', 'Room 505 / Room 201',
+   '{}', '{business,academic}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000505', 'Model United Nations', '2026-27',
+   'Geopolitical debate conferences and diplomacy.', 'Bryan Phipps', null, 'Siyan Mu', null,
+   '{atran12@students.esuhsd.org}', 'sg@scvmun.com', null, 'Wed 3-5pm, Thu lunch', 'Rooms 217/218',
+   '{}', '{debate,academic,travel}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000506', 'History Club', '2026-27',
+   'Explore history beyond the classroom.', 'Bryan Phipps', null, 'Siyan Mu', null,
+   '{}', null, null, 'Every second Monday after 7th', 'Room 217',
+   '{}', '{academic,community}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000507', 'STHS Book Club', '2026-27',
+   'A community for readers and literature fans.', 'Benjamin Chang', null, 'Isabella Wong', null,
+   '{}', null, null, 'Every Tuesday during lunch', 'Library',
+   '{}', '{arts,community}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000508', 'Biocritters', '2026-27',
+   'Hands-on biology and living things.', 'Brendan O''Connor', null, 'Amaris Balandra', null,
+   '{}', 'biocrittersst@gmail.com', null, 'Every other Wednesday at lunch', 'Room 525',
+   '{}', '{stem,academic}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000509', 'Arts N Crafts', '2026-27',
+   'Make art, learn crafts, decompress.', 'Autumn Juhl', null, 'Kayla Nguyen, Sunny Liu', null,
+   '{}', 'artclubsths@gmail.com', null, 'Every other Thursday at lunch', 'Room 105',
+   '{}', '{arts,community}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000510', 'Saintly Magazine', '2026-27',
+   'Student writing and publishing.', 'Brendan O''Connor', null, 'Kayla Nguyen', null,
+   '{}', 'thesaintlymagazine@gmail.com', null, 'Tuesdays at first break; monthly', 'Room 302',
+   '{}', '{arts,media}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000511', 'Women Empowerment Club', '2026-27',
+   'Community and advocacy for women at ST.', 'Jayson Chang', null, 'Ajooni Mendenhall', null,
+   '{}', 'sthsweclub@gmail.com', null, 'Every other Friday at lunch', 'Room 201',
+   '{}', '{community,advocacy}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000512', 'Aerospace and Rocketry Club', '2026-27',
+   'Build and fly rockets; aerospace careers.', 'Ms. Krempasky', null, 'Arav Kumar', null,
+   '{blee34@students.esuhsd.org}', 'arav13579kumar@gmail.com', null, 'Wednesdays 3:00-3:30', 'Room 503',
+   '{}', '{stem,engineering}', null, true, 'club_form', '2026-08-20T12:00:00Z', '2026-08-20T12:00:00Z')
+on conflict (id) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- Paperwork — realistic rows shaped like the real tracker (Meetings #1-#4,
+-- Aug 2026), spanning every pipeline stage. Ported 1:1 from mock.ts's pw()
+-- calls; timestamps mirror its fixed "now" of 2026-08-24T18:00:00Z.
+-- ---------------------------------------------------------------------------
+insert into public.paperwork_requests
+  (id, kind, club_id, club_name_raw, title, amount, status, tabled_reason_code, tabled_reason_note,
+   meeting_number, meeting_date, asb_label, po_number, submitted_by, source, notes,
+   created_at, updated_at, submitted_at, decided_at, closed_at)
+values
+  ('00000000-0000-4000-8000-000000000601', 'rpo', null, 'Cross Country - Scott Young',
+   'Hotel rooms for SoCal invite competition', 1600, 'po_issued', null, null,
+   4, '2026-08-19', '#1', 'PO-2611', null, 'import', null,
+   '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', null),
+
+  ('00000000-0000-4000-8000-000000000602', 'rpo', '00000000-0000-4000-8000-000000000505', 'Model United Nations',
+   'Gunn Model United Nations registration', 3500, 'approved', null, null,
+   3, '2026-08-12', null, null, 'atran12@students.esuhsd.org', 'app', null,
+   '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', null),
+
+  ('00000000-0000-4000-8000-000000000603', 'rpo', null, 'Girl''s Tennis - Amazon',
+   'Cases of tennis balls', 275, 'labeled', null, null,
+   4, '2026-08-19', '#3', null, null, 'import', null,
+   '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', null),
+
+  ('00000000-0000-4000-8000-000000000604', 'rpo', null, 'Media Journalism - Folgers Graphics',
+   'Newspaper hard copies, both semesters', 3000, 'tabled', 'no_activation_form',
+   'Tabled for not having a club activation form',
+   3, '2026-08-12', null, null, null, 'import', null,
+   '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', null),
+
+  ('00000000-0000-4000-8000-000000000605', 'rpo', null, 'Spirit Leaders - Jamz Cheer and Dance',
+   'Camp registration and fees', 13500, 'closed', null, null,
+   1, '2026-06-17', '#5', 'PO-2590', null, 'import', null,
+   '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z'),
+
+  ('00000000-0000-4000-8000-000000000606', 'rpo', null, 'ASB Homecoming Dance',
+   'Fans for hoco dance', 2100, 'check_cut', null, null,
+   4, '2026-08-19', '#8', 'PO-2618', null, 'import', null,
+   '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', null),
+
+  ('00000000-0000-4000-8000-000000000607', 'rpo', '00000000-0000-4000-8000-000000000512', 'Aerospace and Rocketry Club',
+   'Model rocket kits and motors', 480, 'submitted', null, null,
+   null, null, null, null, 'blee34@students.esuhsd.org', 'app', null,
+   '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', null, null),
+
+  ('00000000-0000-4000-8000-000000000608', 'fundraiser', '00000000-0000-4000-8000-000000000505', 'Model United Nations',
+   'See''s Candy boxes individual sales', null, 'signatures', null, null,
+   3, '2026-08-12', null, null, 'atran12@students.esuhsd.org', 'app', null,
+   '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', null),
+
+  ('00000000-0000-4000-8000-000000000609', 'club_activation', null, 'Science Olympiad',
+   '2026-27 club activation', null, 'labeled', null, null,
+   4, '2026-08-19', '#1', null, null, 'import', null,
+   '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', null),
+
+  ('00000000-0000-4000-8000-000000000610', 'transfer', null, 'ASB → Football',
+   'Repaying loan', 10000, 'closed', null, null,
+   4, '2026-08-19', null, null, null, 'import', null,
+   '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z', '2026-08-24T18:00:00Z')
+on conflict (id) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- Notification — the MUN RPO approval, so the officer feed demos out of the
+-- box (mirrors mock.ts's single seeded notification).
+-- ---------------------------------------------------------------------------
+insert into public.notifications
+  (id, recipient_email, kind, title, body, paperwork_id, created_at, read_at, delivered_to_gatsby_at)
+values
+  ('00000000-0000-4000-8000-000000000701', 'atran12@students.esuhsd.org', 'paperwork_status',
+   'RPO approved', 'Your RPO "Gunn Model United Nations registration" was approved at Meeting #3.',
+   '00000000-0000-4000-8000-000000000602', '2026-08-24T18:05:00Z', null, null)
+on conflict (id) do nothing;
