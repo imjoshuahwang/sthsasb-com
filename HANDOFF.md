@@ -1,9 +1,70 @@
 # HANDOFF — sthsasb.com dashboard overhaul
 
-Branch `asb-dashboard-overhaul` (workspace `surat`). Nothing committed. Written
+Branch `asb-dashboard-overhaul` (workspace `surat`). Everything below is
+**committed** (8 commits, `git log --oneline` on this branch). Written
 2026-08-26 because the chat that did this work hit its context budget; appended
-to the same day by the follow-up chat that shipped the club → activation
-relation.
+twice the same day — once by the chat that shipped the club → activation
+relation, again by the chat that committed everything and started working
+through `docs/ideas.md` one by one, which hit the context guard mid-list.
+
+## Third session (2026-08-26, ideas pass) — read this first
+
+Josh: "commit it" (done — see git log) then "I dispatched a list of 25 ideas
+... start building them one by one, sequentially." The list is
+`docs/ideas.md` (31 ideas, not 25 — trust the file over Josh's memory of it).
+
+**Shipped and verified this pass, each its own commit:**
+- **#28 no-show pattern flag** — roster filter chip + red flag at 3+ no-shows.
+- **#29 bulk-message a filtered set** — "Message these N" on the roster turns
+  the current filter into a named group thread.
+- **#20 class/club aggregates** — By class / By club toggle on `/leaderboard`,
+  under `lib/hours.ts:classYearForGrade()`.
+- **#19 hours by category** — `lib/hours-category.ts` infers athletics/dances/
+  clubs/office from title text, shown on `/admin/hours`.
+- **#6 auto-close signups 1h before start** — `lib/signup-policy.ts`, enforced
+  in both `signUp()` implementations (mock.ts *and* supabase.ts — the
+  supabase.ts half is unverified, no live Supabase in this workspace), shown
+  on `SignupButton` before the click.
+- **#7 shift swaps** — the mechanic already existed (cancel auto-promotes the
+  waitlist); this made it visible: "Give up my spot" + "N waiting" instead of
+  a bare "Cancel". Verified end-to-end in the browser (Alex Tran → Football
+  Game Concessions → waitlist dropped 2→1).
+- Confirmed **#17 (pace framing)** was already shipped in the prior session;
+  marked `[built]` in the doc, no code change.
+
+**Stopped here — context guard fired at 301K.** Did NOT start #5 (clone last
+year's calendar) — read a few files, wrote nothing. Working tree is clean.
+
+**Remaining unbuilt, roughly in priority order:**
+1. **#5 clone last year's calendar.** No prior-year data exists in the seed —
+   build this as "duplicate any existing opportunity" (prefill the
+   NewOpportunityDialog from an existing one, new dates only), not a fake
+   "last year" archive. `src/components/admin/new-opportunity-dialog.tsx` and
+   `src/app/admin/actions.ts` (`createOpportunityAction`) are the files.
+2. **#30 day view** — one date across shifts/attendance/tasks/paperwork/audit.
+   `/admin/calendar` (`month-calendar.tsx`) already aggregates by date; a day
+   view is the same join, more detail, one date.
+3. **#31 end-of-year export** — bundle hours-by-student, paperwork-by-club,
+   meetings into one downloadable archive. Precedent: `export-csv-button.tsx`.
+4. **#4 shift requires a skill/seat.** Don't widen the `Opportunity`/`DataAPI`
+   schema (see gotcha below) — store the requirement in `ops.ts` keyed by
+   opportunityId, check it in `signUpForOpportunity` (student/actions.ts)
+   *before* calling `db.signUp`, same pattern as #6.
+5. **#8 poster mode + QR.** `qrcode.react` is already a dependency — this is
+   more tractable than it looks. One page per opportunity, big title, QR to
+   `/o/[id]`.
+6. **#9 waitlist promotion notices — investigated, not built.** Real gap:
+   there is no student-facing notification surface of any kind. The `dm`
+   message groups used for password resets (`ops-actions.ts`) are admin-only —
+   grep confirms no student page reads `ops.listMessages`. Building this
+   honestly means designing that surface first (email? a student inbox
+   page?), not faking a notice into somewhere nobody looks. Flagged in
+   `docs/ideas.md`, not marked built.
+7. **#10 weather-aware shifts — blocked.** Needs an external weather API and
+   there's no key in this workspace (same shape as the Gatsby/OPENROUTER_API_KEY
+   gap below). Needs a decision from Josh before it's worth building.
+
+## First session (2026-08-26) — the original overhaul
 
 ## The goal
 
@@ -142,7 +203,9 @@ seeded with real Drive data), `src/lib/search.ts` (sentence search),
 - **Next 16:** `middleware.ts` → `proxy.ts`; `next lint` is gone, use `eslint`;
   `"use server"` files may only export async functions (two helpers had to move
   out to `lib/auth` and `lib/recurrence` for this reason).
-- **Nothing is committed.** ~85 changed files sitting in the working tree.
+- **Everything is committed now** (as of the third session) — 8 commits on
+  `asb-dashboard-overhaul`, working tree clean. This line is stale the moment
+  someone makes an uncommitted edit; check `git status`, don't trust this note.
 - **Check for a stale `next dev` on :3204 before starting one.** A server left
   running by a previous chat keeps serving, and because the `ops` store lives on
   `globalThis` it survives hot reload — so new code renders against the *old*
