@@ -34,10 +34,7 @@ export default async function MyHoursPage() {
 
   return (
     <Container className="flex flex-col gap-8 py-10">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">My Hours</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Signed in as {session.name}</p>
-      </div>
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground">My Hours</h1>
 
       <Card>
         <CardContent className="flex flex-col gap-4 pt-2">
@@ -53,7 +50,7 @@ export default async function MyHoursPage() {
               />
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground">
-              {total} of {SEMESTER_HOURS_GOAL} hours toward the semester goal
+              {total} / {SEMESTER_HOURS_GOAL}
             </p>
           </div>
         </CardContent>
@@ -94,13 +91,9 @@ export default async function MyHoursPage() {
       <div className="flex flex-col gap-3">
         <h2 className="text-sm font-medium text-foreground">My signups</h2>
         {upcoming.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            You haven&apos;t signed up for anything upcoming.{" "}
-            <Link href="/" className="text-primary hover:underline">
-              Browse opportunities
-            </Link>
-            .
-          </p>
+          <Link href="/" className="text-sm text-primary hover:underline">
+            Browse opportunities
+          </Link>
         ) : (
           <div className="flex flex-col gap-2">
             {upcoming.map((s) => (

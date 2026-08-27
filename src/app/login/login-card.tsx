@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -46,16 +45,13 @@ export function LoginCard({ returnTo }: { returnTo: string }) {
   return (
     <>
       <Button size="lg" className="w-full" onClick={() => setOpen(true)}>
-        Sign in with your school Google account
+        Sign in with Google
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Confirm your name</DialogTitle>
-            <DialogDescription>
-              Mock sign-in for development — real Google sign-in restricted to the school domain comes later.
-            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">

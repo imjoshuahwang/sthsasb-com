@@ -11,16 +11,10 @@ export default async function ClubFormPage() {
   }
 
   return (
-    <Container className="flex flex-col gap-8 py-12 sm:py-16">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          File your club&apos;s information
-        </h1>
-        <p className="max-w-xl text-sm text-muted-foreground">
-          This becomes your club&apos;s {CLUB_SCHOOL_YEAR} contact record in ASB — filed as{" "}
-          {session.name} ({session.email}). It does not replace the signed paper packet.
-        </p>
-      </div>
+    <Container className="flex flex-col gap-6 py-8">
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+        File your club&apos;s information — {CLUB_SCHOOL_YEAR}
+      </h1>
       <ClubForm />
     </Container>
   );

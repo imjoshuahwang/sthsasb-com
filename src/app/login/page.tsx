@@ -1,5 +1,5 @@
 import { Container } from "@/components/shell/container";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoginCard } from "./login-card";
 
 export default async function LoginPage(props: PageProps<"/login">) {
@@ -14,13 +14,9 @@ export default async function LoginPage(props: PageProps<"/login">) {
         <CardHeader className="items-center gap-1 text-center">
           <span className="text-lg font-semibold tracking-tight text-foreground">sthsasb</span>
           <CardTitle className="text-xl">Sign in</CardTitle>
-          <CardDescription>Santa Teresa ASB signups &amp; volunteer hours</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
+        <CardContent>
           <LoginCard returnTo={returnTo} />
-          <p className="text-center text-xs text-muted-foreground">
-            Use your real full name — this is how your hours are recorded.
-          </p>
         </CardContent>
       </Card>
     </Container>

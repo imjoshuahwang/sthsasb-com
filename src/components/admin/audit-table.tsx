@@ -25,12 +25,7 @@ export function AuditTable({ events }: { events: AuditEvent[] }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-medium text-foreground">Audit log</h2>
-          <p className="text-sm text-muted-foreground">
-            Every manual change, newest first — the accountability trail.
-          </p>
-        </div>
+        <h2 className="text-base font-medium text-foreground">Audit log</h2>
         <ExportCsvButton rows={csvRows} filename={`asb-audit-${todayStamp()}.csv`} />
       </div>
 

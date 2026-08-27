@@ -83,9 +83,6 @@ export function PostSignupModal({ open, onClose, studentName, slotLabel }: PostS
 
         <div className="rounded-lg border border-border bg-muted/40 p-4">
           <p className="text-sm font-medium text-foreground">Next time, do this by text.</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Sign up, check in, and check your hours from a text message — no app, no login.
-          </p>
           <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row">
             <a
               href={TELEGRAM_URL}

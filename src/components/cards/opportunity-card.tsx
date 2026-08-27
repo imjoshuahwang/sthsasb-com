@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, Info } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { SignupButton } from "@/components/cards/signup-button";
 import { formatOpportunityWhen, spotsLabel } from "@/components/cards/opportunity-format";
@@ -26,7 +26,7 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
   const reduce = useReducedMotion();
 
   return (
-    <div className="h-[300px] w-full [perspective:1400px]">
+    <div className="h-[210px] w-full [perspective:1400px]">
       <motion.div
         role="button"
         tabIndex={0}
@@ -63,9 +63,7 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
               <Badge variant={opportunity.spotsLeft > 0 ? "outline" : "secondary"}>
                 {spotsLabel(opportunity)}
               </Badge>
-              <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                <Info className="size-3" /> Tap for details
-              </span>
+              <Badge variant="ghost">{opportunity.hoursValue}h</Badge>
             </div>
           </div>
         </div>

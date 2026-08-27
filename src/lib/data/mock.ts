@@ -2,10 +2,12 @@
 // This is what every page runs on until DATA_BACKEND=supabase exists.
 
 import type {
-  AsbMessage, AsbTask, AuditEvent, ClubSubmission, HoursEntry, Opportunity,
-  OpportunityWithCounts, PaperworkItem, ResolvedSignup, Signup, Leaderboard,
+  Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
+  HoursEntry, Opportunity, OpportunityWithCounts, PaperworkItem, ResolvedSignup,
+  Signup, Leaderboard, StudentSummary, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
+import { buildLeaderboard, buildTriageCards } from "./derive";
 
 interface Store {
   opportunities: Opportunity[];
@@ -16,6 +18,11 @@ interface Store {
   tasks: AsbTask[];
   messages: AsbMessage[];
   paperwork: PaperworkItem[];
+  announcements: Announcement[];
+  /** email -> grade level. The only place a student's year is stored. */
+  grades: Map<string, GradeLevel>;
+  /** Triage card id -> the decision already taken, so it never re-asks. */
+  triageDecisions: Map<string, "yes" | "no">;
   seq: number;
 }
 
@@ -27,72 +34,92 @@ function id(s: Store, prefix: string) {
 const ADMIN = "phamm@esuhsd.org";
 
 function seed(): Store {
-  const s: Store = { opportunities: [], signups: [], hours: [], clubs: [], audit: [], tasks: [], messages: [], paperwork: [], seq: 1000 };
+  const s: Store = {
+    opportunities: [], signups: [], hours: [], clubs: [], audit: [],
+    tasks: [], messages: [], paperwork: [],
+    announcements: [], grades: new Map(), triageDecisions: new Map(), seq: 1000,
+  };
   const op = (o: Omit<Opportunity, "id" | "createdAt" | "createdBy">): Opportunity => {
     const full: Opportunity = { ...o, id: id(s, "op"), createdBy: ADMIN, createdAt: "2026-08-20T09:00:00Z" };
     s.opportunities.push(full);
     return full;
   };
+  const past = op({
+    title: "Welcome Week Setup", location: "Quad", category: "Events",
+    description: "Tables, canopies and the ASB banner before first bell.",
+    startsAt: "2026-08-21T14:30:00Z", endsAt: "2026-08-21T17:00:00Z",
+    capacity: 6, hoursValue: 3, color: "#e8590c", status: "closed",
+  });
   const tue = op({
-    title: "After-School Help — Mr. Pham", location: "Room 803",
+    title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help: prep for Club Rush, poster hanging, whatever the day needs. Check in with Mr. Pham when you arrive.",
-    startsAt: "2026-08-25T22:40:00Z", endsAt: "2026-09-26T00:30:00Z",
+    startsAt: "2026-08-25T22:40:00Z", endsAt: "2026-08-26T00:30:00Z",
     capacity: 8, hoursValue: 2, color: "#3b5bdb", status: "open",
   });
   op({
-    title: "After-School Help — Mr. Pham", location: "Room 803",
+    title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
     startsAt: "2026-08-26T22:40:00Z", endsAt: "2026-08-27T00:30:00Z",
     capacity: 8, hoursValue: 2, color: "#3b5bdb", status: "open",
   });
   op({
-    title: "After-School Help — Mr. Pham", location: "Room 803",
+    title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
     startsAt: "2026-08-27T22:40:00Z", endsAt: "2026-08-28T00:30:00Z",
     capacity: 8, hoursValue: 2, color: "#3b5bdb", status: "open",
   });
   op({
-    title: "Club Rush Setup", location: "Quad",
+    title: "Club Rush Setup", location: "Quad", category: "Club support",
     description: "Set up tables and signage for Club Rush before lunch. Report to the ASB table at the top of the quad.",
     startsAt: "2026-08-28T18:30:00Z", endsAt: "2026-08-28T20:00:00Z",
     capacity: 12, hoursValue: 1.5, color: "#e8590c", status: "open",
   });
   op({
-    title: "HOCO Poster Painting", location: "Room 803",
+    title: "HOCO Poster Painting", location: "Room 803", category: "Events",
     description: "Paint hallway posters for Homecoming week. Bring clothes you can get paint on.",
     startsAt: "2026-09-02T22:40:00Z", endsAt: "2026-09-03T00:40:00Z",
     capacity: 10, hoursValue: 2, color: "#9c36b5", status: "open",
   });
   const game = op({
-    title: "Football Game Concessions", location: "Snack Shack",
+    title: "Football Game Concessions", location: "Snack Shack", category: "Athletics",
     description: "Run the snack shack during the home opener. Two shifts rotate; you get a break at halftime.",
     startsAt: "2026-08-29T00:00:00Z", endsAt: "2026-08-29T04:00:00Z",
     capacity: 6, hoursValue: 4, color: "#2f9e44", status: "open",
   });
   op({
-    title: "Homecoming Dance Cleanup", location: "Gym",
+    title: "Homecoming Dance Cleanup", location: "Gym", category: "Events",
     description: "Draft — date pending facilities confirmation.",
     startsAt: "2026-09-27T05:00:00Z", endsAt: "2026-09-27T07:00:00Z",
     capacity: 15, hoursValue: 2, color: "#1971c2", status: "draft",
   });
 
   // Demo students (fake names on purpose — never seed real students).
-  const roster: [string, string][] = [
-    ["atran12@students.esuhsd.org", "Alex Tran"],
-    ["blee34@students.esuhsd.org", "Bailey Lee"],
-    ["cnguyen56@students.esuhsd.org", "Casey Nguyen"],
-    ["dpatel78@students.esuhsd.org", "Devan Patel"],
-    ["egarcia90@students.esuhsd.org", "Elena Garcia"],
-    ["fkim11@students.esuhsd.org", "Felix Kim"],
-    ["gsingh22@students.esuhsd.org", "Gia Singh"],
-    ["hchavez33@students.esuhsd.org", "Hugo Chavez-Reyes"],
+  const roster: [string, string, GradeLevel | null][] = [
+    ["atran12@students.esuhsd.org", "Alex Tran", 12],
+    ["blee34@students.esuhsd.org", "Bailey Lee", 11],
+    ["cnguyen56@students.esuhsd.org", "Casey Nguyen", 12],
+    ["dpatel78@students.esuhsd.org", "Devan Patel", 10],
+    ["egarcia90@students.esuhsd.org", "Elena Garcia", 11],
+    ["fkim11@students.esuhsd.org", "Felix Kim", 9],
+    ["gsingh22@students.esuhsd.org", "Gia Singh", 9],
+    ["hchavez33@students.esuhsd.org", "Hugo Chavez-Reyes", null],
   ];
+  for (const [email, , grade] of roster) if (grade) s.grades.set(email, grade);
   // Fill the football game (6 confirmed + 2 waitlist) to demo capacity.
   roster.forEach(([email, name], i) => {
     s.signups.push({
       id: id(s, "su"), opportunityId: game.id, studentEmail: email, studentName: name,
       state: "active", attended: null, wantsReminder: i % 2 === 0,
       createdAt: `2026-08-21T0${i}:15:00Z`,
+    });
+  });
+  // The past event's roster is deliberately un-marked: attendance is what the
+  // triage deck exists to clear, so the seed has to have some waiting.
+  roster.slice(0, 4).forEach(([email, name], i) => {
+    s.signups.push({
+      id: id(s, "su"), opportunityId: past.id, studentEmail: email, studentName: name,
+      state: "active", attended: null, wantsReminder: false,
+      createdAt: `2026-08-19T1${i}:00:00Z`,
     });
   });
   // A couple of signups on the Tuesday shift.
@@ -133,13 +160,37 @@ function seed(): Store {
     ["Women Empowerment Club", "Jayson Chang", "Ajooni Mendenhall", "sthsweclub@gmail.com", "Every other Friday at lunch", "Room 201"],
     ["Aerospace and Rocketry Club", "Ms. Krempasky", "Arav Kumar", "arav13579kumar@gmail.com", "Wednesdays 3:00-3:30", "Room 503"],
   ];
-  for (const [clubName, advisor1, presidentName, clubEmail, meetingSchedule, meetingLocation] of clubs) {
+  clubs.forEach(([clubName, advisor1, presidentName, clubEmail, meetingSchedule, meetingLocation], i) => {
+    const pending = i >= clubs.length - 3;
     s.clubs.push({
       id: id(s, "cl"), clubName, advisor1, presidentName, clubEmail,
       presidentPhone: "on file", presidentEmail: "on file",
       socialHandle: null, meetingSchedule, meetingLocation,
       submittedBy: "seed@sthsasb.com", schoolYear: "2026-27",
       createdAt: "2026-08-20T12:00:00Z", advisor2: null,
+      reviewStatus: pending ? "pending" : "approved",
+      reviewedBy: pending ? null : ADMIN,
+      reviewedAt: pending ? null : "2026-08-21T12:00:00Z",
+    });
+  });
+
+  const seededAudit: [string, string, string, string, string][] = [
+    ["opportunity.create", "opportunity", game.id, `Created "${game.title}" (${game.capacity} spots)`, "2026-08-20T09:05:00Z"],
+    ["hours.adjust", "hours", "seed", "+9.5h for Casey Nguyen — Summer inventory + orientation", "2026-08-15T20:00:00Z"],
+    ["club.submit", "club", "seed", "Club form filed: Aerospace and Rocketry Club", "2026-08-20T12:00:00Z"],
+  ];
+  for (const [action, entity, entityId, detail, at] of seededAudit) {
+    s.audit.push({ id: id(s, "au"), actor: ADMIN, action, entity, entityId, detail, at });
+  }
+  s.audit.sort((a, b) => b.at.localeCompare(a.at));
+
+  for (const body of [
+    "Club Rush is Friday at lunch in the quad.",
+    "Homecoming ticket sales open Monday at the student store.",
+  ]) {
+    s.announcements.push({
+      id: id(s, "an"), body, activeUntil: null,
+      createdBy: ADMIN, createdAt: "2026-08-24T16:00:00Z",
     });
   }
   s.tasks.push(
@@ -278,7 +329,7 @@ export const mockDb: DataAPI = {
       `${su.studentName}: ${attended ? `attended (+${opp?.hoursValue ?? 0}h)` : "marked not attended"}`);
   },
 
-  async listStudents() {
+  async listStudents(): Promise<StudentSummary[]> {
     const s = store();
     const known = new Map<string, string>();
     for (const su of s.signups) known.set(su.studentEmail, su.studentName);
@@ -287,8 +338,16 @@ export const mockDb: DataAPI = {
       .map(([email, name]) => ({
         email, name,
         totalHours: s.hours.filter((h) => h.studentEmail === email).reduce((t, h) => t + h.hours, 0),
+        gradeLevel: s.grades.get(email) ?? null,
       }))
       .sort((a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name));
+  },
+  async setStudentGrade({ email, name, gradeLevel, actor }) {
+    const s = store();
+    if (gradeLevel === null) s.grades.delete(email);
+    else s.grades.set(email, gradeLevel);
+    log(s, actor, "student.grade", "student", email,
+      `${name}: ${gradeLevel ? `grade ${gradeLevel}` : "grade cleared"}`);
   },
   async getHours(studentEmail) {
     const s = store();
@@ -309,31 +368,16 @@ export const mockDb: DataAPI = {
       `${hours >= 0 ? "+" : ""}${hours}h for ${studentName}${note ? ` — ${note}` : ""}`);
     return h;
   },
-  async leaderboard() {
-    const s = store();
-    const totals = new Map<string, { name: string; hours: number }>();
-    for (const h of s.hours) {
-      const t = totals.get(h.studentEmail) ?? { name: h.studentName, hours: 0 };
-      t.hours += h.hours;
-      totals.set(h.studentEmail, t);
-    }
-    const ranked = [...totals.values()].sort((a, b) => b.hours - a.hours);
-    const disp = (n: string) => {
-      const p = n.trim().split(/\s+/);
-      return p.length === 1 ? p[0] : `${p[0]} ${p[p.length - 1][0].toUpperCase()}.`;
-    };
-    const avg = ranked.length ? ranked.reduce((t, r) => t + r.hours, 0) / ranked.length : 0;
-    const lb: Leaderboard = {
-      topEarner: ranked[0] ? { displayName: disp(ranked[0].name), hours: ranked[0].hours } : null,
-      classAverage: Math.round(avg * 10) / 10,
-      top: ranked.slice(0, 5).map((r) => ({ displayName: disp(r.name), hours: r.hours })),
-    };
-    return lb;
+  async leaderboard(): Promise<Leaderboard> {
+    return buildLeaderboard(await mockDb.listStudents());
   },
 
   async submitClubForm(input) {
     const s = store();
-    const c: ClubSubmission = { ...input, id: id(s, "cl"), createdAt: new Date().toISOString() };
+    const c: ClubSubmission = {
+      ...input, id: id(s, "cl"), createdAt: new Date().toISOString(),
+      reviewStatus: "pending", reviewedBy: null, reviewedAt: null,
+    };
     s.clubs.push(c);
     log(s, input.submittedBy, "club.submit", "club", c.id, `Club form filed: ${c.clubName}`);
     return c;
@@ -341,6 +385,86 @@ export const mockDb: DataAPI = {
   async listClubForms() {
     const s = store();
     return [...s.clubs].sort((a, b) => a.clubName.localeCompare(b.clubName));
+  },
+
+  async listAnnouncements(opts) {
+    const s = store();
+    const today = new Date().toISOString().slice(0, 10);
+    return s.announcements
+      .filter((a) => (opts?.activeOnly ? !a.activeUntil || a.activeUntil >= today : true))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+  async createAnnouncement({ body, activeUntil, createdBy }) {
+    const s = store();
+    const a: Announcement = {
+      id: id(s, "an"), body: body.trim(), activeUntil: activeUntil ?? null,
+      createdBy, createdAt: new Date().toISOString(),
+    };
+    s.announcements.push(a);
+    log(s, createdBy, "announcement.create", "announcement", a.id, `Posted: ${a.body}`);
+    return a;
+  },
+  async deleteAnnouncement(annId, actor) {
+    const s = store();
+    const a = s.announcements.find((x) => x.id === annId);
+    if (!a) return;
+    s.announcements = s.announcements.filter((x) => x.id !== annId);
+    log(s, actor, "announcement.delete", "announcement", annId, `Removed: ${a.body}`);
+  },
+
+  async listTriageCards(): Promise<TriageCard[]> {
+    const s = store();
+    const signupsByOpportunity = new Map(
+      s.opportunities.map((o) => [o.id, resolve(s, o.id)] as const),
+    );
+    const { classStandings } = await mockDb.leaderboard();
+    return buildTriageCards({
+      now: Date.now(),
+      opportunities: s.opportunities,
+      signupsByOpportunity,
+      clubs: s.clubs,
+      decidedCardIds: new Set(s.triageDecisions.keys()),
+      standings: classStandings,
+    });
+  },
+
+  async resolveTriageCard({ cardId, decision, actor }) {
+    const s = store();
+    const yes = decision === "yes";
+
+    if (cardId.startsWith("att:")) {
+      const signupId = cardId.slice(4);
+      const su = s.signups.find((x) => x.id === signupId);
+      if (!su) return { ok: false, message: "That signup is gone." };
+      await mockDb.setAttendance({ signupId, attended: yes, actor });
+      return { ok: true, message: `${su.studentName} ${yes ? "marked present" : "marked absent"}` };
+    }
+
+    if (cardId.startsWith("staff:")) {
+      const oppId = cardId.slice(6);
+      const o = s.opportunities.find((x) => x.id === oppId);
+      if (!o) return { ok: false, message: "That event is gone." };
+      s.triageDecisions.set(cardId, decision);
+      log(s, actor, yes ? "triage.delegate" : "triage.dismiss", "opportunity", oppId,
+        yes ? `Delegated "${o.title}" for staffing` : `Left "${o.title}" unstaffed`);
+      return { ok: true, message: yes ? `${o.title} delegated` : `${o.title} left as is` };
+    }
+
+    if (cardId === "clubs:pending") {
+      const pending = s.clubs.filter((c) => c.reviewStatus === "pending");
+      if (pending.length === 0) return { ok: false, message: "Nothing pending." };
+      const at = new Date().toISOString();
+      for (const c of pending) {
+        c.reviewStatus = yes ? "approved" : "deferred";
+        c.reviewedBy = actor;
+        c.reviewedAt = at;
+      }
+      log(s, actor, yes ? "club.approve" : "club.defer", "club", "batch",
+        `${pending.length} club ${pending.length === 1 ? "file" : "files"} ${yes ? "approved" : "deferred"}`);
+      return { ok: true, message: `${pending.length} ${yes ? "approved" : "deferred"}` };
+    }
+
+    return { ok: false, message: "Unknown card." };
   },
 
   async listAudit(limit = 100) {

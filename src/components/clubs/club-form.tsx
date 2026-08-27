@@ -12,7 +12,6 @@ import { Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -55,27 +54,21 @@ export function ClubForm() {
     return (
       <Card className="max-w-xl">
         <CardHeader>
-          <CardTitle>Already filed</CardTitle>
-          <CardDescription>
-            &ldquo;{state.duplicateClubName}&rdquo; already has a {"2026-27"} filing on
-            record.
-          </CardDescription>
+          <CardTitle>
+            &ldquo;{state.duplicateClubName}&rdquo; already filed for {"2026-27"}
+          </CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <p className="text-sm text-muted-foreground">
-            You can still submit this as an update — it&apos;s allowed, and the newest
-            submission is the one ASB uses. Or go back and change what you entered first.
-          </p>
+        <CardContent>
           <form action={formAction} className="flex flex-wrap gap-3">
             {FIELDS.map((field) => (
               <input key={field.name} type="hidden" name={field.name} value={values[field.name]} />
             ))}
             <input type="hidden" name="confirmUpdate" value="true" />
             <Button type="submit" disabled={pending}>
-              {pending ? "Filing update…" : "Yes, file this as our update"}
+              {pending ? "Filing…" : "File as an update"}
             </Button>
             <Button type="button" variant="outline" onClick={() => setEditingDuplicate(true)}>
-              Edit details instead
+              Edit
             </Button>
           </form>
         </CardContent>
@@ -111,11 +104,10 @@ export function ClubForm() {
           );
         })}
       </div>
-      <div className="flex items-center gap-3">
+      <div>
         <Button type="submit" size="lg" disabled={pending}>
-          {pending ? "Submitting…" : "Submit club information"}
+          {pending ? "Submitting…" : "Submit"}
         </Button>
-        <p className="text-xs text-muted-foreground">* required</p>
       </div>
     </form>
   );

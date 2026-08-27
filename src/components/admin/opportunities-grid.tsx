@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import { format } from "date-fns";
-import { InfoIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   Table,
@@ -22,20 +21,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import type { OpportunityStatus, OpportunityWithCounts } from "@/lib/types";
+import { CATEGORIES, type OpportunityStatus, type OpportunityWithCounts } from "@/lib/types";
 import { updateOpportunityAction } from "@/app/admin/actions";
 import { OPPORTUNITY_COLORS } from "@/components/admin/opportunity-colors";
 import { NewOpportunityDialog } from "@/components/admin/new-opportunity-dialog";
 import { DeleteOpportunityDialog } from "@/components/admin/delete-opportunity-dialog";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
+
+// A Select can't hold an empty-string value, so "no category" needs a token.
+const UNCATEGORISED = "None";
 
 const STATUS_OPTIONS: { value: OpportunityStatus; label: string }[] = [
   { value: "draft", label: "Draft" },
@@ -64,6 +60,7 @@ export function OpportunitiesGrid({
     startsAt: o.startsAt,
     endsAt: o.endsAt,
     location: o.location,
+    category: o.category,
     capacity: o.capacity,
     hoursValue: o.hoursValue,
     status: o.status,
@@ -75,14 +72,7 @@ export function OpportunitiesGrid({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-medium text-foreground">
-            Opportunities
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {opportunities.length} total · click any cell to edit
-          </p>
-        </div>
+        <h2 className="text-base font-medium text-foreground">Opportunities</h2>
         <div className="flex items-center gap-2">
           <ExportCsvButton
             rows={csvRows}
@@ -101,23 +91,8 @@ export function OpportunitiesGrid({
               <TableHead>Date</TableHead>
               <TableHead>Time</TableHead>
               <TableHead className="min-w-36">Location</TableHead>
-              <TableHead>
-                <span className="inline-flex items-center gap-1">
-                  Capacity
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger>
-                        <InfoIcon className="size-3.5 text-muted-foreground" />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        Lowering capacity instantly re-derives who&apos;s
-                        confirmed vs. waitlisted — the waitlist auto-promotes
-                        by design.
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </span>
-              </TableHead>
+              <TableHead className="min-w-32">Category</TableHead>
+              <TableHead>Capacity</TableHead>
               <TableHead>Hours</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Confirmed</TableHead>
@@ -128,14 +103,14 @@ export function OpportunitiesGrid({
           <TableBody>
             {opportunities.length === 0 && (
               <TableRow>
-                <TableCell colSpan={10} className="py-8 text-center text-muted-foreground">
-                  No opportunities yet. Create one to get started.
+                <TableCell colSpan={12} className="py-8 text-center text-muted-foreground">
+                  No opportunities yet.
                 </TableCell>
               </TableRow>
             )}
             {opportunities.map((o) => (
               <OpportunityRow
-                key={`${o.id}:${o.title}:${o.location}:${o.capacity}:${o.hoursValue}:${o.status}:${o.color}`}
+                key={`${o.id}:${o.title}:${o.location}:${o.category}:${o.capacity}:${o.hoursValue}:${o.status}:${o.color}`}
                 opportunity={o}
               />
             ))}
@@ -151,7 +126,7 @@ function OpportunityRow({ opportunity }: { opportunity: OpportunityWithCounts })
 
   function commit(
     patch: Partial<
-      Pick<OpportunityWithCounts, "title" | "location" | "capacity" | "hoursValue" | "status" | "color">
+      Pick<OpportunityWithCounts, "title" | "location" | "category" | "capacity" | "hoursValue" | "status" | "color">
     >,
     opts?: { announce?: string },
   ) {
@@ -202,6 +177,22 @@ function OpportunityRow({ opportunity }: { opportunity: OpportunityWithCounts })
             else if (!v) e.target.value = opportunity.location;
           }}
         />
+      </TableCell>
+      <TableCell>
+        <Select
+          value={opportunity.category || UNCATEGORISED}
+          onValueChange={(v) => commit({ category: v === UNCATEGORISED ? "" : ((v as string) ?? "") })}
+        >
+          <SelectTrigger size="sm" className="h-7 w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={UNCATEGORISED}>{UNCATEGORISED}</SelectItem>
+            {CATEGORIES.map((c) => (
+              <SelectItem key={c} value={c}>{c}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </TableCell>
       <TableCell>
         <Input

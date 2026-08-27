@@ -13,11 +13,14 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  AsbMessage, AsbTask, AuditEvent, ClubSubmission, HoursEntry, Leaderboard,
-  MessageChannel, Opportunity, OpportunityStatus, OpportunityWithCounts,
-  PaperworkItem, PaperworkState, ResolvedSignup, SignupState, TaskStage,
+  Announcement, AsbMessage, AsbTask, AuditEvent, ClubReviewStatus, ClubSubmission,
+  GradeLevel, HoursEntry, Leaderboard, MessageChannel, Opportunity, OpportunityStatus,
+  OpportunityWithCounts, PaperworkItem, PaperworkState, ResolvedSignup, SignupState,
+  StudentSummary, TaskStage, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
+import { buildLeaderboard, buildTriageCards } from "./derive";
+import { toGradeLevel } from "../students";
 
 // ---------------------------------------------------------------------------
 // Client (lazy singleton)
@@ -44,7 +47,7 @@ function client(): SupabaseClient {
 // ---------------------------------------------------------------------------
 
 interface OpportunityRow {
-  id: string; title: string; description: string; location: string;
+  id: string; title: string; description: string; location: string; category: string | null;
   starts_at: string; ends_at: string; capacity: number; hours_value: string | number;
   color: string; image_url: string | null; status: OpportunityStatus;
   publish_at: string | null; created_by: string; created_at: string;
@@ -73,6 +76,12 @@ interface ClubRow {
   president_name: string; president_phone: string; president_email: string;
   club_email: string | null; social_handle: string | null; meeting_schedule: string;
   meeting_location: string; submitted_by: string; school_year: string; created_at: string;
+  review_status: ClubReviewStatus | null; reviewed_by: string | null; reviewed_at: string | null;
+}
+
+interface AnnouncementRow {
+  id: string; body: string; active_until: string | null;
+  created_by: string; created_at: string;
 }
 
 interface TaskRow {
@@ -96,6 +105,7 @@ const num = (v: string | number): number => (typeof v === "number" ? v : parseFl
 function oppFromRow(r: OpportunityRow): Opportunity {
   return {
     id: r.id, title: r.title, description: r.description, location: r.location,
+    category: r.category ?? "",
     startsAt: r.starts_at, endsAt: r.ends_at, capacity: r.capacity, hoursValue: num(r.hours_value),
     color: r.color, imageUrl: r.image_url, status: r.status, publishAt: r.publish_at,
     createdBy: r.created_by, createdAt: r.created_at,
@@ -130,6 +140,15 @@ function clubFromRow(r: ClubRow): ClubSubmission {
     clubEmail: r.club_email, socialHandle: r.social_handle, meetingSchedule: r.meeting_schedule,
     meetingLocation: r.meeting_location, submittedBy: r.submitted_by, schoolYear: r.school_year,
     createdAt: r.created_at,
+    reviewStatus: r.review_status ?? "pending",
+    reviewedBy: r.reviewed_by, reviewedAt: r.reviewed_at,
+  };
+}
+
+function announcementFromRow(r: AnnouncementRow): Announcement {
+  return {
+    id: r.id, body: r.body, activeUntil: r.active_until,
+    createdBy: r.created_by, createdAt: r.created_at,
   };
 }
 
@@ -233,7 +252,7 @@ export const supabaseDb: DataAPI = {
     const sb = client();
     const { data, error } = await sb.from("opportunities").insert({
       title: input.title, description: input.description, location: input.location,
-      starts_at: input.startsAt, ends_at: input.endsAt, capacity: input.capacity,
+      category: input.category ?? "", starts_at: input.startsAt, ends_at: input.endsAt, capacity: input.capacity,
       hours_value: input.hoursValue, color: input.color, image_url: input.imageUrl ?? null,
       status: input.status, publish_at: input.publishAt ?? null, created_by: input.createdBy,
     }).select().single();
@@ -253,6 +272,7 @@ export const supabaseDb: DataAPI = {
     if ("title" in patch) dbPatch.title = patch.title;
     if ("description" in patch) dbPatch.description = patch.description;
     if ("location" in patch) dbPatch.location = patch.location;
+    if ("category" in patch) dbPatch.category = patch.category;
     if ("startsAt" in patch) dbPatch.starts_at = patch.startsAt;
     if ("endsAt" in patch) dbPatch.ends_at = patch.endsAt;
     if ("capacity" in patch) dbPatch.capacity = patch.capacity;
@@ -404,22 +424,40 @@ export const supabaseDb: DataAPI = {
       `${su.student_name}: ${attended ? `attended (+${opportunity?.hoursValue ?? 0}h)` : "marked not attended"}`);
   },
 
-  async listStudents() {
+  async listStudents(): Promise<StudentSummary[]> {
     const sb = client();
-    const [su, hr] = await Promise.all([
+    const [su, hr, st] = await Promise.all([
       sb.from("signups").select("student_email, student_name"),
       sb.from("hours_entries").select("student_email, student_name, hours"),
+      sb.from("students").select("email, grade_level"),
     ]);
     if (su.error) throw new Error(`signups list failed: ${su.error.message}`);
     if (hr.error) throw new Error(`hours_entries list failed: ${hr.error.message}`);
+    if (st.error) throw new Error(`students list failed: ${st.error.message}`);
     const known = new Map<string, string>();
     for (const r of su.data ?? []) known.set(r.student_email, r.student_name);
     for (const r of hr.data ?? []) known.set(r.student_email, r.student_name);
     const totals = new Map<string, number>();
     for (const r of hr.data ?? []) totals.set(r.student_email, (totals.get(r.student_email) ?? 0) + Number(r.hours));
+    const grades = new Map<string, GradeLevel | null>();
+    for (const r of st.data ?? []) grades.set(r.email, toGradeLevel(r.grade_level));
     return [...known.entries()]
-      .map(([email, name]) => ({ email, name, totalHours: totals.get(email) ?? 0 }))
+      .map(([email, name]) => ({
+        email, name,
+        totalHours: totals.get(email) ?? 0,
+        gradeLevel: grades.get(email) ?? null,
+      }))
       .sort((a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name));
+  },
+
+  async setStudentGrade({ email, name, gradeLevel, actor }) {
+    const sb = client();
+    const { error } = await sb
+      .from("students")
+      .upsert({ email, name, grade_level: gradeLevel }, { onConflict: "email" });
+    if (error) throw new Error(`students grade upsert failed: ${error.message}`);
+    await logAudit(sb, actor, "student.grade", "student", email,
+      `${name}: ${gradeLevel ? `grade ${gradeLevel}` : "grade cleared"}`);
   },
   async getHours(studentEmail) {
     const sb = client();
@@ -444,33 +482,10 @@ export const supabaseDb: DataAPI = {
     return entry;
   },
 
-  async leaderboard() {
-    const sb = client();
-    // Reads hours_entries directly (service role bypasses RLS) so this stays
-    // byte-for-byte identical to mock.ts's aggregation. The anon-safe,
-    // already-masked equivalent lives in the DB as the leaderboard_totals
-    // view for any future direct-from-browser read.
-    const { data, error } = await sb.from("hours_entries").select("student_email, student_name, hours");
-    if (error) throw new Error(`hours_entries aggregate failed: ${error.message}`);
-
-    const totals = new Map<string, { name: string; hours: number }>();
-    for (const h of (data ?? []) as { student_email: string; student_name: string; hours: string | number }[]) {
-      const t = totals.get(h.student_email) ?? { name: h.student_name, hours: 0 };
-      t.hours += num(h.hours);
-      totals.set(h.student_email, t);
-    }
-    const ranked = [...totals.values()].sort((a, b) => b.hours - a.hours);
-    const disp = (n: string) => {
-      const p = n.trim().split(/\s+/);
-      return p.length === 1 ? p[0] : `${p[0]} ${p[p.length - 1][0].toUpperCase()}.`;
-    };
-    const avg = ranked.length ? ranked.reduce((t, r) => t + r.hours, 0) / ranked.length : 0;
-    const lb: Leaderboard = {
-      topEarner: ranked[0] ? { displayName: disp(ranked[0].name), hours: ranked[0].hours } : null,
-      classAverage: Math.round(avg * 10) / 10,
-      top: ranked.slice(0, 5).map((r) => ({ displayName: disp(r.name), hours: r.hours })),
-    };
-    return lb;
+  async leaderboard(): Promise<Leaderboard> {
+    // Ranking rules live in derive.ts so mock and Supabase can never drift on
+    // who counts as a student or how a class average is computed.
+    return buildLeaderboard(await supabaseDb.listStudents());
   },
 
   async submitClubForm(input) {
@@ -480,7 +495,8 @@ export const supabaseDb: DataAPI = {
       president_name: input.presidentName, president_phone: input.presidentPhone,
       president_email: input.presidentEmail, club_email: input.clubEmail ?? null,
       social_handle: input.socialHandle ?? null, meeting_schedule: input.meetingSchedule,
-      meeting_location: input.meetingLocation, submitted_by: input.submittedBy, school_year: input.schoolYear,
+      meeting_location: input.meetingLocation, submitted_by: input.submittedBy,
+      school_year: input.schoolYear, review_status: "pending",
     }).select().single();
     if (error) throw new Error(`club_submissions insert failed: ${error.message}`);
     const c = clubFromRow(data as ClubRow);
@@ -493,6 +509,104 @@ export const supabaseDb: DataAPI = {
     const { data, error } = await sb.from("club_submissions").select("*").order("club_name", { ascending: true });
     if (error) throw new Error(`club_submissions list failed: ${error.message}`);
     return (data ?? []).map((r) => clubFromRow(r as ClubRow));
+  },
+
+  async listAnnouncements(opts) {
+    const sb = client();
+    let q = sb.from("announcements").select("*");
+    if (opts?.activeOnly) {
+      q = q.or(`active_until.is.null,active_until.gte.${new Date().toISOString().slice(0, 10)}`);
+    }
+    const { data, error } = await q.order("created_at", { ascending: false });
+    if (error) throw new Error(`announcements list failed: ${error.message}`);
+    return (data ?? []).map((r) => announcementFromRow(r as AnnouncementRow));
+  },
+
+  async createAnnouncement({ body, activeUntil, createdBy }) {
+    const sb = client();
+    const { data, error } = await sb.from("announcements")
+      .insert({ body: body.trim(), active_until: activeUntil ?? null, created_by: createdBy })
+      .select().single();
+    if (error) throw new Error(`announcements insert failed: ${error.message}`);
+    const a = announcementFromRow(data as AnnouncementRow);
+    await logAudit(sb, createdBy, "announcement.create", "announcement", a.id, `Posted: ${a.body}`);
+    return a;
+  },
+
+  async deleteAnnouncement(id, actor) {
+    const sb = client();
+    const { data, error } = await sb.from("announcements").delete().eq("id", id).select().maybeSingle();
+    if (error) throw new Error(`announcements delete failed: ${error.message}`);
+    if (!data) return;
+    await logAudit(sb, actor, "announcement.delete", "announcement", id,
+      `Removed: ${(data as AnnouncementRow).body}`);
+  },
+
+  async listTriageCards(): Promise<TriageCard[]> {
+    const sb = client();
+    const opportunities = (await supabaseDb.listOpportunities({ includeHidden: true })) as Opportunity[];
+    const signupsByOpportunity = new Map<string, ResolvedSignup[]>();
+    for (const o of opportunities) {
+      signupsByOpportunity.set(o.id, await resolveForOpportunity(sb, o.id));
+    }
+    const [clubs, { classStandings }, decided] = await Promise.all([
+      supabaseDb.listClubForms(),
+      supabaseDb.leaderboard(),
+      sb.from("triage_decisions").select("card_id"),
+    ]);
+    if (decided.error) throw new Error(`triage_decisions list failed: ${decided.error.message}`);
+    return buildTriageCards({
+      now: Date.now(),
+      opportunities,
+      signupsByOpportunity,
+      clubs,
+      decidedCardIds: new Set((decided.data ?? []).map((r) => r.card_id as string)),
+      standings: classStandings,
+    });
+  },
+
+  async resolveTriageCard({ cardId, decision, actor }) {
+    const sb = client();
+    const yes = decision === "yes";
+
+    if (cardId.startsWith("att:")) {
+      const signupId = cardId.slice(4);
+      const { data, error } = await sb.from("signups").select("student_name").eq("id", signupId).maybeSingle();
+      if (error) throw new Error(`signups select failed: ${error.message}`);
+      if (!data) return { ok: false, message: "That signup is gone." };
+      await supabaseDb.setAttendance({ signupId, attended: yes, actor });
+      return {
+        ok: true,
+        message: `${(data as { student_name: string }).student_name} ${yes ? "marked present" : "marked absent"}`,
+      };
+    }
+
+    if (cardId.startsWith("staff:")) {
+      const oppId = cardId.slice(6);
+      const row = await fetchOpportunityRow(sb, oppId);
+      if (!row) return { ok: false, message: "That event is gone." };
+      const { error } = await sb.from("triage_decisions")
+        .upsert({ card_id: cardId, decision, actor }, { onConflict: "card_id" });
+      if (error) throw new Error(`triage_decisions upsert failed: ${error.message}`);
+      await logAudit(sb, actor, yes ? "triage.delegate" : "triage.dismiss", "opportunity", oppId,
+        yes ? `Delegated "${row.title}" for staffing` : `Left "${row.title}" unstaffed`);
+      return { ok: true, message: yes ? `${row.title} delegated` : `${row.title} left as is` };
+    }
+
+    if (cardId === "clubs:pending") {
+      const { data, error } = await sb.from("club_submissions")
+        .update({ review_status: yes ? "approved" : "deferred", reviewed_by: actor, reviewed_at: new Date().toISOString() })
+        .eq("review_status", "pending")
+        .select("id");
+      if (error) throw new Error(`club_submissions review update failed: ${error.message}`);
+      const n = (data ?? []).length;
+      if (n === 0) return { ok: false, message: "Nothing pending." };
+      await logAudit(sb, actor, yes ? "club.approve" : "club.defer", "club", "batch",
+        `${n} club ${n === 1 ? "file" : "files"} ${yes ? "approved" : "deferred"}`);
+      return { ok: true, message: `${n} ${yes ? "approved" : "deferred"}` };
+    }
+
+    return { ok: false, message: "Unknown card." };
   },
 
   async listAudit(limit = 100) {
