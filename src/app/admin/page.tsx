@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { format, formatDistanceToNowStrict } from "date-fns";
-import { ArrowRight, CircleCheckBig, FileWarning, KeyRound, MessageSquare, SquareCheck } from "lucide-react";
+import { ArrowRight, CircleCheckBig, FileWarning, KeyRound, MessageSquare, ShieldAlert, SquareCheck } from "lucide-react";
 import { Wide, PageHeader } from "@/components/shell/page-header";
 import { StatTile } from "@/components/shell/stat-tile";
 import { ActivityHeatmap, type HeatDay } from "@/components/admin/dashboard/activity-heatmap";
@@ -71,6 +71,7 @@ export default async function AdminDashboardPage() {
   const atRiskAmount = atRisk.reduce((sum, r) => sum + (r.item.amount ?? 0), 0);
   const dmGroups = ops.listGroups().filter((gr) => gr.kind === "dm");
   const studentMessages = dmGroups.flatMap((gr) => ops.listMessages(gr.id)).filter((m) => m.authorEmail !== session?.email);
+  const staffLoginAlerts = ops.listStaffLoginAlerts();
 
   const upcoming = opportunities
     .filter((o) => new Date(o.startsAt).getTime() >= now && (o.status === "open" || o.status === "scheduled"))
@@ -132,6 +133,13 @@ export default async function AdminDashboardPage() {
       detail: studentMessages[studentMessages.length - 1]?.body.slice(0, 70) ?? "",
       href: "/admin/messages",
       cta: "Open",
+    },
+    staffLoginAlerts.length && {
+      icon: ShieldAlert,
+      label: `Repeated failed staff logins — ${staffLoginAlerts[0].email}, ${staffLoginAlerts[0].attempts} attempts`,
+      detail: "A staff account was locked after repeated password guesses.",
+      href: "/admin/audit",
+      cta: "Review",
     },
   ].filter(Boolean) as { icon: typeof CircleCheckBig; label: string; detail: string; href: string; cta: string }[];
 

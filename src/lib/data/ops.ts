@@ -32,6 +32,8 @@ interface OpsStore {
   meetings: MeetingRecord[];
   /** email -> ISO timestamps of Gatsby calls, newest last. Powers the rate cap. */
   gatsbyCalls: Map<string, string[]>;
+  /** Security events surfaced to Mr. Pham in the dashboard's decisions row. */
+  staffLoginAlerts: { email: string; attempts: number; at: string }[];
   seq: number;
 }
 
@@ -179,7 +181,7 @@ function seed(): OpsStore {
   const s: OpsStore = {
     students: new Map(), staff: [], staffHours: [], resets: [], tasks: [],
     groups: [], messages: [], paperwork: [], meetings: SEED_MEETINGS,
-    gatsbyCalls: new Map(), seq: 2000,
+    gatsbyCalls: new Map(), staffLoginAlerts: [], seq: 2000,
   };
 
   for (const [name, email, grade, period, officerRole, officerClass, clubs] of SEED_STUDENTS) {
@@ -277,6 +279,9 @@ function seed(): OpsStore {
 
 function store(): OpsStore {
   if (!g.__asbOps) g.__asbOps = seed();
+  // Hot reload preserves the prior global store. Backfill new slices so a
+  // server that was already running before this feature doesn't crash mid-run.
+  if (!g.__asbOps.staffLoginAlerts) g.__asbOps.staffLoginAlerts = [];
   return g.__asbOps;
 }
 
@@ -465,5 +470,16 @@ export const ops = {
     const today = new Date().toISOString().slice(0, 10);
     const mine = (store().gatsbyCalls.get(email) ?? []).filter((t) => t.startsWith(today));
     return { used: mine.length, limit: GATSBY_DAILY_PER_USER };
+  },
+
+  // -- security audit --
+  /** The file-backed credential store decides when this fires; ops makes it visible to Mr. Pham. */
+  recordStaffLoginAlert(email: string, attempts: number): void {
+    const s = store();
+    if (s.staffLoginAlerts.some((event) => event.email === email && event.attempts === attempts)) return;
+    s.staffLoginAlerts.unshift({ email, attempts, at: new Date().toISOString() });
+  },
+  listStaffLoginAlerts(): { email: string; attempts: number; at: string }[] {
+    return [...store().staffLoginAlerts];
   },
 };

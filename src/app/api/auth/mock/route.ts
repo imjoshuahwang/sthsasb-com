@@ -43,6 +43,12 @@ export async function POST(req: NextRequest) {
       { status: 403 },
     );
   }
+  // The browser flow uses /api/auth/staff for staff credentials. Keeping this
+  // endpoint as a staff bypass would make the password and lockout rules UI
+  // decoration instead of server-side enforcement.
+  if (isStaffEmail(email)) {
+    return NextResponse.json({ error: "Staff accounts sign in with their password." }, { status: 403 });
+  }
 
   const value = Buffer.from(JSON.stringify({ email, name })).toString("base64");
   const res = NextResponse.json({ ok: true, role: roleFor(email) });

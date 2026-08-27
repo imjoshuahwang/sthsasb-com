@@ -301,3 +301,63 @@ seeded with real Drive data), `src/lib/search.ts` (sentence search),
   `globalThis` it survives hot reload — so new code renders against the *old*
   seed and the numbers quietly disagree with the source. `lsof -nP -iTCP:3204
   -sTCP:LISTEN`, kill it, restart. Cost 20 minutes of chasing a phantom bug.
+
+## Haerin (2026-08-27) — Cerebras, staff passwords, and local handover
+
+This lane started from the planning commit; no completed Minji or Hyein section
+was present in this handoff or the branch history. Their uncommitted UI changes
+were left untouched.
+
+**Gatsby:** `CEREBRAS_API_KEY` is now read server-side from the gitignored
+`.env.local`; paste a replacement value there as `CEREBRAS_API_KEY=...` if
+needed. Cerebras is tried first, OpenRouter remains the fallback, and either
+provider failing returns the existing deterministic routing without a stack or
+an invented answer. Cerebras had deprecated the requested `llama-3.3-70b`, so
+the verified current default is `gpt-oss-120b` (override with `GATSBY_MODEL`).
+The prompt now carries bounded, role-gated live data: a 40-row admin roster
+with grade/period/officer/hours/signup count, named-student history and upcoming
+signups, opportunities, and activation-blocked club requests. Student questions
+about another student return a privacy refusal and the first-name-only
+leaderboard link before any model call.
+
+Live Cerebras results (all via `/api/gatsby/chat`):
+
+- Admin zero-hours seniors returned Chloe Duarte, Grace Okafor, Isabella Wong,
+  Kai Moana, Maya Rodriguez, Quinn Alvarez, Uma Krishnan, and Yara Haddad.
+- Admin Casey Nguyen returned **17 hours**.
+- Admin activation query returned **Media Journalism, STHS Book Club, and Women
+  Empowerment Club**.
+- Student own-hours returned 15h and used no model call.
+- Student Casey query returned the privacy refusal and `/leaderboard`.
+
+The Gatsby screen visibly says `Answered from live data · gpt-oss-120b` for a
+model response. A process with `CEREBRAS_API_KEY=dummy` returned `null` from the
+model helper, which exercises the same routing fallback path.
+
+**Staff passwords:** the new gitignored `.data/staff-auth.json` is an atomically
+written scrypt credential/attempt store with a distinct random salt per staff
+member. The `/api/auth/mock` endpoint now rejects staff, so the lockout rules
+cannot be bypassed. The login dialog turns staff email details into either a
+set-password or password screen; its resulting session keeps the existing
+400-day cookie. Passwords are at least eight characters, cannot be all digits,
+and cannot duplicate another staff password. Ten wrong attempts produced 429
+and a one-minute `lockedUntil`; a post-expiry eleventh produced the three-minute
+lock. A simulated twentieth failure produced the `Repeated failed staff logins`
+row on `/admin` linked to Audit. A correct password still worked after a
+development-server restart. The temporary test credential file was removed, so
+the first real staff sign-in will begin at set-password.
+
+**Evidence:** `npx eslint src` and `node node_modules/typescript/lib/tsc.js
+--noEmit` were clean. Browser checks at 1440px and 390px found no horizontal
+overflow on the tested login, Gatsby, and dashboard screens; `/gatsby` showed
+Casey’s live 17-hour answer and source label, and `/admin` showed the 20-failure
+alert with no current console errors.
+
+**Port 3000:** after the final commit, the old `moroni` server was replaced by
+this workspace’s production build. It is a manually started process and will
+stop when the machine stops. Restart with:
+
+```bash
+cd /Users/joshuahwang/conductor/workspaces/sthsasb-com/surat
+npx next start -p 3000
+```

@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
 import { ops } from "@/lib/data/ops";
+import { buildClubStandings, requestsAtRisk } from "@/lib/clubs";
 import { currentSemester, roundUpHours } from "@/lib/hours";
 import { formatOpportunityWhen } from "@/components/cards/opportunity-format";
 import { routeIntent, type GatsbyAnswer, type GatsbyContext } from "@/lib/gatsby/router";
@@ -19,6 +20,13 @@ export async function POST(req: NextRequest) {
 
   const ctx = await buildContext(session.email, session.name, session.role);
 
+  // A student can use Gatsby for their own information, never as a back door
+  // into the roster. Detect names before routing or contacting a model.
+  const retrieval = await buildRetrieval(goal, session.email, session.role);
+  if (retrieval.privacyAnswer) {
+    return NextResponse.json({ ...retrieval.privacyAnswer, note: null, usage: ops.gatsbyUsage(session.email) });
+  }
+
   // 1. Rules. Free, instant, and correct by construction.
   const routed = routeIntent(goal, ctx);
 
@@ -27,8 +35,9 @@ export async function POST(req: NextRequest) {
   //    never spends anyone's daily allowance.
   let answer: GatsbyAnswer;
   let note: string | null = null;
+  let model: string | undefined;
 
-  const needsModel = !routed || routed.answer === null;
+  const needsModel = !routed || routed.answer === null || retrieval.shouldUseModel;
   if (needsModel && gatsbyConfigured()) {
     const blocked = ops.checkGatsbyBudget(session.email);
     if (blocked) {
@@ -36,7 +45,8 @@ export async function POST(req: NextRequest) {
       answer = routed ?? fallback(goal);
     } else {
       ops.recordGatsbyCall(session.email);
-      const reply = await askModel(GATSBY_SYSTEM, promptFor(goal, ctx, routed));
+      const reply = await askModel(GATSBY_SYSTEM, promptFor(goal, ctx, routed, retrieval.lines));
+      model = reply?.model;
       answer = reply
         ? { read: routed?.read ?? "Here's my read.", answer: reply.text, destinations: routed?.destinations ?? fallback(goal).destinations, usedModel: true }
         : routed ?? fallback(goal);
@@ -49,7 +59,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ...answer, note, usage: ops.gatsbyUsage(session.email) });
+  return NextResponse.json({ ...answer, model, note, usage: ops.gatsbyUsage(session.email) });
 }
 
 function fallback(goal: string): GatsbyAnswer {
@@ -64,7 +74,7 @@ function fallback(goal: string): GatsbyAnswer {
   };
 }
 
-function promptFor(goal: string, ctx: GatsbyContext, routed: GatsbyAnswer | null): string {
+function promptFor(goal: string, ctx: GatsbyContext, routed: GatsbyAnswer | null, retrieval: string[]): string {
   const lines = [
     "CONTEXT (the only facts you may use):",
     `- Person: ${ctx.name}, role ${ctx.role}`,
@@ -85,8 +95,88 @@ function promptFor(goal: string, ctx: GatsbyContext, routed: GatsbyAnswer | null
   if (routed) {
     lines.push(`- Where I am already sending them: ${routed.destinations.map((d) => d.label).join(", ")}`);
   }
+  if (retrieval.length) lines.push("", "LIVE DATA (authoritative for this answer):", ...retrieval.map((line) => `- ${line}`));
   lines.push("", `GOAL: ${goal}`, "", "Answer in at most three sentences. Do not list the links — they are shown separately.");
   return lines.join("\n");
+}
+
+type Retrieval = { lines: string[]; shouldUseModel: boolean; privacyAnswer: GatsbyAnswer | null };
+
+function words(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean);
+}
+
+function matchesStudentQuestion(goal: string, name: string) {
+  const question = new Set(words(goal));
+  const nameWords = words(name);
+  return nameWords.length > 0 && nameWords.every((word) => question.has(word)) || (nameWords[0]?.length > 2 && question.has(nameWords[0]));
+}
+
+async function buildRetrieval(goal: string, email: string, role: GatsbyContext["role"]): Promise<Retrieval> {
+  const lines: string[] = [];
+  const roster = ops.listStudents();
+  const namedStudents = roster.filter((student) => matchesStudentQuestion(goal, student.name));
+
+  if (role === "student" && namedStudents.some((student) => student.email !== email)) {
+    return {
+      lines, shouldUseModel: false,
+      privacyAnswer: {
+        read: "You're asking about another student's private record.",
+        answer: "I can only show your own hours and signups. The leaderboard is the approved first-name-only way to see how people compare.",
+        destinations: [{ label: "Leaderboard", href: "/leaderboard", why: "First names only, with no private records." }],
+        usedModel: false,
+      },
+    };
+  }
+  if (role !== "admin") return { lines, shouldUseModel: false, privacyAnswer: null };
+
+  const lower = goal.toLowerCase();
+  const opportunities = await db.listOpportunities({ includeHidden: true });
+  const needsRoster = /\b(student|roster|zero hours|no hours|who|grade|period|officer|casey|hours does)\b/.test(lower);
+  if (needsRoster) {
+    const [studentsWithHours, signupsByOpportunity] = await Promise.all([
+      db.listStudents(),
+      Promise.all(opportunities.map((opportunity) => db.listSignups(opportunity.id))),
+    ]);
+    const totals = new Map(studentsWithHours.map((student) => [student.email, student.totalHours]));
+    const signupCounts = new Map<string, number>();
+    for (const signups of signupsByOpportunity) {
+      for (const signup of signups) signupCounts.set(signup.studentEmail, (signupCounts.get(signup.studentEmail) ?? 0) + 1);
+    }
+    const rows = roster.slice(0, 40).map((student) =>
+      `${student.name} | grade ${student.grade} | period ${student.period ?? "—"} | ${student.officerRole ?? "no officer role"} | ${roundUpHours(totals.get(student.email) ?? 0)}h | ${signupCounts.get(student.email) ?? 0} signups`,
+    );
+    lines.push(`ROSTER (${rows.length} students): ${rows.join("; ")}`);
+  }
+
+  for (const student of namedStudents.slice(0, 2)) {
+    const [hours, signups] = await Promise.all([db.getHours(student.email), db.listSignupsForStudent(student.email)]);
+    const history = hours.entries.slice(0, 12).map((entry) => `${entry.hours}h ${entry.opportunityTitle ?? entry.note ?? "manual adjustment"}`).join(", ") || "none";
+    const upcoming = signups
+      .filter((signup) => signup.state === "active" && new Date(signup.opportunity.startsAt).getTime() >= Date.now())
+      .slice(0, 8)
+      .map((signup) => signup.opportunity.title)
+      .join(", ") || "none";
+    lines.push(`${student.name}'s record: ${roundUpHours(hours.total)}h total; history ${history}; upcoming signups ${upcoming}.`);
+  }
+
+  if (/\b(shift|signup|opportunit|event|capacity|waitlist|open)\b/.test(lower)) {
+    const open = opportunities.filter((opportunity) => opportunity.status === "open").slice(0, 40);
+    lines.push(`OPEN OPPORTUNITIES (${open.length}): ${open.map((opportunity) => `${opportunity.title} | ${opportunity.startsAt} | ${opportunity.confirmedCount}/${opportunity.capacity} filled | ${opportunity.waitlistCount} waitlisted`).join("; ") || "none"}`);
+    const namedShift = opportunities.find((opportunity) => lower.includes(opportunity.title.toLowerCase()));
+    if (namedShift) {
+      const signups = await db.listSignups(namedShift.id);
+      lines.push(`${namedShift.title} signups: ${signups.slice(0, 40).map((signup) => `${signup.studentName} (${signup.slot})`).join(", ") || "none"}.`);
+    }
+  }
+
+  if (/\b(club|activation|blocked|paperwork|at risk)\b/.test(lower)) {
+    const standings = buildClubStandings(ops.listPaperwork(), await db.listClubForms());
+    const atRisk = requestsAtRisk(standings);
+    lines.push(`CLUBS BLOCKED ON ACTIVATION (${atRisk.length} requests): ${atRisk.slice(0, 40).map((request) => `${request.standing.club}: ${request.item.summary}`).join("; ") || "none"}`);
+  }
+
+  return { lines, shouldUseModel: lines.length > 0, privacyAnswer: null };
 }
 
 async function buildContext(email: string, name: string, role: GatsbyContext["role"]): Promise<GatsbyContext> {

@@ -14,6 +14,7 @@ interface Answer {
   answer: string | null;
   destinations: Destination[];
   usedModel: boolean;
+  model?: string;
   note?: string | null;
   usage?: { used: number; limit: number };
 }
@@ -140,7 +141,7 @@ export function GatsbyConsole({
           )}
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px] text-muted-foreground">
-            <span>{answer.usedModel ? "model" : "no model call — routed locally"}</span>
+            <span>{answer.usedModel ? `Answered from live data · ${answer.model ?? "model"}` : "no model call — routed locally"}</span>
             {answer.usage && <span>{answer.usage.used}/{answer.usage.limit} today</span>}
             <button
               type="button"
