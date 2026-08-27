@@ -1,9 +1,11 @@
 import { Narrow, PageHeader } from "@/components/shell/page-header";
 import { StatTile } from "@/components/shell/stat-tile";
 import { EmptyState } from "@/components/shell/empty-state";
+import { GroupStandings, type GroupRow } from "@/components/leaderboard/group-standings";
 import { db, displayName } from "@/lib/data";
+import { ops } from "@/lib/data/ops";
 import { getSession } from "@/lib/auth";
-import { currentSemester, formatHours, roundUpHours } from "@/lib/hours";
+import { classYearForGrade, currentSemester, formatHours, roundUpHours } from "@/lib/hours";
 import { cn } from "@/lib/utils";
 
 /**
@@ -25,6 +27,35 @@ export default async function LeaderboardPage() {
   const ranked = students.filter((s) => s.totalHours > 0);
   const myIndex = session ? ranked.findIndex((s) => s.email === session.email) : -1;
   const me = myIndex >= 0 ? ranked[myIndex] : null;
+
+  // Aggregate, not individual — a class or club total names no one, so this
+  // carries none of the privacy weight the ranked list above does.
+  const nowIso = new Date().toISOString();
+  const hoursByEmail = new Map(students.map((s) => [s.email, s.totalHours]));
+  const roster = ops.listStudents();
+
+  const classTotals = new Map<number, { students: number; totalHours: number }>();
+  const clubTotals = new Map<string, { students: number; totalHours: number }>();
+  for (const r of roster) {
+    const hours = hoursByEmail.get(r.email) ?? 0;
+    const classYear = classYearForGrade(r.grade, nowIso);
+    const cls = classTotals.get(classYear) ?? { students: 0, totalHours: 0 };
+    cls.students += 1;
+    cls.totalHours += hours;
+    classTotals.set(classYear, cls);
+    for (const club of r.clubs) {
+      const c = clubTotals.get(club) ?? { students: 0, totalHours: 0 };
+      c.students += 1;
+      c.totalHours += hours;
+      clubTotals.set(club, c);
+    }
+  }
+  const byClass: GroupRow[] = [...classTotals.entries()]
+    .map(([year, v]) => ({ label: `Class of ${year}`, ...v }))
+    .sort((a, b) => b.totalHours - a.totalHours || a.label.localeCompare(b.label));
+  const byClub: GroupRow[] = [...clubTotals.entries()]
+    .map(([club, v]) => ({ label: club, ...v }))
+    .sort((a, b) => b.totalHours - a.totalHours || a.label.localeCompare(b.label));
 
   return (
     <Narrow className="flex flex-col gap-6">
@@ -97,6 +128,8 @@ export default async function LeaderboardPage() {
           </ol>
         </div>
       )}
+
+      <GroupStandings byClass={byClass} byClub={byClub} />
     </Narrow>
   );
 }

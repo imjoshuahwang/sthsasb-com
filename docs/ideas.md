@@ -53,8 +53,10 @@ a feature request. Marked **[built]** where it now exists in this branch.
     Manual adjustment exists **[built]**; a "covered for X" shorthand doesn't.
 19. **Hours by category.** Athletics vs. dances vs. clubs vs. office. Some
     graduation requirements distinguish; the data already can.
-20. **Class and club aggregates.** "Class of 2028 has 340 hours" is the number
-    that makes a class competition possible.
+20. **Class and club aggregates.** **[built]** "Class of 2028 has 340 hours"
+    is the number that makes a class competition possible — a "By class /
+    By club" toggle on the leaderboard, aggregate only, so it carries none of
+    the individual-privacy weight the ranked list above it does.
 
 ## Admin
 

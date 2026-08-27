@@ -58,3 +58,21 @@ export function goalPercent(total: number, goal: number): number {
   if (goal <= 0) return 0;
   return Math.max(0, Math.min(100, Math.round((roundUpHours(total) / goal) * 100)));
 }
+
+/**
+ * The calendar year a school year ends in — July onward counts toward next
+ * year's end (Fall 2026 ends in "school year 2027"), January-June is already
+ * in it. Independent of the SEMESTERS table so it keeps working after this
+ * year's two entries age out.
+ */
+export function schoolYearEndYear(nowIso: string): number {
+  const d = new Date(nowIso);
+  const year = d.getUTCFullYear();
+  const month = d.getUTCMonth() + 1;
+  return month >= 7 ? year + 1 : year;
+}
+
+/** A student's graduating class year from their grade — matches the seed data's officerClass convention (grade 12 in the 2026-27 school year is the class of 2027). */
+export function classYearForGrade(grade: number, nowIso: string): number {
+  return schoolYearEndYear(nowIso) + (12 - grade);
+}
