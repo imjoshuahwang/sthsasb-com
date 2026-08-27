@@ -140,7 +140,7 @@ export function LoginCard({ returnTo }: { returnTo: string }) {
             </Button>
           </form> : <form onSubmit={submitStaffPassword} className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">
-              {staffStep === "set" ? "Set a unique password for this staff account. It&rsquo;s remembered on this device." : "Enter the password for this staff account."}
+              {staffStep === "set" ? "Set a unique password for this staff account. It's remembered on this device." : "Enter the password for this staff account."}
             </p>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="staff-password">Password</Label>
