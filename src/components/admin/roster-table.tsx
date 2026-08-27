@@ -1,13 +1,20 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { formatDistanceToNowStrict } from "date-fns";
-import { ArrowUpDown, Search } from "lucide-react";
+import { ArrowUpDown, MessageSquarePlus, Search, TriangleAlert } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/shell/empty-state";
+import { Button } from "@/components/ui/button";
+import { createGroupAction } from "@/app/admin/ops-actions";
 import { bestScore, describeFacets, parseQuery } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import type { OfficerRole } from "@/lib/types";
+
+/** Three no-shows in a semester is a conversation, not a punishment — this is the line, not a big deal made of it. */
+const NO_SHOW_FLAG = 3;
 
 export interface RosterRow {
   email: string;
@@ -23,7 +30,7 @@ export interface RosterRow {
   lastSignupAt: string | null;
 }
 
-type Filter = "all" | "zero" | "has" | "officers" | "p5" | "p6" | "stale";
+type Filter = "all" | "zero" | "has" | "officers" | "p5" | "p6" | "stale" | "noshows";
 type SortKey = "name" | "grade" | "hours" | "last" | "signups";
 
 const FILTERS: { id: Filter; label: string }[] = [
@@ -34,6 +41,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "p5", label: "5th period" },
   { id: "p6", label: "6th period" },
   { id: "stale", label: "Hasn't signed up" },
+  { id: "noshows", label: "No-show pattern" },
 ];
 
 const STALE_DAYS = 21;
@@ -56,12 +64,14 @@ export function RosterTable({
   initialFilter: string;
   initialQuery: string;
 }) {
+  const router = useRouter();
   const [filter, setFilter] = useState<Filter>(
     (FILTERS.some((f) => f.id === initialFilter) ? initialFilter : "all") as Filter,
   );
   const [query, setQuery] = useState(initialQuery);
   const [sort, setSort] = useState<SortKey>("name");
   const [desc, setDesc] = useState(false);
+  const [pending, startTransition] = useTransition();
 
   const facets = useMemo(() => parseQuery(query), [query]);
 // eslint-disable-next-line react-hooks/purity -- clock read only decides "is this past yet"; a stale read costs a re-render, never a wrong write
@@ -76,6 +86,7 @@ export function RosterTable({
       if (filter === "p5" && r.period !== 5) return false;
       if (filter === "p6" && r.period !== 6) return false;
       if (filter === "stale" && r.lastSignupAt && new Date(r.lastSignupAt).getTime() >= staleCutoff) return false;
+      if (filter === "noshows" && r.noShows < NO_SHOW_FLAG) return false;
 
       if (facets.grades.length && !facets.grades.includes(r.grade)) return false;
       if (facets.periods.length && (r.period === null || !facets.periods.includes(r.period))) return false;
@@ -107,6 +118,25 @@ export function RosterTable({
       }
     });
   }, [rows, filter, facets, sort, desc, staleCutoff]);
+
+  // "juniors with zero hours" is already exactly the group you'd want to
+  // message — this turns the filter result straight into a thread instead of
+  // a list of emails to copy into iMessage by hand.
+  const filterLabel = FILTERS.find((f) => f.id === filter)?.label ?? "Everyone";
+  const facetsDesc = describeFacets(facets);
+  const groupName = [filterLabel !== "Everyone" ? filterLabel : null, facetsDesc !== "everyone" ? facetsDesc : null]
+    .filter(Boolean)
+    .join(" · ") || `All ${rows.length} students`;
+
+  function messageThisGroup() {
+    const emails = shown.map((r) => r.email);
+    startTransition(async () => {
+      const res = await createGroupAction(groupName, "committee", emails);
+      if (!res.ok) { toast.error(res.error); return; }
+      toast.success(`Started a thread with ${emails.length} student${emails.length === 1 ? "" : "s"}.`);
+      router.push(`/admin/messages?group=${res.data.id}`);
+    });
+  }
 
   function header(key: SortKey, label: string, className?: string) {
     const active = sort === key;
@@ -164,9 +194,17 @@ export function RosterTable({
         </div>
       </div>
 
-      <p className="text-xs text-muted-foreground">
-        {shown.length} of {rows.length} · reading your search as: <span className="text-foreground">{describeFacets(facets)}</span>
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          {shown.length} of {rows.length} · reading your search as: <span className="text-foreground">{describeFacets(facets)}</span>
+        </p>
+        {shown.length > 0 && shown.length < rows.length && (
+          <Button type="button" size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={messageThisGroup} disabled={pending}>
+            <MessageSquarePlus className="size-3.5" />
+            Message these {shown.length}
+          </Button>
+        )}
+      </div>
 
       {shown.length === 0 ? (
         <EmptyState title="Nobody matches that." hint="Try fewer words, or clear the filter chips — they stack with the search." />
@@ -210,7 +248,12 @@ export function RosterTable({
                   </td>
                   <td className="px-3 py-2 font-mono tabular-nums text-muted-foreground">
                     {r.signups}
-                    {r.noShows > 0 && <span className="ml-1 text-[#b45309]">({r.noShows} no-show)</span>}
+                    {r.noShows > 0 && (
+                      <span className={cn("ml-1 inline-flex items-center gap-0.5", r.noShows >= NO_SHOW_FLAG ? "font-medium text-destructive" : "text-[#b45309]")}>
+                        {r.noShows >= NO_SHOW_FLAG && <TriangleAlert className="size-3" />}
+                        ({r.noShows} no-show{r.noShows === 1 ? "" : "s"})
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-xs text-muted-foreground">
                     {r.lastSignupAt ? `${formatDistanceToNowStrict(new Date(r.lastSignupAt))} ago` : "never"}

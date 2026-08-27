@@ -47,8 +47,8 @@ a feature request. Marked **[built]** where it now exists in this branch.
     Scholarships and NHS ask for this. The old answer was a screenshot.
 16. **"Something missing?" opens a real request, not a hallway conversation.**
     **[built]** It lands in the student's own thread with the advisor attached.
-17. **Pace, not just progress.** "25h to go — about 13 more shifts" is
-    actionable; "0%" is a scold.
+17. **Pace, not just progress.** **[built]** "25h to go — about 13 more
+    shifts" is actionable; "0%" is a scold.
 18. **Retroactive credit with a reason.** Someone always covers for someone.
     Manual adjustment exists **[built]**; a "covered for X" shorthand doesn't.
 19. **Hours by category.** Athletics vs. dances vs. clubs vs. office. Some
@@ -78,11 +78,13 @@ a feature request. Marked **[built]** where it now exists in this branch.
 27. **A signup heat map.** **[built]**
     Answers "which weeks were dead" at a glance, which is the question behind
     every "why is nobody signing up".
-28. **A no-show pattern flag.** Three no-shows in a semester is a conversation,
-    not a punishment. The count exists **[built]**; the flag doesn't.
-29. **Bulk-message a filtered set.** The roster filter already produces exactly
-    the group you'd want to message — "juniors with zero hours" should be one
-    click from a message, not a copy-paste of emails.
+28. **A no-show pattern flag.** **[built]** Three no-shows in a semester is a
+    conversation, not a punishment — a "No-show pattern" filter chip on the
+    roster, and the count turns red with a warning glyph at 3+.
+29. **Bulk-message a filtered set.** **[built]** The roster filter already
+    produces exactly the group you'd want to message — "Message these 32"
+    creates a named thread from whatever's currently filtered and drops you
+    straight into composing.
 30. **A day view: what happened on this date.** Shifts, attendance, changes,
     tasks completed, paperwork decided. This is the thing that makes an ASB year
     inheritable instead of restarted.
