@@ -164,7 +164,7 @@ export function RosterTable({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-border focus-within:ring-foreground/25 sm:max-w-md">
+        <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-border focus-within:ring-2 focus-within:ring-foreground/70 sm:max-w-md">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
             value={query}

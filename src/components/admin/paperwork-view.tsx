@@ -176,7 +176,7 @@ export function PaperworkView({
           Activation blocked
           <span className="ml-1.5 font-mono tabular-nums opacity-60">{blockedCount}</span>
         </button>
-        <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-border focus-within:ring-foreground/25 sm:max-w-xs">
+        <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 ring-1 ring-border focus-within:ring-2 focus-within:ring-foreground/70 sm:max-w-xs">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
             value={query}

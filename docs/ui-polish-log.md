@@ -17,6 +17,7 @@ signed in as `phamma@esuhsd.org` (admin) and a student.
 | 4 | Gatsby launcher covers table rows and card content | **done** | Rest footprint shrunk from 121px to 44px; zero text nodes now sit under it on `/me`, which previously had a date behind it |
 | 5 | A dead link and a thrown error both dump you on Next's stock screen | **done** | `/admin/nope` renders the app's own 404 with two ways out; a probe route that throws renders the error screen with a retry and a reference number, HTTP 500 |
 | 6 | "Today" says "everything is signed off" when nothing ran | **done** | Three states verified live: "nothing was scheduled · 4 older still waiting", "4 still to check off", "everything on this day is signed off · 4 older still waiting" |
+| 7 | Keyboard focus on the eight search boxes is almost invisible | **done** | Rest-to-focus contrast measured 1.4:1 before, 7.1:1 after; ring thickness 1px → 2px |
 
 ## 1 — Horizontal scroll on phones
 
@@ -147,3 +148,24 @@ in every state.
 scheduled · 4 older still waiting"; Aug 24 (a shift, unverified) → "4 still to
 check off"; Aug 5 (a shift, verified) → "everything on this day is signed off ·
 4 older still waiting".
+
+## 7 — Focus you can actually see on the search boxes
+
+**What was wrong.** Every button in the app announces keyboard focus with a 3px
+accent ring — that part was fine. The eight search boxes did not. Their focus
+state moved a 1px ring from `#e8e8e8` to 25%-opacity black, which composites to
+about `#c3c3c3` on white. That is a **1.4:1** contrast between the focused and
+unfocused states; WCAG 2.2's focus-appearance rule asks for 3:1 and at least a
+2px perimeter. In practice, tabbing into the roster search looked like nothing
+had happened.
+
+**The fix.** Those rings go to 2px at 70%-opacity black — about `#4d4d4d`, which
+is **7.1:1** against the `#e8e8e8` rest state. Deliberately monochrome rather
+than borrowing the buttons' blue: these are quiet chrome, and the palette is one
+tonal family on purpose. Applied to all eight — roster, hours, audit, paperwork,
+tasks, the opportunity board filter, the messages composer and the Gatsby
+console.
+
+**Evidence.** Tabbed there with real key presses (not programmatic focus, which
+does not always trigger `:focus-visible`), read the computed box-shadow —
+`0 0 0 2px oklab(… / 0.7)` — and screenshotted the focused field.

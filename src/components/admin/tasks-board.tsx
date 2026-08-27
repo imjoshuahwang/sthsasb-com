@@ -297,7 +297,7 @@ function CreateTaskDialog({
                 ))}
               </div>
             )}
-            <label className="flex h-8 items-center gap-2 rounded-lg px-2.5 ring-1 ring-border focus-within:ring-foreground/25">
+            <label className="flex h-8 items-center gap-2 rounded-lg px-2.5 ring-1 ring-border focus-within:ring-2 focus-within:ring-foreground/70">
               <Search className="size-4 shrink-0 text-muted-foreground" />
               <input
                 value={query}

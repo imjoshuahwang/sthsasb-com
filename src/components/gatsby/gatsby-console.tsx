@@ -65,7 +65,7 @@ export function GatsbyConsole({
     <div className={cn("flex flex-col gap-4", compact ? "text-sm" : "")}>
       <form
         onSubmit={(e) => { e.preventDefault(); ask(goal); }}
-        className="flex items-end gap-2 rounded-xl bg-card p-2 ring-1 ring-border focus-within:ring-foreground/25"
+        className="flex items-end gap-2 rounded-xl bg-card p-2 ring-1 ring-border focus-within:ring-2 focus-within:ring-foreground/70"
       >
         <textarea
           value={goal}

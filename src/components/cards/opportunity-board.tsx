@@ -70,7 +70,7 @@ export function OpportunityBoard({
           ))}
         </div>
 
-        <label className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 ring-1 ring-border focus-within:ring-foreground/25 sm:max-w-56">
+        <label className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 ring-1 ring-border focus-within:ring-2 focus-within:ring-foreground/70 sm:max-w-56">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
           <input
             value={query}
