@@ -26,8 +26,13 @@ a feature request. Marked **[built]** where it now exists in this branch.
    server-side (both backends) and shown on the button before a student
    bothers clicking it, independent of whether an admin remembered to flip
    the opportunity to "closed".
-7. **Shift swaps.** Let a confirmed student offer their spot; the first person
-   on the waitlist takes it without an adult in the loop.
+7. **Shift swaps.** **[built]** Let a confirmed student offer their spot; the
+   first person on the waitlist takes it without an adult in the loop — this
+   mechanic already existed (waitlist promotion on cancellation was always
+   automatic), so the build was making it *legible*: a confirmed student with
+   a waitlist behind them sees "2 students waiting for this spot" and a
+   "Give up my spot" button instead of a bare "Cancel", and the confirmation
+   says who benefited.
 8. **A poster mode with a QR code.** One page per shift, print it, tape it to
    the 803 door. Meets students where they physically are.
 9. **Waitlist promotion notices.** Being moved from #3 to confirmed is

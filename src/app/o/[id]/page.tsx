@@ -66,6 +66,7 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
               status={opportunity.status}
               startsAt={opportunity.startsAt}
               spotsLeft={opportunity.spotsLeft}
+              waitlistCount={opportunity.waitlistCount}
               hasSession={!!session}
               existingSignup={mySignup}
               returnTo={`/o/${opportunity.id}`}

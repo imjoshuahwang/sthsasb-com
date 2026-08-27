@@ -111,6 +111,7 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
               status={opportunity.status}
               startsAt={opportunity.startsAt}
               spotsLeft={opportunity.spotsLeft}
+              waitlistCount={opportunity.waitlistCount}
               hasSession={hasSession}
               existingSignup={existingSignup}
               returnTo={returnTo}
