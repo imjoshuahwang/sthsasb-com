@@ -180,9 +180,10 @@ Response `200` (empty history is not an error):
 }
 ```
 
-`source` is one of `"attendance" | "admin_manual" | "gatsby"` — `"gatsby"` exists in the
-type today for exactly this bridge, for whenever this app grows a route that lets Gatsby
-*write* an hours entry directly (it doesn't have one yet — see gaps below).
+`source` is one of `"attendance" | "admin_manual" | "gatsby"`. Gatsby records a
+confirmed or advisor-authorized adjustment through the authenticated
+`log_hours` management action, which creates the same `HoursEntry` used by the
+admin dashboard and marks its source as `"gatsby"`.
 
 ### `GET /api/gatsby/student?email=...`
 
