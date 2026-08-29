@@ -5,7 +5,7 @@
 import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
   HoursEntry, Leaderboard, MessageChannel, Opportunity, OpportunityWithCounts,
-  PaperworkItem, PaperworkState, ResolvedSignup, Role, StudentSummary, TaskStage,
+  PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub, StudentSummary, TaskStage,
   TriageCard,
 } from "../types";
 import { mockDb } from "./mock";
@@ -48,6 +48,9 @@ export interface DataAPI {
     input: Omit<ClubSubmission, "id" | "createdAt" | "reviewStatus" | "reviewedBy" | "reviewedAt">,
   ): Promise<ClubSubmission>;
   listClubForms(): Promise<ClubSubmission[]>;
+  /** Privacy-safe projection for the public /clubs page — never returns
+   *  presidentPhone, presidentEmail, or clubEmail. */
+  listClubsPublic(): Promise<SafeClub[]>;
 
   /** Announcements feed the daily slide deck; activeOnly drops expired ones. */
   listAnnouncements(opts?: { activeOnly?: boolean }): Promise<Announcement[]>;

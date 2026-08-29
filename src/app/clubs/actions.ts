@@ -51,20 +51,30 @@ export async function submitClubForm(
     return { status: "duplicate", values: raw, duplicateClubName: parsed.data.clubName };
   }
 
-  await db.submitClubForm({
-    clubName: parsed.data.clubName,
-    advisor1: parsed.data.advisor1,
-    advisor2: parsed.data.advisor2 || null,
-    presidentName: parsed.data.presidentName,
-    presidentPhone: parsed.data.presidentPhone,
-    presidentEmail: parsed.data.presidentEmail,
-    clubEmail: parsed.data.clubEmail || null,
-    socialHandle: parsed.data.socialHandle || null,
-    meetingSchedule: parsed.data.meetingSchedule,
-    meetingLocation: parsed.data.meetingLocation,
-    submittedBy: session.email,
-    schoolYear: CLUB_SCHOOL_YEAR,
-  });
+  try {
+    await db.submitClubForm({
+      clubName: parsed.data.clubName,
+      advisor1: parsed.data.advisor1,
+      advisor2: parsed.data.advisor2 || null,
+      presidentName: parsed.data.presidentName,
+      presidentPhone: parsed.data.presidentPhone,
+      presidentEmail: parsed.data.presidentEmail,
+      clubEmail: parsed.data.clubEmail || null,
+      socialHandle: parsed.data.socialHandle || null,
+      meetingSchedule: parsed.data.meetingSchedule,
+      meetingLocation: parsed.data.meetingLocation,
+      submittedBy: session.email,
+      schoolYear: CLUB_SCHOOL_YEAR,
+    });
+  } catch {
+    // The read-then-check above is a fast-path UX nicety, not the real
+    // guard — db.submitClubForm's own uniqueness check (mock.ts) / the
+    // school_year + lower(club_name) constraint (supabase.ts, migration
+    // 0006) is what actually stops two concurrent submissions of the same
+    // new club from both succeeding. If this one lost that race, surface it
+    // the same way the pre-write duplicate check does, instead of crashing.
+    return { status: "duplicate", values: raw, duplicateClubName: parsed.data.clubName };
+  }
 
   revalidatePath("/clubs");
   redirect("/clubs/form/success");
