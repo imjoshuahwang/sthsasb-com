@@ -1,14 +1,16 @@
 // POST /api/gatsby/cancel {signupId, studentEmail}
 // Cancels as the student themselves (actor = studentEmail, asAdmin = false) —
 // mirrors hours.py's own rule that a check-in can only be closed by the
-// person who opened it. We verify the signup belongs to studentEmail first.
+// person who opened it.
 //
-// Ownership check note: DataAPI (src/lib/data/index.ts) has no getSignup(id)
-// — only listSignupsForStudent(email), which returns that student's ACTIVE
-// signups. So "not in that list" covers three distinct cases we can't tell
-// apart from here: wrong owner, unknown id, and already-cancelled. All three
-// come back as 403. See docs/gatsby-integration.md for why that's an accepted
-// gap rather than a bug.
+// Uses DataAPI.getSignup(id) (fetches regardless of state) to tell apart the
+// three cases that used to all collapse into one 403:
+//   - unknown id            -> 404
+//   - belongs to another student -> 403
+//   - already cancelled/removed  -> 200 {"ok": true, "alreadyCancelled": true}
+// The last one is deliberately a 200, not an error: the bot retries on flaky
+// mobile networks, and a retried cancel should be a no-op success, not a
+// failure that looks identical to "wrong owner".
 
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/data";
@@ -29,10 +31,15 @@ export async function POST(req: NextRequest) {
     return errorResponse(400, "signupId and studentEmail are required");
   }
 
-  const mine = await db.listSignupsForStudent(studentEmail);
-  const owned = mine.find((s) => s.id === signupId);
-  if (!owned) {
+  const signup = await db.getSignup(signupId);
+  if (!signup) {
+    return errorResponse(404, "signup not found");
+  }
+  if (signup.studentEmail !== studentEmail) {
     return errorResponse(403, "this signup doesn't belong to that student");
+  }
+  if (signup.state !== "active") {
+    return NextResponse.json({ ok: true, alreadyCancelled: true });
   }
 
   await db.cancelSignup({ signupId, actor: studentEmail, asAdmin: false });

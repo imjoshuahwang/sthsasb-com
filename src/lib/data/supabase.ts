@@ -476,6 +476,13 @@ export const supabaseDb: DataAPI = {
     return results;
   },
 
+  async getSignup(signupId) {
+    const sb = client();
+    const { data, error } = await sb.from("signups").select("*").eq("id", signupId).maybeSingle();
+    if (error) throw new Error(`signups select failed: ${error.message}`);
+    return data ? signupFromRow(data as SignupRow) : null;
+  },
+
   async setAttendance({ signupId, attended, actor }) {
     const sb = client();
     const { data: suData, error: suErr } = await sb.from("signups").select("*").eq("id", signupId).maybeSingle();
@@ -552,6 +559,25 @@ export const supabaseDb: DataAPI = {
     if (error) throw new Error(`hours_entries list failed: ${error.message}`);
     const entries = (data ?? []).map((r) => hoursFromRow(r as HoursRow));
     return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
+  },
+
+  async getHoursReport({ start, end }) {
+    const sb = client();
+    const { data, error } = await sb
+      .from("hours_entries").select("*")
+      .gte("created_at", start).lte("created_at", end)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(`hours_entries report failed: ${error.message}`);
+    const entries = (data ?? []).map((r) => hoursFromRow(r as HoursRow));
+    const byStudent = new Map<string, { email: string; name: string; entries: HoursEntry[]; total: number }>();
+    for (const h of entries) {
+      const bucket = byStudent.get(h.studentEmail) ?? { email: h.studentEmail, name: h.studentName, entries: [], total: 0 };
+      bucket.entries.push(h);
+      bucket.total += h.hours;
+      byStudent.set(h.studentEmail, bucket);
+    }
+    const students = [...byStudent.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    return { students, windowTotal: students.reduce((t, st) => t + st.total, 0) };
   },
 
   async adjustHours({ studentEmail, studentName, hours, note, actor, source }) {
