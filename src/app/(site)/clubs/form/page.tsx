@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { Container } from "@/components/shell/container";
 import { ClubForm } from "@/components/clubs/club-form";
-import { CLUB_SCHOOL_YEAR } from "@/app/clubs/club-form-schema";
+import { CLUB_SCHOOL_YEAR } from "@/app/(site)/clubs/club-form-schema";
 
 export default async function ClubFormPage() {
   const session = await getSession();

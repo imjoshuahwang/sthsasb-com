@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Container } from "@/components/shell/container";
 import { ClubsTable } from "@/components/clubs/clubs-table";
 import { db } from "@/lib/data";
-import { CLUB_SCHOOL_YEAR } from "@/app/clubs/club-form-schema";
+import { CLUB_SCHOOL_YEAR } from "@/app/(site)/clubs/club-form-schema";
 
 // The mock DB is in-process state that changes at request time — always
 // re-render so a just-submitted club shows up immediately.

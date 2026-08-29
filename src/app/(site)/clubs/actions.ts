@@ -16,7 +16,7 @@ import {
   CLUB_SCHOOL_YEAR,
   type ClubFormFields,
   type ClubFormState,
-} from "@/app/clubs/club-form-schema";
+} from "@/app/(site)/clubs/club-form-schema";
 
 export async function submitClubForm(
   _prevState: ClubFormState,
