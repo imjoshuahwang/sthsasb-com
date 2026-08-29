@@ -54,6 +54,11 @@ export async function submitClubForm(
   try {
     await db.submitClubForm({
       clubName: parsed.data.clubName,
+      // The public /clubs/form doesn't collect a category yet (that lane's
+      // form/UI is out of scope for this wave — see clubs-table.tsx admin
+      // work this ships alongside). Default bucket; a staffer can reclassify
+      // from the admin table's category tabs once that's built.
+      category: "Other",
       advisor1: parsed.data.advisor1,
       advisor2: parsed.data.advisor2 || null,
       presidentName: parsed.data.presidentName,

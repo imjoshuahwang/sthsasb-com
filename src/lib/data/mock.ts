@@ -185,7 +185,7 @@ function seed(): Store {
   SEED_CLUBS.forEach((c, i) => {
     const pending = i >= SEED_CLUBS.length - 3;
     s.clubs.push({
-      id: id(s, "cl"), clubName: c.clubName, advisor1: c.advisor1, advisor2: c.advisor2,
+      id: id(s, "cl"), clubName: c.clubName, category: c.category, advisor1: c.advisor1, advisor2: c.advisor2,
       presidentName: c.presidentName, presidentPhone: "on file", presidentEmail: "on file",
       clubEmail: c.clubEmail, socialHandle: c.socialHandle,
       meetingSchedule: c.meetingSchedule, meetingLocation: c.meetingLocation,
@@ -525,6 +525,7 @@ export const mockDb: DataAPI = {
       .map((c) => ({
         id: c.id,
         clubName: c.clubName,
+        category: c.category,
         advisor1: c.advisor1,
         advisor2: c.advisor2 ?? null,
         presidentName: c.presidentName,

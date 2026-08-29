@@ -81,9 +81,18 @@ export interface AuditEvent {
   at: string;
 }
 
+// Free text in the database, same pattern as OpportunityCategory, so Mr.
+// Pham can add a bucket without a deploy — CLUB_CATEGORIES is only the
+// ordering/taxonomy hint for the admin filter tabs (see clubs-table.tsx).
+export const CLUB_CATEGORIES = ["Volunteer", "Academic", "Gaming", "Writing", "Diplomacy", "Other"] as const;
+export type ClubCategory = (typeof CLUB_CATEGORIES)[number] | (string & {});
+
 export interface ClubSubmission {
   id: string;
   clubName: string;
+  /** Free-text taxonomy bucket — see CLUB_CATEGORIES. Not sensitive, so it's
+   *  also on SafeClub for the public /clubs page (not built this wave). */
+  category: string;
   advisor1: string;
   advisor2?: string | null;
   presidentName: string;
@@ -266,6 +275,7 @@ export interface Account {
 export interface SafeClub {
   id: string;
   clubName: string;
+  category: string;
   advisor1: string;
   advisor2?: string | null;
   presidentName: string;
