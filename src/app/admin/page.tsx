@@ -96,16 +96,16 @@ export default async function AdminDashboardPage() {
         ) : null}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Panel title="Top contributors">
           {leaderboard.top.length === 0 ? (
             <Empty>No hours yet</Empty>
           ) : (
             <ol className="flex flex-col">
               {leaderboard.top.map((entry, i) => (
-                <li key={`${entry.displayName}-${i}`} className="flex justify-between py-1 text-sm">
-                  <span className="text-foreground">{entry.displayName}</span>
-                  <span className="text-muted-foreground">{entry.hours}h</span>
+                <li key={`${entry.displayName}-${i}`} className="flex justify-between gap-3 py-1 text-sm">
+                  <span className="min-w-0 flex-1 truncate text-foreground">{entry.displayName}</span>
+                  <span className="shrink-0 text-muted-foreground">{entry.hours}h</span>
                 </li>
               ))}
             </ol>
@@ -119,7 +119,10 @@ export default async function AdminDashboardPage() {
             <ul className="flex flex-col">
               {comingUp.map((o) => (
                 <li key={o.id} className="flex justify-between gap-3 py-1 text-sm">
-                  <Link href={`/admin/signups?opportunityId=${o.id}`} className="truncate text-foreground hover:underline">
+                  <Link
+                    href={`/admin/signups?opportunityId=${o.id}`}
+                    className="min-w-0 flex-1 truncate text-foreground hover:underline"
+                  >
                     {o.title}
                   </Link>
                   <span className={cn("shrink-0 text-muted-foreground", o.confirmedCount === 0 && "text-destructive")}>

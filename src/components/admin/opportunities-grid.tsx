@@ -87,7 +87,7 @@ export function OpportunitiesGrid({
           <TableHeader>
             <TableRow className="bg-muted/40">
               <TableHead className="w-6"></TableHead>
-              <TableHead className="min-w-48">Title</TableHead>
+              <TableHead className="min-w-64">Title</TableHead>
               <TableHead>Date</TableHead>
               <TableHead>Time</TableHead>
               <TableHead className="min-w-36">Location</TableHead>
@@ -152,7 +152,8 @@ function OpportunityRow({ opportunity }: { opportunity: OpportunityWithCounts })
       <TableCell>
         <Input
           defaultValue={opportunity.title}
-          className="h-7 border-transparent bg-transparent px-1.5 hover:border-input focus-visible:bg-background"
+          title={opportunity.title}
+          className="h-7 min-w-56 border-transparent bg-transparent px-1.5 hover:border-input focus-visible:bg-background"
           onBlur={(e) => {
             const v = e.target.value.trim();
             if (v && v !== opportunity.title) commit({ title: v });
