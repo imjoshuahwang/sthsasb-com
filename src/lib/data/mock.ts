@@ -212,7 +212,7 @@ function seed(): Store {
   ]) {
     s.announcements.push({
       id: id(s, "an"), body, activeUntil: null,
-      createdBy: ADMIN, createdAt: "2026-08-24T16:00:00Z",
+      createdBy: ADMIN, createdAt: "2026-08-24T16:00:00Z", kind: "info",
     });
   }
   s.tasks.push(
@@ -523,11 +523,11 @@ export const mockDb: DataAPI = {
       .filter((a) => (opts?.activeOnly ? !a.activeUntil || a.activeUntil >= today : true))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
-  async createAnnouncement({ body, activeUntil, createdBy }) {
+  async createAnnouncement({ body, activeUntil, createdBy, kind }) {
     const s = store();
     const a: Announcement = {
       id: id(s, "an"), body: body.trim(), activeUntil: activeUntil ?? null,
-      createdBy, createdAt: new Date().toISOString(),
+      createdBy, createdAt: new Date().toISOString(), kind: kind ?? "info",
     };
     s.announcements.push(a);
     log(s, createdBy, "announcement.create", "announcement", a.id, `Posted: ${a.body}`);

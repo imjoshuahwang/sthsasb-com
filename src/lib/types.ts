@@ -144,6 +144,8 @@ export interface Leaderboard {
   excludedNonStudents: number;
 }
 
+export type AnnouncementKind = "info" | "event" | "urgent";
+
 export interface Announcement {
   id: string;
   body: string;
@@ -151,6 +153,7 @@ export interface Announcement {
   activeUntil: string | null;
   createdBy: string;
   createdAt: string;
+  kind: AnnouncementKind;
 }
 
 export type TriageKind = "attendance" | "staffing" | "club_review" | "hours_request";

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
-import type { Opportunity, OpportunityStatus, TriageCard } from "@/lib/types";
+import type { Announcement, Opportunity, OpportunityStatus, TriageCard } from "@/lib/types";
 
 export type ActionResult<T = void> =
   | { ok: true; data: T }
@@ -144,11 +144,15 @@ export async function resolveTriageCardAction(
 export async function createAnnouncementAction(
   body: string,
   activeUntil?: string | null,
+  kind: Announcement["kind"] = "info",
 ): Promise<ActionResult> {
   try {
     const session = await requireStaff();
     const text = z.string().trim().min(1, "Nothing to post.").max(280).parse(body);
-    await db.createAnnouncement({ body: text, activeUntil: activeUntil || null, createdBy: session.email });
+    const parsedKind = z.enum(["info", "event", "urgent"]).parse(kind);
+    await db.createAnnouncement({
+      body: text, activeUntil: activeUntil || null, createdBy: session.email, kind: parsedKind,
+    });
     revalidateAdmin();
     return { ok: true, data: undefined };
   } catch (e) {

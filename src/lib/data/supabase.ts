@@ -112,7 +112,7 @@ interface SafeClubRow {
 
 interface AnnouncementRow {
   id: string; body: string; active_until: string | null;
-  created_by: string; created_at: string;
+  created_by: string; created_at: string; kind: Announcement["kind"];
 }
 
 interface TaskRow {
@@ -199,7 +199,7 @@ function safeClubFromRow(r: SafeClubRow): SafeClub {
 function announcementFromRow(r: AnnouncementRow): Announcement {
   return {
     id: r.id, body: r.body, activeUntil: r.active_until,
-    createdBy: r.created_by, createdAt: r.created_at,
+    createdBy: r.created_by, createdAt: r.created_at, kind: r.kind ?? "info",
   };
 }
 
@@ -674,10 +674,10 @@ export const supabaseDb: DataAPI = {
     return (data ?? []).map((r) => announcementFromRow(r as AnnouncementRow));
   },
 
-  async createAnnouncement({ body, activeUntil, createdBy }) {
+  async createAnnouncement({ body, activeUntil, createdBy, kind }) {
     const sb = client();
     const { data, error } = await sb.from("announcements")
-      .insert({ body: body.trim(), active_until: activeUntil ?? null, created_by: createdBy })
+      .insert({ body: body.trim(), active_until: activeUntil ?? null, created_by: createdBy, kind: kind ?? "info" })
       .select().single();
     if (error) throw new Error(`announcements insert failed: ${error.message}`);
     const a = announcementFromRow(data as AnnouncementRow);
