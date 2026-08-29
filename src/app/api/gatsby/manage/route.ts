@@ -13,6 +13,10 @@ const actionSchema = z.discriminatedUnion("action", [
     status: z.enum(["draft", "scheduled", "open"]).default("draft"),
   }),
   z.object({ action: z.literal("log_hours"), studentEmail: z.string().email(), studentName: z.string().min(1).max(160), hours: z.number().finite().refine((value) => value !== 0), note: z.string().max(1000).optional() }),
+  // Correction path (gap 4): amends an existing hours total with a signed
+  // compensating entry rather than silently editing history — the note is
+  // required so the audit log always shows who changed what and why.
+  z.object({ action: z.literal("adjust_hours"), studentEmail: z.string().email(), studentName: z.string().min(1).max(160), hours: z.number().finite().refine((value) => value !== 0), note: z.string().min(1).max(1000) }),
   z.object({ action: z.literal("assign_task"), title: z.string().min(1).max(240), event: z.string().max(120).nullable().optional(), assignee: z.string().max(160).nullable().optional(), stage: z.enum(["backlog", "in_progress", "review", "completed"]).default("backlog") }),
   z.object({ action: z.literal("move_task"), id: z.string().min(1), stage: z.enum(["backlog", "in_progress", "review", "completed"]) }),
   z.object({ action: z.literal("send_message"), channel: z.enum(["mr-pham", "homecoming", "rallies", "fundraisers"]), body: z.string().min(1).max(4000) }),
@@ -44,6 +48,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true, event });
       }
       case "log_hours": return NextResponse.json({ ok: true, hours: await db.adjustHours({ studentEmail: input.studentEmail, studentName: input.studentName, hours: input.hours, note: input.note, source: "gatsby", actor }) });
+      case "adjust_hours": return NextResponse.json({ ok: true, hours: await db.adjustHours({ studentEmail: input.studentEmail, studentName: input.studentName, hours: input.hours, note: input.note, source: "gatsby", actor }) });
       case "assign_task": return NextResponse.json({ ok: true, task: await db.createTask({ title: input.title, event: input.event ?? null, assignee: input.assignee ?? null, stage: input.stage, createdBy: actor }) });
       case "move_task": return NextResponse.json({ ok: true, task: await db.updateTaskStage(input.id, input.stage, actor) });
       case "send_message": return NextResponse.json({ ok: true, message: await db.sendMessage({ channel: input.channel, body: input.body, author: "Gatsby" }) });

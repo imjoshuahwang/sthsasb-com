@@ -5,7 +5,7 @@
 import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
   HoursEntry, HoursRequest, Leaderboard, MessageChannel, Opportunity, OpportunityWithCounts,
-  PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub, StudentSummary, TaskStage,
+  PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub, Signup, StudentSummary, TaskStage,
   TriageCard,
 } from "../types";
 import { mockDb } from "./mock";
@@ -29,9 +29,21 @@ export interface DataAPI {
   cancelSignup(input: { signupId: string; actor: string; asAdmin?: boolean; reason?: string }): Promise<void>;
   listSignups(opportunityId: string): Promise<ResolvedSignup[]>;
   listSignupsForStudent(studentEmail: string): Promise<(ResolvedSignup & { opportunity: Opportunity })[]>;
+  /** Fetch one signup by id regardless of state (active, cancelled, or
+   *  admin-removed) — unlike listSignupsForStudent, which only returns a
+   *  student's ACTIVE signups. Lets a caller (e.g. the Gatsby cancel route)
+   *  tell "unknown id" apart from "not yours" apart from "already cancelled". */
+  getSignup(signupId: string): Promise<Signup | null>;
   setAttendance(input: { signupId: string; attended: boolean; actor: string }): Promise<void>;
 
   getHours(studentEmail: string): Promise<{ entries: HoursEntry[]; total: number }>;
+  /** Every HoursEntry with createdAt inside [start, end] (inclusive), grouped
+   *  per student. Replaces looping GET /hours?email= once per roster member
+   *  for a bulk/date-ranged report (e.g. the Telegram bot's weekly report). */
+  getHoursReport(input: { start: string; end: string }): Promise<{
+    students: { email: string; name: string; entries: HoursEntry[]; total: number }[];
+    windowTotal: number;
+  }>;
   /** Every known person (from signups AND hours entries) with their total.
    *  Includes staff — callers that rank people must filter with isStudentEmail. */
   listStudents(): Promise<StudentSummary[]>;

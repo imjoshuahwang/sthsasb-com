@@ -363,6 +363,10 @@ export const mockDb: DataAPI = {
       opportunity: s.opportunities.find((o) => o.id === x.opportunityId)!,
     }));
   },
+  async getSignup(signupId) {
+    const s = store();
+    return s.signups.find((x) => x.id === signupId) ?? null;
+  },
   async setAttendance({ signupId, attended, actor }) {
     const s = store();
     const su = s.signups.find((x) => x.id === signupId);
@@ -410,6 +414,21 @@ export const mockDb: DataAPI = {
       .filter((h) => h.studentEmail === studentEmail)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
+  },
+  async getHoursReport({ start, end }) {
+    const s = store();
+    const inWindow = s.hours.filter((h) => h.createdAt >= start && h.createdAt <= end);
+    const byStudent = new Map<string, { email: string; name: string; entries: HoursEntry[]; total: number }>();
+    for (const h of inWindow) {
+      const bucket = byStudent.get(h.studentEmail) ?? { email: h.studentEmail, name: h.studentName, entries: [], total: 0 };
+      bucket.entries.push(h);
+      bucket.total += h.hours;
+      byStudent.set(h.studentEmail, bucket);
+    }
+    const students = [...byStudent.values()]
+      .map((b) => ({ ...b, entries: b.entries.sort((a, c) => c.createdAt.localeCompare(a.createdAt)) }))
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    return { students, windowTotal: students.reduce((t, st) => t + st.total, 0) };
   },
   async adjustHours({ studentEmail, studentName, hours, note, actor, source }) {
     const s = store();

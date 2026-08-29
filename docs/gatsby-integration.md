@@ -48,8 +48,43 @@ Base URL is whatever this app is deployed at, e.g. `https://sthsasb.com` (or
 Gatsby's authenticated ASB manager endpoint. `GET` returns the current event,
 Kanban, message-channel, and paperwork state alongside the STHS operating context. `POST`
 executes one explicit action and records it in the audit log. Supported actions
-are `create_event`, `log_hours`, `assign_task`, `move_task`, `send_message`,
-`file_paperwork`, and `move_paperwork`.
+are `create_event`, `log_hours`, `adjust_hours`, `assign_task`, `move_task`,
+`send_message`, `file_paperwork`, and `move_paperwork`.
+
+`adjust_hours` is the correction path: an authenticated way to amend an hours
+total. It wraps the same `DataAPI.adjustHours` as `log_hours` (same
+`source: "gatsby"`, same audit trail), but `note` is **required** — a
+correction always needs a stated reason, unlike a fresh grant. It records a
+signed compensating entry (`hours` can be negative); it never edits or deletes
+a past `HoursEntry`, so the audit log always shows what changed and why.
+
+```bash
+curl -s -X POST http://localhost:3204/api/gatsby/manage \
+  -H "Authorization: Bearer $GATSBY_SHARED_SECRET" -H "Content-Type: application/json" \
+  -d '{"action":"adjust_hours","studentEmail":"testcurl2@students.esuhsd.org","studentName":"Test Curl Two","hours":1.5,"note":"Correction: attendance was under-logged for Club Rush setup"}'
+```
+
+Response `200`:
+
+```json
+{
+  "ok": true,
+  "hours": {
+    "id": "hr_00u9",
+    "studentEmail": "testcurl2@students.esuhsd.org",
+    "studentName": "Test Curl Two",
+    "hours": 1.5,
+    "note": "Correction: attendance was under-logged for Club Rush setup",
+    "source": "gatsby",
+    "createdBy": "gatsby@sthsasb.com",
+    "createdAt": "2026-08-29T16:29:36.666Z"
+  }
+}
+```
+
+Omitting `note` (or sending an empty one) returns `400 {"error": "invalid
+management action"}` — this is enforced by the request schema, not a runtime
+check, so a malformed correction never reaches the data layer.
 
 Every write uses the same data layer as the admin dashboard; it is not a
 suggestion queue. The bearer secret remains required for every request. The
@@ -148,15 +183,39 @@ which door someone walked through).
 
 Cancels as the student (`actor = studentEmail`, `asAdmin: false`) — mirrors
 `hours.py`'s own rule that a check-out can only be closed by whoever opened the
-check-in. Response `200 {"ok": true}`, or `403` if the signup isn't that student's.
+check-in. Backed by `DataAPI.getSignup(id)`, which fetches a signup regardless of
+state (unlike `listSignupsForStudent`, which only returns a student's *active*
+signups), so the three cases below are told apart instead of all collapsing into
+one 403:
 
-**Known rough edge, not a bug to "fix" so much as a constraint to know about:** this
-app's data layer (`src/lib/data/index.ts`) has no `getSignup(id)` — only
-`listSignupsForStudent(email)`, which returns a student's *active* signups. The 403 path
-covers three cases that can't be told apart from here: wrong owner, unknown id, and
-already-cancelled. If the vault side needs to distinguish "already cancelled" from "not
-yours" (e.g. to make a cancel idempotent), that needs a small addition on this app's side
-first — flagged below.
+- Unknown `signupId` -> **404** `{"error": "signup not found"}`.
+- Signup belongs to a different student -> **403**
+  `{"error": "this signup doesn't belong to that student"}`.
+- Signup already cancelled or removed by an admin -> **200**
+  `{"ok": true, "alreadyCancelled": true}`. Deliberately a success, not an error —
+  the bot retries on flaky mobile networks, and a retried cancel should be a
+  no-op, not a failure indistinguishable from "wrong owner".
+- Otherwise -> cancels and returns **200** `{"ok": true}`.
+
+Captured from a live local run (`op_00rv`/`op_00rw` from the mock seed data):
+
+```bash
+curl -s -X POST http://localhost:3204/api/gatsby/cancel \
+  -H "Authorization: Bearer $GATSBY_SHARED_SECRET" -H "Content-Type: application/json" \
+  -d '{"signupId":"su_00u4","studentEmail":"testcurl1@students.esuhsd.org"}'
+# -> 200 {"ok":true}
+
+# same call again (bot retried after a dropped response):
+curl -s -X POST http://localhost:3204/api/gatsby/cancel ... -d '{"signupId":"su_00u4", ...}'
+# -> 200 {"ok":true,"alreadyCancelled":true}
+
+curl -s -X POST http://localhost:3204/api/gatsby/cancel ... -d '{"signupId":"su_doesnotexist", ...}'
+# -> 404 {"error":"signup not found"}
+
+# su_00u7 belongs to testcurl2, cancelled here as testcurl1:
+curl -s -X POST http://localhost:3204/api/gatsby/cancel ... -d '{"signupId":"su_00u7","studentEmail":"testcurl1@students.esuhsd.org"}'
+# -> 403 {"error":"this signup doesn't belong to that student"}
+```
 
 ### `GET /api/gatsby/hours?email=...`
 
@@ -185,6 +244,51 @@ confirmed or advisor-authorized adjustment through the authenticated
 `log_hours` management action, which creates the same `HoursEntry` used by the
 admin dashboard and marks its source as `"gatsby"`.
 
+### `GET /api/gatsby/hours-report?start=&end=`
+
+Bulk, date-ranged hours across every student with entries in the window — the
+replacement for looping `GET /hours?email=` once per roster member (what
+`week_report()` would otherwise have to do). `start`/`end` are ISO dates
+(`2026-08-01`) or full ISO timestamps; a bare date is widened to cover the whole
+day in UTC, so `end=2026-08-07` includes an entry logged at
+`2026-08-07T23:59:59Z`.
+
+```bash
+curl -s "http://localhost:3204/api/gatsby/hours-report?start=2026-08-29&end=2026-08-29" \
+  -H "Authorization: Bearer $GATSBY_SHARED_SECRET"
+```
+
+Response `200` (captured from the local run above — `testcurl2` had one
+`"gatsby"`-sourced entry logged that day):
+
+```json
+{
+  "students": [
+    {
+      "email": "testcurl2@students.esuhsd.org",
+      "name": "Test Curl Two",
+      "entries": [
+        {
+          "id": "hr_00u9",
+          "studentEmail": "testcurl2@students.esuhsd.org",
+          "studentName": "Test Curl Two",
+          "hours": 1.5,
+          "note": "Correction: attendance was under-logged for Club Rush setup",
+          "source": "gatsby",
+          "createdBy": "gatsby@sthsasb.com",
+          "createdAt": "2026-08-29T16:29:36.666Z"
+        }
+      ],
+      "total": 1.5
+    }
+  ],
+  "windowTotal": 1.5
+}
+```
+
+Errors: `400` if `start`/`end` are missing, not parseable as dates, or `start`
+is after `end`.
+
 ### `GET /api/gatsby/student?email=...`
 
 A student's active signups (confirmed + waitlist) with the opportunity attached, so
@@ -199,11 +303,17 @@ Response `200`: `{ "signups": [ { ...ResolvedSignup, "opportunity": {...} } ] }`
 
 ## Verified against a local run
 
-All five routes were exercised end-to-end against a local dev instance
+All routes were exercised end-to-end against a local dev instance
 (`GATSBY_SHARED_SECRET=testsecret`) before this doc was written — no/bad token → `401`;
 good token → real seeded data; a live signup followed by reading it back through
-`/student` and `/hours`. Raw transcript kept alongside this file's authoring session; the
-shapes above are copied from those real responses, not hand-typed.
+`/student` and `/hours`. The gap-closing work (getSignup-backed cancel semantics,
+`hours-report`, `adjust_hours`) was verified in the same way: signup → cancel →
+cancel again (`200` then `200 alreadyCancelled:true`), cancel a made-up id (`404`),
+cancel someone else's signup (`403`), `hours-report` for a window that does and
+doesn't include a known entry, and an `adjust_hours` correction confirmed showing up
+in both `GET /api/gatsby/hours?email=` and the admin dashboard's Audit tab. Raw
+transcript kept alongside this file's authoring session; the shapes above are
+copied from those real responses, not hand-typed.
 
 ## Exactly which `hours.py` functions change
 
@@ -212,8 +322,8 @@ shapes above are copied from those real responses, not hand-typed.
 | `signup(..., action="sign_up")` | Instead of appending a row to the person's markdown ledger, resolve which `Opportunity` the request means (see "the day → opportunity gap" below), then `POST /api/gatsby/signup`. The reply text Gatsby sends back should switch from "down for {when}" to phrasing built from the response's `slot`/`position` (`"confirmed for Club Rush Setup"` / `"you're #2 on the waitlist for Club Rush Setup"`). |
 | `signup(..., action="cancel")` | `POST /api/gatsby/cancel` with the `signupId` saved from the original signup response, instead of flipping `status` to `"cancelled"` in the ledger. `hours.py`'s existing guard ("can't cancel a shift with hours already logged") has no equivalent on this side yet — see gaps. |
 | `totals()` | Replace the ledger read + sum with `GET /api/gatsby/hours?email=`. The rule-note logic (`hours_required()`, `is_exempt()`, the "X short of Y" phrasing) stays vault-side and wraps the number this endpoint returns — that part isn't duplicated data, it's a rule applied to a number, which is fine to keep local. |
-| `correct(...)` | **No endpoint exists for this yet.** See gaps — don't repoint this one until there's an authenticated way to do it. |
-| `week_report(...)` | Can stay vault-side, but should stop reading the markdown ledgers directly. It becomes a loop over the known roster's emails, calling `GET /api/gatsby/hours?email=` per person and filtering to the report window client-side (there's no bulk "hours for everyone in a date range" endpoint — see gaps). The advisor-only gate (`_is_asb_advisor`) stays exactly as-is; this app has no admin auth on this bridge to lean on instead. |
+| `correct(...)` | `POST /api/gatsby/manage {"action":"adjust_hours",...}` (required `note`), instead of editing a row and calling `memory.log_correction` — see the correction path above. Always calls `log_correction` (or the vault-side equivalent) in the same breath still applies; it just also now hits this app so the number changes for real instead of only in the ledger. |
+| `week_report(...)` | `GET /api/gatsby/hours-report?start=&end=` in one call, instead of looping `GET /api/gatsby/hours?email=` per roster member. The advisor-only gate (`_is_asb_advisor`) stays exactly as-is; this app has no admin auth on this bridge to lean on instead. |
 | `shift(...)` (check-in / check-out) | **Not covered by this bridge at all.** This is the biggest structural gap — see below. Leave it reading/writing the vault ledger for now; repointing it prematurely is how you get two sources of truth, not how you avoid it. |
 | `next_task(...)` | Unrelated to hours or signups (task delegation memory) — no change, stays fully vault-side. |
 
@@ -232,7 +342,12 @@ detail.
 
 ## What this bridge does not yet cover (flag before repointing further)
 
-These are gaps in *this app's* Gatsby API, not things to patch around in Python:
+Closed since the table above was first written: `getSignup(id)` now exists on
+`DataAPI`, cancel tells apart unknown-id/wrong-owner/already-cancelled (see
+`POST /api/gatsby/cancel` above), `GET /api/gatsby/hours-report?start=&end=`
+answers the bulk/date-ranged case, and `adjust_hours` on
+`POST /api/gatsby/manage` is the correction path. Remaining gaps in *this
+app's* Gatsby API, not things to patch around in Python:
 
 1. **Check-in / check-out has no endpoint.** The entire premise of `shift()` — texting
    "here" and "done" to log real clock times — has no counterpart in this app's model.
@@ -243,23 +358,7 @@ These are gaps in *this app's* Gatsby API, not things to patch around in Python:
    build), or `shift()` keeps living entirely in the vault and the two hour-earning
    mechanisms (admin-confirmed attendance vs. self-reported check-in) stay explicitly
    separate rather than pretending to be the same number. Don't merge them silently.
-2. **No correction endpoint.** `correct()` edits a row and always calls
-   `memory.log_correction` in the same breath — there's no way to do the equivalent
-   against this app's data from Gatsby today. Once this app is the source of truth,
-   disputing an hours entry needs to become an admin action taken in the web dashboard
-   (`adjustHours` / `setAttendance`), or this bridge needs a new admin-authenticated
-   route. Until one exists, keep `correct()` pointed at the vault, or have it reply
-   "tell Pham, he can fix it on the dashboard" instead of writing anywhere.
-3. **No bulk/date-ranged hours endpoint.** `week_report()` will need to loop
-   `GET /api/gatsby/hours?email=` once per roster member. Fine for a ~dozen-person ASB
-   roster; would need a real `GET /api/gatsby/hours-report?start=&end=` if the roster
-   grows or this gets called often.
-4. **Cancel can't distinguish "not yours" from "already cancelled" from "unknown id"**
-   (see the cancel section above) — a minor gap, but means `hours.py`'s cancel reply
-   text can't be as specific as it is today without a small addition here first
-   (most likely a `getSignup(id)` method on `DataAPI`, which is outside this agent's
-   file boundaries to add).
-5. **Exemptions and requirement rules aren't ported.** `bankable_days()`,
+2. **Exemptions and requirement rules aren't ported.** `bankable_days()`,
    `hours_required()`, `max_shift_hours()`, and the exec/class-officer waiver
    (`EXEMPT_TAGS`) all live only in the vault's rule note. If sthsasb.com's own
    dashboard ever needs to say "you're X short of the requirement," that rule needs to
