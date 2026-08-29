@@ -116,7 +116,9 @@ export function ClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
                   {c.advisor2 ? `, ${c.advisor2}` : ""}
                 </TableCell>
                 <TableCell>{c.presidentName}</TableCell>
-                <TableCell className="text-muted-foreground">{c.meetingSchedule}</TableCell>
+                <TableCell className="max-w-64 truncate text-muted-foreground" title={c.meetingSchedule}>
+                  {c.meetingSchedule}
+                </TableCell>
                 <TableCell className="text-muted-foreground">{c.meetingLocation}</TableCell>
                 <TableCell className="text-muted-foreground">{c.schoolYear}</TableCell>
                 <TableCell className="text-muted-foreground">{c.clubEmail || "—"}</TableCell>

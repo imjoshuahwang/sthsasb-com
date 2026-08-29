@@ -96,7 +96,9 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
           Post
         </Button>
       </div>
-      {announcements.length === 0 ? null : (
+      {announcements.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No announcements posted yet.</p>
+      ) : (
         <ul className="flex flex-col gap-1">
           {announcements.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-2 text-sm">

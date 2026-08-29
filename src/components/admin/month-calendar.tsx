@@ -135,7 +135,9 @@ export function MonthCalendar({
               <button
                 type="button"
                 key={key}
-                onClick={() => router.push(`/admin/calendar?date=${key}`)}
+                onClick={() =>
+                  router.push(list.length === 1 ? list[0].href : `/admin/calendar?date=${key}`)
+                }
                 className={cn(
                   "flex min-h-[92px] flex-col gap-1 border-b border-r border-border p-1.5 text-left transition-colors last:border-r-0 hover:bg-muted/40",
                   outside && "bg-muted/20",
@@ -153,7 +155,10 @@ export function MonthCalendar({
                 {list.slice(0, 3).map((e) => (
                   <span key={e.id} className={cn("flex items-center gap-1 truncate text-[11px]", e.muted && "opacity-50")}>
                     <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: e.color }} aria-hidden />
-                    <span className="truncate text-foreground">{e.title}</span>
+                    {/* Below `sm` the cell is too narrow for readable text (1-3 char
+                        fragments); show just the color dot there and rely on tapping
+                        the day to see full titles. */}
+                    <span className="hidden truncate text-foreground sm:inline">{e.title}</span>
                   </span>
                 ))}
                 {list.length > 3 && (

@@ -5,16 +5,52 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  const scrollRef = React.useRef<HTMLDivElement>(null)
+  const [edge, setEdge] = React.useState({ left: false, right: false })
+
+  const updateEdge = React.useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    setEdge({
+      left: el.scrollLeft > 1,
+      right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
+    })
+  }, [])
+
+  React.useEffect(() => {
+    updateEdge()
+    const el = scrollRef.current
+    if (!el) return
+    const ro = new ResizeObserver(updateEdge)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [updateEdge])
+
   return (
-    <div
-      data-slot="table-container"
-      className="relative w-full overflow-x-auto"
-    >
-      <table
-        data-slot="table"
-        className={cn("w-full caption-bottom text-sm", className)}
-        {...props}
-      />
+    <div data-slot="table-container" className="relative w-full">
+      <div
+        ref={scrollRef}
+        onScroll={updateEdge}
+        className="w-full overflow-x-auto"
+      >
+        <table
+          data-slot="table"
+          className={cn("w-full caption-bottom text-sm", className)}
+          {...props}
+        />
+      </div>
+      {edge.left && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-background to-transparent"
+        />
+      )}
+      {edge.right && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-background to-transparent"
+        />
+      )}
     </div>
   )
 }
