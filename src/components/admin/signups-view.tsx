@@ -48,25 +48,30 @@ export function SignupsView({
     attended: s.attended === null ? "" : s.attended ? "yes" : "no",
   }));
 
+  const opportunityLabel = (o: Pick<Opportunity, "title" | "startsAt">) =>
+    `${o.title} — ${format(new Date(o.startsAt), "MMM d")}`;
+  const selectedLabel = selectedOpportunity ? opportunityLabel(selectedOpportunity) : "";
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-64">
+        <div className="min-w-64 max-w-full sm:max-w-md">
           <Select
             value={selectedOpportunity?.id ?? ""}
             onValueChange={(id) => router.push(`/admin/signups?opportunityId=${id}`)}
           >
-            <SelectTrigger className="w-full">
+            <SelectTrigger
+              className="w-full"
+              title={selectedLabel || undefined}
+            >
               <SelectValue placeholder="Choose an opportunity">
-                {selectedOpportunity
-                  ? `${selectedOpportunity.title} — ${format(new Date(selectedOpportunity.startsAt), "MMM d")}`
-                  : "Choose an opportunity"}
+                {selectedOpportunity ? selectedLabel : "Choose an opportunity"}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {opportunities.map((o) => (
-                <SelectItem key={o.id} value={o.id}>
-                  {o.title} — {format(new Date(o.startsAt), "MMM d")}
+                <SelectItem key={o.id} value={o.id} title={opportunityLabel(o)}>
+                  {opportunityLabel(o)}
                 </SelectItem>
               ))}
             </SelectContent>

@@ -80,22 +80,22 @@ export function StudentHoursPanel({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/20 px-3 py-2.5 ring-1 ring-foreground/5">
         <Input
           type="number"
           step={0.5}
           placeholder="+/- hours"
           value={delta}
           onChange={(e) => setDelta(e.target.value)}
-          className="h-8 w-28"
+          className="h-8 w-28 shrink-0"
         />
         <Input
           placeholder="Note (optional)"
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          className="h-8 w-56"
+          className="h-8 min-w-40 flex-1"
         />
-        <Button size="sm" onClick={submit} disabled={pending}>
+        <Button size="sm" onClick={submit} disabled={pending} className="shrink-0">
           {pending ? "Saving…" : "Add hours"}
         </Button>
       </div>
