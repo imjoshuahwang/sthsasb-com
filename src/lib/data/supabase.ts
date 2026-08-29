@@ -13,9 +13,9 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  Announcement, AsbMessage, AsbTask, AuditEvent, ClubReviewStatus, ClubSubmission,
+  Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubReviewStatus, ClubSubmission,
   GradeLevel, HoursEntry, Leaderboard, MessageChannel, Opportunity, OpportunityStatus,
-  OpportunityWithCounts, PaperworkItem, PaperworkState, ResolvedSignup, SignupState,
+  OpportunityWithCounts, PaperworkItem, PaperworkState, ResolvedSignup, Role, SignupState,
   StudentSummary, TaskStage, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
@@ -45,6 +45,22 @@ function client(): SupabaseClient {
 // ---------------------------------------------------------------------------
 // Row <-> domain type mapping (snake_case DB columns -> camelCase types)
 // ---------------------------------------------------------------------------
+
+interface AccountRow {
+  email: string; name: string; password_hash: string; role: Role | null;
+  created_at: string; updated_at: string;
+}
+
+function accountFromRow(r: AccountRow): Account {
+  return {
+    email: r.email, name: r.name, passwordHash: r.password_hash,
+    // Rows written before the role column existed read back as null; the
+    // live role is re-derived from the email anyway, so "student" is a safe
+    // audit-trail placeholder rather than a grant of anything.
+    role: r.role ?? "student",
+    createdAt: r.created_at, updatedAt: r.updated_at,
+  };
+}
 
 interface OpportunityRow {
   id: string; title: string; description: string; location: string; category: string | null;
@@ -231,6 +247,40 @@ async function touchStudent(sb: SupabaseClient, email: string, name: string): Pr
 // ---------------------------------------------------------------------------
 
 export const supabaseDb: DataAPI = {
+  async getAccount(email) {
+    const sb = client();
+    const { data, error } = await sb.from("accounts").select("*").eq("email", email.trim().toLowerCase()).maybeSingle();
+    if (error) throw new Error(`accounts select failed: ${error.message}`);
+    return data ? accountFromRow(data as AccountRow) : null;
+  },
+
+  async createAccount({ email, name, passwordHash, role }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const { data, error } = await sb.from("accounts")
+      .insert({ email: normalized, name, password_hash: passwordHash, role })
+      .select().single();
+    if (error) {
+      if (error.code === "23505") throw new Error("An account with that email already exists.");
+      throw new Error(`accounts insert failed: ${error.message}`);
+    }
+    const account = accountFromRow(data as AccountRow);
+    await touchStudent(sb, normalized, name);
+    await logAudit(sb, normalized, "account.create", "account", normalized, `Account created: ${name}`);
+    return account;
+  },
+
+  async setAccountPassword({ email, passwordHash, actor }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const { data, error } = await sb.from("accounts")
+      .update({ password_hash: passwordHash, updated_at: new Date().toISOString() })
+      .eq("email", normalized).select().maybeSingle();
+    if (error) throw new Error(`accounts update failed: ${error.message}`);
+    if (!data) throw new Error("No account found for that email.");
+    await logAudit(sb, actor, "account.password_reset", "account", normalized, `Password reset for ${(data as AccountRow).name}`);
+  },
+
   async listOpportunities(opts) {
     const sb = client();
     let q = sb.from("opportunities").select("*");

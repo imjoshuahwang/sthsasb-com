@@ -7,9 +7,9 @@ import { db } from "@/lib/data";
 import type { ActionResult } from "@/app/admin/actions";
 import type { AsbMessage, AsbTask, PaperworkItem, PaperworkState, TaskStage } from "@/lib/types";
 
-async function admin() {
+async function staff() {
   const session = await getSession();
-  if (!session?.isAdmin) throw new Error("Not signed in as an admin.");
+  if (!session?.isStaff) throw new Error("Not signed in as ASB staff.");
   return session;
 }
 
@@ -20,7 +20,7 @@ function refresh() {
 
 export async function createGatsbyTask(input: { title: string; assignee?: string; event?: string }): Promise<ActionResult<AsbTask>> {
   try {
-    const session = await admin();
+    const session = await staff();
     const values = z.object({ title: z.string().trim().min(1).max(240), assignee: z.string().trim().max(160).optional(), event: z.string().trim().max(120).optional() }).parse(input);
     const task = await db.createTask({ title: values.title, assignee: values.assignee || null, event: values.event || null, stage: "backlog", createdBy: session.email });
     refresh();
@@ -30,7 +30,7 @@ export async function createGatsbyTask(input: { title: string; assignee?: string
 
 export async function moveGatsbyTask(id: string, stage: TaskStage): Promise<ActionResult<AsbTask>> {
   try {
-    const session = await admin();
+    const session = await staff();
     const task = await db.updateTaskStage(id, z.enum(["backlog", "in_progress", "review", "completed"]).parse(stage), session.email);
     refresh();
     return { ok: true, data: task };
@@ -39,7 +39,7 @@ export async function moveGatsbyTask(id: string, stage: TaskStage): Promise<Acti
 
 export async function sendGatsbyMessage(channel: AsbMessage["channel"], body: string): Promise<ActionResult<AsbMessage>> {
   try {
-    const session = await admin();
+    const session = await staff();
     const message = await db.sendMessage({ channel: z.enum(["mr-pham", "homecoming", "rallies", "fundraisers"]).parse(channel), body: z.string().trim().min(1).max(4000).parse(body), author: session.name });
     refresh();
     return { ok: true, data: message };
@@ -48,7 +48,7 @@ export async function sendGatsbyMessage(channel: AsbMessage["channel"], body: st
 
 export async function createGatsbyPaperwork(input: { title: string; type: string; driveUrl?: string }): Promise<ActionResult<PaperworkItem>> {
   try {
-    const session = await admin();
+    const session = await staff();
     const values = z.object({ title: z.string().trim().min(1).max(240), type: z.string().trim().min(1).max(120), driveUrl: z.string().url().optional().or(z.literal("")) }).parse(input);
     const item = await db.createPaperwork({ title: values.title, type: values.type, driveUrl: values.driveUrl || null, state: "draft", createdBy: session.email });
     refresh();
@@ -58,7 +58,7 @@ export async function createGatsbyPaperwork(input: { title: string; type: string
 
 export async function moveGatsbyPaperwork(id: string, state: PaperworkState): Promise<ActionResult<PaperworkItem>> {
   try {
-    const session = await admin();
+    const session = await staff();
     const item = await db.updatePaperworkState(id, z.enum(["draft", "submitted", "under_review", "approved", "tabled", "rejected", "completed"]).parse(state), session.email);
     refresh();
     return { ok: true, data: item };

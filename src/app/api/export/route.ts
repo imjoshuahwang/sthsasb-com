@@ -32,7 +32,7 @@ type AuthResult = { ok: true } | { ok: false; status: number; error: string };
 
 async function checkAuth(req: NextRequest): Promise<AuthResult> {
   const session = await getSession();
-  if (session?.isAdmin) return { ok: true };
+  if (session?.isStaff) return { ok: true };
 
   const secret = process.env.EXPORT_CRON_SECRET;
   if (!secret) {

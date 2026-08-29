@@ -73,7 +73,7 @@ export function SignupButton({
         <Button
           className={className}
           nativeButton={false}
-          render={<Link href={`/login?return=${encodeURIComponent(returnTo)}`} />}
+          render={<Link href={`/login?next=${encodeURIComponent(returnTo)}`} />}
         >
           Sign Up
         </Button>
@@ -121,7 +121,7 @@ export function SignupButton({
             if (res.ok) {
               setSuccessSignup(res.signup);
             } else if (res.reason === "unauthenticated") {
-              router.push(`/login?return=${encodeURIComponent(returnTo)}`);
+              router.push(`/login?next=${encodeURIComponent(returnTo)}`);
             } else {
               toast.error(res.message);
             }

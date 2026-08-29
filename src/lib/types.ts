@@ -205,8 +205,37 @@ export interface PaperworkItem {
   createdAt: string;
 }
 
+/**
+ * Who someone is, for permission purposes. Derived from the email address at
+ * every read (see lib/auth/deriveRole) rather than trusted from the session
+ * cookie — changing ADMIN_EMAILS takes effect on the next request instead of
+ * requiring every outstanding cookie to be invalidated.
+ *
+ * admin   — ADMIN_EMAILS (Mr. Pham, Josh). Super-admin: password resets,
+ *           teacher leaderboard breakdown, role management.
+ * staff   — any other @esuhsd.org address that registered with the invite
+ *           code. Full admin shell minus the super-admin panels.
+ * student — @students.esuhsd.org. Student side only.
+ */
+export type Role = "admin" | "staff" | "student";
+
 export interface SessionUser {
   email: string;
   name: string;
+  role: Role;
+  /** Convenience alias for role === "admin" (super-admin gates). */
   isAdmin: boolean;
+  /** True for both admin and staff — the gate for /admin/* itself. */
+  isStaff: boolean;
+}
+
+export interface Account {
+  email: string;
+  name: string;
+  passwordHash: string;
+  /** Persisted at registration for audit only. getSession() never reads it;
+   *  the live role is always re-derived from the email. */
+  role: Role;
+  createdAt: string;
+  updatedAt: string;
 }

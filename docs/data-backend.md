@@ -21,8 +21,9 @@ or cares which one is active — they only ever call `db` from
 - `src/lib/data/supabase.ts` — the real implementation. It talks to Postgres
   using the **service role key**, which bypasses row-level security, because
   every request already goes through the Next.js server first.
-- `src/lib/auth/supabase-auth.ts` — reads a signed-in Google account from
-  Supabase Auth's session cookie.
+- `supabase/migrations/0004_accounts.sql` — the `accounts` table (email +
+  password hash) that backs sign-in. Sign-in is email + password, not
+  Google OAuth — see `src/app/login/actions.ts` and `src/lib/auth/session.ts`.
 
 ## Design rule carried over from the mock backend
 
@@ -76,47 +77,26 @@ The service role key is powerful — it bypasses all the database's access
 rules. Never put it in anything that ships to a browser (it already isn't;
 only `src/lib/data/supabase.ts`, a server-only file, reads it).
 
-### 4. Turn on Google sign-in
+### 4. Set the auth environment variables
 
-This is the part that has to happen by hand in the Supabase dashboard —
-there's no code step for it.
-
-1. In Google Cloud Console, create an OAuth 2.0 Client ID (**APIs &
-   Services → Credentials → Create Credentials → OAuth client ID**, type
-   "Web application").
-   - Authorized redirect URI: `https://<your-project-ref>.supabase.co/auth/v1/callback`
-     (Supabase shows you this exact URL in the next step — copy it from
-     there instead of guessing).
-2. In the Supabase dashboard: **Authentication → Providers → Google**.
-   - Toggle it on.
-   - Paste in the Client ID and Client Secret from Google Cloud Console.
-   - Save.
-3. Still in **Authentication**, under **URL Configuration**, set the **Site
-   URL** to your production domain (e.g. `https://sthsasb.com`), and add any
-   preview/staging URLs you use under **Redirect URLs**.
-4. If you want to restrict sign-in at the Google layer too (not just the
-   app's own domain check), Google Workspace admins can restrict which
-   Google accounts can even see the OAuth consent screen — that's a Google
-   Workspace setting, not a Supabase one, and is optional since the app
-   already rejects any signed-in email that isn't an admin or doesn't end
-   in `ALLOWED_STUDENT_DOMAIN`.
-
-### 5. Set the remaining environment variables
+There is no OAuth provider to configure — sign-in is email + password,
+handled entirely by `src/app/login/actions.ts` against the `accounts` table.
 
 ```
+AUTH_SECRET=...            # openssl rand -base64 32 — signs the session cookie
+ADMIN_SETUP_CODE=...       # openssl rand -base64 32 — invite code for staff self-registration
 ADMIN_EMAILS=phamm@esuhsd.org,imjoshuahwang@gmail.com   # comma-separated, whoever should have admin access
-ALLOWED_STUDENT_DOMAIN=students.esuhsd.org               # any Google sign-in outside this domain (and not an admin) is rejected
+ALLOWED_STUDENT_DOMAIN=students.esuhsd.org               # any registration outside this domain (and not an admin) is rejected
 ```
 
-### 6. Deploy and verify
+### 5. Deploy and verify
 
 Once the environment variables are set and the app is redeployed:
 
-- Visiting the site and clicking sign-in should send you through Google,
-  and land you back signed in.
-- Signing in with a non-`@students.esuhsd.org`, non-admin Google account
-  should be rejected (this is enforced in
-  `src/lib/auth/supabase-auth.ts`, not just the UI).
+- Registering with a non-`@students.esuhsd.org`, non-admin email should be
+  rejected (enforced in `src/app/login/actions.ts`, not just the UI).
+- Registering one of `ADMIN_EMAILS` without the correct `ADMIN_SETUP_CODE`
+  should be rejected.
 - The opportunities list, signups, and hours should now be reading from
   your real Supabase project instead of the demo data — check the Supabase
   dashboard's **Table Editor** to see rows appear as people use the site.

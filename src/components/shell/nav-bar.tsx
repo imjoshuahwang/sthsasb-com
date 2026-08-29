@@ -60,7 +60,7 @@ export async function NavBar() {
           </Link>
           <div className="flex shrink-0 items-center gap-3 sm:order-3">{authControl}</div>
         </div>
-        <nav className="flex items-center gap-4 sm:flex-1 sm:justify-center sm:gap-6">
+        <nav className="flex items-center gap-4 overflow-x-auto sm:flex-1 sm:justify-center sm:gap-6 sm:overflow-x-visible">
           {navLinks}
           <a
             href={STHS_GOOGLE_DRIVE_URL}

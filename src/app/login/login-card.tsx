@@ -1,87 +1,95 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { register, signIn, type AuthActionState } from "./actions";
 
-export function LoginCard({ returnTo }: { returnTo: string }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+function useErrorToast(state: AuthActionState) {
+  useEffect(() => {
+    if (state?.error) toast.error(state.error);
+  }, [state]);
+}
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/auth/mock", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, name }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(data.error ?? "Couldn't sign you in.");
-        return;
-      }
-      setOpen(false);
-      router.push(returnTo);
-      router.refresh();
-    } finally {
-      setSubmitting(false);
-    }
-  }
+function SignInForm({ next }: { next: string }) {
+  const [state, action, pending] = useActionState(signIn, undefined);
+  useErrorToast(state);
 
   return (
-    <>
-      <Button size="lg" className="w-full" onClick={() => setOpen(true)}>
-        Sign in with Google
+    <form action={action} className="flex flex-col gap-3">
+      <input type="hidden" name="next" value={next} />
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="signin-email">School email</Label>
+        <Input id="signin-email" name="email" type="email" required placeholder="you@students.esuhsd.org" />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="signin-password">Password</Label>
+        <Input id="signin-password" name="password" type="password" required />
+      </div>
+      <Button type="submit" disabled={pending} className="mt-1">
+        {pending ? "Signing in…" : "Sign in"}
       </Button>
+    </form>
+  );
+}
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Confirm your name</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="login-name">Full name</Label>
-              <Input
-                id="login-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Alex Tran"
-                required
-                minLength={2}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="login-email">School email</Label>
-              <Input
-                id="login-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="atran12@students.esuhsd.org"
-                required
-              />
-            </div>
-            <Button type="submit" disabled={submitting} className="mt-1">
-              {submitting ? "Signing in…" : "Continue"}
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </>
+function RegisterForm({ next }: { next: string }) {
+  const [state, action, pending] = useActionState(register, undefined);
+  const [showStaff, setShowStaff] = useState(false);
+  useErrorToast(state);
+
+  return (
+    <form action={action} className="flex flex-col gap-3">
+      <input type="hidden" name="next" value={next} />
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="register-name">Full name</Label>
+        <Input id="register-name" name="name" required minLength={2} maxLength={80} placeholder="Alex Tran" />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="register-email">School email</Label>
+        <Input id="register-email" name="email" type="email" required placeholder="atran12@students.esuhsd.org" />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="register-password">Password</Label>
+        <Input id="register-password" name="password" type="password" required minLength={8} maxLength={128} />
+      </div>
+      {showStaff ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="register-invite">Staff invite code</Label>
+          <Input id="register-invite" name="inviteCode" type="password" placeholder="Invite code" />
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShowStaff(true)}
+          className="self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
+        >
+          Staff?
+        </button>
+      )}
+      <Button type="submit" disabled={pending} className="mt-1">
+        {pending ? "Creating account…" : "Create account"}
+      </Button>
+    </form>
+  );
+}
+
+export function LoginCard({ next }: { next: string }) {
+  return (
+    <Tabs defaultValue="signin" className="w-full">
+      <TabsList className="w-full">
+        <TabsTrigger value="signin" className="flex-1">Sign in</TabsTrigger>
+        <TabsTrigger value="register" className="flex-1">Create account</TabsTrigger>
+      </TabsList>
+      <TabsContent value="signin" className="pt-4">
+        <SignInForm next={next} />
+      </TabsContent>
+      <TabsContent value="register" className="pt-4">
+        <RegisterForm next={next} />
+      </TabsContent>
+    </Tabs>
   );
 }

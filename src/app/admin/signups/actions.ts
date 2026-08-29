@@ -5,9 +5,9 @@ import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
 import type { ActionResult } from "@/app/admin/actions";
 
-async function requireAdmin() {
+async function requireStaff() {
   const session = await getSession();
-  if (!session?.isAdmin) throw new Error("Not signed in as an admin.");
+  if (!session?.isStaff) throw new Error("Not signed in as ASB staff.");
   return session;
 }
 
@@ -16,7 +16,7 @@ export async function setAttendanceAction(
   attended: boolean,
 ): Promise<ActionResult> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     await db.setAttendance({ signupId, attended, actor: session.email });
     revalidatePath("/admin/signups");
     revalidatePath("/admin/hours");
@@ -32,7 +32,7 @@ export async function removeSignupAction(
   reason: string,
 ): Promise<ActionResult> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     await db.cancelSignup({ signupId, actor: session.email, asAdmin: true, reason });
     revalidatePath("/admin/signups");
     revalidatePath("/admin/audit");

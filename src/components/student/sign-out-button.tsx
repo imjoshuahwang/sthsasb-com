@@ -1,26 +1,19 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { signOut } from "@/app/login/actions";
 
 export function SignOutButton() {
-  const router = useRouter();
-  const [pending, setPending] = useState(false);
-
-  async function handleClick() {
-    setPending(true);
-    try {
-      await fetch("/api/auth/mock", { method: "DELETE" });
-      router.push("/");
-      router.refresh();
-    } finally {
-      setPending(false);
-    }
-  }
+  const [pending, startTransition] = useTransition();
 
   return (
-    <Button variant="ghost" size="sm" onClick={handleClick} disabled={pending}>
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={pending}
+      onClick={() => startTransition(() => signOut())}
+    >
       {pending ? "Signing out…" : "Sign out"}
     </Button>
   );

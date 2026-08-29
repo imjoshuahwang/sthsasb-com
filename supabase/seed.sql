@@ -10,17 +10,17 @@ insert into public.opportunities
 values
   ('00000000-0000-4000-8000-000000000001', 'After-School Help — Mr. Pham',
    'General ASB workroom help: prep for Club Rush, poster hanging, whatever the day needs. Check in with Mr. Pham when you arrive.',
-   'Room 803', '2026-08-25T22:40:00Z', '2026-09-26T00:30:00Z', 8, 2, '#3b5bdb', 'open',
+   'Room 803', '2026-08-25T22:40:00Z', '2026-09-26T00:30:00Z', 8, 2, '#a8571a', 'open',
    'phamm@esuhsd.org', '2026-08-20T09:00:00Z'),
 
   ('00000000-0000-4000-8000-000000000002', 'After-School Help — Mr. Pham',
    'General ASB workroom help. Check in with Mr. Pham when you arrive.',
-   'Room 803', '2026-08-26T22:40:00Z', '2026-08-27T00:30:00Z', 8, 2, '#3b5bdb', 'open',
+   'Room 803', '2026-08-26T22:40:00Z', '2026-08-27T00:30:00Z', 8, 2, '#a8571a', 'open',
    'phamm@esuhsd.org', '2026-08-20T09:00:00Z'),
 
   ('00000000-0000-4000-8000-000000000003', 'After-School Help — Mr. Pham',
    'General ASB workroom help. Check in with Mr. Pham when you arrive.',
-   'Room 803', '2026-08-27T22:40:00Z', '2026-08-28T00:30:00Z', 8, 2, '#3b5bdb', 'open',
+   'Room 803', '2026-08-27T22:40:00Z', '2026-08-28T00:30:00Z', 8, 2, '#a8571a', 'open',
    'phamm@esuhsd.org', '2026-08-20T09:00:00Z'),
 
   ('00000000-0000-4000-8000-000000000004', 'Club Rush Setup',

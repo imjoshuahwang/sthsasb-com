@@ -3,15 +3,20 @@
 // `db` export on process.env.DATA_BACKEND === "supabase". Do not change shapes.
 
 import type {
-  Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
+  Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
   HoursEntry, Leaderboard, MessageChannel, Opportunity, OpportunityWithCounts,
-  PaperworkItem, PaperworkState, ResolvedSignup, StudentSummary, TaskStage,
+  PaperworkItem, PaperworkState, ResolvedSignup, Role, StudentSummary, TaskStage,
   TriageCard,
 } from "../types";
 import { mockDb } from "./mock";
 import { supabaseDb } from "./supabase";
 
 export interface DataAPI {
+  getAccount(email: string): Promise<Account | null>;
+  /** Fails if the email already has an account — first registration owns it. */
+  createAccount(input: { email: string; name: string; passwordHash: string; role: Role }): Promise<Account>;
+  setAccountPassword(input: { email: string; passwordHash: string; actor: string }): Promise<void>;
+
   listOpportunities(opts?: { includeHidden?: boolean }): Promise<OpportunityWithCounts[]>;
   getOpportunity(id: string): Promise<OpportunityWithCounts | null>;
   createOpportunity(input: Omit<Opportunity, "id" | "createdAt">): Promise<Opportunity>;
@@ -69,6 +74,49 @@ export interface DataAPI {
   updatePaperworkState(id: string, state: PaperworkState, actor: string): Promise<PaperworkItem>;
 }
 
-export const db: DataAPI = process.env.DATA_BACKEND === "supabase" ? supabaseDb : mockDb;
+/**
+ * Which backend serves every read and write. A typo used to fall through to
+ * the in-memory mock, so a production deploy with `DATA_BACKEND=supabse`
+ * would boot fine, look fine, and lose every write on the next cold start.
+ * Now an unrecognized value refuses to start, and production must say which
+ * backend it wants rather than inheriting the dev default.
+ */
+function selectBackend(): DataAPI {
+  const raw = process.env.DATA_BACKEND;
+  const value = (raw ?? "").trim().toLowerCase();
+
+  if (value === "supabase") return supabaseDb;
+  if (value === "mock") return mockDb;
+  if (value === "") {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        'DATA_BACKEND is not set. Production must set it explicitly to "supabase" (or "mock" for a throwaway demo) — refusing to default to the in-memory mock.',
+      );
+    }
+    return mockDb;
+  }
+  throw new Error(
+    `DATA_BACKEND must be "mock" or "supabase" (got ${JSON.stringify(raw)}).`,
+  );
+}
+
+let resolved: DataAPI | null = null;
+
+/**
+ * Resolved on first use, not at import. `next build` runs with
+ * NODE_ENV=production, so an eager check would refuse to build on any machine
+ * without DATA_BACKEND in its environment. Deferring it means the same
+ * misconfiguration instead throws on the first request the server handles —
+ * loudly, in the logs, with the message above — which is the case bug #2 was
+ * about: a production deploy that quietly served the in-memory mock.
+ */
+export const db: DataAPI = new Proxy({} as DataAPI, {
+  get(_t, prop: string | symbol) {
+    if (!resolved) resolved = selectBackend();
+    const impl = resolved as unknown as Record<string | symbol, unknown>;
+    const value = impl[prop];
+    return typeof value === "function" ? value.bind(impl) : value;
+  },
+});
 
 export { displayName } from "../students";

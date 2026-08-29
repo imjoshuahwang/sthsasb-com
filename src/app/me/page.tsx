@@ -14,7 +14,7 @@ const SEMESTER_HOURS_GOAL = 25;
 
 export default async function MyHoursPage() {
   const session = await getSession();
-  if (!session) redirect("/login?return=/me");
+  if (!session) redirect("/login?next=/me");
 
   const [{ entries, total }, mySignups] = await Promise.all([
     db.getHours(session.email),

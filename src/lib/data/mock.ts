@@ -2,14 +2,26 @@
 // This is what every page runs on until DATA_BACKEND=supabase exists.
 
 import type {
-  Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
+  Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
   HoursEntry, Opportunity, OpportunityWithCounts, PaperworkItem, ResolvedSignup,
   Signup, Leaderboard, StudentSummary, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
 import { buildLeaderboard, buildTriageCards } from "./derive";
+import { randomBytes, scryptSync } from "crypto";
+
+// Sync scrypt, matching password.ts's format exactly — used only to seed the
+// two dev admin accounts at module load, where an async hash would require
+// making store() itself async across every caller.
+function seedPasswordHash(password: string): string {
+  const N = 16384, r = 8, p = 1;
+  const salt = randomBytes(16);
+  const key = scryptSync(password, salt, 64, { N, r, p, maxmem: 128 * N * r * 2 });
+  return `scrypt$${N}$${r}$${p}$${salt.toString("hex")}$${key.toString("hex")}`;
+}
 
 interface Store {
+  accounts: Map<string, Account>;
   opportunities: Opportunity[];
   signups: Signup[];
   hours: HoursEntry[];
@@ -35,10 +47,29 @@ const ADMIN = "phamm@esuhsd.org";
 
 function seed(): Store {
   const s: Store = {
+    accounts: new Map(),
     opportunities: [], signups: [], hours: [], clubs: [], audit: [],
     tasks: [], messages: [], paperwork: [],
     announcements: [], grades: new Map(), triageDecisions: new Map(), seq: 1000,
   };
+  // Dev-only: seed the two admin emails with a known password so localhost
+  // needs zero setup. Mock backend only — never happens against Supabase.
+  const devAdminEmails = (process.env.ADMIN_EMAILS ?? "phamm@esuhsd.org,imjoshuahwang@gmail.com")
+    .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const devHash = seedPasswordHash("asb-dev");
+  for (const email of devAdminEmails) {
+    const now = "2026-08-20T09:00:00Z";
+    s.accounts.set(email, {
+      email, name: email === "phamm@esuhsd.org" ? "Mr. Pham" : "Josh Hwang",
+      passwordHash: devHash, role: "admin", createdAt: now, updatedAt: now,
+    });
+  }
+  // One seeded non-admin staff login, so the staff-vs-admin split (admin shell
+  // yes, super-admin panels no) is clickable on localhost without registering.
+  s.accounts.set("advisor@esuhsd.org", {
+    email: "advisor@esuhsd.org", name: "Dana Advisor", passwordHash: devHash,
+    role: "staff", createdAt: "2026-08-20T09:00:00Z", updatedAt: "2026-08-20T09:00:00Z",
+  });
   const op = (o: Omit<Opportunity, "id" | "createdAt" | "createdBy">): Opportunity => {
     const full: Opportunity = { ...o, id: id(s, "op"), createdBy: ADMIN, createdAt: "2026-08-20T09:00:00Z" };
     s.opportunities.push(full);
@@ -54,19 +85,19 @@ function seed(): Store {
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help: prep for Club Rush, poster hanging, whatever the day needs. Check in with Mr. Pham when you arrive.",
     startsAt: "2026-08-25T22:40:00Z", endsAt: "2026-08-26T00:30:00Z",
-    capacity: 8, hoursValue: 2, color: "#3b5bdb", status: "open",
+    capacity: 8, hoursValue: 2, color: "#a8571a", status: "open",
   });
   op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
     startsAt: "2026-08-26T22:40:00Z", endsAt: "2026-08-27T00:30:00Z",
-    capacity: 8, hoursValue: 2, color: "#3b5bdb", status: "open",
+    capacity: 8, hoursValue: 2, color: "#a8571a", status: "open",
   });
   op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
     startsAt: "2026-08-27T22:40:00Z", endsAt: "2026-08-28T00:30:00Z",
-    capacity: 8, hoursValue: 2, color: "#3b5bdb", status: "open",
+    capacity: 8, hoursValue: 2, color: "#a8571a", status: "open",
   });
   op({
     title: "Club Rush Setup", location: "Quad", category: "Club support",
@@ -233,6 +264,28 @@ function withCounts(s: Store, o: Opportunity): OpportunityWithCounts {
 }
 
 export const mockDb: DataAPI = {
+  async getAccount(email) {
+    return store().accounts.get(email.trim().toLowerCase()) ?? null;
+  },
+  async createAccount({ email, name, passwordHash, role }) {
+    const s = store();
+    const normalized = email.trim().toLowerCase();
+    if (s.accounts.has(normalized)) throw new Error("An account with that email already exists.");
+    const now = new Date().toISOString();
+    const account: Account = { email: normalized, name, passwordHash, role, createdAt: now, updatedAt: now };
+    s.accounts.set(normalized, account);
+    log(s, normalized, "account.create", "account", normalized, `Account created: ${name}`);
+    return account;
+  },
+  async setAccountPassword({ email, passwordHash, actor }) {
+    const s = store();
+    const normalized = email.trim().toLowerCase();
+    const existing = s.accounts.get(normalized);
+    if (!existing) throw new Error("No account found for that email.");
+    s.accounts.set(normalized, { ...existing, passwordHash, updatedAt: new Date().toISOString() });
+    log(s, actor, "account.password_reset", "account", normalized, `Password reset for ${existing.name}`);
+  },
+
   async listOpportunities(opts) {
     const s = store();
     return s.opportunities
@@ -272,6 +325,17 @@ export const mockDb: DataAPI = {
 
   async signUp({ opportunityId, studentEmail, studentName, wantsReminder }) {
     const s = store();
+    // Everything from here to the final `return` is deliberately synchronous:
+    // no `await` may be introduced inside this block. Node runs one turn of
+    // the event loop at a time, so a straight-line read-check-write can't be
+    // interleaved by a second request — but a single stray `await` would open
+    // exactly that window and let two racers past the duplicate check.
+    const opp = s.opportunities.find((o) => o.id === opportunityId);
+    // The Supabase backend gets this for free from the signups foreign key;
+    // the mock used to happily accept a signup for an id that never existed
+    // and silently file it as waitlist #1 against a capacity of zero.
+    if (!opp) throw new Error("That opportunity no longer exists.");
+
     const existing = s.signups.find(
       (x) => x.opportunityId === opportunityId && x.studentEmail === studentEmail && x.state === "active",
     );

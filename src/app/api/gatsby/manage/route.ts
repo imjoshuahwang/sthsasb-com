@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
     switch (input.action) {
       case "create_event": {
         if (new Date(input.endsAt) <= new Date(input.startsAt)) return errorResponse(400, "end time must be after start time");
-        const event = await db.createOpportunity({ ...input, startsAt: new Date(input.startsAt).toISOString(), endsAt: new Date(input.endsAt).toISOString(), color: "#3b5bdb", imageUrl: null, publishAt: null, createdBy: actor });
+        const event = await db.createOpportunity({ ...input, category: "", startsAt: new Date(input.startsAt).toISOString(), endsAt: new Date(input.endsAt).toISOString(), color: "#a8571a", imageUrl: null, publishAt: null, createdBy: actor });
         return NextResponse.json({ ok: true, event });
       }
       case "log_hours": return NextResponse.json({ ok: true, hours: await db.adjustHours({ studentEmail: input.studentEmail, studentName: input.studentName, hours: input.hours, note: input.note, source: "gatsby", actor }) });

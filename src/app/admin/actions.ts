@@ -17,9 +17,11 @@ function revalidateAdmin() {
   }
 }
 
-async function requireAdmin() {
+/** Day-to-day ASB work: staff and admins alike. Super-admin-only actions
+ *  (password resets, role management) check session.isAdmin themselves. */
+async function requireStaff() {
   const session = await getSession();
-  if (!session?.isAdmin) throw new Error("Not signed in as an admin.");
+  if (!session?.isStaff) throw new Error("Not signed in as ASB staff.");
   return session;
 }
 
@@ -27,7 +29,9 @@ const patchSchema = z.object({
   title: z.string().min(1).optional(),
   location: z.string().min(1).optional(),
   category: z.string().optional(),
-  capacity: z.number().int().min(0).optional(),
+  // min(1), matching createSchema — an edit used to be able to drop a live
+  // event to zero capacity, silently waitlisting everyone already signed up.
+  capacity: z.number().int().min(1, "Capacity must be at least 1.").optional(),
   hoursValue: z.number().min(0).optional(),
   status: z.enum(["draft", "scheduled", "open", "closed", "archived"]).optional(),
   color: z.string().min(1).optional(),
@@ -38,7 +42,7 @@ export async function updateOpportunityAction(
   patch: Partial<Pick<Opportunity, "title" | "location" | "category" | "capacity" | "hoursValue" | "status" | "color">>,
 ): Promise<ActionResult<Opportunity>> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     const parsed = patchSchema.parse(patch);
     const updated = await db.updateOpportunity(id, parsed, session.email);
     revalidateAdmin();
@@ -66,7 +70,7 @@ export async function createOpportunityAction(
   input: z.infer<typeof createSchema>,
 ): Promise<ActionResult<Opportunity>> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     const parsed = createSchema.parse(input);
     const startsAtIso = new Date(parsed.startsAt).toISOString();
     const endsAtIso = new Date(parsed.endsAt).toISOString();
@@ -99,7 +103,7 @@ export async function createOpportunityAction(
 
 export async function deleteOpportunityAction(id: string): Promise<ActionResult> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     await db.deleteOpportunity(id, session.email);
     revalidateAdmin();
     return { ok: true, data: undefined };
@@ -122,7 +126,7 @@ export async function resolveTriageCardAction(
   input: z.infer<typeof triageSchema>,
 ): Promise<ActionResult<{ message: string; cards: TriageCard[] }>> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     const { cardId, decision } = triageSchema.parse(input);
     const result = await db.resolveTriageCard({ cardId, decision, actor: session.email });
     if (!result.ok) return { ok: false, error: result.message };
@@ -142,7 +146,7 @@ export async function createAnnouncementAction(
   activeUntil?: string | null,
 ): Promise<ActionResult> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     const text = z.string().trim().min(1, "Nothing to post.").max(280).parse(body);
     await db.createAnnouncement({ body: text, activeUntil: activeUntil || null, createdBy: session.email });
     revalidateAdmin();
@@ -154,7 +158,7 @@ export async function createAnnouncementAction(
 
 export async function deleteAnnouncementAction(id: string): Promise<ActionResult> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     await db.deleteAnnouncement(id, session.email);
     revalidateAdmin();
     return { ok: true, data: undefined };
@@ -173,7 +177,7 @@ export async function setStudentGradeAction(
   input: z.infer<typeof gradeSchema>,
 ): Promise<ActionResult> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     const parsed = gradeSchema.parse(input);
     await db.setStudentGrade({ ...parsed, actor: session.email });
     revalidateAdmin();

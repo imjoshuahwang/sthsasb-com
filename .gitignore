@@ -41,5 +41,10 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# agent work-order scratch (breathe plans)
-/plans/
+# agent work-order scratch (breathe plans). `/plans/*` rather than `/plans/`
+# so a single subdirectory can be re-included below — git cannot un-ignore a
+# path whose parent directory is itself excluded.
+/plans/*
+# The Gatsby overhaul coordinator packet is the shared plan of record for the
+# Monday launch, so it travels with the branch.
+!/plans/gatsby-overhaul/

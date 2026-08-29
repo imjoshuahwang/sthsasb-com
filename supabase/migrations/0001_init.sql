@@ -36,7 +36,7 @@ create table if not exists public.opportunities (
   ends_at       timestamptz not null,
   capacity      integer not null check (capacity >= 0),
   hours_value   numeric(6,2) not null default 0 check (hours_value >= 0),
-  color         text not null default '#3b5bdb',
+  color         text not null default '#a8571a',
   image_url     text,
   status        text not null default 'draft'
                   check (status in ('draft','scheduled','open','closed','archived')),
