@@ -1,20 +1,27 @@
-import { NavBar } from "@/components/shell/nav-bar";
+import { StudentShell } from "@/components/shell/app-shell";
+import { getSession } from "@/lib/auth";
 
 /**
- * Layout for every public/student-facing route (home, /me, /leaderboard,
- * /clubs, /login, /o/[id], /telegram-demo). Renders the site-wide NavBar —
- * wordmark, Opportunities/My Hours/Leaderboard/Clubs links, sign-in/out —
- * which admin routes deliberately do NOT get (see admin/layout.tsx +
- * app-shell.tsx, which render the sidebar instead). This is a route group
- * (parens don't affect the URL path), not a new root layout: the actual
- * root layout (src/app/layout.tsx) still owns <html>/<body> for the whole
- * app, including /admin/*.
+ * Layout for every student-facing route (home, /me, /leaderboard, /clubs,
+ * /o/[id], /telegram-demo) — NOT /login, which moved to its own top-level
+ * src/app/login/ so it can render minimal pre-auth chrome instead of this
+ * shell (see src/app/login/layout.tsx).
+ *
+ * Renders the collapsible student sidebar (logo, nav list, profile footer)
+ * mirroring the admin shell — see src/components/shell/app-shell.tsx +
+ * student-sidebar.tsx. This used to render a slim top NavBar instead; that
+ * component is gone (killed the last asymmetry between the two shells).
+ *
+ * This is a route group (parens don't affect the URL path), not a new root
+ * layout: the actual root layout (src/app/layout.tsx) still owns
+ * <html>/<body> for the whole app, including /admin/* and /login.
  */
-export default function SiteLayout({ children }: { children: React.ReactNode }) {
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  const session = await getSession();
+
   return (
-    <>
-      <NavBar />
+    <StudentShell session={session}>
       <main className="flex-1">{children}</main>
-    </>
+    </StudentShell>
   );
 }

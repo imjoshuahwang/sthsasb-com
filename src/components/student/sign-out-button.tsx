@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import { signOut } from "@/app/(site)/login/actions";
+import { signOut } from "@/app/login/actions";
 
 export function SignOutButton({ className }: { className?: string }) {
   const [pending, startTransition] = useTransition();

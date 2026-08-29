@@ -154,11 +154,11 @@ export function ClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
         </div>
       </div>
 
-      {/* Sticks below the site-wide NavBar (h-14, see shell/nav-bar.tsx) so
-          the search box and category tabs stay visible while the table body
-          scrolls past underneath, instead of scrolling away with the table
-          header. */}
-      <div className="sticky top-14 z-10 flex flex-col gap-3 bg-background py-2">
+      {/* Sticks to the top of the scroll container (both shells are pure
+          sidebar layouts now, no top bar) so the search box and category
+          tabs stay visible while the table body scrolls past underneath,
+          instead of scrolling away with the table header. */}
+      <div className="sticky top-0 z-10 flex flex-col gap-3 bg-background py-2">
         <div className="relative max-w-sm">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input

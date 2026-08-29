@@ -1,5 +1,8 @@
+import { cookies } from "next/headers";
 import { Sidebar } from "@/components/shell/sidebar";
+import { StudentSidebar } from "@/components/shell/student-sidebar";
 import { Container } from "@/components/shell/container";
+import { STUDENT_SIDEBAR_COOKIE } from "@/lib/nav";
 import { schoolContext } from "@/lib/gatsby/school-context";
 import type { SessionUser } from "@/lib/types";
 
@@ -27,6 +30,40 @@ export async function AdminShell({
       <div className="min-w-0 flex-1">
         <Container className="py-6">{children}</Container>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The chrome every student-facing (site) route renders inside: the
+ * collapsible student sidebar, mirroring AdminShell above. Unlike admin,
+ * `session` can be null (several student routes are reachable signed out —
+ * see src/app/(site)/page.tsx) so the sidebar's footer degrades to a
+ * "Sign in" prompt instead of the profile popover.
+ *
+ * Deliberately does NOT wrap `children` in its own Container — every (site)
+ * page already wraps its own content in one (see src/app/(site)/page.tsx et
+ * al.), so this just provides the flex-1 column the sidebar sits beside.
+ */
+export async function StudentShell({
+  session,
+  children,
+}: {
+  session: SessionUser | null;
+  children: React.ReactNode;
+}) {
+  const jar = await cookies();
+  const collapsed = jar.get(STUDENT_SIDEBAR_COOKIE)?.value === "1";
+
+  return (
+    <div className="flex min-h-dvh">
+      <StudentSidebar
+        session={session}
+        defaultCollapsed={collapsed}
+        driveUrl={schoolContext.driveUrl}
+        driveUrlMisconfigured={schoolContext.driveUrlMisconfigured}
+      />
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }

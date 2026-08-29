@@ -9,6 +9,16 @@
 
 import type { Role } from "@/lib/types";
 
+/** Cookie the student sidebar's collapse toggle writes to and the student
+ *  shell reads server-side to pick the first-paint width. Lives here — not
+ *  in student-sidebar.tsx — because that file is a "use client" module: a
+ *  plain string constant exported from a client module does not cross back
+ *  to a server component import (only the component itself gets a client
+ *  reference), so app-shell.tsx would see `undefined` instead of the cookie
+ *  name. The admin sidebar has no collapse toggle (deliberately fixed-width
+ *  — see the shell overhaul commit), so it needs no equivalent cookie. */
+export const STUDENT_SIDEBAR_COOKIE = "asb_student_sidebar";
+
 export interface NavItem {
   href: string;
   label: string;
@@ -39,3 +49,14 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
 export function navForRole(role: Role): NavItem[] {
   return ADMIN_NAV_ITEMS.filter((item) => !item.adminOnly || role === "admin");
 }
+
+// The student-facing sidebar's item list — separate from ADMIN_NAV_ITEMS on
+// purpose. Staff/admins get the Gatsby-branded admin shell; students get
+// this one. Never merge the two lists — a student must never see an admin
+// link (or vice versa) just because they share a component.
+export const STUDENT_NAV_ITEMS: NavItem[] = [
+  { href: "/", label: "Opportunities", icon: "CalendarDays" },
+  { href: "/me", label: "My Hours", icon: "Timer" },
+  { href: "/leaderboard", label: "Leaderboard", icon: "Trophy" },
+  { href: "/clubs", label: "Clubs", icon: "Users" },
+];

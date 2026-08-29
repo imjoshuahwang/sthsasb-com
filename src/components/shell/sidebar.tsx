@@ -56,8 +56,8 @@ export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarPro
           <Image
             src="/gatsby-logo.png"
             alt="Gatsby"
-            width={214}
-            height={72}
+            width={300}
+            height={101}
             priority
             className="max-w-full object-contain"
           />

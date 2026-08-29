@@ -12,6 +12,7 @@ import {
   ScrollText,
   Sparkles,
   Timer,
+  Trophy,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -26,5 +27,6 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   ScrollText,
   Sparkles,
   Timer,
+  Trophy,
   Users,
 };
