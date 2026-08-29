@@ -4,7 +4,7 @@
 
 import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
-  HoursEntry, Leaderboard, MessageChannel, Opportunity, OpportunityWithCounts,
+  HoursEntry, HoursRequest, Leaderboard, MessageChannel, Opportunity, OpportunityWithCounts,
   PaperworkItem, PaperworkState, ResolvedSignup, Role, StudentSummary, TaskStage,
   TriageCard,
 } from "../types";
@@ -43,6 +43,21 @@ export interface DataAPI {
     source?: HoursEntry["source"];
   }): Promise<HoursEntry>;
   leaderboard(): Promise<Leaderboard>;
+
+  /** A student's self-reported ask for hours ASB didn't track directly.
+   *  Lands in the triage deck as a "hours_request" card until resolved. */
+  createHoursRequest(input: {
+    studentEmail: string; studentName: string; hours: number; justification: string;
+    voucherNote?: string | null;
+  }): Promise<HoursRequest>;
+  listHoursRequests(opts?: { status?: HoursRequest["status"] }): Promise<HoursRequest[]>;
+  /** Approving grants the hours via adjustHours (same trail as a manual admin
+   *  grant); denying just resolves the request. A double-resolve on the same
+   *  request must never double-grant — implementations claim the pending row
+   *  atomically before granting. */
+  resolveHoursRequest(input: {
+    requestId: string; decision: "approved" | "denied"; actor: string;
+  }): Promise<void>;
 
   submitClubForm(
     input: Omit<ClubSubmission, "id" | "createdAt" | "reviewStatus" | "reviewedBy" | "reviewedAt">,

@@ -14,7 +14,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubReviewStatus, ClubSubmission,
-  GradeLevel, HoursEntry, Leaderboard, MessageChannel, Opportunity, OpportunityStatus,
+  GradeLevel, HoursEntry, HoursRequest, Leaderboard, MessageChannel, Opportunity, OpportunityStatus,
   OpportunityWithCounts, PaperworkItem, PaperworkState, ResolvedSignup, Role, SignupState,
   StudentSummary, TaskStage, TriageCard,
 } from "../types";
@@ -82,6 +82,12 @@ interface HoursRow {
   created_by: string; created_at: string;
 }
 
+interface HoursRequestRow {
+  id: string; student_email: string; student_name: string; hours: string | number;
+  justification: string; voucher_note: string | null; status: HoursRequest["status"];
+  created_at: string; resolved_at: string | null; resolved_by: string | null;
+}
+
 interface AuditRow {
   id: string; actor: string; action: string; entity: string; entity_id: string;
   detail: string; at: string;
@@ -142,6 +148,14 @@ function hoursFromRow(r: HoursRow): HoursEntry {
     id: r.id, studentEmail: r.student_email, studentName: r.student_name,
     signupId: r.signup_id, opportunityId: r.opportunity_id, opportunityTitle: r.opportunity_title,
     hours: num(r.hours), source: r.source, note: r.note, createdBy: r.created_by, createdAt: r.created_at,
+  };
+}
+
+function hoursRequestFromRow(r: HoursRequestRow): HoursRequest {
+  return {
+    id: r.id, studentEmail: r.student_email, studentName: r.student_name,
+    hours: num(r.hours), justification: r.justification, voucherNote: r.voucher_note,
+    status: r.status, createdAt: r.created_at, resolvedAt: r.resolved_at, resolvedBy: r.resolved_by,
   };
 }
 
@@ -538,6 +552,52 @@ export const supabaseDb: DataAPI = {
     return buildLeaderboard(await supabaseDb.listStudents());
   },
 
+  async createHoursRequest({ studentEmail, studentName, hours, justification, voucherNote }) {
+    const sb = client();
+    await touchStudent(sb, studentEmail, studentName);
+    const { data, error } = await sb.from("hours_requests").insert({
+      student_email: studentEmail, student_name: studentName, hours,
+      justification, voucher_note: voucherNote ?? null, status: "pending",
+    }).select().single();
+    if (error) throw new Error(`hours_requests insert failed: ${error.message}`);
+    const req = hoursRequestFromRow(data as HoursRequestRow);
+    await logAudit(sb, studentEmail, "hours_request.create", "hours_request", req.id,
+      `${studentName} requested ${hours}h — ${justification}`);
+    return req;
+  },
+
+  async listHoursRequests(opts) {
+    const sb = client();
+    let q = sb.from("hours_requests").select("*");
+    if (opts?.status) q = q.eq("status", opts.status);
+    const { data, error } = await q.order("created_at", { ascending: false });
+    if (error) throw new Error(`hours_requests list failed: ${error.message}`);
+    return (data ?? []).map((r) => hoursRequestFromRow(r as HoursRequestRow));
+  },
+
+  async resolveHoursRequest({ requestId, decision, actor }) {
+    const sb = client();
+    // Claim the pending row atomically: the WHERE clause only matches a row
+    // still "pending", so a concurrent double-resolve loses the race here
+    // and gets back no row — adjustHours never runs twice for one request.
+    const { data, error } = await sb.from("hours_requests")
+      .update({ status: decision, resolved_at: new Date().toISOString(), resolved_by: actor })
+      .eq("id", requestId).eq("status", "pending")
+      .select().maybeSingle();
+    if (error) throw new Error(`hours_requests update failed: ${error.message}`);
+    if (!data) return; // already resolved (or missing) — no-op, matching mock's idempotence
+    const req = hoursRequestFromRow(data as HoursRequestRow);
+    if (decision === "approved") {
+      await supabaseDb.adjustHours({
+        studentEmail: req.studentEmail, studentName: req.studentName,
+        hours: req.hours, note: req.justification, actor,
+      });
+    }
+    await logAudit(sb, actor, decision === "approved" ? "hours_request.approve" : "hours_request.deny",
+      "hours_request", req.id,
+      `${decision === "approved" ? "Approved" : "Denied"} ${req.hours}h request from ${req.studentName}${req.voucherNote ? ` (voucher: ${req.voucherNote})` : ""}`);
+  },
+
   async submitClubForm(input) {
     const sb = client();
     const { data, error } = await sb.from("club_submissions").insert({
@@ -605,7 +665,7 @@ export const supabaseDb: DataAPI = {
       sb.from("triage_decisions").select("card_id"),
     ]);
     if (decided.error) throw new Error(`triage_decisions list failed: ${decided.error.message}`);
-    return buildTriageCards({
+    const cards = buildTriageCards({
       now: Date.now(),
       opportunities,
       signupsByOpportunity,
@@ -613,11 +673,40 @@ export const supabaseDb: DataAPI = {
       decidedCardIds: new Set((decided.data ?? []).map((r) => r.card_id as string)),
       standings: classStandings,
     });
+    // Hours requests aren't part of derive.ts's buildTriageCards (that stays
+    // opportunity/club shaped) — built here and prepended, since like
+    // attendance they directly award hours and should be cleared first.
+    const pendingRequests = await supabaseDb.listHoursRequests({ status: "pending" });
+    const requestCards: TriageCard[] = pendingRequests.map((r) => ({
+      id: `hoursreq:${r.id}`,
+      kind: "hours_request",
+      question: `${r.studentName} requests +${r.hours}h — ${r.justification}`,
+      context: r.voucherNote ? `Voucher: ${r.voucherNote}` : "No voucher note provided.",
+      meta: `+${r.hours}h`,
+      yesLabel: "Approve",
+      noLabel: "Deny",
+    }));
+    return [...requestCards, ...cards];
   },
 
   async resolveTriageCard({ cardId, decision, actor }) {
     const sb = client();
     const yes = decision === "yes";
+
+    if (cardId.startsWith("hoursreq:")) {
+      const requestId = cardId.slice("hoursreq:".length);
+      const { data, error } = await sb.from("hours_requests").select("*").eq("id", requestId).maybeSingle();
+      if (error) throw new Error(`hours_requests select failed: ${error.message}`);
+      if (!data || (data as HoursRequestRow).status !== "pending") {
+        return { ok: false, message: "That request is gone." };
+      }
+      const req = hoursRequestFromRow(data as HoursRequestRow);
+      await supabaseDb.resolveHoursRequest({ requestId, decision: yes ? "approved" : "denied", actor });
+      return {
+        ok: true,
+        message: yes ? `+${req.hours}h approved for ${req.studentName}` : `Denied request from ${req.studentName}`,
+      };
+    }
 
     if (cardId.startsWith("att:")) {
       const signupId = cardId.slice(4);

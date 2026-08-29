@@ -1,0 +1,104 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { format } from "date-fns";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { adjustHoursAction } from "@/app/admin/hours/actions";
+import type { HoursEntry } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const SOURCE_LABEL: Record<HoursEntry["source"], string> = {
+  attendance: "Attendance",
+  admin_manual: "Manual adjustment",
+  gatsby: "Gatsby import",
+};
+
+/** Hours history + add-hours form for one student — adapted from the
+ *  per-row expansion in hours-sheet.tsx, now scoped to its own page instead
+ *  of a table row. */
+export function StudentHoursPanel({
+  email,
+  name,
+  entries,
+}: {
+  email: string;
+  name: string;
+  entries: HoursEntry[];
+}) {
+  const [delta, setDelta] = useState("");
+  const [note, setNote] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  function submit() {
+    const hours = Number(delta);
+    if (!Number.isFinite(hours) || hours === 0) {
+      toast.error("Enter a non-zero number of hours.");
+      return;
+    }
+    startTransition(async () => {
+      const result = await adjustHoursAction(email, name, hours, note);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`${hours >= 0 ? "+" : ""}${hours}h for ${name}`);
+      setDelta("");
+      setNote("");
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <h3 className="text-sm font-medium text-foreground">Hours history</h3>
+      {entries.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No entries yet.</p>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {entries.map((e) => (
+            <div
+              key={e.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/20 px-3 py-1.5 text-sm ring-1 ring-foreground/5"
+            >
+              <span className="flex items-center gap-2">
+                <span className={cn("font-medium", e.hours < 0 && "text-destructive")}>
+                  {e.hours >= 0 ? "+" : ""}
+                  {e.hours}h
+                </span>
+                <span className="text-muted-foreground">
+                  {SOURCE_LABEL[e.source]}
+                  {e.opportunityTitle ? ` — ${e.opportunityTitle}` : ""}
+                  {e.note ? ` — ${e.note}` : ""}
+                </span>
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {format(new Date(e.createdAt), "MMM d, yyyy h:mm a")}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          type="number"
+          step={0.5}
+          placeholder="+/- hours"
+          value={delta}
+          onChange={(e) => setDelta(e.target.value)}
+          className="h-8 w-28"
+        />
+        <Input
+          placeholder="Note (optional)"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          className="h-8 w-56"
+        />
+        <Button size="sm" onClick={submit} disabled={pending}>
+          {pending ? "Saving…" : "Add hours"}
+        </Button>
+      </div>
+    </div>
+  );
+}

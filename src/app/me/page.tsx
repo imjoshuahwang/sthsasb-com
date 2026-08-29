@@ -7,6 +7,7 @@ import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@
 import { db } from "@/lib/data";
 import { getSession } from "@/lib/auth";
 import { SignupRow } from "./signup-row";
+import { RequestHoursForm } from "./request-hours-form";
 
 // Hardcoded for now — the semester hour target will come from an admin
 // config value once that surface exists, rather than being fixed here.
@@ -55,6 +56,8 @@ export default async function MyHoursPage() {
           </div>
         </CardContent>
       </Card>
+
+      <RequestHoursForm />
 
       <div className="flex flex-col gap-3">
         <h2 className="text-sm font-medium text-foreground">Hours history</h2>
