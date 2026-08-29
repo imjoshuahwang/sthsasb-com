@@ -1,183 +1,205 @@
-# HANDOFF — Gatsby overhaul, Waves 0-2 done, Wave 3 next
+# Handoff — sthsasb.com UI/feature batch
 
-Coordinator packet: `plans/gatsby-overhaul/COORDINATOR.md`. Read that first for
-full context (product vision, bug inventory, wave plan, model routing). This
-file is the delta since that packet was written: what shipped, what's left,
-and recon already done for Wave 3 so the next session doesn't redo it.
+Context window hit the 300K guard mid-task. This session's ask was six
+separate feature builds in one message; only the foundational data-model
+layer for one of them is done. Everything below is verified compiling and
+tested live (mock backend) as of this commit's working tree — **nothing is
+committed**, it's all uncommitted changes in the working tree. Start the next
+session by reviewing `git status` / `git diff`, then either commit what's
+here or keep going, per the plan below.
 
-## State: `main` is at `39eb3bc`, pushed. Working tree clean.
+## Done and verified this session
 
-Waves 0, 1, and 2 are merged to `main` and pushed to origin. All verified live
-in a browser (screenshots taken along the way, not saved to disk anywhere
-durable — re-verify visually if you want evidence again, it's fast).
+**Nav/sidebar polish (earlier in this same session, fully done):**
+- Top nav: removed "Clubs"/"STHS Drive", Gatsby logo replaces wordmark text.
+- Admin sidebar: collapse button removed (now fixed-width, non-collapsible),
+  profile footer redesigned with avatar circle (was missing in expanded
+  state), "Students" renders as an indented sub-item under "Hours".
+- Opportunities table: status dot column now properly centered.
+- Color swatch picker (both the New Opportunity modal and the inline table
+  picker): selection ring switched from `ring-foreground` (invisible on dark
+  swatches) to `ring-primary` + a checkmark glyph.
+- Triage deck: exit animation slowed 180ms → 360ms, added a colored glow
+  flash on decide (green=Present/yes, red=No-show/no) — **this round's color
+  values need revisiting**, see below.
 
-### Wave 0 (commits `b3be9bc`, `6d3e805`)
-Role derivation (admin/staff/student from email, never from the cookie),
-fixed staff registration (bug #1 — invite code was discarded for non-admin
-emails), killed the register existence-oracle + added lockout (#4), hard-fail
-on bad `DATA_BACKEND` (#2), mock signUp capacity guard (#3), capacity min(1)
-on update (#5), renumbered the duplicate `0002` migrations (#20). Codex
-cross-review caught and fixed two real issues after initial merge: a shared
-lockout counter between register/sign-in that let an attacker lock out a real
-student, and a backslash open-redirect (`?next=/\evil.example`).
+**Registration data model (this round, foundational layer only):**
+- `src/lib/types.ts`: added `OfficerRole`, `OfficerScope`, `StudentProfile`,
+  `TriageDecision` (`"yes"|"no"|"remind_later"`), extended `StudentSummary`
+  with `studentId`/`asbPeriod`/`officerScope`/`officerRole`.
+- `src/lib/data/index.ts` (`DataAPI`): added `getStudentProfile`/
+  `setStudentProfile`, widened `resolveTriageCard`'s decision type.
+- `src/lib/data/mock.ts`: `Store.grades` renamed to `studentProfiles: Map<string,
+  StudentProfile>`; `listStudents()` now also surfaces profile-only students
+  (registered, no hours yet); added `triageSnoozedUntil` map + generic
+  `remind_later` handling in `resolveTriageCard` (snoozes any card kind 24h
+  without touching the underlying record) + filtering in `listTriageCards`.
+- `src/lib/data/supabase.ts`: mirrored all of the above against the
+  `students` table's new columns.
+- `supabase/migrations/0009_student_profiles_and_snoozes.sql`: adds
+  `student_id`, `asb_period`, `officer_scope`, `officer_role` to
+  `public.students` (with a check constraint tying scope/role together), and
+  a new `public.triage_snoozes` table.
 
-### Wave 1 (commits through `f45a31b`)
-Three parallel lanes, merged with one small append-zone conflict (import
-lists in `data/{index,mock,supabase}.ts`, trivially unioned):
-- **1A**: collapsible Gatsby-branded sidebar replacing the old tab-nav, exact
-  10-item IA (Dashboard/Triage/Opportunities/Signups/Hours/Students/Clubs/
-  Gatsby/Calendar/Audit), cookie-persisted collapse state.
-- **1B**: `/admin/students` directory + `/admin/students/[email]` detail,
-  `HoursRequest` type + full flow (student requests on `/me` → `hours_request`
-  triage card → approve grants hours via `adjustHours`), grades-CSV importer
-  stub (`src/lib/import/grades-csv.ts` — assumed `name,email,grade` columns,
-  **no real CSV exists yet to confirm this shape against**).
-- **1C**: `SafeClub` + `listClubsPublic()` — structural fix for the
-  phone/email privacy leak on public `/clubs` (was safe by accident before).
-  Real 46-club seed data from the CSV. Club-filing duplicate-check race fixed
-  with a real DB uniqueness constraint. **Real phone numbers/personal emails
-  from the CSV were deliberately NOT committed** (placeholder "on file" text
-  instead) — a judgment call by that lane to avoid putting minors' contact
-  info in git history permanently; `SafeClub` never surfaces those fields
-  anyway so nothing user-facing depends on the real values being seeded.
+Verified: `tsc --noEmit` clean, `eslint` clean on every touched file, full
+dev-server restart + browser sign-in as Mr. Pham + `/admin/students` +
+`/admin/triage` all load with zero console errors.
 
-### Wave 2 (commits through `39eb3bc`)
-Two parallel lanes, merged clean (no conflicts):
-- **2A**: fixed "Coming up" bucket-major sort bug (#8 — now genuinely
-  date-sorted), typed `AuditBadge` component (reusable, Wave 3 should reuse it
-  in the full audit table), structured announcements (`kind`:
-  info/event/urgent + optional expiry — the expiry field existed in the
-  backend before this but the UI never actually passed it, so everything was
-  immortal; now fixed end-to-end, migration `0007`), simulated progress bar on
-  the slides button, `/admin/calendar` (shifts-only month view — clicking a
-  day opens a small in-page detail panel, then a second click reaches
-  `/admin/signups?opportunityId=...`; two clicks not one, a minor UX rough
-  edge if you want to tighten it in the polish pass), signup-activity heatmap.
-- **2B**: triage cards now fly off in the decided direction before removal
-  (was: instant vanish, no exit animation) — implemented via a card-local
-  "leaving" state rather than `AnimatePresence`, see the code comment for why.
-  More visible peek-stack depth. Added optional `stackKind` prop (unused
-  behaviorally yet, reserved for a future "Gatsby suggestions" stack reusing
-  this same component).
+**One important gotcha hit and resolved:** `mock.ts`'s in-memory store
+survives Turbopack HMR via `globalThis`, so editing `Store`'s shape while the
+dev server is running leaves the *old* store object in memory (missing the
+new field) until a full restart (`rm -rf .next` + relaunch). If you see
+"Cannot read properties of undefined" pointing at an unrelated file/line,
+that's almost certainly this — restart clean before debugging further.
 
-Minor flagged-not-fixed: a pre-existing mock-backend quirk where the
-attendance-confirm toast name occasionally doesn't match the card just
-decided (cosmetic, mock-only, unrelated to any wave's scope — didn't
-investigate further).
+## Done and verified — item 1 (this session, continuing from the handoff)
 
-## What's next: Wave 3 (recon already done, not yet dispatched)
+**Registration wizard UI — complete.**
+- `src/app/(site)/login/actions.ts`: `registerSchema` now carries
+  `studentId`/`gradeLevel`/`asbPeriod`/`officerScope`/`officerRole`. When
+  `deriveRole(email) === "student"`, all five are validated (grade in
+  `GRADE_LEVELS`, role checked against `CLASS_OFFICER_ROLES`/
+  `EXEC_BOARD_ROLES` per scope) and `db.setStudentProfile(...)` is called
+  right after `createAccount` succeeds. Staff/admin registration is
+  untouched — the fields are simply absent from that form.
+- `src/app/(site)/login/register-wizard.tsx` (new file): stateful step
+  machine (`basics` → `ask_officer` → `officer_type` → `role_picker`),
+  submits by building a `FormData` by hand and calling the `useActionState`
+  action inside `startTransition` (no native `<form>` needed since fields
+  live in component state across steps). "No" at the officer question
+  submits immediately with `officerScope: "none"` — a regular student never
+  sees a role picker. Back buttons at every branch.
+- `src/app/(site)/login/login-card.tsx`: split into `StaffRegisterForm` (old
+  simple form, now reachable via a "Staff?" link that swaps it in) and the
+  wizard as the default. `useErrorToast` exported so both files share it.
+- Fixed one real bug caught during browser verification: the grade/role
+  `Select` components warned "changing uncontrolled to controlled" (value
+  started as `undefined`) and displayed the raw enum value ("president")
+  instead of the label ("President") — both fixed by always passing a
+  defined `value` and an explicit label lookup as `SelectValue`'s children,
+  matching the pattern already used in `grade-picker.tsx`/`opportunities-grid.tsx`.
 
-Per the coordinator packet, Wave 3 is two parallel lanes + a live red-team
-pass, then Josh's go-live gate. Recon for Lane 3A is already done — bug
-locations confirmed on the current `main`, ready to paste into an agent brief:
+**Verified live** (browser walkthrough via the `/browse` skill, mock
+backend, dev server restarted clean first): filled the full wizard as a
+class-officer student (name/grade/studentID/email/password/ASB period →
+Yes → Class officer → President), submitted, landed signed-in on the
+student home page with zero console errors. Confirmed via the admin Audit
+log (`/admin/audit`) that every field persisted correctly: *"Test Student:
+grade 11, ID 999999, Period 4 · class president"*, plus the account-created
+entry. `tsc --noEmit` and `eslint` clean on every touched file.
 
-**Lane 3A — one-file fixes:**
-- **#6/#7 card flip** (`src/components/cards/opportunity-card.tsx:74`): the
-  back face has `onClick={(e) => e.stopPropagation()}`, which swallows the
-  click before it reaches the parent's flip toggle — so clicking anywhere on
-  the back face does nothing except the small explicit "Back" button. Fix:
-  remove the blanket stopPropagation, keep it only on the actual
-  `SignupButton` interaction (or restructure so only real interactive
-  children on the back stop propagation, not the whole face) so tapping the
-  back flips it back to front, matching the front's behavior. Also add
-  `aria-hidden` + `inert` to whichever face is currently rotated away (front
-  when flipped, back when not) — right now a screen reader announces both
-  faces' content simultaneously and Tab reaches the back face's SignupButton
-  even while the front is showing.
-- **#16 login heading** (`src/app/login/page.tsx:26`, `src/app/login/
-  login-card.tsx`): `CardTitle` saying "Sign in" is hardcoded in the SERVER
-  component (`page.tsx`), but the active tab (Sign in vs Create account) is
-  client-side state inside `LoginCard`. Fix: move the heading into
-  `LoginCard` (lift the `Tabs` value into local state there) so it reads
-  "Sign in" or "Create account" based on the actually-active tab; `page.tsx`
-  keeps just the "sthsasb" wordmark line.
-- **#10 audit table** (`src/components/admin/audit-table.tsx`,
-  `src/app/admin/audit/page.tsx`): currently renders only time/actor/detail —
-  `action` and `entity` are in the type but never shown, no type filter, no
-  total count, hard 200-row cap never surfaced to the user. Reuse the
-  `AuditBadge` component Wave 2 built (`src/components/admin/audit-badge.tsx`)
-  for the action-type column, add a filter (dropdown or tab strip) by that
-  same entity-type derivation, show a total count, and surface the 200-cap
-  (e.g. "showing the most recent 200" when the count is hit).
-- **#18 Gatsby channel label** (`src/components/admin/gatsby-manager.tsx:18-20`):
-  channels are hardcoded `{ id: "mr-pham", label: "Mr. Pham" }` etc. — any
-  signed-in staff member (not just Pham) now reaches this page since Wave 0
-  made `/admin/*` staff-accessible, and sees "Message Mr. Pham" as a channel
-  option regardless of who's actually signed in or who the advisor is. Make
-  the "mr-pham" channel's label session-aware — e.g. derive it from
-  `ADMIN_EMAILS`'s primary admin's display name, or just rename the channel
-  generically (e.g. "Advisor") rather than hardcoding a specific person's
-  name. `GatsbyManager` doesn't currently receive the session — you'll need
-  to pass the admin's display name down from `src/app/admin/gatsby/page.tsx`
-  (which can call `getSession()` — see how other admin pages do this).
-- **#19 Drive misconfig warning** (`src/lib/gatsby/school-context.ts:6`):
-  `STHS_GOOGLE_DRIVE_URL` silently falls back to bare `https://drive.google.com/`
-  when the env var is unset — a dead-end link with no indication anything's
-  wrong. Add a way to detect/surface the misconfiguration (e.g. export a
-  boolean alongside the URL, or check `driveUrl === "https://drive.google.com/"`
-  at the call site) and show a small warning badge/tooltip in
-  `GatsbyManager`'s Drive link when it's the fallback rather than a real
-  configured folder.
+Note: this left one test account ("Test Student",
+teststudent@students.esuhsd.org) in the mock backend's in-memory store on
+whichever dev server process is currently running — harmless (mock only,
+resets on restart), but flagging so it isn't mistaken for real roster data.
 
-**Lane 3B — polish pass** (not yet recon'd): `/jui-saas-grade` visual sweep of
-every admin + student surface, mobile pass at 375px, empty states, loading
-states. Also worth folding in while touching `/admin/calendar`: the day-click
-UX needing two clicks to reach signups (see Wave 2A note above) is a natural
-polish-pass fix if there's room.
+## Not started — the rest of the original ask
 
-**Live red team** (after 3A+3B merge): the coordinator packet calls for this
-against a *deployed preview*. As of this handoff, Josh has not yet completed
-the go-live queue (Supabase project, Vercel link, the three `openssl rand`
-secrets — see `plans/gatsby-overhaul/COORDINATOR.md` "JOSH'S ACTION QUEUE"),
-so there is no deployed preview to test against yet. Options: (a) run the red
-team against the local mock-backed build instead and flag that the *deployed*
-pass still needs to happen once go-live queue items land, or (b) check with
-Josh on go-live queue status before this step. Don't attempt an actual Vercel
-deploy or touch real secrets without his explicit go-ahead — this is flagged
-as a hard gate in both the standing instructions and the coordinator packet.
+Work through these **in this order** (later ones build on earlier ones):
 
-## Process notes for whoever picks this up
+### 2. Triage interaction changes (Josh's explicit answers, use these — don't re-litigate)
+- Muted glow colors: current `FLASH_GLOW` in `triage-deck.tsx` is too
+  saturated (`rgba(34,197,94,0.55)` etc.) — Josh said "very subtle tint."
+  Drop alpha to ~0.10–0.15, smaller blur spread.
+- Rename: card-level "I don't know" doesn't currently exist as a label (it
+  was in *my* proposal, not the codebase) — nothing to rename there. What
+  Josh is actually asking for is the **new up/down gesture labels**:
+  - **Down = "Remind me later"** → calls `resolveTriageCardAction` with
+    `decision: "remind_later"` (already wired server-side, see above) →
+    queues/snoozes, resurfaces next day. Already fully implemented
+    server-side; only the client gesture + button need adding.
+  - **Up = "Skip"** (Josh: "you can decide" — this is the call I made,
+    documented so it isn't re-litigated) → **100% client-side**, no server
+    call: just move the card to the back of the local `cards` array so a
+    hard one can be revisited after clearing easier ones. Needs zero backend
+    work — don't add a server decision value for it.
+- `triage-deck.tsx` currently only supports left/right drag (`drag="x"`).
+  Needs `drag="xy"` or two separate gesture handlers, a vertical commit
+  threshold, and up/down glow colors (amber for skip, blue for remind-later)
+  in the same muted palette.
 
-- **Merge pattern that's worked for 3 waves running**: dispatch each wave's
-  lanes as parallel background agents with `isolation: "worktree"`, each
-  based off `origin/main` at the wave's start commit, each told to commit
-  locally and NOT push/merge. Once all lanes in a wave report done, create an
-  `waveN-integration` branch off `origin/main`, merge each lane's branch in
-  with `--no-ff`, hand-resolve any append-zone conflicts in
-  `types.ts`/`data/index.ts`/`data/mock.ts`/`data/supabase.ts` (so far always
-  trivial import-list unions), run `npx next typegen` (needed after any new
-  route files — Next's typed-routes cache goes stale otherwise and produces
-  false `tsc` errors), then `npx eslint src && npx tsc --noEmit && npm run
-  build`, then a manual browser click-through of anything the wave touched,
-  then push straight to `main` (fast-forward, since `waveN-integration`
-  branches from `origin/main`).
-- Josh explicitly approved this git-push-to-main-per-wave pattern for the
-  remainder of the overhaul ("build the remainder... you're the orchestrator,
-  not the builder") — he does NOT need to be asked again before each wave's
-  merge/push. He DOES still need to approve the actual go-live deploy
-  (Vercel/Supabase/secrets/DNS) — that's a separate, higher-stakes action this
-  delegation doesn't cover.
-- `.env.local` in the repo root (gitignored) has `DATA_BACKEND=mock` and dev
-  secrets already set up for local testing — every builder-lane agent so far
-  has been told about it and used it rather than reinventing one, except two
-  lanes whose worktrees needed a fresh `npm install` + a throwaway
-  `.env.local` copy (worktrees don't share `node_modules` or gitignored
-  files with the main checkout — expect to tell Wave 3's lanes the same
-  thing, or have them copy `.env.local` from the main worktree).
-- Seeded logins for manual testing (mock backend): admin `phamm@esuhsd.org` /
-  `asb-dev`; staff `advisor@esuhsd.org` / `asb-dev`; students register fresh
-  via `/login` with any `@students.esuhsd.org` address, no invite code needed.
-- The `~/conductor/repos/sthsasb-com` worktree's local `main` branch (commit
-  `8c7b77e`, "Read the dashboard head-count off the real roster") is STILL
-  diverged from `origin/main` and was never touched — it predates this
-  session's Wave 0 push and was left alone as someone else's possibly
-  in-progress work. Investigate before assuming it's safe to discard.
+### 3. Triage deck-selection grid (Josh: "it's pretty simple")
+New default view for `/admin/triage` — a grid of deck tiles instead of
+jumping straight into one deck. Per Josh's spec:
+- Each tile: title + short description + pending count.
+- Click → flip animation → reveals that kind's swipeable stack (reuse
+  `TriageDeck`, filtered by `TriageCard.kind`).
+- Tiles refresh (recompute pending count) on demand, not full page reload.
+- A tile whose deck just emptied animates out of the grid (disappearing
+  animation, not just vanishing).
+- Map the 4 tiles to the **real** `TriageKind`s we actually have —
+  `attendance`, `staffing`, `club_review`, `hours_request` — labeled
+  sensibly ("Attendance", "Staffing", "Club reviews", "Hours requests").
+  Josh's example names ("Hours verification, Delegated tasks, Reminders,
+  Opportunities") don't map 1:1 onto the data model (there's no
+  "Reminders" kind — that's the remind-later *mechanism*, not a card
+  category) — flag this substitution to him rather than silently forcing a
+  category that doesn't exist.
 
-## Open items outside this session's scope
-- Josh's go-live queue (packet "JOSH'S ACTION QUEUE", items 1-3 specifically:
-  Supabase project + Vercel link + secrets) — unblocks deploy, still pending
-  as of this handoff.
-- signup.com grades CSV hasn't been dropped yet — the importer stub's assumed
-  column format (`name,email,grade`) is unconfirmed against a real export.
-- Google service account JSON for Sheets/Slides export — optional, unblocks
-  the slides/sheet export features being real rather than stubbed.
+### 4. Gatsby AI action parity
+Josh's clarification: **not** literal unrestricted DB access — "anything Mr.
+Pham could be doing through Gatsby AI, Gatsby AI should be able to do as
+well." Extend `src/app/api/gatsby/manage/route.ts`'s `actionSchema`
+discriminated union to cover every mutation the admin UI already exposes
+that the bridge doesn't yet: opportunity update/delete, signup
+remove/attendance, student profile edits, club review decisions, calendar,
+announcements. Keep the existing pattern exactly (zod-validated per-action
+schema, `actor = "gatsby@sthsasb.com"`, every write still goes through the
+same audited `db.*` methods admin actions use — **do not** add a raw/generic
+"execute arbitrary write" action; that's the thing Josh's own bridge design
+was built to prevent).
+
+### 5. Settings page
+Model loosely on Claude desktop's settings. Josh listed 7 sections — build
+what has **real backing**, and be upfront (in the UI or to Josh) about what
+doesn't rather than faking data:
+- **Dark mode** — genuinely buildable, no theme system exists yet. Need a
+  theme provider + toggle + persisted preference (cookie or localStorage).
+- **Password reset** — already exists as `password-reset-card.tsx`
+  (currently lives on `/admin/hours` per an old comment) — relocate/link it
+  here.
+- **Integrations** — Drive link already exists (sidebar profile popover);
+  surface it here too, this is real.
+- **Hotkeys** — the sidebar's old `⌘\` collapse shortcut was removed this
+  session (sidebar is fixed now). Could add a couple of genuinely wired
+  hotkeys (e.g. `g` `d` → dashboard) and document them here.
+- **AI reply conciseness** — no AI chat surface exists anywhere in this app
+  to apply this setting to. Flag to Josh before building a control with
+  nothing behind it.
+- **Dashboard structure customization** — no drag/drop or layout-config
+  system exists. Same flag.
+- **AI spend (GLM 5.3 Flash vs Cerebras tokens)** — there is zero LLM
+  billing/usage plumbing anywhere in this codebase; neither provider is
+  integrated. **Do not fabricate numbers here** — this needs a real data
+  source (where is Gatsby's actual LLM call happening — is it even in this
+  repo, or is "Gatsby" an external service calling the `/api/gatsby/manage`
+  bridge?). Ask Josh where the token-usage data would even come from before
+  building a chart.
+
+### 6. Real roster data — BLOCKED, needs Josh
+He explicitly said: don't populate with more realistic-looking fake data,
+populate with the actual people. Existing mock seed
+(`src/lib/data/mock.ts` `seed()`) has a comment: *"Demo students (fake names
+on purpose — never seed real students)"* — respect that; don't touch the
+existing fake seed. Once Josh provides a real roster (CSV, sheet, pasted
+list) with name/grade/studentId/email/asbPeriod/officer info, load it via
+`setStudentProfile` + `createAccount`, not by hand-editing the seed file.
+
+## Files touched this session (all uncommitted)
+```
+src/app/(site)/login/actions.ts
+src/app/(site)/login/login-card.tsx
+src/app/(site)/login/register-wizard.tsx  (new file)
+src/components/admin/new-opportunity-dialog.tsx
+src/components/admin/opportunities-grid.tsx
+src/components/admin/triage-deck.tsx
+src/components/shell/app-shell.tsx
+src/components/shell/nav-bar.tsx
+src/components/shell/sidebar.tsx
+src/lib/data/index.ts
+src/lib/data/mock.ts
+src/lib/data/supabase.ts
+src/lib/nav.ts
+src/lib/types.ts
+supabase/migrations/0009_student_profiles_and_snoozes.sql  (new file)
+```
