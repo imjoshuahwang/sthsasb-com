@@ -10,6 +10,8 @@ import { resolveTriageCardAction } from "@/app/admin/actions";
 import type { TriageCard } from "@/lib/types";
 
 type Decision = "yes" | "no";
+type ExitDirection = 1 | -1;
+type LeavingCard = { id: string; direction: ExitDirection };
 
 // A two-finger trackpad flick arrives as a burst of wheel events with deltaX;
 // this is how much horizontal travel counts as a committed swipe.
@@ -18,9 +20,33 @@ const SWIPE_COMMIT_PX = 110;
 // the accumulator resets once the stream goes quiet.
 const SWIPE_IDLE_MS = 140;
 
-export function TriageDeck({ initialCards }: { initialCards: TriageCard[] }) {
+// How long a committed card takes to fly off before it's actually spliced
+// out of the queue. Kept in lockstep with the stack's own 0.18s transition
+// so the exit reads as part of the same gesture, not a separate step.
+const EXIT_MS = 180;
+const EXIT_TRAVEL_PX = 420;
+const EXIT_ROTATE_DEG = 20;
+
+// Peek-stack geometry: how far back (and how faded/scaled) each card behind
+// the top one sits, so the queue reads as a visible stack at a glance.
+const STACK_Y_STEP = 14;
+const STACK_SCALE_STEP = 0.05;
+function stackOpacity(depth: number) {
+  if (depth <= 0) return 1;
+  if (depth === 1) return 0.85;
+  return 0.55;
+}
+
+export function TriageDeck({
+  initialCards,
+  stackKind = "triage",
+}: {
+  initialCards: TriageCard[];
+  stackKind?: "triage" | "gatsby-suggestion";
+}) {
   const [cards, setCards] = useState(initialCards);
   const [dragX, setDragX] = useState(0);
+  const [leaving, setLeaving] = useState<LeavingCard | null>(null);
   const reduce = useReducedMotion();
 
   const inFlight = useRef(0);
@@ -30,40 +56,54 @@ export function TriageDeck({ initialCards }: { initialCards: TriageCard[] }) {
 
   const top = cards[0] ?? null;
 
-  const decide = useCallback(
-    (card: TriageCard, decision: Decision) => {
-      // Optimistic: the card leaves immediately, so a stack can be cleared at
-      // the speed of the gesture rather than the speed of the network.
-      setCards((prev) => prev.filter((c) => c.id !== card.id));
-      setDragX(0);
-      inFlight.current += 1;
+  // Fires the optimistic server call and reconciles the queue once it
+  // lands. Removal of the decided card from `cards` is handled separately
+  // by `commit`, timed to the exit animation rather than the network.
+  const decide = useCallback((card: TriageCard, decision: Decision) => {
+    inFlight.current += 1;
 
-      void resolveTriageCardAction({ cardId: card.id, decision }).then((result) => {
-        inFlight.current -= 1;
-        if (!result.ok) {
-          toast.error(result.error);
-          setCards((prev) => (prev.some((c) => c.id === card.id) ? prev : [card, ...prev]));
-          return;
-        }
-        toast.success(result.data.message);
-        // Reconcile with the server only once every gesture has landed —
-        // otherwise a fast third swipe gets undone by the first response.
-        if (inFlight.current === 0) setCards(result.data.cards);
-      });
-    },
-    [],
-  );
+    void resolveTriageCardAction({ cardId: card.id, decision }).then((result) => {
+      inFlight.current -= 1;
+      if (!result.ok) {
+        toast.error(result.error);
+        setCards((prev) => (prev.some((c) => c.id === card.id) ? prev : [card, ...prev]));
+        return;
+      }
+      toast.success(result.data.message);
+      // Reconcile with the server only once every gesture has landed —
+      // otherwise a fast third swipe gets undone by the first response.
+      if (inFlight.current === 0) setCards(result.data.cards);
+    });
+  }, []);
 
   const commit = useCallback(
     (decision: Decision) => {
       if (!top || busy.current) return;
+      const card = top;
+      const direction: ExitDirection = decision === "yes" ? 1 : -1;
       busy.current = true;
-      setTimeout(() => {
+
+      if (reduce) {
+        // No forced motion: remove instantly, same as before.
+        setCards((prev) => prev.filter((c) => c.id !== card.id));
+        setDragX(0);
         busy.current = false;
-      }, 120);
-      decide(top, decision);
+      } else {
+        // Let the card visibly fly off in `direction` before it's spliced
+        // out of the queue — the DOM node (and its current x/rotate, mid-drag
+        // or not) sticks around for the animation instead of vanishing.
+        setLeaving({ id: card.id, direction });
+        setTimeout(() => {
+          setCards((prev) => prev.filter((c) => c.id !== card.id));
+          setDragX(0);
+          setLeaving(null);
+          busy.current = false;
+        }, EXIT_MS);
+      }
+
+      decide(card, decision);
     },
-    [top, decide],
+    [top, decide, reduce],
   );
 
   // Trackpad: horizontal wheel travel past the threshold commits.
@@ -99,7 +139,9 @@ export function TriageDeck({ initialCards }: { initialCards: TriageCard[] }) {
   if (!top) {
     return (
       <div className="flex h-64 items-center justify-center rounded-[11px] border border-dashed border-border">
-        <p className="text-sm text-muted-foreground">Queue clear.</p>
+        <p className="text-sm text-muted-foreground">
+          {stackKind === "gatsby-suggestion" ? "No suggestions right now." : "Queue clear."}
+        </p>
       </div>
     );
   }
@@ -110,35 +152,50 @@ export function TriageDeck({ initialCards }: { initialCards: TriageCard[] }) {
         {cards.slice(0, 3).reverse().map((card, i, arr) => {
           const depth = arr.length - 1 - i; // 0 = top card
           const isTop = depth === 0;
+          const isLeaving = leaving?.id === card.id;
+          const interactive = isTop && !isLeaving;
           return (
             <motion.div
               key={card.id}
               className={cn(
                 "absolute inset-x-0 top-0 flex h-60 flex-col justify-between rounded-[11px] border border-border bg-card p-6 shadow-xs",
-                isTop && "cursor-pointer",
+                interactive && "cursor-pointer",
               )}
-              style={{ zIndex: 10 - depth }}
-              animate={{
-                x: isTop ? dragX : 0,
-                y: depth * 8,
-                scale: 1 - depth * 0.03,
-                rotate: isTop && !reduce ? dragX / 24 : 0,
-                opacity: depth > 1 ? 0.5 : 1,
+              style={{
+                zIndex: isLeaving ? 20 : 10 - depth,
+                pointerEvents: interactive ? "auto" : "none",
               }}
-              transition={{ duration: reduce ? 0 : 0.18, ease: EASE_OUT }}
-              drag={isTop ? "x" : false}
+              animate={
+                isLeaving
+                  ? {
+                      x: leaving.direction * EXIT_TRAVEL_PX,
+                      y: depth * STACK_Y_STEP,
+                      scale: 1 - depth * STACK_SCALE_STEP,
+                      rotate: leaving.direction * EXIT_ROTATE_DEG,
+                      opacity: 0,
+                    }
+                  : {
+                      x: isTop ? dragX : 0,
+                      y: depth * STACK_Y_STEP,
+                      scale: 1 - depth * STACK_SCALE_STEP,
+                      rotate: isTop && !reduce ? dragX / 24 : 0,
+                      opacity: stackOpacity(depth),
+                    }
+              }
+              transition={{ duration: reduce ? 0 : EXIT_MS / 1000, ease: EASE_OUT }}
+              drag={interactive ? "x" : false}
               dragSnapToOrigin
               dragElastic={0.35}
-              onDrag={(_, info) => isTop && setDragX(info.offset.x)}
+              onDrag={(_, info) => interactive && setDragX(info.offset.x)}
               onDragEnd={(_, info) => {
-                if (!isTop) return;
+                if (!interactive) return;
                 if (info.offset.x >= SWIPE_COMMIT_PX) commit("yes");
                 else if (info.offset.x <= -SWIPE_COMMIT_PX) commit("no");
                 else setDragX(0);
               }}
-              onClick={() => isTop && commit("yes")}
+              onClick={() => interactive && commit("yes")}
               onContextMenu={(e) => {
-                if (!isTop) return;
+                if (!interactive) return;
                 e.preventDefault();
                 commit("no");
               }}
