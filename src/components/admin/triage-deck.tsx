@@ -1,19 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import {
-  CalendarCheckIcon,
-  CheckIcon,
-  ClockIcon,
-  FileTextIcon,
-  UsersIcon,
-  XIcon,
-} from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ArrowLeftIcon, CheckIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { EASE_OUT } from "@/lib/ease";
 import { cn } from "@/lib/utils";
 import { resolveTriageCardAction } from "@/app/admin/actions";
+import { KIND_META, KIND_ORDER, TriageDeckGrid } from "@/components/admin/triage-deck-grid";
 import type { TriageCard, TriageKind } from "@/lib/types";
 
 type Decision = "yes" | "no" | "remind_later" | "defer";
@@ -21,26 +15,21 @@ type ExitAxis = "x" | "y";
 type ExitDirection = 1 | -1;
 type LeavingCard = { id: string; axis: ExitAxis; direction: ExitDirection; decision: Decision };
 
-/** Glow color flashed behind a card as it exits, so the outcome reads at a
- *  glance instead of only through the (small, easy-to-miss) label text.
- *  Right/left map to the deck's two server-resolved decisions (present,
- *  no-show); up/down map to the two non-terminal ones — snooze the card
- *  (server-side, resurfaces tomorrow) or defer it to the back of today's
- *  queue (client-only reorder, never touches the server). */
+/**
+ * RGB triples for the post-decision/mid-drag glow — deliberately a *very
+ * subtle* tint (alpha stays in the 0.10-0.15 range, see glowAlpha below) so
+ * it reads as a hint of color, not a flash. Right/left map to the deck's two
+ * server-resolved decisions (present, no-show); up/down map to the two
+ * non-terminal ones — snooze the card (server-side, resurfaces tomorrow) or
+ * defer it to the back of today's queue (client-only reorder, never touches
+ * the server).
+ */
 const FLASH_GLOW: Record<Decision, string> = {
-  yes: "shadow-[0_0_0_3px_rgba(34,197,94,0.55),0_0_48px_10px_rgba(34,197,94,0.35)]",
-  no: "shadow-[0_0_0_3px_rgba(239,68,68,0.55),0_0_48px_10px_rgba(239,68,68,0.35)]",
-  remind_later: "shadow-[0_0_0_3px_rgba(234,179,8,0.55),0_0_48px_10px_rgba(234,179,8,0.35)]",
-  defer: "shadow-[0_0_0_3px_rgba(59,130,246,0.55),0_0_48px_10px_rgba(59,130,246,0.35)]",
+  yes: "34,197,94", // green
+  no: "239,68,68", // red
+  remind_later: "234,179,8", // amber
+  defer: "59,130,246", // blue
 };
-
-const KIND_META: Record<TriageKind, { label: string; icon: typeof ClockIcon }> = {
-  hours_request: { label: "Hours approval", icon: ClockIcon },
-  staffing: { label: "Opportunities", icon: UsersIcon },
-  club_review: { label: "Club review", icon: FileTextIcon },
-  attendance: { label: "Attendance", icon: CalendarCheckIcon },
-};
-const KIND_ORDER: TriageKind[] = ["hours_request", "staffing", "club_review", "attendance"];
 
 // A two-finger trackpad flick arrives as a burst of wheel events with deltaX;
 // this is how much horizontal travel counts as a committed swipe.
@@ -56,9 +45,7 @@ const WHEEL_CLAMP_PX = 120;
 
 // How long a committed card takes to fly off before it's actually spliced
 // out of the queue. Kept in lockstep with the stack's own transition so the
-// exit reads as part of the same gesture, not a separate step. Slowed from
-// an earlier 180ms — fast enough to feel snappy still read as a blur instead
-// of a legible transition.
+// exit reads as part of the same gesture, not a separate step.
 const EXIT_MS = 360;
 const EXIT_TRAVEL_PX = 420;
 const EXIT_ROTATE_DEG = 20;
@@ -76,15 +63,21 @@ function stackOpacity(depth: number) {
 export function TriageDeck({
   initialCards,
   stackKind = "triage",
+  clubDuplicateHints = [],
 }: {
   initialCards: TriageCard[];
   stackKind?: "triage" | "gatsby-suggestion";
+  /** One-line hints ("X" looks similar to "Y") surfaced on club_review cards. */
+  clubDuplicateHints?: string[];
 }) {
   const [cards, setCards] = useState(initialCards);
-  const [kindFilter, setKindFilter] = useState<TriageKind | "all">("all");
   const [dragX, setDragX] = useState(0);
   const [dragY, setDragY] = useState(0);
   const [leaving, setLeaving] = useState<LeavingCard | null>(null);
+  // The grid landing screen only applies to the real triage deck — the
+  // gatsby-suggestion stack (a flat list of feature ideas, not kind-sorted
+  // triage) skips it and goes straight to the flat deck like before.
+  const [selectedKind, setSelectedKind] = useState<TriageKind | null>(null);
   const reduce = useReducedMotion();
 
   const inFlight = useRef(0);
@@ -92,18 +85,28 @@ export function TriageDeck({
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
 
-  const countsByKind = useMemo(() => {
-    const counts = new Map<TriageKind, number>();
-    for (const c of cards) counts.set(c.kind, (counts.get(c.kind) ?? 0) + 1);
-    return counts;
+  const counts = useMemo(() => {
+    const c = Object.fromEntries(KIND_ORDER.map((k) => [k, 0])) as Record<TriageKind, number>;
+    for (const card of cards) c[card.kind] += 1;
+    return c;
   }, [cards]);
 
-  const deckCards = useMemo(
-    () => (kindFilter === "all" ? cards : cards.filter((c) => c.kind === kindFilter)),
-    [cards, kindFilter],
-  );
+  const deckCards = useMemo(() => {
+    if (stackKind !== "triage") return cards;
+    if (!selectedKind) return [];
+    return cards.filter((c) => c.kind === selectedKind);
+  }, [cards, stackKind, selectedKind]);
 
   const top = deckCards[0] ?? null;
+
+  // Once a kind's deck empties out, drop back to the grid so the tile can
+  // play its exit animation instead of leaving the user stuck on an
+  // empty-state card for a kind whose count is now 0.
+  useEffect(() => {
+    if (stackKind !== "triage" || !selectedKind || top) return;
+    const timer = setTimeout(() => setSelectedKind(null), 1100);
+    return () => clearTimeout(timer);
+  }, [stackKind, selectedKind, top]);
 
   // Fires the optimistic server call and reconciles the queue once it
   // lands. Removal of the decided card from `cards` is handled separately
@@ -208,198 +211,221 @@ export function TriageDeck({
     return () => window.removeEventListener("keydown", onKey);
   }, [commit]);
 
-  const showSelector = stackKind === "triage" && cards.length > 0;
+  // Glow reads from whichever decision is currently "live" — a card being
+  // dragged past the threshold, or one already committed and flying off.
+  // Alpha is deliberately tiny: a hint of color, not a flash.
+  const activeDecision: Decision | null = leaving
+    ? leaving.decision
+    : dragX !== 0
+      ? dragX > 0
+        ? "yes"
+        : "no"
+      : dragY !== 0
+        ? dragY < 0
+          ? "remind_later"
+          : "defer"
+        : null;
+  const dragMagnitude = Math.max(Math.abs(dragX), Math.abs(dragY));
+  const dragProgress = Math.min(1, dragMagnitude / SWIPE_COMMIT_PX);
+  const glowAlpha = leaving ? 0.14 : dragProgress * 0.12;
+
+  const showGrid = stackKind === "triage" && !selectedKind;
 
   return (
-    <div className="flex flex-col gap-4">
-      {showSelector && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setKindFilter("all")}
-            aria-pressed={kindFilter === "all"}
-            className={cn(
-              "flex size-16 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors",
-              kindFilter === "all"
-                ? "border-primary bg-primary/10 text-primary"
-                : "border-border text-muted-foreground hover:bg-muted",
-            )}
+    <div style={{ perspective: 1600 }}>
+      <AnimatePresence mode="wait" initial={false}>
+        {showGrid ? (
+          <motion.div
+            key="grid"
+            initial={{ opacity: 0, rotateY: -10 }}
+            animate={{ opacity: 1, rotateY: 0 }}
+            exit={{ opacity: 0, rotateY: 10 }}
+            transition={{ duration: reduce ? 0 : 0.3, ease: EASE_OUT }}
           >
-            <span className="text-base font-semibold tabular-nums">{cards.length}</span>
-            All
-          </button>
-          {KIND_ORDER.filter((k) => (countsByKind.get(k) ?? 0) > 0).map((k) => {
-            const meta = KIND_META[k];
-            const Icon = meta.icon;
-            const count = countsByKind.get(k) ?? 0;
-            const active = kindFilter === k;
-            return (
+            <TriageDeckGrid counts={counts} onSelect={setSelectedKind} />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="deck"
+            initial={{ opacity: 0, rotateY: 10 }}
+            animate={{ opacity: 1, rotateY: 0 }}
+            exit={{ opacity: 0, rotateY: -10 }}
+            transition={{ duration: reduce ? 0 : 0.3, ease: EASE_OUT }}
+            className="flex flex-col gap-4"
+          >
+            {stackKind === "triage" && selectedKind ? (
               <button
-                key={k}
                 type="button"
-                onClick={() => setKindFilter(active ? "all" : k)}
-                aria-pressed={active}
-                className={cn(
-                  "flex size-16 flex-col items-center justify-center gap-1 rounded-lg border text-[11px] font-medium leading-tight transition-colors",
-                  active
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border text-muted-foreground hover:bg-muted",
-                )}
+                onClick={() => setSelectedKind(null)}
+                className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
-                <Icon className="size-4" aria-hidden />
-                <span className="tabular-nums">{count}</span>
-                <span className="text-center">{meta.label}</span>
+                <ArrowLeftIcon className="size-4" /> {KIND_META[selectedKind].label}
               </button>
-            );
-          })}
-        </div>
-      )}
+            ) : null}
 
-      {!top ? (
-        <div className="flex h-64 items-center justify-center rounded-[11px] border border-dashed border-border">
-          <p className="text-sm text-muted-foreground">
-            {stackKind === "gatsby-suggestion"
-              ? "No suggestions right now."
-              : kindFilter === "all"
-                ? "Queue clear."
-                : "Nothing in this deck."}
-          </p>
-        </div>
-      ) : (
-        <>
-          <div className="relative h-64 select-none" onWheel={onWheel}>
-            {deckCards.slice(0, 3).reverse().map((card, i, arr) => {
-              const depth = arr.length - 1 - i; // 0 = top card
-              const isTop = depth === 0;
-              const isLeaving = leaving?.id === card.id;
-              const interactive = isTop && !isLeaving;
-              return (
-                <motion.div
-                  key={card.id}
-                  className={cn(
-                    "absolute inset-x-0 top-0 flex h-60 flex-col justify-between rounded-[11px] border border-border bg-card p-6 shadow-xs transition-shadow",
-                    interactive && "cursor-pointer",
-                    isLeaving && FLASH_GLOW[leaving.decision],
-                  )}
-                  style={{
-                    zIndex: isLeaving ? 20 : 10 - depth,
-                    pointerEvents: interactive ? "auto" : "none",
-                  }}
-                  animate={
-                    isLeaving
-                      ? {
-                          x: leaving.axis === "x" ? leaving.direction * EXIT_TRAVEL_PX : depth * 0,
-                          y:
-                            leaving.axis === "y"
-                              ? leaving.direction * EXIT_TRAVEL_PX
-                              : depth * STACK_Y_STEP,
-                          scale: 1 - depth * STACK_SCALE_STEP,
-                          rotate: leaving.axis === "x" ? leaving.direction * EXIT_ROTATE_DEG : 0,
-                          opacity: 0,
+            {!top ? (
+              <div className="flex h-64 items-center justify-center rounded-[11px] border border-dashed border-border">
+                <p className="text-sm text-muted-foreground">
+                  {stackKind === "gatsby-suggestion" ? "No suggestions right now." : "Queue clear."}
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="relative h-64 select-none" onWheel={onWheel}>
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -inset-3 rounded-[18px] transition-[box-shadow] duration-150 ease-out"
+                    style={{
+                      boxShadow: activeDecision
+                        ? `0 0 24px 4px rgba(${FLASH_GLOW[activeDecision]}, ${glowAlpha})`
+                        : "0 0 0 0 rgba(0,0,0,0)",
+                    }}
+                  />
+                  {deckCards.slice(0, 3).reverse().map((card, i, arr) => {
+                    const depth = arr.length - 1 - i; // 0 = top card
+                    const isTop = depth === 0;
+                    const isLeaving = leaving?.id === card.id;
+                    const interactive = isTop && !isLeaving;
+                    return (
+                      <motion.div
+                        key={card.id}
+                        className={cn(
+                          "absolute inset-x-0 top-0 flex h-60 flex-col justify-between rounded-[11px] border border-border bg-card p-6 shadow-xs",
+                          interactive && "cursor-pointer",
+                        )}
+                        style={{
+                          zIndex: isLeaving ? 20 : 10 - depth,
+                          pointerEvents: interactive ? "auto" : "none",
+                        }}
+                        animate={
+                          isLeaving
+                            ? {
+                                x: leaving.axis === "x" ? leaving.direction * EXIT_TRAVEL_PX : 0,
+                                y:
+                                  leaving.axis === "y"
+                                    ? leaving.direction * EXIT_TRAVEL_PX
+                                    : depth * STACK_Y_STEP,
+                                scale: 1 - depth * STACK_SCALE_STEP,
+                                rotate: leaving.axis === "x" ? leaving.direction * EXIT_ROTATE_DEG : 0,
+                                opacity: 0,
+                              }
+                            : {
+                                x: isTop ? dragX : 0,
+                                y: depth * STACK_Y_STEP + (isTop ? dragY : 0),
+                                scale: 1 - depth * STACK_SCALE_STEP,
+                                rotate: isTop && !reduce ? dragX / 32 : 0,
+                                opacity: stackOpacity(depth),
+                              }
                         }
-                      : {
-                          x: isTop ? dragX : 0,
-                          y: depth * STACK_Y_STEP + (isTop ? dragY : 0),
-                          scale: 1 - depth * STACK_SCALE_STEP,
-                          rotate: isTop && !reduce ? dragX / 32 : 0,
-                          opacity: stackOpacity(depth),
-                        }
-                  }
-                  transition={{ duration: reduce ? 0 : EXIT_MS / 1000, ease: EASE_OUT }}
-                  drag={interactive}
-                  dragSnapToOrigin
-                  dragElastic={0.18}
-                  onDrag={(_, info) => {
-                    if (!interactive) return;
-                    setDragX(info.offset.x);
-                    setDragY(info.offset.y);
-                  }}
-                  onDragEnd={(_, info) => {
-                    if (!interactive) return;
-                    const { x, y } = info.offset;
-                    if (Math.abs(x) >= Math.abs(y)) {
-                      if (x >= SWIPE_COMMIT_PX) commit("yes");
-                      else if (x <= -SWIPE_COMMIT_PX) commit("no");
-                      else {
-                        setDragX(0);
-                        setDragY(0);
-                      }
-                    } else {
-                      if (y <= -SWIPE_COMMIT_PX) commit("remind_later");
-                      else if (y >= SWIPE_COMMIT_PX) commit("defer");
-                      else {
-                        setDragX(0);
-                        setDragY(0);
-                      }
-                    }
-                  }}
-                  onClick={() => interactive && commit("yes")}
-                  onContextMenu={(e) => {
-                    if (!interactive) return;
-                    e.preventDefault();
-                    commit("no");
-                  }}
-                >
-                  <div className="flex flex-col gap-2">
-                    <p className="text-lg font-medium leading-snug text-foreground">{card.question}</p>
-                    <p className="text-sm text-muted-foreground">{card.context}</p>
-                  </div>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <XIcon className="size-4" /> {card.noLabel}
-                    </span>
-                    {card.meta ? (
-                      <span className="text-xs text-muted-foreground">{card.meta}</span>
-                    ) : null}
-                    <span className="flex items-center gap-1.5 text-foreground">
-                      {card.yesLabel} <CheckIcon className="size-4" />
-                    </span>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </div>
+                        transition={{ duration: reduce ? 0 : EXIT_MS / 1000, ease: EASE_OUT }}
+                        drag={interactive}
+                        dragSnapToOrigin
+                        dragElastic={0.18}
+                        onDrag={(_, info) => {
+                          if (!interactive) return;
+                          setDragX(info.offset.x);
+                          setDragY(info.offset.y);
+                        }}
+                        onDragEnd={(_, info) => {
+                          if (!interactive) return;
+                          const { x, y } = info.offset;
+                          if (Math.abs(x) >= Math.abs(y)) {
+                            if (x >= SWIPE_COMMIT_PX) commit("yes");
+                            else if (x <= -SWIPE_COMMIT_PX) commit("no");
+                            else {
+                              setDragX(0);
+                              setDragY(0);
+                            }
+                          } else {
+                            if (y <= -SWIPE_COMMIT_PX) commit("remind_later");
+                            else if (y >= SWIPE_COMMIT_PX) commit("defer");
+                            else {
+                              setDragX(0);
+                              setDragY(0);
+                            }
+                          }
+                        }}
+                        onClick={() => interactive && commit("yes")}
+                        onContextMenu={(e) => {
+                          if (!interactive) return;
+                          e.preventDefault();
+                          commit("no");
+                        }}
+                      >
+                        <div className="flex flex-col gap-2">
+                          <p className="text-lg font-medium leading-snug text-foreground">{card.question}</p>
+                          <p className="text-sm text-muted-foreground">{card.context}</p>
+                          {card.kind === "club_review" && clubDuplicateHints.length > 0 ? (
+                            <div className="flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+                              <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+                              <span>
+                                {clubDuplicateHints[0]}
+                                {clubDuplicateHints.length > 1
+                                  ? ` (+${clubDuplicateHints.length - 1} more)`
+                                  : ""}
+                              </span>
+                            </div>
+                          ) : null}
+                        </div>
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="flex items-center gap-1.5 text-muted-foreground">
+                            <XIcon className="size-4" /> {card.noLabel}
+                          </span>
+                          {card.meta ? (
+                            <span className="text-xs text-muted-foreground">{card.meta}</span>
+                          ) : null}
+                          <span className="flex items-center gap-1.5 text-foreground">
+                            {card.yesLabel} <CheckIcon className="size-4" />
+                          </span>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </div>
 
-          <div className="flex items-center justify-between">
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => commit("no")}
-                className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-              >
-                {top.noLabel}
-              </button>
-              <button
-                type="button"
-                onClick={() => commit("remind_later")}
-                className="rounded-md border border-border px-3 py-1.5 text-sm text-amber-600 transition-colors hover:bg-amber-500/10 dark:text-amber-400"
-              >
-                Remind later
-              </button>
-              <button
-                type="button"
-                onClick={() => commit("defer")}
-                className="rounded-md border border-border px-3 py-1.5 text-sm text-blue-600 transition-colors hover:bg-blue-500/10 dark:text-blue-400"
-              >
-                Defer
-              </button>
-              <button
-                type="button"
-                onClick={() => commit("yes")}
-                className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground"
-              >
-                {top.yesLabel}
-              </button>
-            </div>
-            <span className="text-xs text-muted-foreground">{deckCards.length} left</span>
-          </div>
+                <div className="flex items-center justify-between">
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => commit("no")}
+                      className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      {top.noLabel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => commit("remind_later")}
+                      className="rounded-md border border-border px-3 py-1.5 text-sm text-amber-600 transition-colors hover:bg-amber-500/10 dark:text-amber-400"
+                    >
+                      Remind later
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => commit("defer")}
+                      className="rounded-md border border-border px-3 py-1.5 text-sm text-blue-600 transition-colors hover:bg-blue-500/10 dark:text-blue-400"
+                    >
+                      Skip
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => commit("yes")}
+                      className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground"
+                    >
+                      {top.yesLabel}
+                    </button>
+                  </div>
+                  <span className="text-xs text-muted-foreground">{deckCards.length} left</span>
+                </div>
 
-          <p className="text-xs text-muted-foreground">
-            Swipe or click right to confirm · swipe or right-click to dismiss · swipe up to snooze ·
-            swipe down to defer · ← → ↑ ↓
-          </p>
-        </>
-      )}
+                <p className="text-xs text-muted-foreground">
+                  Swipe or click right to confirm · swipe or right-click to dismiss · swipe up to snooze ·
+                  swipe down to skip · ← → ↑ ↓
+                </p>
+              </>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
