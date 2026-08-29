@@ -257,3 +257,17 @@ export interface Account {
   createdAt: string;
   updatedAt: string;
 }
+
+/** What the public /clubs page is allowed to receive. No phone, no personal
+ *  email, no club email — see the privacy incident this fixes. */
+export interface SafeClub {
+  id: string;
+  clubName: string;
+  advisor1: string;
+  advisor2?: string | null;
+  presidentName: string;
+  socialHandle?: string | null;
+  meetingSchedule: string;
+  meetingLocation: string;
+  schoolYear: string;
+}

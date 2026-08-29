@@ -15,7 +15,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubReviewStatus, ClubSubmission,
   GradeLevel, HoursEntry, HoursRequest, Leaderboard, MessageChannel, Opportunity, OpportunityStatus,
-  OpportunityWithCounts, PaperworkItem, PaperworkState, ResolvedSignup, Role, SignupState,
+  OpportunityWithCounts, PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub, SignupState,
   StudentSummary, TaskStage, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
@@ -101,6 +101,15 @@ interface ClubRow {
   review_status: ClubReviewStatus | null; reviewed_by: string | null; reviewed_at: string | null;
 }
 
+// Only the columns the public /clubs page is allowed to see — selected
+// explicitly in the query below, so president_phone/president_email/
+// club_email never leave Postgres for that code path in the first place.
+interface SafeClubRow {
+  id: string; club_name: string; advisor1: string; advisor2: string | null;
+  president_name: string; social_handle: string | null;
+  meeting_schedule: string; meeting_location: string; school_year: string;
+}
+
 interface AnnouncementRow {
   id: string; body: string; active_until: string | null;
   created_by: string; created_at: string;
@@ -172,6 +181,18 @@ function clubFromRow(r: ClubRow): ClubSubmission {
     createdAt: r.created_at,
     reviewStatus: r.review_status ?? "pending",
     reviewedBy: r.reviewed_by, reviewedAt: r.reviewed_at,
+  };
+}
+
+// Explicit allowlist, field by field — never spread a ClubRow/ClubSubmission
+// and delete keys, so a future column added to club_submissions doesn't leak
+// onto the public /clubs page by default.
+function safeClubFromRow(r: SafeClubRow): SafeClub {
+  return {
+    id: r.id, clubName: r.club_name, advisor1: r.advisor1, advisor2: r.advisor2,
+    presidentName: r.president_name, socialHandle: r.social_handle,
+    meetingSchedule: r.meeting_schedule, meetingLocation: r.meeting_location,
+    schoolYear: r.school_year,
   };
 }
 
@@ -608,7 +629,18 @@ export const supabaseDb: DataAPI = {
       meeting_location: input.meetingLocation, submitted_by: input.submittedBy,
       school_year: input.schoolYear, review_status: "pending",
     }).select().single();
-    if (error) throw new Error(`club_submissions insert failed: ${error.message}`);
+    if (error) {
+      // Unique violation (23505) = the club_submissions_school_year_club_name
+      // index (migration 0006) already has a row for this school_year +
+      // lower(club_name) — the real guard behind the JS-level "did you mean
+      // to update?" check in actions.ts, which only reads-then-checks and
+      // can't by itself stop two concurrent submissions of the same new club
+      // from both passing.
+      if (error.code === "23505") {
+        throw new Error(`"${input.clubName}" has already been filed for ${input.schoolYear}.`);
+      }
+      throw new Error(`club_submissions insert failed: ${error.message}`);
+    }
     const c = clubFromRow(data as ClubRow);
     await logAudit(sb, input.submittedBy, "club.submit", "club", c.id, `Club form filed: ${c.clubName}`);
     return c;
@@ -619,6 +651,16 @@ export const supabaseDb: DataAPI = {
     const { data, error } = await sb.from("club_submissions").select("*").order("club_name", { ascending: true });
     if (error) throw new Error(`club_submissions list failed: ${error.message}`);
     return (data ?? []).map((r) => clubFromRow(r as ClubRow));
+  },
+
+  async listClubsPublic() {
+    const sb = client();
+    const { data, error } = await sb
+      .from("club_submissions")
+      .select("id, club_name, advisor1, advisor2, president_name, social_handle, meeting_schedule, meeting_location, school_year")
+      .order("club_name", { ascending: true });
+    if (error) throw new Error(`club_submissions public list failed: ${error.message}`);
+    return (data ?? []).map((r) => safeClubFromRow(r as SafeClubRow));
   },
 
   async listAnnouncements(opts) {

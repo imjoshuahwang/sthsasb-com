@@ -1,25 +1,12 @@
-import type { ClubSubmission } from "@/lib/types";
+import type { SafeClub } from "@/lib/types";
 
-/**
- * A club re-files every year, and a "duplicate" filing is allowed — it's
- * treated as an update. Collapse to one row per club name (case-insensitive)
- * for the given school year, keeping the most recently submitted row.
- */
-function latestPerClub(clubs: ClubSubmission[], schoolYear: string): ClubSubmission[] {
-  const latest = new Map<string, ClubSubmission>();
-  for (const club of clubs) {
-    if (club.schoolYear !== schoolYear) continue;
-    const key = club.clubName.trim().toLowerCase();
-    const current = latest.get(key);
-    if (!current || new Date(club.createdAt).getTime() > new Date(current.createdAt).getTime()) {
-      latest.set(key, club);
-    }
-  }
-  return [...latest.values()].sort((a, b) => a.clubName.localeCompare(b.clubName));
-}
-
-export function ClubsTable({ clubs, schoolYear }: { clubs: ClubSubmission[]; schoolYear: string }) {
-  const rows = latestPerClub(clubs, schoolYear);
+export function ClubsTable({ clubs, schoolYear }: { clubs: SafeClub[]; schoolYear: string }) {
+  // db.listClubsPublic() already returns the privacy-safe projection (no
+  // phone, no personal or club email — see src/lib/types.ts SafeClub); this
+  // component only filters to the school year it's rendering and sorts.
+  const rows = clubs
+    .filter((club) => club.schoolYear === schoolYear)
+    .sort((a, b) => a.clubName.localeCompare(b.clubName));
 
   if (rows.length === 0) {
     return (

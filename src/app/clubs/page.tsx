@@ -18,12 +18,12 @@ const PAPER_PACKET = [
 ];
 
 export default async function ClubsPage() {
-  const clubs = await db.listClubForms();
+  const clubs = await db.listClubsPublic();
 
   return (
     <Container className="flex flex-col gap-6 py-8">
       <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-        Club information — {CLUB_SCHOOL_YEAR}
+        Club Information 26-27
       </h1>
 
       {/* District audit rules require the signed paper packet regardless of
@@ -40,15 +40,15 @@ export default async function ClubsPage() {
         </ul>
       </div>
 
-      <div>
-        <Button size="lg" nativeButton={false} render={<Link href="/clubs/form" />}>
-          File your club&apos;s information
-        </Button>
-      </div>
-
       <div className="flex flex-col gap-3">
         <h2 className="text-sm font-medium text-foreground">Filed</h2>
         <ClubsTable clubs={clubs} schoolYear={CLUB_SCHOOL_YEAR} />
+      </div>
+
+      <div>
+        <Button size="sm" nativeButton={false} render={<Link href="/clubs/form" />}>
+          File your club&apos;s information
+        </Button>
       </div>
     </Container>
   );

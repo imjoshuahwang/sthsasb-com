@@ -4,10 +4,11 @@
 import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
   HoursEntry, HoursRequest, Opportunity, OpportunityWithCounts, PaperworkItem, ResolvedSignup,
-  Signup, Leaderboard, StudentSummary, TriageCard,
+  SafeClub, Signup, Leaderboard, StudentSummary, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
 import { buildLeaderboard, buildTriageCards } from "./derive";
+import { SEED_CLUBS } from "./seed/clubs";
 import { randomBytes, scryptSync } from "crypto";
 
 // Sync scrypt, matching password.ts's format exactly — used only to seed the
@@ -176,30 +177,19 @@ function seed(): Store {
     });
   }
 
-  // The 12 clean 26-27 club submissions (real rows, Aug 2026 timestamps —
-  // the block of the CSV whose submitter column checks out).
-  const clubs: [string, string, string, string, string, string][] = [
-    ["Hands-on Healthcare", "Mr. Ryan", "Madison Matsui & Riya Mohari", "hohc.sths@gmail.com", "Every other Wednesday @ lunch", "Room 413"],
-    ["HSAFP", "Sara Bourbour", "Sieun Kwon", "kwonsieun9470@students.esuhsd.org", "Thursday Lunch", "Room 402"],
-    ["Reading Club", "Christine Szelong", "Manuel Searcy", "", "Every Thursday during lunch", "Room 401"],
-    ["EconVenture", "Mr. Niazmand", "Siyan Mu", "musiyan1351@students.esuhsd.org", "Tue or Wed at lunch", "Room 505 / Room 201"],
-    ["Model United Nations", "Bryan Phipps", "Siyan Mu", "sg@scvmun.com", "Wed 3-5pm, Thu lunch", "Rooms 217/218"],
-    ["History Club", "Bryan Phipps", "Siyan Mu", "", "Every second Monday after 7th", "Room 217"],
-    ["STHS Book Club", "Benjamin Chang", "Isabella Wong", "", "Every Tuesday during lunch", "Library"],
-    ["Biocritters", "Brendan O'Connor", "Amaris Balandra", "biocrittersst@gmail.com", "Every other Wednesday at lunch", "Room 525"],
-    ["Arts N Crafts", "Autumn Juhl", "Kayla Nguyen, Sunny Liu", "artclubsths@gmail.com", "Every other Thursday at lunch", "Room 105"],
-    ["Saintly Magazine", "Brendan O'Connor", "Kayla Nguyen", "thesaintlymagazine@gmail.com", "Tuesdays at first break; monthly", "Room 302"],
-    ["Women Empowerment Club", "Jayson Chang", "Ajooni Mendenhall", "sthsweclub@gmail.com", "Every other Friday at lunch", "Room 201"],
-    ["Aerospace and Rocketry Club", "Ms. Krempasky", "Arav Kumar", "arav13579kumar@gmail.com", "Wednesdays 3:00-3:30", "Room 503"],
-  ];
-  clubs.forEach(([clubName, advisor1, presidentName, clubEmail, meetingSchedule, meetingLocation], i) => {
-    const pending = i >= clubs.length - 3;
+  // The real 26-27 club roster (46 rows from the district's Google Form —
+  // see seed/clubs.ts for sourcing and why presidentPhone/presidentEmail are
+  // placeholders rather than the real personal numbers/emails from the
+  // sheet). Last few are left "pending" so the triage deck's club-review
+  // card has something to show on a fresh dev server.
+  SEED_CLUBS.forEach((c, i) => {
+    const pending = i >= SEED_CLUBS.length - 3;
     s.clubs.push({
-      id: id(s, "cl"), clubName, advisor1, presidentName, clubEmail,
-      presidentPhone: "on file", presidentEmail: "on file",
-      socialHandle: null, meetingSchedule, meetingLocation,
-      submittedBy: "seed@sthsasb.com", schoolYear: "2026-27",
-      createdAt: "2026-08-20T12:00:00Z", advisor2: null,
+      id: id(s, "cl"), clubName: c.clubName, advisor1: c.advisor1, advisor2: c.advisor2,
+      presidentName: c.presidentName, presidentPhone: "on file", presidentEmail: "on file",
+      clubEmail: c.clubEmail, socialHandle: c.socialHandle,
+      meetingSchedule: c.meetingSchedule, meetingLocation: c.meetingLocation,
+      submittedBy: c.submittedBy, schoolYear: "2026-27", createdAt: c.createdAt,
       reviewStatus: pending ? "pending" : "approved",
       reviewedBy: pending ? null : ADMIN,
       reviewedAt: pending ? null : "2026-08-21T12:00:00Z",
@@ -479,6 +469,21 @@ export const mockDb: DataAPI = {
 
   async submitClubForm(input) {
     const s = store();
+    // Same discipline as signUp above: check-then-write with no `await`
+    // between them. actions.ts already does a read-then-write duplicate
+    // check of its own (for the friendly "did you mean to update?" prompt),
+    // but that check and this write happen in two separate calls with an
+    // awaited round-trip in between — exactly the window where two
+    // concurrent submissions of the same new club could both pass. This
+    // synchronous re-check right before the write is the real guard.
+    const dupe = s.clubs.some(
+      (c) =>
+        c.schoolYear === input.schoolYear &&
+        c.clubName.trim().toLowerCase() === input.clubName.trim().toLowerCase(),
+    );
+    if (dupe) {
+      throw new Error(`"${input.clubName}" has already been filed for ${input.schoolYear}.`);
+    }
     const c: ClubSubmission = {
       ...input, id: id(s, "cl"), createdAt: new Date().toISOString(),
       reviewStatus: "pending", reviewedBy: null, reviewedAt: null,
@@ -490,6 +495,25 @@ export const mockDb: DataAPI = {
   async listClubForms() {
     const s = store();
     return [...s.clubs].sort((a, b) => a.clubName.localeCompare(b.clubName));
+  },
+  async listClubsPublic(): Promise<SafeClub[]> {
+    const s = store();
+    // Explicit allowlist, field by field — never spread ClubSubmission, so a
+    // future field added there (another presidentSomething, say) doesn't
+    // leak onto the public page by default.
+    return [...s.clubs]
+      .sort((a, b) => a.clubName.localeCompare(b.clubName))
+      .map((c) => ({
+        id: c.id,
+        clubName: c.clubName,
+        advisor1: c.advisor1,
+        advisor2: c.advisor2 ?? null,
+        presidentName: c.presidentName,
+        socialHandle: c.socialHandle ?? null,
+        meetingSchedule: c.meetingSchedule,
+        meetingLocation: c.meetingLocation,
+        schoolYear: c.schoolYear,
+      }));
   },
 
   async listAnnouncements(opts) {
