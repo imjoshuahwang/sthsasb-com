@@ -3,7 +3,7 @@
 
 import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
-  HoursEntry, Opportunity, OpportunityWithCounts, PaperworkItem, ResolvedSignup,
+  HoursEntry, HoursRequest, Opportunity, OpportunityWithCounts, PaperworkItem, ResolvedSignup,
   Signup, Leaderboard, StudentSummary, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
@@ -25,6 +25,7 @@ interface Store {
   opportunities: Opportunity[];
   signups: Signup[];
   hours: HoursEntry[];
+  hoursRequests: HoursRequest[];
   clubs: ClubSubmission[];
   audit: AuditEvent[];
   tasks: AsbTask[];
@@ -48,7 +49,7 @@ const ADMIN = "phamm@esuhsd.org";
 function seed(): Store {
   const s: Store = {
     accounts: new Map(),
-    opportunities: [], signups: [], hours: [], clubs: [], audit: [],
+    opportunities: [], signups: [], hours: [], hoursRequests: [], clubs: [], audit: [],
     tasks: [], messages: [], paperwork: [],
     announcements: [], grades: new Map(), triageDecisions: new Map(), seq: 1000,
   };
@@ -436,6 +437,46 @@ export const mockDb: DataAPI = {
     return buildLeaderboard(await mockDb.listStudents());
   },
 
+  async createHoursRequest({ studentEmail, studentName, hours, justification, voucherNote }) {
+    const s = store();
+    const req: HoursRequest = {
+      id: id(s, "hq"), studentEmail, studentName, hours, justification,
+      voucherNote: voucherNote ?? null, status: "pending",
+      createdAt: new Date().toISOString(), resolvedAt: null, resolvedBy: null,
+    };
+    s.hoursRequests.push(req);
+    log(s, studentEmail, "hours_request.create", "hours_request", req.id,
+      `${studentName} requested ${hours}h — ${justification}`);
+    return req;
+  },
+  async listHoursRequests(opts) {
+    const s = store();
+    return s.hoursRequests
+      .filter((r) => !opts?.status || r.status === opts.status)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+  async resolveHoursRequest({ requestId, decision, actor }) {
+    const s = store();
+    // Synchronous claim, matching signUp's discipline: read-check-write with
+    // no `await` in between, so a double-resolve (two admins racing the same
+    // triage card) can't both pass the pending check and double-grant hours.
+    const req = s.hoursRequests.find((r) => r.id === requestId);
+    if (!req) throw new Error("Hours request not found.");
+    if (req.status !== "pending") return; // already resolved — no-op
+    req.status = decision;
+    req.resolvedAt = new Date().toISOString();
+    req.resolvedBy = actor;
+    if (decision === "approved") {
+      await mockDb.adjustHours({
+        studentEmail: req.studentEmail, studentName: req.studentName,
+        hours: req.hours, note: req.justification, actor,
+      });
+    }
+    log(s, actor, decision === "approved" ? "hours_request.approve" : "hours_request.deny",
+      "hours_request", req.id,
+      `${decision === "approved" ? "Approved" : "Denied"} ${req.hours}h request from ${req.studentName}${req.voucherNote ? ` (voucher: ${req.voucherNote})` : ""}`);
+  },
+
   async submitClubForm(input) {
     const s = store();
     const c: ClubSubmission = {
@@ -482,7 +523,7 @@ export const mockDb: DataAPI = {
       s.opportunities.map((o) => [o.id, resolve(s, o.id)] as const),
     );
     const { classStandings } = await mockDb.leaderboard();
-    return buildTriageCards({
+    const cards = buildTriageCards({
       now: Date.now(),
       opportunities: s.opportunities,
       signupsByOpportunity,
@@ -490,11 +531,38 @@ export const mockDb: DataAPI = {
       decidedCardIds: new Set(s.triageDecisions.keys()),
       standings: classStandings,
     });
+    // Hours requests aren't part of derive.ts's buildTriageCards (that stays
+    // opportunity/club shaped) — built here and prepended, since like
+    // attendance they directly award hours and should be cleared first.
+    const pendingRequests = s.hoursRequests
+      .filter((r) => r.status === "pending")
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const requestCards: TriageCard[] = pendingRequests.map((r) => ({
+      id: `hoursreq:${r.id}`,
+      kind: "hours_request",
+      question: `${r.studentName} requests +${r.hours}h — ${r.justification}`,
+      context: r.voucherNote ? `Voucher: ${r.voucherNote}` : "No voucher note provided.",
+      meta: `+${r.hours}h`,
+      yesLabel: "Approve",
+      noLabel: "Deny",
+    }));
+    return [...requestCards, ...cards];
   },
 
   async resolveTriageCard({ cardId, decision, actor }) {
     const s = store();
     const yes = decision === "yes";
+
+    if (cardId.startsWith("hoursreq:")) {
+      const requestId = cardId.slice("hoursreq:".length);
+      const req = s.hoursRequests.find((r) => r.id === requestId);
+      if (!req || req.status !== "pending") return { ok: false, message: "That request is gone." };
+      await mockDb.resolveHoursRequest({ requestId, decision: yes ? "approved" : "denied", actor });
+      return {
+        ok: true,
+        message: yes ? `+${req.hours}h approved for ${req.studentName}` : `Denied request from ${req.studentName}`,
+      };
+    }
 
     if (cardId.startsWith("att:")) {
       const signupId = cardId.slice(4);

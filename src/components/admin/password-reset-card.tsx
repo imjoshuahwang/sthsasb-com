@@ -7,14 +7,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { resetPasswordAction } from "@/app/admin/hours/actions";
 
-export function PasswordResetCard() {
-  const [email, setEmail] = useState("");
+/** Scoped to one student — lives on their detail page now (moved off the
+ *  hours sheet, which had a free-text email field for no reason). Admin-only;
+ *  callers gate rendering on session.isAdmin since resetPasswordAction does
+ *  too and a staff member would only see a control that always errors. */
+export function PasswordResetCard({ email }: { email: string }) {
   const [password, setPassword] = useState("");
   const [pending, startTransition] = useTransition();
 
   function submit() {
-    if (!email.trim() || password.length < 8) {
-      toast.error("Enter an email and a password of at least 8 characters.");
+    if (password.length < 8) {
+      toast.error("Enter a password of at least 8 characters.");
       return;
     }
     startTransition(async () => {
@@ -24,7 +27,6 @@ export function PasswordResetCard() {
         return;
       }
       toast.success(`Password reset for ${email}`);
-      setEmail("");
       setPassword("");
     });
   }
@@ -32,24 +34,13 @@ export function PasswordResetCard() {
   return (
     <div className="flex flex-col gap-3 rounded-xl bg-muted/20 p-4 ring-1 ring-foreground/10">
       <div>
-        <h3 className="text-sm font-medium text-foreground">Reset a student&apos;s password</h3>
+        <h3 className="text-sm font-medium text-foreground">Reset password</h3>
         <p className="text-xs text-muted-foreground">
           For a locked-out student — there&apos;s no self-serve reset yet. Set a new
-          password and relay it to them directly; they&apos;ll need to sign in again.
+          password and relay it to {email} directly; they&apos;ll need to sign in again.
         </p>
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="reset-email" className="text-xs">Email</Label>
-          <Input
-            id="reset-email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="atran12@students.esuhsd.org"
-            className="h-8 w-64"
-          />
-        </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="reset-password" className="text-xs">New password</Label>
           <Input

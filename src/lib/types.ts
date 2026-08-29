@@ -153,7 +153,7 @@ export interface Announcement {
   createdAt: string;
 }
 
-export type TriageKind = "attendance" | "staffing" | "club_review";
+export type TriageKind = "attendance" | "staffing" | "club_review" | "hours_request";
 
 /**
  * One decision card in the Gatsby triage deck. `id` is deterministic — it
@@ -168,6 +168,24 @@ export interface TriageCard {
   meta: string | null; // consequence of Yes, e.g. "+4h"
   yesLabel: string;
   noLabel: string;
+}
+
+/**
+ * A student's self-reported ask for hours ASB didn't track directly (e.g. an
+ * off-roster volunteer shift). Sits in the triage deck until an admin/staff
+ * member approves (grants the hours via adjustHours) or denies it.
+ */
+export interface HoursRequest {
+  id: string;
+  studentEmail: string;
+  studentName: string;
+  hours: number;
+  justification: string;
+  voucherNote?: string | null; // optional supporting note/reference, e.g. "signed slip with Ms. X"
+  status: "pending" | "approved" | "denied";
+  createdAt: string;
+  resolvedAt?: string | null;
+  resolvedBy?: string | null;
 }
 
 export type TaskStage = "backlog" | "in_progress" | "review" | "completed";

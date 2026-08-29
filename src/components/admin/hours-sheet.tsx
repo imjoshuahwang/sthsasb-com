@@ -15,18 +15,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { GRADE_LABELS, GRADE_LEVELS, type GradeLevel, type HoursEntry } from "@/lib/types";
+import { type GradeLevel, type HoursEntry } from "@/lib/types";
 import { adjustHoursAction } from "@/app/admin/hours/actions";
-import { setStudentGradeAction } from "@/app/admin/actions";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
+import { GradePicker } from "@/components/admin/grade-picker";
 import { cn } from "@/lib/utils";
 
 type StudentRow = {
@@ -38,9 +31,6 @@ type StudentRow = {
   total: number;
   entries: HoursEntry[];
 };
-
-// A Select can't hold a null value, so "no grade on file" needs a token.
-const NO_GRADE = "none";
 
 const SOURCE_LABEL: Record<HoursEntry["source"], string> = {
   attendance: "Attendance",
@@ -157,7 +147,7 @@ function StudentRows({
         <TableCell className="text-muted-foreground">{student.email}</TableCell>
         <TableCell onClick={(e) => e.stopPropagation()}>
           {student.isStudent ? (
-            <GradePicker student={student} />
+            <GradePicker email={student.email} name={student.name} gradeLevel={student.gradeLevel} />
           ) : (
             <span className="text-xs text-muted-foreground">Staff</span>
           )}
@@ -225,44 +215,5 @@ function StudentRows({
         </TableRow>
       )}
     </>
-  );
-}
-
-/** The only place a student's grade level is set. Class standings read it. */
-function GradePicker({ student }: { student: StudentRow }) {
-  const [pending, startTransition] = useTransition();
-
-  function change(value: string) {
-    const gradeLevel = value === NO_GRADE ? null : (Number(value) as GradeLevel);
-    startTransition(async () => {
-      const result = await setStudentGradeAction({
-        email: student.email,
-        name: student.name,
-        gradeLevel,
-      });
-      if (!result.ok) toast.error(result.error);
-    });
-  }
-
-  return (
-    <Select
-      value={student.gradeLevel ? String(student.gradeLevel) : NO_GRADE}
-      onValueChange={(v) => change((v as string) ?? NO_GRADE)}
-      disabled={pending}
-    >
-      <SelectTrigger size="sm" className="h-7 w-32">
-        <SelectValue>
-          {student.gradeLevel ? GRADE_LABELS[student.gradeLevel] : "No grade"}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={NO_GRADE}>No grade</SelectItem>
-        {GRADE_LEVELS.map((g) => (
-          <SelectItem key={g} value={String(g)}>
-            {GRADE_LABELS[g]}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }
