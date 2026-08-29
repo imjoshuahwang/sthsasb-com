@@ -19,7 +19,7 @@ export default async function LoginPage(props: PageProps<"/login">) {
   if (session) redirect(resolveRedirect(next, session.role));
 
   return (
-    <Container className="flex min-h-[calc(100vh-56px)] items-center justify-center py-16">
+    <Container className="flex flex-1 items-center justify-center py-16">
       <Card className="w-full max-w-sm">
         <CardHeader className="items-center gap-1 text-center">
           <span className="text-lg font-semibold tracking-tight text-foreground">sthsasb</span>
