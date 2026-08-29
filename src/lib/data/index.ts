@@ -5,8 +5,8 @@
 import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
   HoursEntry, HoursRequest, Leaderboard, MessageChannel, Opportunity, OpportunityWithCounts,
-  PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub, Signup, StudentSummary, TaskStage,
-  TriageCard,
+  PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub, Signup, StudentProfile,
+  StudentSummary, TaskStage, TriageCard, TriageDecision,
 } from "../types";
 import { mockDb } from "./mock";
 import { supabaseDb } from "./supabase";
@@ -50,6 +50,15 @@ export interface DataAPI {
   setStudentGrade(input: {
     email: string; name: string; gradeLevel: GradeLevel | null; actor: string;
   }): Promise<void>;
+  /** The full registration-time profile (grade, student ID, ASB period,
+   *  officer seat). Upsert — registration is the normal caller, but an admin
+   *  correcting a typo'd student ID goes through the same method. */
+  getStudentProfile(email: string): Promise<StudentProfile | null>;
+  setStudentProfile(input: {
+    email: string; name: string; gradeLevel: GradeLevel | null; studentId: string | null;
+    asbPeriod: string | null; officerScope: StudentProfile["officerScope"];
+    officerRole: StudentProfile["officerRole"]; actor: string;
+  }): Promise<void>;
   adjustHours(input: {
     studentEmail: string; studentName: string; hours: number; note?: string; actor: string;
     source?: HoursEntry["source"];
@@ -89,7 +98,7 @@ export interface DataAPI {
   /** The Gatsby triage deck: every decision waiting on an adult, newest need first. */
   listTriageCards(): Promise<TriageCard[]>;
   resolveTriageCard(input: {
-    cardId: string; decision: "yes" | "no"; actor: string;
+    cardId: string; decision: TriageDecision; actor: string;
   }): Promise<{ ok: boolean; message: string }>;
 
   listAudit(limit?: number): Promise<AuditEvent[]>;

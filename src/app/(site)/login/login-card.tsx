@@ -8,8 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { CardTitle } from "@/components/ui/card";
 import { register, signIn, type AuthActionState } from "./actions";
+import { RegisterWizard } from "./register-wizard";
 
-function useErrorToast(state: AuthActionState) {
+export function useErrorToast(state: AuthActionState) {
   useEffect(() => {
     if (state?.error) toast.error(state.error);
   }, [state]);
@@ -37,9 +38,8 @@ function SignInForm({ next }: { next: string }) {
   );
 }
 
-function RegisterForm({ next }: { next: string }) {
+function StaffRegisterForm({ next, onBack }: { next: string; onBack: () => void }) {
   const [state, action, pending] = useActionState(register, undefined);
-  const [showStaff, setShowStaff] = useState(false);
   useErrorToast(state);
 
   return (
@@ -51,31 +51,36 @@ function RegisterForm({ next }: { next: string }) {
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="register-email">School email</Label>
-        <Input id="register-email" name="email" type="email" required placeholder="atran12@students.esuhsd.org" />
+        <Input id="register-email" name="email" type="email" required placeholder="you@esuhsd.org" />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="register-password">Password</Label>
         <Input id="register-password" name="password" type="password" required minLength={8} maxLength={128} />
       </div>
-      {showStaff ? (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="register-invite">Staff invite code</Label>
-          <Input id="register-invite" name="inviteCode" type="password" placeholder="Invite code" />
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setShowStaff(true)}
-          className="self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
-        >
-          Staff?
-        </button>
-      )}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="register-invite">Staff invite code</Label>
+        <Input id="register-invite" name="inviteCode" type="password" placeholder="Invite code" />
+      </div>
       <Button type="submit" disabled={pending} className="mt-1">
         {pending ? "Creating account…" : "Create account"}
       </Button>
+      <button
+        type="button"
+        onClick={onBack}
+        className="self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
+      >
+        Student?
+      </button>
     </form>
   );
+}
+
+function RegisterForm({ next }: { next: string }) {
+  const [showStaff, setShowStaff] = useState(false);
+
+  return showStaff
+    ? <StaffRegisterForm next={next} onBack={() => setShowStaff(false)} />
+    : <RegisterWizard next={next} onStaffClick={() => setShowStaff(true)} />;
 }
 
 export function LoginCard({ next }: { next: string }) {

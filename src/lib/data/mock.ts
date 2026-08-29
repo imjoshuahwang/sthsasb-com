@@ -4,7 +4,7 @@
 import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
   HoursEntry, HoursRequest, Opportunity, OpportunityWithCounts, PaperworkItem, ResolvedSignup,
-  SafeClub, Signup, Leaderboard, StudentSummary, TriageCard,
+  SafeClub, Signup, Leaderboard, StudentProfile, StudentSummary, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
 import { buildLeaderboard, buildTriageCards } from "./derive";
@@ -33,10 +33,16 @@ interface Store {
   messages: AsbMessage[];
   paperwork: PaperworkItem[];
   announcements: Announcement[];
-  /** email -> grade level. The only place a student's year is stored. */
-  grades: Map<string, GradeLevel>;
+  /** email -> registration-time profile (grade, student ID, ASB period,
+   *  officer seat). The only place any of that is stored. */
+  studentProfiles: Map<string, StudentProfile>;
   /** Triage card id -> the decision already taken, so it never re-asks. */
   triageDecisions: Map<string, "yes" | "no">;
+  /** Triage card id -> ISO timestamp it resurfaces at, set by the deck's
+   *  "remind me later" gesture. Same deterministic-id trick as
+   *  triageDecisions: once `until` passes, listTriageCards stops filtering
+   *  it and the card (re-derived from live state, same id) reappears. */
+  triageSnoozedUntil: Map<string, string>;
   seq: number;
 }
 
@@ -45,24 +51,25 @@ function id(s: Store, prefix: string) {
   return `${prefix}_${s.seq.toString(36).padStart(4, "0")}`;
 }
 
-const ADMIN = "phamm@esuhsd.org";
+const ADMIN = "phamma@esuhsd.org";
 
 function seed(): Store {
   const s: Store = {
     accounts: new Map(),
     opportunities: [], signups: [], hours: [], hoursRequests: [], clubs: [], audit: [],
     tasks: [], messages: [], paperwork: [],
-    announcements: [], grades: new Map(), triageDecisions: new Map(), seq: 1000,
+    announcements: [], studentProfiles: new Map(), triageDecisions: new Map(),
+    triageSnoozedUntil: new Map(), seq: 1000,
   };
   // Dev-only: seed the two admin emails with a known password so localhost
   // needs zero setup. Mock backend only — never happens against Supabase.
-  const devAdminEmails = (process.env.ADMIN_EMAILS ?? "phamm@esuhsd.org,imjoshuahwang@gmail.com")
+  const devAdminEmails = (process.env.ADMIN_EMAILS ?? "phamma@esuhsd.org,imjoshuahwang@gmail.com")
     .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
   const devHash = seedPasswordHash("asb-dev");
   for (const email of devAdminEmails) {
     const now = "2026-08-20T09:00:00Z";
     s.accounts.set(email, {
-      email, name: email === "phamm@esuhsd.org" ? "Mr. Pham" : "Josh Hwang",
+      email, name: email === "phamma@esuhsd.org" ? "Mr. Pham" : "Josh Hwang",
       passwordHash: devHash, role: "admin", createdAt: now, updatedAt: now,
     });
   }
@@ -137,7 +144,13 @@ function seed(): Store {
     ["gsingh22@students.esuhsd.org", "Gia Singh", 9],
     ["hchavez33@students.esuhsd.org", "Hugo Chavez-Reyes", null],
   ];
-  for (const [email, , grade] of roster) if (grade) s.grades.set(email, grade);
+  for (const [email, , grade] of roster) {
+    if (!grade) continue;
+    s.studentProfiles.set(email, {
+      email, gradeLevel: grade, studentId: null, asbPeriod: null,
+      officerScope: "none", officerRole: null,
+    });
+  }
   // Fill the football game (6 confirmed + 2 waitlist) to demo capacity.
   roster.forEach(([email, name], i) => {
     s.signups.push({
@@ -390,22 +403,54 @@ export const mockDb: DataAPI = {
 
   async listStudents(): Promise<StudentSummary[]> {
     const s = store();
+    // A freshly registered student with no signups or hours yet still has a
+    // profile — without this they'd be invisible to Mr. Pham until their
+    // first shift, even though registration just collected their student ID
+    // and officer seat.
     const known = new Map<string, string>();
+    for (const email of s.studentProfiles.keys()) known.set(email, s.accounts.get(email)?.name ?? email);
     for (const su of s.signups) known.set(su.studentEmail, su.studentName);
     for (const h of s.hours) known.set(h.studentEmail, h.studentName);
     return [...known.entries()]
-      .map(([email, name]) => ({
-        email, name,
-        totalHours: s.hours.filter((h) => h.studentEmail === email).reduce((t, h) => t + h.hours, 0),
-        gradeLevel: s.grades.get(email) ?? null,
-      }))
+      .map(([email, name]) => {
+        const profile = s.studentProfiles.get(email);
+        return {
+          email, name,
+          totalHours: s.hours.filter((h) => h.studentEmail === email).reduce((t, h) => t + h.hours, 0),
+          gradeLevel: profile?.gradeLevel ?? null,
+          studentId: profile?.studentId ?? null,
+          asbPeriod: profile?.asbPeriod ?? null,
+          officerScope: profile?.officerScope ?? "none",
+          officerRole: profile?.officerRole ?? null,
+        };
+      })
       .sort((a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name));
+  },
+  async getStudentProfile(email) {
+    return store().studentProfiles.get(email.trim().toLowerCase()) ?? null;
+  },
+  async setStudentProfile({ email, name, gradeLevel, studentId, asbPeriod, officerScope, officerRole, actor }) {
+    const s = store();
+    const normalized = email.trim().toLowerCase();
+    const profile: StudentProfile = {
+      email: normalized, gradeLevel, studentId, asbPeriod, officerScope,
+      officerRole: officerScope === "none" ? null : officerRole,
+    };
+    s.studentProfiles.set(normalized, profile);
+    const officerNote = profile.officerScope === "none" ? "" : ` · ${profile.officerScope === "class" ? "class" : "exec board"} ${profile.officerRole}`;
+    log(s, actor, "student.profile", "student", normalized,
+      `${name}: grade ${gradeLevel ?? "—"}, ID ${studentId ?? "—"}, ${asbPeriod ?? "no period on file"}${officerNote}`);
   },
   async setStudentGrade({ email, name, gradeLevel, actor }) {
     const s = store();
-    if (gradeLevel === null) s.grades.delete(email);
-    else s.grades.set(email, gradeLevel);
-    log(s, actor, "student.grade", "student", email,
+    const normalized = email.trim().toLowerCase();
+    const existing = s.studentProfiles.get(normalized);
+    s.studentProfiles.set(normalized, {
+      email: normalized, gradeLevel,
+      studentId: existing?.studentId ?? null, asbPeriod: existing?.asbPeriod ?? null,
+      officerScope: existing?.officerScope ?? "none", officerRole: existing?.officerRole ?? null,
+    });
+    log(s, actor, "student.grade", "student", normalized,
       `${name}: ${gradeLevel ? `grade ${gradeLevel}` : "grade cleared"}`);
   },
   async getHours(studentEmail) {
@@ -590,11 +635,30 @@ export const mockDb: DataAPI = {
       yesLabel: "Approve",
       noLabel: "Deny",
     }));
-    return [...requestCards, ...cards];
+    const now = Date.now();
+    return [...requestCards, ...cards].filter((c) => {
+      const until = s.triageSnoozedUntil.get(c.id);
+      return !until || new Date(until).getTime() <= now;
+    });
   },
 
   async resolveTriageCard({ cardId, decision, actor }) {
     const s = store();
+
+    // Generic across every card kind — snoozes the card without touching
+    // whatever it's asking about, so it just resurfaces later re-derived
+    // from live state (same deterministic id) instead of being decided.
+    if (decision === "remind_later") {
+      const until = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      s.triageSnoozedUntil.set(cardId, until);
+      log(s, actor, "triage.snooze", "triage_card", cardId, `Snoozed until ${until}`);
+      return { ok: true, message: "Reminding you tomorrow" };
+    }
+    // A fresh decision on a card that was previously snoozed should clear
+    // the snooze — otherwise a stale entry lingers in the map forever
+    // (harmless, since listTriageCards only reads it for still-live ids, but
+    // needless growth for a card that's now actually resolved).
+    s.triageSnoozedUntil.delete(cardId);
     const yes = decision === "yes";
 
     if (cardId.startsWith("hoursreq:")) {

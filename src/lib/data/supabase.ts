@@ -14,9 +14,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubReviewStatus, ClubSubmission,
-  GradeLevel, HoursEntry, HoursRequest, Leaderboard, MessageChannel, Opportunity, OpportunityStatus,
-  OpportunityWithCounts, PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub, SignupState,
-  StudentSummary, TaskStage, TriageCard,
+  HoursEntry, HoursRequest, Leaderboard, MessageChannel, OfficerRole, OfficerScope,
+  Opportunity, OpportunityStatus, OpportunityWithCounts, PaperworkItem, PaperworkState,
+  ResolvedSignup, Role, SafeClub, SignupState, StudentSummary, TaskStage, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
 import { buildLeaderboard, buildTriageCards } from "./derive";
@@ -49,6 +49,11 @@ function client(): SupabaseClient {
 interface AccountRow {
   email: string; name: string; password_hash: string; role: Role | null;
   created_at: string; updated_at: string;
+}
+
+interface StudentProfileRow {
+  email: string; grade_level: number | null; student_id: string | null; asb_period: string | null;
+  officer_scope: string | null; officer_role: string | null;
 }
 
 function accountFromRow(r: AccountRow): Account {
@@ -521,7 +526,7 @@ export const supabaseDb: DataAPI = {
     const [su, hr, st] = await Promise.all([
       sb.from("signups").select("student_email, student_name"),
       sb.from("hours_entries").select("student_email, student_name, hours"),
-      sb.from("students").select("email, grade_level"),
+      sb.from("students").select("email, grade_level, student_id, asb_period, officer_scope, officer_role"),
     ]);
     if (su.error) throw new Error(`signups list failed: ${su.error.message}`);
     if (hr.error) throw new Error(`hours_entries list failed: ${hr.error.message}`);
@@ -529,17 +534,59 @@ export const supabaseDb: DataAPI = {
     const known = new Map<string, string>();
     for (const r of su.data ?? []) known.set(r.student_email, r.student_name);
     for (const r of hr.data ?? []) known.set(r.student_email, r.student_name);
+    // A freshly registered student with no signups/hours yet is still known
+    // via their students row (touchStudent runs at registration) — without
+    // this they'd be invisible until their first shift.
+    for (const r of st.data ?? []) if (!known.has(r.email)) known.set(r.email, r.email);
     const totals = new Map<string, number>();
     for (const r of hr.data ?? []) totals.set(r.student_email, (totals.get(r.student_email) ?? 0) + Number(r.hours));
-    const grades = new Map<string, GradeLevel | null>();
-    for (const r of st.data ?? []) grades.set(r.email, toGradeLevel(r.grade_level));
+    const profiles = new Map<string, StudentProfileRow>();
+    for (const r of st.data ?? []) profiles.set(r.email, r as StudentProfileRow);
     return [...known.entries()]
-      .map(([email, name]) => ({
-        email, name,
-        totalHours: totals.get(email) ?? 0,
-        gradeLevel: grades.get(email) ?? null,
-      }))
+      .map(([email, name]) => {
+        const row = profiles.get(email);
+        return {
+          email, name,
+          totalHours: totals.get(email) ?? 0,
+          gradeLevel: row ? toGradeLevel(row.grade_level) : null,
+          studentId: row?.student_id ?? null,
+          asbPeriod: row?.asb_period ?? null,
+          officerScope: (row?.officer_scope as OfficerScope | undefined) ?? "none",
+          officerRole: (row?.officer_role as OfficerRole | null | undefined) ?? null,
+        };
+      })
       .sort((a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name));
+  },
+
+  async getStudentProfile(email) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const { data, error } = await sb
+      .from("students")
+      .select("email, grade_level, student_id, asb_period, officer_scope, officer_role")
+      .eq("email", normalized).maybeSingle();
+    if (error) throw new Error(`students select failed: ${error.message}`);
+    if (!data) return null;
+    const row = data as StudentProfileRow;
+    return {
+      email: row.email, gradeLevel: toGradeLevel(row.grade_level), studentId: row.student_id ?? null,
+      asbPeriod: row.asb_period ?? null, officerScope: (row.officer_scope as OfficerScope) ?? "none",
+      officerRole: (row.officer_role as OfficerRole | null) ?? null,
+    };
+  },
+
+  async setStudentProfile({ email, name, gradeLevel, studentId, asbPeriod, officerScope, officerRole, actor }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const resolvedRole = officerScope === "none" ? null : officerRole;
+    const { error } = await sb.from("students").upsert({
+      email: normalized, name, grade_level: gradeLevel, student_id: studentId,
+      asb_period: asbPeriod, officer_scope: officerScope, officer_role: resolvedRole,
+    }, { onConflict: "email" });
+    if (error) throw new Error(`students profile upsert failed: ${error.message}`);
+    const officerNote = officerScope === "none" ? "" : ` · ${officerScope === "class" ? "class" : "exec board"} ${resolvedRole}`;
+    await logAudit(sb, actor, "student.profile", "student", normalized,
+      `${name}: grade ${gradeLevel ?? "—"}, ID ${studentId ?? "—"}, ${asbPeriod ?? "no period on file"}${officerNote}`);
   },
 
   async setStudentGrade({ email, name, gradeLevel, actor }) {
@@ -727,12 +774,15 @@ export const supabaseDb: DataAPI = {
     for (const o of opportunities) {
       signupsByOpportunity.set(o.id, await resolveForOpportunity(sb, o.id));
     }
-    const [clubs, { classStandings }, decided] = await Promise.all([
+    const [clubs, { classStandings }, decided, snoozed] = await Promise.all([
       supabaseDb.listClubForms(),
       supabaseDb.leaderboard(),
       sb.from("triage_decisions").select("card_id"),
+      sb.from("triage_snoozes").select("card_id, until").gt("until", new Date().toISOString()),
     ]);
     if (decided.error) throw new Error(`triage_decisions list failed: ${decided.error.message}`);
+    if (snoozed.error) throw new Error(`triage_snoozes list failed: ${snoozed.error.message}`);
+    const snoozedIds = new Set((snoozed.data ?? []).map((r) => r.card_id as string));
     const cards = buildTriageCards({
       now: Date.now(),
       opportunities,
@@ -754,11 +804,23 @@ export const supabaseDb: DataAPI = {
       yesLabel: "Approve",
       noLabel: "Deny",
     }));
-    return [...requestCards, ...cards];
+    return [...requestCards, ...cards].filter((c) => !snoozedIds.has(c.id));
   },
 
   async resolveTriageCard({ cardId, decision, actor }) {
     const sb = client();
+
+    if (decision === "remind_later") {
+      const until = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const { error } = await sb.from("triage_snoozes").upsert({ card_id: cardId, until }, { onConflict: "card_id" });
+      if (error) throw new Error(`triage_snoozes upsert failed: ${error.message}`);
+      await logAudit(sb, actor, "triage.snooze", "triage_card", cardId, `Snoozed until ${until}`);
+      return { ok: true, message: "Reminding you tomorrow" };
+    }
+    // A fresh decision on a previously-snoozed card clears the snooze so a
+    // stale row doesn't linger (harmless — listTriageCards only reads
+    // still-future ones — but needless growth for a card that's resolved).
+    await sb.from("triage_snoozes").delete().eq("card_id", cardId);
     const yes = decision === "yes";
 
     if (cardId.startsWith("hoursreq:")) {

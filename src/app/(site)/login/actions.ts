@@ -14,6 +14,10 @@ import {
 import { mintSessionCookie, sessionCookieOptions, SESSION_COOKIE } from "@/lib/auth/session";
 import { hashPassword, verifyPassword, DUMMY_HASH } from "@/lib/auth/password";
 import { resolveRedirect } from "@/lib/auth/redirect";
+import {
+  CLASS_OFFICER_ROLES, EXEC_BOARD_ROLES, GRADE_LEVELS, OFFICER_ROLES,
+  type GradeLevel, type OfficerRole, type OfficerScope,
+} from "@/lib/types";
 
 export type AuthActionState = { error: string } | undefined;
 
@@ -78,6 +82,12 @@ const registerSchema = z.object({
   password: stringField,
   inviteCode: stringField,
   next: stringField,
+  // Student-only profile fields. Empty/omitted for staff & admin registration.
+  studentId: stringField,
+  gradeLevel: stringField,
+  asbPeriod: stringField,
+  officerScope: stringField,
+  officerRole: stringField,
 });
 
 export async function register(_prev: AuthActionState, formData: FormData): Promise<AuthActionState> {
@@ -87,6 +97,11 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
     password: formData.get("password") ?? "",
     inviteCode: formData.get("inviteCode") ?? "",
     next: formData.get("next") ?? "",
+    studentId: formData.get("studentId") ?? "",
+    gradeLevel: formData.get("gradeLevel") ?? "",
+    asbPeriod: formData.get("asbPeriod") ?? "",
+    officerScope: formData.get("officerScope") ?? "",
+    officerRole: formData.get("officerRole") ?? "",
   });
   if (!raw.success) return { error: "Check your info and try again." };
 
@@ -140,6 +155,50 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
     return { error: `Use your @${allowedStudentDomain()} school email.` };
   }
 
+  // Student registration collects a profile the wizard built up (grade,
+  // student ID, ASB period, officer seat). Staff/admin never see these
+  // fields, so this whole block is skipped for them.
+  let studentProfile: {
+    gradeLevel: GradeLevel; studentId: string; asbPeriod: string;
+    officerScope: OfficerScope; officerRole: OfficerRole | null;
+  } | null = null;
+  if (role === "student") {
+    const studentId = raw.data.studentId.trim();
+    const gradeLevelNum = Number(raw.data.gradeLevel);
+    const asbPeriod = collapseWhitespace(raw.data.asbPeriod);
+    const officerScope = raw.data.officerScope.trim();
+    const officerRole = raw.data.officerRole.trim();
+
+    if (!studentId) {
+      return { error: "Enter your student ID." };
+    }
+    if (!GRADE_LEVELS.includes(gradeLevelNum as GradeLevel)) {
+      return { error: "Select your grade level." };
+    }
+    if (!asbPeriod) {
+      return { error: "Enter your ASB period." };
+    }
+    if (officerScope !== "none" && officerScope !== "class" && officerScope !== "exec_board") {
+      return { error: "Check your officer selection and try again." };
+    }
+    if (officerScope === "none") {
+      if (officerRole) return { error: "Check your officer selection and try again." };
+    } else {
+      const allowedRoles = officerScope === "class" ? CLASS_OFFICER_ROLES : EXEC_BOARD_ROLES;
+      if (!OFFICER_ROLES.includes(officerRole as OfficerRole) || !allowedRoles.includes(officerRole as OfficerRole)) {
+        return { error: "Select your officer role." };
+      }
+    }
+
+    studentProfile = {
+      gradeLevel: gradeLevelNum as GradeLevel,
+      studentId,
+      asbPeriod,
+      officerScope,
+      officerRole: officerScope === "none" ? null : (officerRole as OfficerRole),
+    };
+  }
+
   // Uniqueness is decided by the write, not by a read-then-write: createAccount
   // is the only arbiter, so two simultaneous registrations can't both win.
   // Hashing first also costs the same whether or not the address is taken, so
@@ -156,6 +215,9 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   const passwordHash = await hashPassword(password);
   try {
     await db.createAccount({ email, name, passwordHash, role });
+    if (studentProfile) {
+      await db.setStudentProfile({ email, name, actor: email, ...studentProfile });
+    }
   } catch (e) {
     recordFailure("register", email);
     console.error("register: createAccount failed", e);
