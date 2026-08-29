@@ -7,15 +7,29 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { resetPasswordAction } from "@/app/admin/hours/actions";
 
-/** Scoped to one student — lives on their detail page now (moved off the
- *  hours sheet, which had a free-text email field for no reason). Admin-only;
- *  callers gate rendering on session.isAdmin since resetPasswordAction does
- *  too and a staff member would only see a control that always errors. */
-export function PasswordResetCard({ email }: { email: string }) {
+/** Admin-only; callers gate rendering on session.isAdmin since
+ *  resetPasswordAction does too and a staff member would only see a control
+ *  that always errors.
+ *
+ *  Two shapes, one component:
+ *   - `email` given (the student detail page's usage): target is fixed and
+ *     shown as text, matching the original per-student card.
+ *   - `email` omitted (the /admin/settings usage): target is a free-text
+ *     field, since settings has no student in scope — this is the same
+ *     resetPasswordAction underneath, just reachable for any account
+ *     (staff included) from one general-purpose place instead of only from
+ *     a specific student's page. */
+export function PasswordResetCard({ email: fixedEmail }: { email?: string }) {
+  const [targetEmail, setTargetEmail] = useState(fixedEmail ?? "");
   const [password, setPassword] = useState("");
   const [pending, startTransition] = useTransition();
 
   function submit() {
+    const email = (fixedEmail ?? targetEmail).trim().toLowerCase();
+    if (!email.includes("@")) {
+      toast.error("Enter a valid email.");
+      return;
+    }
     if (password.length < 8) {
       toast.error("Enter a password of at least 8 characters.");
       return;
@@ -36,11 +50,29 @@ export function PasswordResetCard({ email }: { email: string }) {
       <div>
         <h3 className="text-sm font-medium text-foreground">Reset password</h3>
         <p className="text-xs text-muted-foreground">
-          For a locked-out student — there&apos;s no self-serve reset yet. Set a new
-          password and relay it to {email} directly; they&apos;ll need to sign in again.
+          {fixedEmail
+            ? <>For a locked-out student — there&apos;s no self-serve reset yet. Set a new
+                password and relay it to {fixedEmail} directly; they&apos;ll need to sign
+                in again.</>
+            : <>For a locked-out student or staff member — there&apos;s no self-serve
+                reset yet. Set a new password and relay it to them directly; they&apos;ll
+                need to sign in again.</>}
         </p>
       </div>
       <div className="flex flex-wrap items-end gap-2">
+        {fixedEmail ? null : (
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="reset-email" className="text-xs">Account email</Label>
+            <Input
+              id="reset-email"
+              type="email"
+              value={targetEmail}
+              onChange={(e) => setTargetEmail(e.target.value)}
+              placeholder="name@esuhsd.org"
+              className="h-8 w-56"
+            />
+          </div>
+        )}
         <div className="flex flex-col gap-1">
           <Label htmlFor="reset-password" className="text-xs">New password</Label>
           <Input

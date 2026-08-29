@@ -2,12 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, ExternalLink, Menu, Settings, X } from "lucide-react";
 import { NAV_ICONS } from "@/components/shell/icons";
-import { navForRole } from "@/lib/nav";
+import { ADMIN_HOTKEYS, navForRole } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { SignOutButton } from "@/components/student/sign-out-button";
 import {
@@ -34,6 +34,7 @@ export interface SidebarProps {
 
 export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const items = navForRole(session.role);
 
@@ -48,6 +49,54 @@ export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarPro
       document.body.style.overflow = previous;
     };
   }, [mobileOpen]);
+
+  // "g" then a letter — see ADMIN_HOTKEYS in src/lib/nav.ts (also the source
+  // for the list documented on /admin/settings). Mounted once here rather
+  // than per-page since the sidebar is the one thing every /admin/* route
+  // renders — this is also this sidebar's replacement for the collapse
+  // shortcut it lost when it became fixed-width (see nav.ts's comment on
+  // that).
+  const awaitingSecondKey = useRef(false);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    function isTypingTarget(target: EventTarget | null): boolean {
+      if (!(target instanceof HTMLElement)) return false;
+      return (
+        target.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+      );
+    }
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
+
+      if (awaitingSecondKey.current) {
+        awaitingSecondKey.current = false;
+        if (resetTimer.current) clearTimeout(resetTimer.current);
+        const hotkey = ADMIN_HOTKEYS.find((h) => h.keys === `g ${e.key.toLowerCase()}`);
+        if (hotkey) {
+          e.preventDefault();
+          router.push(hotkey.href);
+        }
+        return;
+      }
+
+      if (e.key.toLowerCase() === "g") {
+        awaitingSecondKey.current = true;
+        // A chord that's never completed shouldn't silently eat the next
+        // unrelated keystroke a second later.
+        resetTimer.current = setTimeout(() => {
+          awaitingSecondKey.current = false;
+        }, 1000);
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+    };
+  }, [router]);
 
   const railContent = (
     <div className="flex h-full flex-col gap-1 p-2">

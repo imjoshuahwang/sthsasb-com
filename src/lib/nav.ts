@@ -44,6 +44,26 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/admin/gatsby", label: "Gatsby", icon: "Sparkles" },
   { href: "/admin/calendar", label: "Calendar", icon: "CalendarRange" },
   { href: "/admin/audit", label: "Audit", icon: "ScrollText" },
+  { href: "/admin/settings", label: "Settings", icon: "Settings" },
+];
+
+/** Two-key chords ("g" then a letter, gmail/Linear-style) the admin sidebar
+ *  listens for globally — see the keydown handler in sidebar.tsx. Declared
+ *  here, next to the nav items they jump to, so the sidebar's listener and
+ *  the settings page's "Hotkeys" section read the same list instead of two
+ *  hand-kept copies drifting apart. Deliberately short: a document shortcut
+ *  is only worth having for the handful of pages people jump to constantly,
+ *  not a full command palette. */
+export interface Hotkey {
+  keys: string; // e.g. "g d" — rendered as-is on the settings page.
+  label: string;
+  href: string;
+}
+
+export const ADMIN_HOTKEYS: Hotkey[] = [
+  { keys: "g d", label: "Go to Dashboard", href: "/admin" },
+  { keys: "g t", label: "Go to Triage", href: "/admin/triage" },
+  { keys: "g s", label: "Go to Settings", href: "/admin/settings" },
 ];
 
 export function navForRole(role: Role): NavItem[] {
