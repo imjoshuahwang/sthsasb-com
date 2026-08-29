@@ -1,7 +1,6 @@
 "use client";
 
 import { startTransition, useActionState, useState } from "react";
-import { ChevronLeftIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,24 +8,17 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  CLASS_OFFICER_ROLES, EXEC_BOARD_ROLES, OFFICER_ROLE_LABELS,
-  type GradeLevel, type OfficerRole, type OfficerScope,
-} from "@/lib/types";
+  AskOfficerStep, GRADE_OPTIONS, OfficerTypeStep, RolePickerStep, type OfficerStep,
+} from "@/components/student/officer-flow";
+import type { GradeLevel, OfficerRole, OfficerScope } from "@/lib/types";
 import { register } from "./actions";
 import { useErrorToast } from "./login-card";
 
 // A regular student answers 4 questions and submits — the officer branch
-// (steps 2-4 below) only appears for the ~20 kids who say "yes" to it. This
-// is the "dynamic routing" Josh asked for: a plain student must never see a
-// role picker at all.
-type Step = "basics" | "ask_officer" | "officer_type" | "role_picker";
-
-const GRADE_OPTIONS: { value: GradeLevel; label: string }[] = [
-  { value: 9, label: "9th grade" },
-  { value: 10, label: "10th grade" },
-  { value: 11, label: "11th grade" },
-  { value: 12, label: "12th grade" },
-];
+// (steps 2-4 below, shared with the /welcome mini wizard) only appears for
+// the ~20 kids who say "yes" to it. This is the "dynamic routing" Josh
+// asked for: a plain student must never see a role picker at all.
+type Step = "basics" | OfficerStep;
 
 export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffClick: () => void }) {
   const [state, action, pending] = useActionState(register, undefined);
@@ -69,8 +61,6 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
     setBasicsError(null);
     setStep("ask_officer");
   }
-
-  const roleOptions = officerScope === "class" ? CLASS_OFFICER_ROLES : EXEC_BOARD_ROLES;
 
   return (
     <div className="flex flex-col gap-3">
@@ -124,98 +114,33 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
       )}
 
       {step === "ask_officer" && (
-        <>
-          <p className="text-sm">Are you in Executive Council or a class officer?</p>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="flex-1"
-              onClick={() => submit({ officerScope: "none", officerRole: null })}
-              disabled={pending}
-            >
-              {pending ? "Creating account…" : "No"}
-            </Button>
-            <Button type="button" className="flex-1" onClick={() => setStep("officer_type")}>
-              Yes
-            </Button>
-          </div>
-          <button
-            type="button"
-            onClick={() => setStep("basics")}
-            className="inline-flex items-center gap-1 self-start text-xs text-muted-foreground hover:underline"
-          >
-            <ChevronLeftIcon className="size-3.5" /> Back
-          </button>
-        </>
+        <AskOfficerStep
+          pending={pending}
+          pendingLabel="Creating account…"
+          onNo={() => submit({ officerScope: "none", officerRole: null })}
+          onYes={() => setStep("officer_type")}
+          onBack={() => setStep("basics")}
+        />
       )}
 
       {step === "officer_type" && (
-        <>
-          <p className="text-sm">Class officer or Exec Board?</p>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="flex-1"
-              onClick={() => { setOfficerScope("class"); setOfficerRole(""); setStep("role_picker"); }}
-            >
-              Class officer
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="flex-1"
-              onClick={() => { setOfficerScope("exec_board"); setOfficerRole(""); setStep("role_picker"); }}
-            >
-              Exec Board
-            </Button>
-          </div>
-          <button
-            type="button"
-            onClick={() => setStep("ask_officer")}
-            className="inline-flex items-center gap-1 self-start text-xs text-muted-foreground hover:underline"
-          >
-            <ChevronLeftIcon className="size-3.5" /> Back
-          </button>
-        </>
+        <OfficerTypeStep
+          onPick={(scope) => { setOfficerScope(scope); setOfficerRole(""); setStep("role_picker"); }}
+          onBack={() => setStep("ask_officer")}
+        />
       )}
 
       {step === "role_picker" && (
-        <>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="wiz-role">
-              {officerScope === "class" ? "Class officer role" : "Exec Board role"}
-            </Label>
-            <Select value={officerRole} onValueChange={(v) => setOfficerRole(v as OfficerRole)}>
-              <SelectTrigger id="wiz-role" className="w-full">
-                <SelectValue placeholder="Select role">
-                  {officerRole ? OFFICER_ROLE_LABELS[officerRole] : "Select role"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {roleOptions.map((r) => (
-                  <SelectItem key={r} value={r}>{OFFICER_ROLE_LABELS[r]}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Button
-            type="button"
-            className="mt-1"
-            disabled={!officerRole || pending}
-            onClick={() => submit({ officerScope, officerRole: officerRole || null })}
-          >
-            {pending ? "Creating account…" : "Create account"}
-          </Button>
-          <button
-            type="button"
-            onClick={() => setStep("officer_type")}
-            className="inline-flex items-center gap-1 self-start text-xs text-muted-foreground hover:underline"
-          >
-            <ChevronLeftIcon className="size-3.5" /> Back
-          </button>
-        </>
+        <RolePickerStep
+          officerScope={officerScope}
+          officerRole={officerRole}
+          setOfficerRole={setOfficerRole}
+          pending={pending}
+          submitLabel="Create account"
+          pendingLabel="Creating account…"
+          onSubmit={() => submit({ officerScope, officerRole: officerRole || null })}
+          onBack={() => setStep("officer_type")}
+        />
       )}
     </div>
   );

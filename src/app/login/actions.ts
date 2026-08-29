@@ -71,7 +71,24 @@ function collapseWhitespace(s: string): string {
 async function establishSession(email: string, name: string, next: string | null) {
   const jar = await cookies();
   jar.set(SESSION_COOKIE, mintSessionCookie({ email, name }), sessionCookieOptions);
-  redirect(resolveRedirect(next, deriveRole(email)));
+
+  const role = deriveRole(email);
+  // A fresh registration always sets a StudentProfile in the same request
+  // (see the `register` action below), so this only ever fires for a
+  // returning student whose account predates register-wizard.tsx. Redirect
+  // straight to /welcome here — rather than to resolveRedirect's target and
+  // letting src/proxy.ts catch the follow-up request — because this redirect
+  // is issued from inside a Server Action. The client runs that as a
+  // same-transition RSC fetch rather than a full document load, and if
+  // Proxy 30x's THAT fetch to a second location, the browser's address bar
+  // is observed to stay on the first target while the second target's
+  // content renders (caught live testing this feature). Redirecting to the
+  // final destination in one hop sidesteps the mismatch entirely.
+  if (role === "student" && !(await db.getStudentProfile(email))) {
+    redirect("/welcome");
+  }
+
+  redirect(resolveRedirect(next, role));
 }
 
 const stringField = z.string().transform((s) => s ?? "");

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { Container } from "@/components/shell/container";
 import { OpportunityBoard } from "@/components/cards/opportunity-board";
 import { db } from "@/lib/data";
@@ -6,6 +7,16 @@ import { bucketOpportunities } from "@/lib/opportunity-buckets";
 
 export default async function Home() {
   const [opportunities, session] = await Promise.all([db.listOpportunities(), getSession()]);
+
+  // A returning student whose account predates register-wizard.tsx (see
+  // src/proxy.ts for the full explanation): redirect here directly rather
+  // than relying solely on Proxy to catch the next request, so the address
+  // bar lands on /welcome correctly even when Home was reached via a
+  // client-side transition (Proxy redirecting THAT kind of request has been
+  // observed to update rendered content without updating the URL bar).
+  if (session?.role === "student" && !(await db.getStudentProfile(session.email))) {
+    redirect("/welcome");
+  }
 
   // Only the signed-in student's own signups — never another student's.
   const mySignups = session ? await db.listSignupsForStudent(session.email) : [];
