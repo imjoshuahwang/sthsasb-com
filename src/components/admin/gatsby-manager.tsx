@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, ExternalLink, MessageCircle, Plus, Send } from "lucide-react";
@@ -144,6 +145,73 @@ export function GatsbyManager({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h3 className="font-semibold">Paperwork</h3><p className="text-sm text-muted-foreground">Track progress; keep source files in Drive.</p></div><div className="flex gap-2"><Input value={paperworkTitle} onChange={(event) => setPaperworkTitle(event.target.value)} placeholder="New request" className="h-8 w-52" /><Button size="sm" disabled={pending || !paperworkTitle.trim()} onClick={() => run(async () => { const result = await createGatsbyPaperwork({ title: paperworkTitle, type: "ASB request" }); if (result.ok) setPaperworkTitle(""); return result; }, "Paperwork item created.")}>Add</Button></div></div>
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{paperwork.length === 0 ? <p className="text-sm text-muted-foreground">No active paperwork.</p> : paperwork.map((item) => <div key={item.id} className="flex items-center justify-between rounded-lg border border-border p-3"><div><p className="text-sm font-medium">{item.title}</p><p className="text-xs capitalize text-muted-foreground">{item.state.replaceAll("_", " ")}</p></div>{item.state !== "completed" && <Button size="xs" variant="outline" disabled={pending} onClick={() => run(() => moveGatsbyPaperwork(item.id, item.state === "draft" ? "submitted" : "completed"), "Paperwork updated.")}>{item.state === "draft" ? "Submit" : "Complete"}</Button>}</div>)}</div>
       </section>
+
+      <GatsbyHeroBanner />
+    </div>
+  );
+}
+
+/**
+ * Decorative footer banner, not a card — it has no border/ring on purpose so
+ * it reads as the page dissolving into an image rather than an image sitting
+ * in a box. Top edge is fully transparent (mask-image) and fades to the
+ * photo by mid-height, so it grows out of whatever whitespace trails the
+ * last section instead of snapping in as a hard rectangle. Desaturated,
+ * dimmed, and tinted with a navy pulled from the photo's own sky (see the
+ * commit that added it for the sampled hex) so it reads as part of the
+ * Gatsby theme instead of a stock photo dropped on top of it. The scanline +
+ * grid layer is the "ASCII/techy" texture Josh asked for — a real
+ * character-by-character ASCII render would need a build step to regenerate
+ * any time the source image changes; a CRT-style scanline/grid overlay gets
+ * the same "readout" feeling from pure CSS.
+ */
+function GatsbyHeroBanner() {
+  return (
+    <div
+      aria-hidden
+      className="relative h-72 w-full overflow-hidden rounded-2xl sm:h-80"
+      style={{
+        maskImage: "linear-gradient(to top, black 45%, transparent 100%)",
+        WebkitMaskImage: "linear-gradient(to top, black 45%, transparent 100%)",
+      }}
+    >
+      <Image
+        src="/gatsby/hero-field.png"
+        alt=""
+        fill
+        sizes="(min-width: 1280px) 1024px, 100vw"
+        className="object-cover object-[50%_82%]"
+        style={{ filter: "saturate(0.6) brightness(0.75) contrast(1.05)" }}
+      />
+      {/* Navy tint, pulled from the sky in the source photo (~#2278d3),
+          darkened toward the Gatsby accent so the image sits inside the
+          theme instead of fighting it — kept light enough that the field's
+          gold still reads through, so it doesn't just become "a dark blue
+          rectangle". */}
+      <div
+        className="absolute inset-0 mix-blend-multiply"
+        style={{ background: "linear-gradient(180deg, rgba(15,26,45,0.22) 0%, rgba(10,20,38,0.42) 100%)" }}
+      />
+      <div className="absolute inset-0 bg-[#0b1830]/12" />
+      {/* Scanlines + grid — the CRT/terminal texture standing in for a
+          literal ASCII overlay. */}
+      <div
+        className="absolute inset-0 opacity-[0.12]"
+        style={{
+          backgroundImage:
+            "repeating-linear-gradient(180deg, rgba(255,255,255,0.5) 0px, rgba(255,255,255,0.5) 1px, transparent 1px, transparent 3px)",
+        }}
+      />
+      <div
+        className="absolute inset-0 opacity-[0.06]"
+        style={{
+          backgroundImage:
+            "repeating-linear-gradient(90deg, rgba(255,255,255,0.6) 0px, transparent 1px, transparent 8px), repeating-linear-gradient(0deg, rgba(255,255,255,0.6) 0px, transparent 1px, transparent 8px)",
+        }}
+      />
+      <p className="absolute bottom-3 right-4 select-none font-mono text-[10px] tracking-widest text-white/40">
+        gatsby://sths.asb
+      </p>
     </div>
   );
 }

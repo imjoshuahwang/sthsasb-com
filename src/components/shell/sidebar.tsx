@@ -3,11 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertTriangle, ChevronsLeft, ExternalLink, Menu, Settings, X } from "lucide-react";
+import { AlertTriangle, ExternalLink, Menu, Settings, X } from "lucide-react";
 import { NAV_ICONS } from "@/components/shell/icons";
-import { navForRole, SIDEBAR_COOKIE } from "@/lib/nav";
+import { navForRole } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { SignOutButton } from "@/components/student/sign-out-button";
 import {
@@ -22,48 +22,20 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SessionUser } from "@/lib/types";
 
-/** Spring, not a fade: the rail should feel like it's being pushed, not dissolved. */
-const SPRING = { type: "spring", stiffness: 300, damping: 25 } as const;
-
-const COLLAPSED_WIDTH = 56;
-const EXPANDED_WIDTH = 224;
+const SIDEBAR_WIDTH = 224;
 
 export interface SidebarProps {
   session: SessionUser;
-  /** Read server-side from the cookie so the first paint is already correct. */
-  defaultCollapsed: boolean;
   /** From schoolContext (src/lib/gatsby/school-context.ts) — surfaced in the
    *  profile popover's Integrations section, not as a top-level nav item. */
   driveUrl: string;
   driveUrlMisconfigured: boolean;
 }
 
-export function Sidebar({ session, defaultCollapsed, driveUrl, driveUrlMisconfigured }: SidebarProps) {
+export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarProps) {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
   const items = navForRole(session.role);
-
-  const toggle = useCallback(() => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      document.cookie = `${SIDEBAR_COOKIE}=${next ? "1" : "0"}; path=/; max-age=${400 * 24 * 60 * 60}; samesite=lax`;
-      return next;
-    });
-  }, []);
-
-  // ⌘\ toggles the rail — the same shortcut Linear and VS Code use, so nobody
-  // has to learn a new one.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
-        e.preventDefault();
-        toggle();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [toggle]);
 
   // A fixed drawer must own the scroll gesture. Otherwise a swipe on its
   // scrim moves the page behind it and returns the person somewhere else when
@@ -79,55 +51,18 @@ export function Sidebar({ session, defaultCollapsed, driveUrl, driveUrlMisconfig
 
   const railContent = (
     <div className="flex h-full flex-col gap-1 p-2">
-      {collapsed ? (
-        <div className="flex justify-center px-1 pb-3">
-          <Link
-            href="/admin"
-            aria-label="Gatsby"
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-sm font-bold text-foreground"
-          >
-            G
-          </Link>
-        </div>
-      ) : (
-        // Bleeds past the rail's own p-2 gutter (-mx-2 cancels it, px-3
-        // adds back a smaller, tighter margin) so the enlarged wordmark has
-        // room to breathe at ~3x its old height without the collapse button
-        // competing for the same row's width — logo on its own row, button
-        // beneath it, right-aligned.
-        <div className="-mx-2 -mt-2 flex flex-col gap-1 px-3 pt-3 pb-3">
-          <Link href="/admin" className="flex justify-center">
-            <Image
-              src="/gatsby-logo.png"
-              alt="Gatsby"
-              width={214}
-              height={72}
-              priority
-              className="max-w-full object-contain"
-            />
-          </Link>
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label="Collapse sidebar"
-            title="Collapse sidebar  ⌘\\"
-            className="flex size-7 shrink-0 items-center justify-center self-end rounded-md text-muted-foreground ring-1 ring-transparent transition-colors hover:bg-muted hover:text-foreground hover:ring-border"
-          >
-            <ChevronsLeft className="size-4" />
-          </button>
-        </div>
-      )}
-      {collapsed && (
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label="Expand sidebar"
-          title="Expand sidebar  ⌘\\"
-          className="mb-1 flex size-7 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground ring-1 ring-transparent transition-colors hover:bg-muted hover:text-foreground hover:ring-border"
-        >
-          <ChevronsLeft className="size-4 rotate-180" />
-        </button>
-      )}
+      <div className="-mx-2 -mt-2 flex flex-col gap-1 px-3 pt-3 pb-3">
+        <Link href="/admin" className="flex justify-center">
+          <Image
+            src="/gatsby-logo.png"
+            alt="Gatsby"
+            width={214}
+            height={72}
+            priority
+            className="max-w-full object-contain"
+          />
+        </Link>
+      </div>
 
       <nav className="mt-1 flex flex-1 flex-col gap-0.5 overflow-y-auto">
         {items.map((item) => {
@@ -140,11 +75,10 @@ export function Sidebar({ session, defaultCollapsed, driveUrl, driveUrlMisconfig
               // Closes the mobile drawer from the click that navigates, so it
               // never covers the page you just asked for.
               onClick={() => setMobileOpen(false)}
-              title={collapsed ? item.label : undefined}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "group relative flex h-8 items-center gap-2.5 rounded-md px-2 text-sm transition-colors",
-                collapsed && "justify-center px-0",
+                item.indent && "ml-5 h-7 gap-2 text-[13px]",
                 active
                   ? "bg-foreground/[0.06] font-medium text-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -153,41 +87,30 @@ export function Sidebar({ session, defaultCollapsed, driveUrl, driveUrlMisconfig
               {active && (
                 <motion.span
                   layoutId="admin-sidebar-active"
-                  transition={SPRING}
+                  transition={{ type: "spring", stiffness: 300, damping: 25 }}
                   className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-foreground"
                 />
               )}
-              {Icon ? <Icon className="size-4 shrink-0" /> : null}
-              {!collapsed && <span className="truncate">{item.label}</span>}
+              {Icon ? <Icon className={cn("shrink-0", item.indent ? "size-3.5" : "size-4")} /> : null}
+              <span className="truncate">{item.label}</span>
             </Link>
           );
         })}
       </nav>
 
-      <div className={cn("mt-1 border-t border-border pt-2", collapsed && "flex justify-center")}>
+      <div className="mt-1 border-t border-border pt-2">
         <DropdownMenu>
           <DropdownMenuTrigger
-            className={cn(
-              "flex items-center gap-2 rounded-md text-left outline-none transition-colors hover:bg-muted data-popup-open:bg-muted",
-              collapsed ? "size-7 justify-center" : "w-full px-2 py-1",
-            )}
+            className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted data-popup-open:bg-muted"
           >
-            {collapsed ? (
-              <span
-                title={`${session.name} · ${session.email}`}
-                className="flex size-7 items-center justify-center rounded-full bg-foreground/[0.06] text-[11px] font-medium text-foreground"
-              >
-                {initials(session.name)}
-              </span>
-            ) : (
-              <>
-                <span className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">{session.name}</p>
-                  <p className="truncate font-mono text-[11px] text-muted-foreground">{session.email}</p>
-                </span>
-                <Settings className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              </>
-            )}
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-[11px] font-medium text-foreground">
+              {initials(session.name)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-foreground">{session.name}</p>
+              <p className="truncate font-mono text-[11px] text-muted-foreground">{session.email}</p>
+            </span>
+            <Settings className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-56">
             <DropdownMenuGroup>
@@ -241,13 +164,12 @@ export function Sidebar({ session, defaultCollapsed, driveUrl, driveUrlMisconfig
         <Menu className="size-4" />
       </button>
 
-      <motion.aside
-        animate={{ width: collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH }}
-        transition={SPRING}
+      <aside
+        style={{ width: SIDEBAR_WIDTH }}
         className="sticky top-0 hidden h-dvh shrink-0 border-r border-border bg-sidebar lg:block"
       >
         {railContent}
-      </motion.aside>
+      </aside>
 
       <AnimatePresence>
         {mobileOpen && (
@@ -264,7 +186,7 @@ export function Sidebar({ session, defaultCollapsed, driveUrl, driveUrlMisconfig
               initial={{ x: -260 }}
               animate={{ x: 0 }}
               exit={{ x: -260 }}
-              transition={SPRING}
+              transition={{ type: "spring", stiffness: 300, damping: 25 }}
               className="fixed inset-y-0 left-0 z-50 w-[224px] border-r border-border bg-sidebar lg:hidden"
             >
               <button
