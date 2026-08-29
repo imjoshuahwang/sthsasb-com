@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, MailIcon, SearchIcon } from "lucide-react";
+import Link from "next/link";
+import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, FileEditIcon, MailIcon, SearchIcon } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -34,25 +35,21 @@ const COLUMNS: { key: SortKey; label: string }[] = [
 
 // Small mailto icon-button, styled off the same button primitive as the rest
 // of the admin shell (see src/components/ui/button.tsx) but rendered as a
-// plain <a> since ButtonPrimitive doesn't support `asChild`. Disabled (no
-// href, greyed out) when the target address isn't on file — or isn't a real
-// address at all, which the seeded dev data actually hits: mock.ts fills
-// presidentPhone/presidentEmail with the literal placeholder string "on
-// file" for every seeded club (real students' contact info deliberately
-// isn't committed — see seed/clubs.ts's header comment). A naive non-empty
-// check would have rendered `mailto:on file` as a "working" link.
-function ContactLink({ email, label }: { email: string | null | undefined; label: string }) {
+// plain <a> since ButtonPrimitive doesn't support `asChild`. Renders nothing
+// (not a disabled icon) when the target address isn't on file, isn't a real
+// address, or fails `verified` — an icon implying "we can reach this person"
+// when we can't is worse than no icon at all.
+function ContactLink({
+  email,
+  label,
+  verified = true,
+}: {
+  email: string | null | undefined;
+  label: string;
+  verified?: boolean;
+}) {
   const trimmed = email?.trim();
-  if (!trimmed || !trimmed.includes("@")) {
-    return (
-      <span
-        title={`No email on file for ${label.toLowerCase()}`}
-        className={cn(buttonVariants({ variant: "outline", size: "icon-xs" }), "pointer-events-none opacity-40")}
-      >
-        <MailIcon />
-      </span>
-    );
-  }
+  if (!trimmed || !trimmed.includes("@") || !verified) return null;
   return (
     <a
       href={`mailto:${trimmed}`}
@@ -63,6 +60,18 @@ function ContactLink({ email, label }: { email: string | null | undefined; label
       <MailIcon />
     </a>
   );
+}
+
+// clubEmail is supposed to be a shared, monitored club inbox — but several
+// real submissions (see seed/clubs.ts, e.g. "Aerospace and Rocketry club")
+// just put the submitting student's own personal Gmail in that field, which
+// is identical to their submittedBy address. Surfacing that as a "contact"
+// icon reads as a verified advisor/club channel when it's actually one
+// student's personal inbox — worse than showing nothing.
+function isSharedClubInbox(c: ClubSubmission) {
+  const email = c.clubEmail?.trim().toLowerCase();
+  if (!email) return false;
+  return email !== c.submittedBy?.trim().toLowerCase() && email !== c.presidentEmail?.trim().toLowerCase();
 }
 
 export function ClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
@@ -131,7 +140,18 @@ export function ClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-medium text-foreground">Clubs</h2>
-        <ExportCsvButton rows={csvRows} filename={`asb-clubs-${todayStamp()}.csv`} />
+        <div className="flex items-center gap-2">
+          <Link
+            href="/clubs/form"
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <FileEditIcon />
+            Update with new paperwork
+          </Link>
+          <ExportCsvButton rows={csvRows} filename={`asb-clubs-${todayStamp()}.csv`} />
+        </div>
       </div>
 
       {/* Sticks below the site-wide NavBar (h-14, see shell/nav-bar.tsx) so
@@ -230,10 +250,18 @@ export function ClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
                       {c.advisor2 ? `, ${c.advisor2}` : ""}
                     </span>
                     {/* No dedicated advisor-email field exists on
-                        ClubSubmission (advisor1/advisor2 are names) — the
-                        club's monitored inbox (clubEmail) is the closest
-                        working "contact the advisor" address available. */}
-                    <ContactLink email={c.clubEmail} label="Contact advisor" />
+                        ClubSubmission (advisor1/advisor2 are names) — clubEmail
+                        is the club's shared inbox, not a verified advisor
+                        address, so this is labeled and gated as such: never
+                        shown when it's actually a student's personal address
+                        that happens to be sitting in the clubEmail field (the
+                        submitter's or president's own email — see
+                        isSharedClubInbox below). */}
+                    <ContactLink
+                      email={c.clubEmail}
+                      label="Contact club"
+                      verified={isSharedClubInbox(c)}
+                    />
                   </div>
                 </TableCell>
                 <TableCell>

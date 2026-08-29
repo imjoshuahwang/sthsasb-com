@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { format } from "date-fns";
+import { CheckIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   Table,
@@ -86,7 +87,7 @@ export function OpportunitiesGrid({
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/40">
-              <TableHead className="w-6"></TableHead>
+              <TableHead className="w-8 text-center"></TableHead>
               <TableHead className="min-w-64">Title</TableHead>
               <TableHead>Date</TableHead>
               <TableHead>Time</TableHead>
@@ -142,9 +143,9 @@ function OpportunityRow({ opportunity }: { opportunity: OpportunityWithCounts })
 
   return (
     <TableRow className={cn(pending && "opacity-60")}>
-      <TableCell>
+      <TableCell className="w-8">
         <span
-          className="block size-2.5 rounded-full"
+          className="mx-auto block size-2.5 rounded-full"
           style={{ backgroundColor: opportunity.color }}
           aria-hidden
         />
@@ -297,23 +298,33 @@ function ColorPicker({
         <span className="size-3.5 rounded-full ring-1 ring-foreground/10" style={{ backgroundColor: value }} />
       </PopoverTrigger>
       <PopoverContent className="w-auto p-2">
-        <div className="flex gap-1.5">
-          {OPPORTUNITY_COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-label={c}
-              onClick={() => {
-                onChange(c);
-                setOpen(false);
-              }}
-              className={cn(
-                "size-6 rounded-full ring-offset-2 ring-offset-popover transition-shadow",
-                value === c ? "ring-2 ring-foreground" : "hover:ring-2 hover:ring-border",
-              )}
-              style={{ backgroundColor: c }}
-            />
-          ))}
+        <div className="flex flex-wrap gap-2.5">
+          {OPPORTUNITY_COLORS.map((c) => {
+            const selected = value === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-label={c}
+                aria-pressed={selected}
+                onClick={() => {
+                  onChange(c);
+                  setOpen(false);
+                }}
+                className={cn(
+                  "flex size-6 items-center justify-center rounded-full ring-offset-2 ring-offset-popover transition-shadow",
+                  // See new-opportunity-dialog.tsx: ring-primary (not
+                  // ring-foreground) stays legible against dark swatches too.
+                  selected ? "ring-2 ring-primary" : "hover:ring-2 hover:ring-border",
+                )}
+                style={{ backgroundColor: c }}
+              >
+                {selected && (
+                  <CheckIcon className="size-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]" aria-hidden />
+                )}
+              </button>
+            );
+          })}
         </div>
       </PopoverContent>
     </Popover>

@@ -1,5 +1,5 @@
 // Who counts as a student. The leaderboard, class standings, and every public
-// ranking run through here — staff accounts (phamm@esuhsd.org, the admin
+// ranking run through here — staff accounts (phamma@esuhsd.org, the admin
 // logins, anyone hand-granted hours) are excluded by domain, not by a list of
 // names that would go stale the moment a teacher changes.
 

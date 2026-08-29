@@ -126,7 +126,7 @@ export async function deleteOpportunityAction(id: string): Promise<ActionResult>
 
 const triageSchema = z.object({
   cardId: z.string().min(1),
-  decision: z.enum(["yes", "no"]),
+  decision: z.enum(["yes", "no", "remind_later"]),
 });
 
 /** One card, one answer. Returns the next deck so the client never refetches. */

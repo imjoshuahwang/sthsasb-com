@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { format } from "date-fns";
+import { AlertTriangleIcon, ClockIcon } from "lucide-react";
 import { db } from "@/lib/data";
 import { MonthCalendar, type CalendarEntry } from "@/components/admin/month-calendar";
+import { NewOpportunityDialog } from "@/components/admin/new-opportunity-dialog";
+import { bucketOpportunities } from "@/lib/opportunity-buckets";
+import { cn } from "@/lib/utils";
 import type { OpportunityWithCounts } from "@/lib/types";
 
 /**
@@ -23,6 +27,10 @@ function toCalendarEntry(o: OpportunityWithCounts): CalendarEntry {
   };
 }
 
+// Bucketing below is keyed off Date.now(), so the "upcoming"/"needs
+// staffing" widgets have to be true the moment the page renders.
+export const dynamic = "force-dynamic";
+
 export default async function AdminCalendarPage(props: PageProps<"/admin/calendar">) {
   const searchParams = await props.searchParams;
   const rawMonth = searchParams.month;
@@ -34,9 +42,24 @@ export default async function AdminCalendarPage(props: PageProps<"/admin/calenda
   const entries = opportunities.map(toCalendarEntry);
   const dayEntries = selectedDate ? entries.filter((e) => e.date === selectedDate) : [];
 
+  // eslint-disable-next-line react-hooks/purity -- per-request render, see `dynamic` above
+  const buckets = bucketOpportunities(opportunities, Date.now());
+  const upcoming = [...buckets.active, ...buckets.full, ...buckets.later]
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+    .slice(0, 6);
+  // Same window as "upcoming", but only the ones nobody's signed up for —
+  // the gap that's easy to miss scanning the grid itself.
+  const needsStaffing = [...buckets.active, ...buckets.full]
+    .filter((o) => o.confirmedCount === 0)
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+    .slice(0, 6);
+
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-base font-medium text-foreground">Calendar</h2>
+      <div className="flex items-center justify-between">
+        <h2 className="text-base font-medium text-foreground">Calendar</h2>
+        <NewOpportunityDialog />
+      </div>
       <MonthCalendar entries={entries} initialMonth={monthParam ?? null} selectedDate={selectedDate ?? null} />
       {selectedDate ? (
         <section className="flex flex-col gap-1.5 rounded-xl bg-card p-4 ring-1 ring-border">
@@ -62,6 +85,69 @@ export default async function AdminCalendarPage(props: PageProps<"/admin/calenda
           )}
         </section>
       ) : null}
+
+      {/* The grid alone leaves a lot of empty canvas below it, especially in
+          months with few shifts — these two panels give that space a job
+          instead of sitting blank. */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="flex flex-col gap-2 rounded-xl bg-card p-4 ring-1 ring-border">
+          <h3 className="flex items-center gap-1.5 text-sm font-medium tracking-tight text-foreground">
+            <ClockIcon className="size-4 text-muted-foreground" aria-hidden />
+            Upcoming shifts
+          </h3>
+          {upcoming.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nothing scheduled.</p>
+          ) : (
+            <ul className="flex flex-col">
+              {upcoming.map((o) => (
+                <li key={o.id}>
+                  <Link
+                    href={`/admin/signups?opportunityId=${o.id}`}
+                    className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-muted"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: o.color }} aria-hidden />
+                      <span className="truncate text-foreground">{o.title}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {format(new Date(o.startsAt), "MMM d")} · {o.confirmedCount}/{o.capacity}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-2 rounded-xl bg-card p-4 ring-1 ring-border">
+          <h3 className="flex items-center gap-1.5 text-sm font-medium tracking-tight text-foreground">
+            <AlertTriangleIcon className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
+            Needs staffing
+          </h3>
+          {needsStaffing.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Everything upcoming has at least one signup.</p>
+          ) : (
+            <ul className="flex flex-col">
+              {needsStaffing.map((o) => (
+                <li key={o.id}>
+                  <Link
+                    href={`/admin/signups?opportunityId=${o.id}`}
+                    className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-muted"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: o.color }} aria-hidden />
+                      <span className="truncate text-foreground">{o.title}</span>
+                    </span>
+                    <span className={cn("shrink-0 text-xs text-muted-foreground", "text-destructive")}>
+                      {format(new Date(o.startsAt), "MMM d")} · 0/{o.capacity}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

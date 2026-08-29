@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { PlusIcon } from "lucide-react";
+import { CheckIcon, PlusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -103,12 +103,16 @@ export function NewOpportunityDialog() {
         <PlusIcon />
         New opportunity
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New opportunity</DialogTitle>
         </DialogHeader>
 
-        <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto pr-1">
+        {/* flex-1 + min-h-0 (not a fixed max-h) so this pane takes exactly the
+            space left over between the header and footer — a fixed vh clipped
+            the last field (Status) right against the footer's opaque
+            background, reading as the footer overlapping the form. */}
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
           <div className="grid gap-1.5">
             <Label htmlFor="op-title">Title</Label>
             <Input
@@ -201,20 +205,32 @@ export function NewOpportunityDialog() {
 
           <div className="grid gap-1.5">
             <Label>Color</Label>
-            <div className="flex gap-2">
-              {OPPORTUNITY_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-label={c}
-                  onClick={() => set("color", c)}
-                  className={cn(
-                    "size-6 rounded-full ring-offset-2 ring-offset-background transition-shadow",
-                    form.color === c ? "ring-2 ring-foreground" : "hover:ring-2 hover:ring-border",
-                  )}
-                  style={{ backgroundColor: c }}
-                />
-              ))}
+            <div className="flex flex-wrap gap-3">
+              {OPPORTUNITY_COLORS.map((c) => {
+                const selected = form.color === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={c}
+                    aria-pressed={selected}
+                    onClick={() => set("color", c)}
+                    className={cn(
+                      "flex size-6 items-center justify-center rounded-full ring-offset-2 ring-offset-background transition-shadow",
+                      // A dark ring (ring-foreground) on a dark swatch reads as one
+                      // smeared edge instead of two — ring-primary stays legible
+                      // against every swatch, dark or light, and the checkmark
+                      // below doesn't depend on the ring being visible at all.
+                      selected ? "ring-2 ring-primary" : "hover:ring-2 hover:ring-border",
+                    )}
+                    style={{ backgroundColor: c }}
+                  >
+                    {selected && (
+                      <CheckIcon className="size-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]" aria-hidden />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

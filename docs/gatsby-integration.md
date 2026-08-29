@@ -233,7 +233,7 @@ Response `200` (empty history is not an error):
   "entries": [
     { "id": "hr_1001", "studentEmail": "atran12@students.esuhsd.org", "studentName": "Alex Tran",
       "hours": 6, "source": "admin_manual", "note": "Welcome Week setup",
-      "createdBy": "phamm@esuhsd.org", "createdAt": "2026-08-15T20:00:00Z" }
+      "createdBy": "phamma@esuhsd.org", "createdAt": "2026-08-15T20:00:00Z" }
   ],
   "total": 6
 }

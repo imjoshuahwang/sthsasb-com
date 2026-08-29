@@ -85,7 +85,7 @@ handled entirely by `src/app/login/actions.ts` against the `accounts` table.
 ```
 AUTH_SECRET=...            # openssl rand -base64 32 — signs the session cookie
 ADMIN_SETUP_CODE=...       # openssl rand -base64 32 — invite code for staff self-registration
-ADMIN_EMAILS=phamm@esuhsd.org,imjoshuahwang@gmail.com   # comma-separated, whoever should have admin access
+ADMIN_EMAILS=phamma@esuhsd.org,imjoshuahwang@gmail.com   # comma-separated, whoever should have admin access
 ALLOWED_STUDENT_DOMAIN=students.esuhsd.org               # any registration outside this domain (and not an admin) is rejected
 ```
 
