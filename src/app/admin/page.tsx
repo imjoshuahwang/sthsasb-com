@@ -5,7 +5,11 @@ import { isStudentEmail } from "@/lib/students";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { SlidesButton } from "@/components/admin/slides-button";
 import { AnnouncementsPanel } from "@/components/admin/announcements-panel";
+import { AuditBadge } from "@/components/admin/audit-badge";
+import { ActivityHeatmap, type HeatDay } from "@/components/admin/dashboard/activity-heatmap";
 import { cn } from "@/lib/utils";
+
+const HEATMAP_DAYS = 84; // 12 full weeks
 
 // The mock backend is in-process state that changes at request time, and the
 // triage counts have to be true the moment the page renders.
@@ -25,6 +29,29 @@ export default async function AdminDashboardPage() {
   // eslint-disable-next-line react-hooks/purity -- per-request render, see `dynamic` above
   const buckets = bucketOpportunities(opportunities, Date.now());
 
+  // Signup activity heatmap: no aggregate-all-signups method on DataAPI, so
+  // this is a per-opportunity loop — dashboard décor, not a hot path.
+  const signupsByOpportunity = await Promise.all(opportunities.map((o) => db.listSignups(o.id)));
+  const countsByDay = new Map<string, number>();
+  for (const roster of signupsByOpportunity) {
+    for (const s of roster) {
+      if (s.state !== "active") continue;
+      const day = s.createdAt.slice(0, 10);
+      countsByDay.set(day, (countsByDay.get(day) ?? 0) + 1);
+    }
+  }
+  // Weeks render as columns of 7 starting from index 0 = Sunday, so the range
+  // has to start on a Sunday for the fixed Mon/Wed/Fri row labels to line up.
+  // eslint-disable-next-line react-hooks/purity -- per-request render, see `dynamic` above
+  const heatmapEnd = new Date(Date.now());
+  const heatmapStart = new Date(heatmapEnd.getTime() - (HEATMAP_DAYS - 1) * 86_400_000);
+  heatmapStart.setUTCDate(heatmapStart.getUTCDate() - heatmapStart.getUTCDay());
+  const heatmapSpan = Math.round((heatmapEnd.getTime() - heatmapStart.getTime()) / 86_400_000) + 1;
+  const heatDays: HeatDay[] = Array.from({ length: heatmapSpan }, (_, i) => {
+    const date = new Date(heatmapStart.getTime() + i * 86_400_000).toISOString().slice(0, 10);
+    return { date, count: countsByDay.get(date) ?? 0, label: date };
+  });
+
   // Every metric is a count of work waiting. A zero here means nothing to do,
   // so the card is not rendered at all rather than shown as a proud "0".
   const metrics = [
@@ -34,7 +61,12 @@ export default async function AdminDashboardPage() {
     { label: "Students with no hours", value: students.filter((s) => s.totalHours === 0).length, href: "/admin/hours" },
   ].filter((m) => m.value > 0);
 
-  const comingUp = [...buckets.active, ...buckets.full, ...buckets.later].slice(0, 5);
+  // Date-sorted across active+full+later, not bucket-major — otherwise every
+  // open event outranks every full (waitlist-only) one regardless of which
+  // is actually happening sooner. `past` stays excluded.
+  const comingUp = [...buckets.active, ...buckets.full, ...buckets.later]
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+    .slice(0, 5);
 
   return (
     <div className="flex flex-col gap-6">
@@ -105,8 +137,11 @@ export default async function AdminDashboardPage() {
           ) : (
             <ul className="flex flex-col">
               {audit.map((e) => (
-                <li key={e.id} className="flex justify-between gap-3 py-1 text-sm">
-                  <span className="truncate text-foreground">{e.detail}</span>
+                <li key={e.id} className="flex items-center justify-between gap-3 py-1 text-sm">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <AuditBadge action={e.action} />
+                    <span className="truncate text-foreground">{e.detail}</span>
+                  </span>
                   <span className="shrink-0 text-xs text-muted-foreground">
                     {format(new Date(e.at), "MMM d h:mm a")}
                   </span>
@@ -116,6 +151,8 @@ export default async function AdminDashboardPage() {
           )}
         </Panel>
       </div>
+
+      <ActivityHeatmap days={heatDays} title="Signup activity" />
 
       <Panel title="Announcements">
         <AnnouncementsPanel announcements={announcements} />

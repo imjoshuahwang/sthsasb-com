@@ -70,7 +70,7 @@ export interface DataAPI {
   /** Announcements feed the daily slide deck; activeOnly drops expired ones. */
   listAnnouncements(opts?: { activeOnly?: boolean }): Promise<Announcement[]>;
   createAnnouncement(input: {
-    body: string; activeUntil?: string | null; createdBy: string;
+    body: string; activeUntil?: string | null; createdBy: string; kind?: Announcement["kind"];
   }): Promise<Announcement>;
   deleteAnnouncement(id: string, actor: string): Promise<void>;
 
