@@ -17,6 +17,14 @@ function revalidateAdmin() {
   }
 }
 
+/** ZodError.message is the raw JSON issues array, not a sentence — surfacing
+ *  it directly dumps that JSON onto the page instead of a toast. */
+function actionErrorMessage(e: unknown, fallback: string): string {
+  if (e instanceof z.ZodError) return e.issues[0]?.message ?? fallback;
+  if (e instanceof Error) return e.message;
+  return fallback;
+}
+
 /** Day-to-day ASB work: staff and admins alike. Super-admin-only actions
  *  (password resets, role management) check session.isAdmin themselves. */
 async function requireStaff() {
@@ -48,7 +56,7 @@ export async function updateOpportunityAction(
     revalidateAdmin();
     return { ok: true, data: updated };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to update opportunity." };
+    return { ok: false, error: actionErrorMessage(e, "Failed to update opportunity.") };
   }
 }
 
@@ -97,7 +105,7 @@ export async function createOpportunityAction(
     revalidateAdmin();
     return { ok: true, data: created };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to create opportunity." };
+    return { ok: false, error: actionErrorMessage(e, "Failed to create opportunity.") };
   }
 }
 
@@ -108,7 +116,7 @@ export async function deleteOpportunityAction(id: string): Promise<ActionResult>
     revalidateAdmin();
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to delete opportunity." };
+    return { ok: false, error: actionErrorMessage(e, "Failed to delete opportunity.") };
   }
 }
 
@@ -133,7 +141,7 @@ export async function resolveTriageCardAction(
     revalidateAdmin();
     return { ok: true, data: { message: result.message, cards: await db.listTriageCards() } };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Couldn't record that decision." };
+    return { ok: false, error: actionErrorMessage(e, "Couldn't record that decision.") };
   }
 }
 
@@ -156,7 +164,7 @@ export async function createAnnouncementAction(
     revalidateAdmin();
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Couldn't post that." };
+    return { ok: false, error: actionErrorMessage(e, "Couldn't post that.") };
   }
 }
 
@@ -167,7 +175,7 @@ export async function deleteAnnouncementAction(id: string): Promise<ActionResult
     revalidateAdmin();
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Couldn't remove that." };
+    return { ok: false, error: actionErrorMessage(e, "Couldn't remove that.") };
   }
 }
 
@@ -188,6 +196,6 @@ export async function setStudentGradeAction(
     revalidatePath("/leaderboard");
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Couldn't set that grade." };
+    return { ok: false, error: actionErrorMessage(e, "Couldn't set that grade.") };
   }
 }
