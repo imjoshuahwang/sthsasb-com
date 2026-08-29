@@ -3,11 +3,16 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ExternalLink, MessageCircle, Plus, Send } from "lucide-react";
+import { AlertTriangle, Check, ExternalLink, MessageCircle, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { AsbMessage, AsbTask, MessageChannel, PaperworkItem, TaskStage } from "@/lib/types";
 import { createGatsbyPaperwork, createGatsbyTask, moveGatsbyPaperwork, moveGatsbyTask, sendGatsbyMessage } from "@/app/admin/gatsby/actions";
 
@@ -15,20 +20,42 @@ const stages: { id: TaskStage; label: string }[] = [
   { id: "backlog", label: "Backlog" }, { id: "in_progress", label: "In Progress" },
   { id: "review", label: "Review" }, { id: "completed", label: "Completed" },
 ];
-const channels: { id: MessageChannel; label: string }[] = [
-  { id: "mr-pham", label: "Mr. Pham" }, { id: "homecoming", label: "Homecoming" },
-  { id: "rallies", label: "Rallies" }, { id: "fundraisers", label: "Fundraisers" },
-];
 
 function taskForNextStage(task: AsbTask) {
   return stages[Math.min(stages.findIndex((stage) => stage.id === task.stage) + 1, stages.length - 1)].id;
 }
 
-export function GatsbyManager({ tasks, messages, paperwork, driveUrl }: { tasks: AsbTask[]; messages: AsbMessage[]; paperwork: PaperworkItem[]; driveUrl: string }) {
+export function GatsbyManager({
+  tasks,
+  messages,
+  paperwork,
+  driveUrl,
+  driveUrlMisconfigured = false,
+  advisorName = "Advisor",
+}: {
+  tasks: AsbTask[];
+  messages: AsbMessage[];
+  paperwork: PaperworkItem[];
+  driveUrl: string;
+  driveUrlMisconfigured?: boolean;
+  advisorName?: string;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [channel, setChannel] = useState<MessageChannel>("mr-pham");
   const [body, setBody] = useState("");
+  // The "mr-pham" id is the stored channel key (see MessageChannel in
+  // lib/types) — only the label shown to staff is session-aware, so it
+  // reflects whoever is actually the primary admin instead of assuming Pham.
+  const channels: { id: MessageChannel; label: string }[] = useMemo(
+    () => [
+      { id: "mr-pham", label: advisorName },
+      { id: "homecoming", label: "Homecoming" },
+      { id: "rallies", label: "Rallies" },
+      { id: "fundraisers", label: "Fundraisers" },
+    ],
+    [advisorName],
+  );
   const [taskTitle, setTaskTitle] = useState("");
   const [assignee, setAssignee] = useState("");
   const [paperworkTitle, setPaperworkTitle] = useState("");
@@ -56,6 +83,19 @@ export function GatsbyManager({ tasks, messages, paperwork, driveUrl }: { tasks:
             <Button nativeButton={false} render={<Link href="/admin" />}><Plus /> Schedule event</Button>
             <Button variant="outline" nativeButton={false} render={<Link href="/admin/hours" />}>Log hours</Button>
             <Button variant="outline" nativeButton={false} render={<a href={driveUrl} target="_blank" rel="noreferrer" />}><ExternalLink /> STHS Drive</Button>
+            {driveUrlMisconfigured && (
+              <Tooltip>
+                <TooltipTrigger
+                  aria-label="STHS Drive link is not configured"
+                  className="inline-flex items-center justify-center rounded-full p-1.5 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+                >
+                  <AlertTriangle className="size-4" />
+                </TooltipTrigger>
+                <TooltipContent>
+                  STHS_GOOGLE_DRIVE_URL isn&apos;t set — this links to the generic Drive homepage, not the ASB folder.
+                </TooltipContent>
+              </Tooltip>
+            )}
           </div>
         </CardContent>
       </Card>

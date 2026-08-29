@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
   Table,
@@ -9,12 +10,38 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import type { AuditEvent } from "@/lib/types";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
+import { AuditBadge } from "@/components/admin/audit-badge";
+
+// Kept in sync with AuditBadge's own derivation (action.split(".")[0]) so the
+// filter strip and the badges always agree on what an entity type is called.
+function entityTypeOf(action: string) {
+  return action.split(".")[0] || "other";
+}
+
+// The page requests a hard-capped page of audit events (see AdminAuditPage);
+// when we get back exactly that many rows there may be more we're not
+// showing, so we surface it rather than let it look like a complete history.
+const AUDIT_FETCH_CAP = 200;
 
 export function AuditTable({ events }: { events: AuditEvent[] }) {
-  const csvRows = events.map((e) => ({
+  const [filter, setFilter] = useState<string>("all");
+
+  const entityTypes = useMemo(() => {
+    const types = new Set<string>();
+    for (const e of events) types.add(entityTypeOf(e.action));
+    return Array.from(types).sort();
+  }, [events]);
+
+  const filtered = useMemo(
+    () => (filter === "all" ? events : events.filter((e) => entityTypeOf(e.action) === filter)),
+    [events, filter],
+  );
+
+  const csvRows = filtered.map((e) => ({
     time: e.at,
     actor: e.actor,
     action: e.action,
@@ -29,29 +56,75 @@ export function AuditTable({ events }: { events: AuditEvent[] }) {
         <ExportCsvButton rows={csvRows} filename={`asb-audit-${todayStamp()}.csv`} />
       </div>
 
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setFilter("all")}
+          className={cn(
+            "rounded-full px-2.5 py-1 text-xs font-medium capitalize transition-colors",
+            filter === "all"
+              ? "bg-foreground text-background"
+              : "bg-muted text-muted-foreground hover:text-foreground",
+          )}
+        >
+          All
+        </button>
+        {entityTypes.map((type) => (
+          <button
+            key={type}
+            type="button"
+            onClick={() => setFilter(type)}
+            className={cn(
+              "rounded-full px-2.5 py-1 text-xs font-medium capitalize transition-colors",
+              filter === type
+                ? "bg-foreground text-background"
+                : "bg-muted text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {type}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span>
+          {filtered.length} {filtered.length === 1 ? "event" : "events"}
+          {filter !== "all" ? ` (of ${events.length} total)` : ""}
+        </span>
+        {events.length >= AUDIT_FETCH_CAP && (
+          <span>Showing the most recent {AUDIT_FETCH_CAP} events.</span>
+        )}
+      </div>
+
       <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/40">
               <TableHead className="min-w-40">Time</TableHead>
               <TableHead className="min-w-48">Actor</TableHead>
+              <TableHead className="min-w-24">Type</TableHead>
+              <TableHead className="min-w-28">Entity</TableHead>
               <TableHead>Detail</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {events.length === 0 && (
+            {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={3} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
                   No activity yet.
                 </TableCell>
               </TableRow>
             )}
-            {events.map((e) => (
+            {filtered.map((e) => (
               <TableRow key={e.id}>
                 <TableCell className="text-muted-foreground">
                   {format(new Date(e.at), "MMM d, yyyy h:mm:ss a")}
                 </TableCell>
                 <TableCell className="text-muted-foreground">{e.actor}</TableCell>
+                <TableCell>
+                  <AuditBadge action={e.action} />
+                </TableCell>
+                <TableCell className="text-muted-foreground">{e.entity}</TableCell>
                 <TableCell className="whitespace-normal">{e.detail}</TableCell>
               </TableRow>
             ))}

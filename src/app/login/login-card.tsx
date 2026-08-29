@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { CardTitle } from "@/components/ui/card";
 import { register, signIn, type AuthActionState } from "./actions";
 
 function useErrorToast(state: AuthActionState) {
@@ -78,18 +79,29 @@ function RegisterForm({ next }: { next: string }) {
 }
 
 export function LoginCard({ next }: { next: string }) {
+  const [tab, setTab] = useState<"signin" | "register">("signin");
+
   return (
-    <Tabs defaultValue="signin" className="w-full">
-      <TabsList className="w-full">
-        <TabsTrigger value="signin" className="flex-1">Sign in</TabsTrigger>
-        <TabsTrigger value="register" className="flex-1">Create account</TabsTrigger>
-      </TabsList>
-      <TabsContent value="signin" className="pt-4">
-        <SignInForm next={next} />
-      </TabsContent>
-      <TabsContent value="register" className="pt-4">
-        <RegisterForm next={next} />
-      </TabsContent>
-    </Tabs>
+    <>
+      <CardTitle className="mb-4 text-center text-xl">
+        {tab === "signin" ? "Sign in" : "Create account"}
+      </CardTitle>
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(value === "register" ? "register" : "signin")}
+        className="w-full"
+      >
+        <TabsList className="w-full">
+          <TabsTrigger value="signin" className="flex-1">Sign in</TabsTrigger>
+          <TabsTrigger value="register" className="flex-1">Create account</TabsTrigger>
+        </TabsList>
+        <TabsContent value="signin" className="pt-4">
+          <SignInForm next={next} />
+        </TabsContent>
+        <TabsContent value="register" className="pt-4">
+          <RegisterForm next={next} />
+        </TabsContent>
+      </Tabs>
+    </>
   );
 }
