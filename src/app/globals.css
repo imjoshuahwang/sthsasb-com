@@ -50,16 +50,17 @@
 
 :root {
   /* Linear / ChatGPT aesthetic: white, quiet, generous whitespace, one restrained accent.
-     Rebrand: muted burnt-orange accent + deep-navy text, swapped in on the
-     existing tokens only — surfaces (background/card/border) stay neutral so
-     this reads as a tint, not a repaint. */
+     Rebrand: muted deep-navy accent ("wet asphalt", #2c3e50) + deep-navy text,
+     swapped in on the existing tokens only — surfaces (background/card/border)
+     stay neutral so this reads as a tint, not a repaint. Contrast vs
+     --primary-foreground (#ffffff) is ~11:1, comfortably AAA. */
   --background: #ffffff;
   --foreground: #10203a;
   --card: #ffffff;
   --card-foreground: #10203a;
   --popover: #ffffff;
   --popover-foreground: #10203a;
-  --primary: #a8571a;
+  --primary: #2c3e50;
   --primary-foreground: #ffffff;
   --secondary: #fafafa;
   --secondary-foreground: #10203a;
@@ -70,7 +71,7 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: #e8e8e8;
   --input: #e8e8e8;
-  --ring: #a8571a;
+  --ring: #2c3e50;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -79,12 +80,12 @@
   --radius: 0.5rem;
   --sidebar: #fafafa;
   --sidebar-foreground: #10203a;
-  --sidebar-primary: #a8571a;
+  --sidebar-primary: #2c3e50;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #fafafa;
   --sidebar-accent-foreground: #10203a;
   --sidebar-border: #e8e8e8;
-  --sidebar-ring: #a8571a;
+  --sidebar-ring: #2c3e50;
 
   /* Barely-there shadows, never heavy. */
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -99,7 +100,9 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.585 0.187 280);
+  /* Same "wet asphalt" muted deep navy as light mode (#2c3e50), expressed in
+     oklch to match the surrounding dark-mode tokens. */
+  --primary: oklch(0.356 0.039 249);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
@@ -110,7 +113,7 @@
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.585 0.187 280);
+  --ring: oklch(0.356 0.039 249);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -118,12 +121,12 @@
   --chart-5: oklch(0.269 0 0);
   --sidebar: oklch(0.205 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.585 0.187 280);
+  --sidebar-primary: oklch(0.356 0.039 249);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.585 0.187 280);
+  --sidebar-ring: oklch(0.356 0.039 249);
 }
 
 @layer base {

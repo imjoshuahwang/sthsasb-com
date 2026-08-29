@@ -94,19 +94,19 @@ function seed(): Store {
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help: prep for Club Rush, poster hanging, whatever the day needs. Check in with Mr. Pham when you arrive.",
     startsAt: "2026-08-25T22:40:00Z", endsAt: "2026-08-26T00:30:00Z",
-    capacity: 8, hoursValue: 2, color: "#a8571a", status: "open",
+    capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
   });
   op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
     startsAt: "2026-08-26T22:40:00Z", endsAt: "2026-08-27T00:30:00Z",
-    capacity: 8, hoursValue: 2, color: "#a8571a", status: "open",
+    capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
   });
   op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
     startsAt: "2026-08-27T22:40:00Z", endsAt: "2026-08-28T00:30:00Z",
-    capacity: 8, hoursValue: 2, color: "#a8571a", status: "open",
+    capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
   });
   op({
     title: "Club Rush Setup", location: "Quad", category: "Club support",
