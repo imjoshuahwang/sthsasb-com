@@ -21,6 +21,7 @@ import type {
 import type { DataAPI } from "./index";
 import { buildLeaderboard, buildTriageCards } from "./derive";
 import { toGradeLevel } from "../students";
+import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
 
 // ---------------------------------------------------------------------------
 // Client (lazy singleton)
@@ -85,6 +86,7 @@ interface HoursRow {
   signup_id: string | null; opportunity_id: string | null; opportunity_title: string | null;
   hours: string | number; source: HoursEntry["source"]; note: string | null;
   created_by: string; created_at: string;
+  historical?: boolean | null;
 }
 
 interface HoursRequestRow {
@@ -162,6 +164,7 @@ function hoursFromRow(r: HoursRow): HoursEntry {
     id: r.id, studentEmail: r.student_email, studentName: r.student_name,
     signupId: r.signup_id, opportunityId: r.opportunity_id, opportunityTitle: r.opportunity_title,
     hours: num(r.hours), source: r.source, note: r.note, createdBy: r.created_by, createdAt: r.created_at,
+    historical: r.historical ?? false,
   };
 }
 
@@ -947,5 +950,60 @@ export const supabaseDb: DataAPI = {
     const item = paperworkFromRow(data as PaperworkRow);
     await logAudit(sb, actor, "paperwork.state", "paperwork", item.id, `Moved "${item.title}" to ${state.replaceAll("_", " ")}`);
     return item;
+  },
+
+  // ---------------------------------------------------------------------
+  // Real roster import (src/lib/data/seed/roster.ts) — manually triggered
+  // from /admin/import, never automatic. `students` doubles as the generic
+  // people directory (see touchStudent above — every account, student or
+  // staff, gets a row there), so upserting email+name for both SEED_STUDENTS
+  // and SEED_STAFF is enough to make everyone show up without inventing
+  // grade/studentId data. Historical hours upsert on historical_import_key
+  // (migration 0010), so a second run of this same import updates nothing.
+  // ---------------------------------------------------------------------
+  async importRoster(actor) {
+    const sb = client();
+    let studentsImported = 0, studentsSkipped = 0;
+    let staffImported = 0, staffSkipped = 0;
+    let hoursImported = 0, hoursSkipped = 0;
+
+    const allEmails = [...SEED_STUDENTS, ...SEED_STAFF].map(([email]) => email.trim().toLowerCase());
+    const { data: existingRows, error: existingErr } = await sb
+      .from("students").select("email").in("email", allEmails);
+    if (existingErr) throw new Error(`students select failed: ${existingErr.message}`);
+    const alreadyKnown = new Set((existingRows ?? []).map((r) => (r as { email: string }).email));
+
+    for (const [rawEmail, name] of SEED_STUDENTS) {
+      const email = rawEmail.trim().toLowerCase();
+      if (alreadyKnown.has(email)) studentsSkipped++; else studentsImported++;
+      await touchStudent(sb, email, name);
+    }
+    for (const [rawEmail, name] of SEED_STAFF) {
+      const email = rawEmail.trim().toLowerCase();
+      if (alreadyKnown.has(email)) staffSkipped++; else staffImported++;
+      await touchStudent(sb, email, name);
+    }
+
+    for (let index = 0; index < SEED_HOURS.length; index++) {
+      const [rawEmail, name, hours, activityTitle, isoDate] = SEED_HOURS[index];
+      const email = rawEmail.trim().toLowerCase();
+      const historicalImportKey = `hist_${index.toString(36).padStart(4, "0")}`;
+      const { data, error } = await sb.from("hours_entries").upsert({
+        student_email: email, student_name: name, hours,
+        opportunity_title: activityTitle, source: "admin_manual", note: null,
+        created_by: actor, created_at: new Date(isoDate).toISOString(),
+        historical: true, historical_import_key: historicalImportKey,
+      }, { onConflict: "historical_import_key", ignoreDuplicates: true }).select();
+      if (error) throw new Error(`hours_entries historical upsert failed: ${error.message}`);
+      // ignoreDuplicates means a skipped row comes back as an empty array,
+      // not an error — that's the idempotency signal for the second run.
+      if (data && data.length > 0) hoursImported++; else hoursSkipped++;
+    }
+
+    await logAudit(sb, actor, "roster.import", "roster", "district-export-2026-08",
+      `Imported ${studentsImported} students, ${staffImported} staff, ${hoursImported} historical hours entries ` +
+      `(skipped ${studentsSkipped + staffSkipped} already-known people, ${hoursSkipped} already-imported hours rows)`);
+
+    return { studentsImported, studentsSkipped, staffImported, staffSkipped, hoursImported, hoursSkipped };
   },
 };

@@ -20,6 +20,7 @@ import { adjustHoursAction } from "@/app/admin/hours/actions";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { GradePicker } from "@/components/admin/grade-picker";
+import { HistoricalBadge } from "@/components/historical-badge";
 import { cn } from "@/lib/utils";
 
 type StudentRow = {
@@ -169,7 +170,7 @@ function StudentRows({
                       key={e.id}
                       className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-background px-3 py-1.5 text-sm ring-1 ring-foreground/5"
                     >
-                      <span className="flex items-center gap-2">
+                      <span className="flex flex-wrap items-center gap-2">
                         <span className={cn("font-medium", e.hours < 0 && "text-destructive")}>
                           {e.hours >= 0 ? "+" : ""}
                           {e.hours}h
@@ -179,6 +180,7 @@ function StudentRows({
                           {e.opportunityTitle ? ` — ${e.opportunityTitle}` : ""}
                           {e.note ? ` — ${e.note}` : ""}
                         </span>
+                        {e.historical ? <HistoricalBadge /> : null}
                       </span>
                       <span className="text-xs text-muted-foreground">
                         {format(new Date(e.createdAt), "MMM d, yyyy h:mm a")}

@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { db } from "@/lib/data";
 import { getSession } from "@/lib/auth";
+import { HistoricalBadge } from "@/components/historical-badge";
 import { SignupRow } from "./signup-row";
 import { RequestHoursForm } from "./request-hours-form";
 
@@ -77,7 +78,12 @@ export default async function MyHoursPage() {
               <TableBody>
                 {entries.map((h) => (
                   <TableRow key={h.id}>
-                    <TableCell>{h.opportunityTitle ?? h.note ?? "—"}</TableCell>
+                    <TableCell>
+                      <span className="flex flex-wrap items-center gap-2">
+                        {h.opportunityTitle ?? h.note ?? "—"}
+                        {h.historical ? <HistoricalBadge /> : null}
+                      </span>
+                    </TableCell>
                     <TableCell>{format(new Date(h.createdAt), "MMM d, yyyy")}</TableCell>
                     <TableCell>{h.hours}</TableCell>
                     <TableCell className="capitalize text-muted-foreground">

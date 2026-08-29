@@ -44,6 +44,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/admin/gatsby", label: "Gatsby", icon: "Sparkles" },
   { href: "/admin/calendar", label: "Calendar", icon: "CalendarRange" },
   { href: "/admin/audit", label: "Audit", icon: "ScrollText" },
+  { href: "/admin/import", label: "Import roster", icon: "UploadCloud", adminOnly: true },
   { href: "/admin/settings", label: "Settings", icon: "Settings" },
 ];
 

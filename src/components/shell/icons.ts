@@ -14,6 +14,7 @@ import {
   Sparkles,
   Timer,
   Trophy,
+  UploadCloud,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -30,5 +31,6 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   Sparkles,
   Timer,
   Trophy,
+  UploadCloud,
   Users,
 };

@@ -111,6 +111,19 @@ export interface DataAPI {
   listPaperwork(): Promise<PaperworkItem[]>;
   createPaperwork(input: Omit<PaperworkItem, "id" | "createdAt">): Promise<PaperworkItem>;
   updatePaperworkState(id: string, state: PaperworkState, actor: string): Promise<PaperworkItem>;
+
+  /** One-time (but safely repeatable) load of the real ASB roster and its
+   *  historical hours from src/lib/data/seed/roster.ts into the running
+   *  backend. Manually triggered from /admin/import — never runs
+   *  automatically, since an accidental re-run against a live Supabase
+   *  database on every cold start would be dangerous. Already-known people
+   *  and already-imported hours rows are skipped on a second run, so
+   *  clicking the button twice never duplicates anything. */
+  importRoster(actor: string): Promise<{
+    studentsImported: number; studentsSkipped: number;
+    staffImported: number; staffSkipped: number;
+    hoursImported: number; hoursSkipped: number;
+  }>;
 }
 
 /**

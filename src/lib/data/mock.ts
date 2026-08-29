@@ -9,6 +9,7 @@ import type {
 import type { DataAPI } from "./index";
 import { buildLeaderboard, buildTriageCards } from "./derive";
 import { SEED_CLUBS } from "./seed/clubs";
+import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
 import { randomBytes, scryptSync } from "crypto";
 
 // Sync scrypt, matching password.ts's format exactly — used only to seed the
@@ -36,6 +37,13 @@ interface Store {
   /** email -> registration-time profile (grade, student ID, ASB period,
    *  officer seat). The only place any of that is stored. */
   studentProfiles: Map<string, StudentProfile>;
+  /** Email -> full name for every real person loaded by the one-time
+   *  db.importRoster() call (see /admin/import), independent of whether
+   *  they've registered or ever earned hours. Merged into listStudents()
+   *  below studentProfiles/signups/hours, so a real staff member or student
+   *  with zero activity still shows up instead of being invisible until
+   *  their first shift — but any live data about them always wins. */
+  importedPeople: Map<string, string>;
   /** Triage card id -> the decision already taken, so it never re-asks. */
   triageDecisions: Map<string, "yes" | "no">;
   /** Triage card id -> ISO timestamp it resurfaces at, set by the deck's
@@ -59,7 +67,7 @@ function seed(): Store {
     opportunities: [], signups: [], hours: [], hoursRequests: [], clubs: [], audit: [],
     tasks: [], messages: [], paperwork: [],
     announcements: [], studentProfiles: new Map(), triageDecisions: new Map(),
-    triageSnoozedUntil: new Map(), seq: 1000,
+    triageSnoozedUntil: new Map(), importedPeople: new Map(), seq: 1000,
   };
   // Dev-only: seed the two admin emails with a known password so localhost
   // needs zero setup. Mock backend only — never happens against Supabase.
@@ -408,6 +416,10 @@ export const mockDb: DataAPI = {
     // first shift, even though registration just collected their student ID
     // and officer seat.
     const known = new Map<string, string>();
+    // Lowest priority: a real person loaded by the roster import with no
+    // other activity on file yet. Anything below overrides this with a more
+    // current name/source once that person actually does something.
+    for (const [email, name] of s.importedPeople) known.set(email, name);
     for (const email of s.studentProfiles.keys()) known.set(email, s.accounts.get(email)?.name ?? email);
     for (const su of s.signups) known.set(su.studentEmail, su.studentName);
     for (const h of s.hours) known.set(h.studentEmail, h.studentName);
@@ -757,5 +769,66 @@ export const mockDb: DataAPI = {
     item.state = state;
     log(s, actor, "paperwork.state", "paperwork", item.id, `Moved "${item.title}" to ${state.replaceAll("_", " ")}`);
     return item;
+  },
+
+  // -------------------------------------------------------------------------
+  // Real roster import (src/lib/data/seed/roster.ts) — manually triggered
+  // from /admin/import, never automatic. Every step is keyed by email (or a
+  // deterministic historical-hours id), so running this twice never
+  // duplicates a person or an hours entry.
+  // -------------------------------------------------------------------------
+  async importRoster(actor) {
+    const s = store();
+    let studentsImported = 0, studentsSkipped = 0;
+    let staffImported = 0, staffSkipped = 0;
+    let hoursImported = 0, hoursSkipped = 0;
+
+    for (const [rawEmail, name] of SEED_STUDENTS) {
+      const email = rawEmail.trim().toLowerCase();
+      const isNew = !s.importedPeople.has(email);
+      if (isNew) studentsImported++; else studentsSkipped++;
+      s.importedPeople.set(email, name);
+      // Real registration data (grade, student ID, ...) always wins — only
+      // fill in a bare profile (so the student shows up at all pre-signup)
+      // when nothing is on file yet. Never stomp a real registration with
+      // the nulls this import inherently has.
+      if (!s.studentProfiles.has(email)) {
+        s.studentProfiles.set(email, {
+          email, gradeLevel: null, studentId: null, asbPeriod: null,
+          officerScope: "none", officerRole: null,
+        });
+      }
+    }
+
+    for (const [rawEmail, name] of SEED_STAFF) {
+      const email = rawEmail.trim().toLowerCase();
+      const isNew = !s.importedPeople.has(email);
+      if (isNew) staffImported++; else staffSkipped++;
+      s.importedPeople.set(email, name);
+    }
+
+    SEED_HOURS.forEach(([rawEmail, name, hours, activityTitle, isoDate], index) => {
+      const email = rawEmail.trim().toLowerCase();
+      // Deterministic id (not the seq-based `id()` counter) so a second
+      // import run can recognize — and skip — a row it already created.
+      const historicalId = `hr_hist_${index.toString(36).padStart(4, "0")}`;
+      if (s.hours.some((h) => h.id === historicalId)) {
+        hoursSkipped++;
+        return;
+      }
+      s.hours.push({
+        id: historicalId, studentEmail: email, studentName: name,
+        opportunityTitle: activityTitle, hours, source: "admin_manual",
+        note: null, createdBy: actor, createdAt: new Date(isoDate).toISOString(),
+        historical: true,
+      });
+      hoursImported++;
+    });
+
+    log(s, actor, "roster.import", "roster", "district-export-2026-08",
+      `Imported ${studentsImported} students, ${staffImported} staff, ${hoursImported} historical hours entries ` +
+      `(skipped ${studentsSkipped + staffSkipped} already-known people, ${hoursSkipped} already-imported hours rows)`);
+
+    return { studentsImported, studentsSkipped, staffImported, staffSkipped, hoursImported, hoursSkipped };
   },
 };

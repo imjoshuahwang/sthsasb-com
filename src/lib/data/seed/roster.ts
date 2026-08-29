@@ -7,6 +7,12 @@
 // Hours are bucketed into semesters at read time — see src/lib/semester.ts.
 // Nothing here is invented; every row came from the export.
 
+// Shared UI copy for any HoursEntry with historical: true (see
+// src/lib/types.ts) — every render site (hours-sheet.tsx,
+// student-hours-panel.tsx, (site)/me/page.tsx) uses this exact string so a
+// historical row never blends in with one earned live in the app.
+export const HISTORICAL_HOURS_LABEL = "Historical — imported from the Aug 2026 district export";
+
 export const SEED_STUDENTS: [string, string][] = [
   ["akinokeilani3519@students.esuhsd.org", "Keilani Akino"],
   ["almodovarjayden1109@students.esuhsd.org", "Jayden Almodovar"],
