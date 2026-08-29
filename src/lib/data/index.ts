@@ -100,22 +100,50 @@ function selectBackend(): DataAPI {
   );
 }
 
+// A typo is a typo at compile time too, so it fails the build rather than
+// waiting for a request. Only the "unset in production" branch has to be
+// deferred, because `next build` itself runs with NODE_ENV=production and
+// would otherwise refuse to build on any machine without the variable set.
+{
+  const eager = (process.env.DATA_BACKEND ?? "").trim().toLowerCase();
+  if (eager !== "" && eager !== "mock" && eager !== "supabase") selectBackend();
+}
+
 let resolved: DataAPI | null = null;
 
+function backend(): DataAPI {
+  if (!resolved) resolved = selectBackend();
+  return resolved;
+}
+
 /**
- * Resolved on first use, not at import. `next build` runs with
- * NODE_ENV=production, so an eager check would refuse to build on any machine
- * without DATA_BACKEND in its environment. Deferring it means the same
- * misconfiguration instead throws on the first request the server handles —
- * loudly, in the logs, with the message above — which is the case bug #2 was
- * about: a production deploy that quietly served the in-memory mock.
+ * Resolved on first use rather than at import, for the build reason above. A
+ * production server started with DATA_BACKEND unset therefore throws on the
+ * first request that touches data — loudly, in the logs — instead of quietly
+ * serving the in-memory mock and losing every write on the next cold start.
+ *
+ * The traps below keep the proxy a faithful stand-in for the object it wraps:
+ * `get` binds methods so `this` still works, and `has`/`ownKeys`/
+ * `getOwnPropertyDescriptor` answer from the real backend rather than from
+ * the empty target, so `"signUp" in db` and `Object.keys(db)` behave.
  */
 export const db: DataAPI = new Proxy({} as DataAPI, {
   get(_t, prop: string | symbol) {
-    if (!resolved) resolved = selectBackend();
-    const impl = resolved as unknown as Record<string | symbol, unknown>;
+    const impl = backend() as unknown as Record<string | symbol, unknown>;
     const value = impl[prop];
     return typeof value === "function" ? value.bind(impl) : value;
+  },
+  has(_t, prop: string | symbol) {
+    return prop in (backend() as object);
+  },
+  ownKeys() {
+    return Reflect.ownKeys(backend() as object);
+  },
+  getOwnPropertyDescriptor(_t, prop: string | symbol) {
+    const desc = Reflect.getOwnPropertyDescriptor(backend() as object, prop);
+    // ownKeys must not report a key the target can't back, so every key the
+    // backend owns is reported configurable.
+    return desc && { ...desc, configurable: true };
   },
 });
 

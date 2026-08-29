@@ -20,30 +20,55 @@ export function isAdminEmail(email: string): boolean {
   return adminEmails().includes(email.trim().toLowerCase());
 }
 
+/** A domain env var that is present but empty is a misconfiguration, not a
+ *  declaration that "" is a valid domain. `?? default` alone would not catch
+ *  it: `ALLOWED_STUDENT_DOMAIN=` reads back as "", not undefined, and an
+ *  empty allowed-domain matches the empty domain of a malformed address. */
+function configuredDomain(raw: string | undefined, fallback: string): string {
+  const trimmed = raw?.trim().toLowerCase();
+  return trimmed ? trimmed : fallback;
+}
+
 export function allowedStudentDomain(): string {
-  return process.env.ALLOWED_STUDENT_DOMAIN ?? "students.esuhsd.org";
+  return configuredDomain(process.env.ALLOWED_STUDENT_DOMAIN, "students.esuhsd.org");
 }
 
 /** The district's adult domain. Students live on a subdomain of it
  *  (students.esuhsd.org), so the student check must always run first. */
 export function staffDomain(): string {
-  return process.env.ALLOWED_STAFF_DOMAIN ?? "esuhsd.org";
+  return configuredDomain(process.env.ALLOWED_STAFF_DOMAIN, "esuhsd.org");
+}
+
+/**
+ * Deliberately strict, and the gate every domain check runs behind: exactly
+ * one @, no whitespace, a non-empty local part, and a domain with a dot in
+ * it. Without it, `a@b@students.esuhsd.org` reads as the student domain under
+ * a last-@ split, and a bare `attacker@` has the empty domain.
+ */
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isWellFormedEmail(email: string): boolean {
+  const normalized = email.trim().toLowerCase();
+  return normalized.length <= 254 && EMAIL_SHAPE.test(normalized);
 }
 
 function domainOf(email: string): string {
-  const at = email.lastIndexOf("@");
-  return at < 0 ? "" : email.slice(at + 1);
+  const normalized = email.trim().toLowerCase();
+  if (!isWellFormedEmail(normalized)) return "";
+  return normalized.slice(normalized.indexOf("@") + 1);
 }
 
 export function isStudentDomainEmail(email: string): boolean {
-  return domainOf(email.trim().toLowerCase()) === allowedStudentDomain();
+  const domain = domainOf(email);
+  return domain !== "" && domain === allowedStudentDomain();
 }
 
 /** True for adult district addresses only — students.esuhsd.org is excluded
  *  even though it is a subdomain of esuhsd.org. */
 export function isStaffDomainEmail(email: string): boolean {
   const normalized = email.trim().toLowerCase();
-  return domainOf(normalized) === staffDomain() && !isStudentDomainEmail(normalized);
+  const domain = domainOf(normalized);
+  return domain !== "" && domain === staffDomain() && !isStudentDomainEmail(normalized);
 }
 
 /**

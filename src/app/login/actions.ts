@@ -8,7 +8,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/data";
-import { allowedStudentDomain, deriveRole, isStaffDomainEmail, isStudentDomainEmail } from "@/lib/auth";
+import {
+  allowedStudentDomain, deriveRole, isStaffDomainEmail, isStudentDomainEmail, isWellFormedEmail,
+} from "@/lib/auth";
 import { mintSessionCookie, sessionCookieOptions, SESSION_COOKIE } from "@/lib/auth/session";
 import { hashPassword, verifyPassword, DUMMY_HASH } from "@/lib/auth/password";
 import { resolveRedirect } from "@/lib/auth/redirect";
@@ -17,32 +19,45 @@ export type AuthActionState = { error: string } | undefined;
 
 // In-memory per-email lockout. Resets on deploy/cold-start — acceptable for
 // an MVP with one server instance; distributed rate limiting is deferred.
+//
+// Sign-in and registration count into SEPARATE buckets. Sharing one bucket
+// looked tidier but handed anyone a denial-of-service: ten junk registrations
+// aimed at victim@students.esuhsd.org (no password needed — they all fail on
+// the uniqueness constraint) would trip the counter, and the victim's next
+// real sign-in would be told "too many attempts" for fifteen minutes.
+type LockoutScope = "signin" | "register";
 const MAX_ATTEMPTS = 10;
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 const failures = new Map<string, { count: number; resetAt: number }>();
 
-function underLockout(email: string): boolean {
-  const entry = failures.get(email);
+function lockoutKey(scope: LockoutScope, email: string): string {
+  return `${scope}:${email}`;
+}
+
+function underLockout(scope: LockoutScope, email: string): boolean {
+  const key = lockoutKey(scope, email);
+  const entry = failures.get(key);
   if (!entry) return false;
   if (Date.now() > entry.resetAt) {
-    failures.delete(email);
+    failures.delete(key);
     return false;
   }
   return entry.count >= MAX_ATTEMPTS;
 }
 
-function recordFailure(email: string) {
+function recordFailure(scope: LockoutScope, email: string) {
+  const key = lockoutKey(scope, email);
   const now = Date.now();
-  const entry = failures.get(email);
+  const entry = failures.get(key);
   if (!entry || now > entry.resetAt) {
-    failures.set(email, { count: 1, resetAt: now + LOCKOUT_WINDOW_MS });
+    failures.set(key, { count: 1, resetAt: now + LOCKOUT_WINDOW_MS });
   } else {
     entry.count += 1;
   }
 }
 
-function clearFailures(email: string) {
-  failures.delete(email);
+function clearFailures(scope: LockoutScope, email: string) {
+  failures.delete(lockoutKey(scope, email));
 }
 
 function collapseWhitespace(s: string): string {
@@ -84,16 +99,17 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   if (name.length < 2 || name.length > 80) {
     return { error: "Enter your full name (2-80 characters)." };
   }
-  if (!email.includes("@") || email.length > 254) {
+  if (!isWellFormedEmail(email)) {
     return { error: "Enter a valid email." };
   }
   if (password.length < 8 || password.length > 128) {
     return { error: "Password must be 8-128 characters." };
   }
 
-  // Registration is rate-limited on the same counter as sign-in so the
-  // account-exists response below can't be dialled through a whole roster.
-  if (underLockout(email)) {
+  // Registration has its own rate limit, so a roster can't be dialled through
+  // quickly — and, because the bucket is separate from sign-in's, failing here
+  // can never lock the real owner of the address out of signing in.
+  if (underLockout("register", email)) {
     return { error: "Too many attempts. Try again in 15 minutes." };
   }
 
@@ -108,39 +124,45 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   if (needsInviteCode) {
     const setupCode = process.env.ADMIN_SETUP_CODE;
     if (!setupCode) {
-      recordFailure(email);
+      recordFailure("register", email);
       return { error: "Staff registration is turned off — ask Mr. Pham to set the invite code." };
     }
     if (!inviteCode) {
-      recordFailure(email);
+      recordFailure("register", email);
       return { error: "Staff accounts need the invite code from Mr. Pham." };
     }
     if (inviteCode !== setupCode) {
-      recordFailure(email);
+      recordFailure("register", email);
       return { error: "That invite code isn't right." };
     }
   } else if (!isStudentDomainEmail(email) && !isStaffDomainEmail(email)) {
-    recordFailure(email);
+    recordFailure("register", email);
     return { error: `Use your @${allowedStudentDomain()} school email.` };
   }
 
-  // Hash before the existence check so a taken email and a free one cost the
-  // same wall-clock time. The existence check itself is the DB's uniqueness
-  // constraint, not a read-then-write — createAccount is the only arbiter, so
-  // two simultaneous registrations can't both win.
+  // Uniqueness is decided by the write, not by a read-then-write: createAccount
+  // is the only arbiter, so two simultaneous registrations can't both win.
+  // Hashing first also costs the same whether or not the address is taken, so
+  // there's no timing signal.
+  //
+  // KNOWN LIMITATION — registration still tells an attacker whether an address
+  // is registered, because succeeding signs you in and failing doesn't, and no
+  // wording can hide that difference. Closing it properly needs email
+  // verification ("check your inbox" for both outcomes), and this school has no
+  // transactional email set up — the same gap that makes password resets a
+  // manual admin job. What we do instead: cap it at ten attempts per address
+  // per fifteen minutes, in a bucket that is NOT shared with sign-in, so
+  // probing is slow and can never lock the real owner out.
   const passwordHash = await hashPassword(password);
   try {
     await db.createAccount({ email, name, passwordHash, role });
   } catch (e) {
-    // Deliberately uniform: "already registered" and "write failed" produce
-    // the same sentence, and the attempt burns a lockout slot, so this is not
-    // a free oracle for "does joe@students.esuhsd.org have an account".
-    recordFailure(email);
+    recordFailure("register", email);
     console.error("register: createAccount failed", e);
     return { error: "Could not create that account. If you already have one, sign in instead." };
   }
 
-  clearFailures(email);
+  clearFailures("register", email);
   await establishSession(email, name, next);
 }
 
@@ -164,7 +186,7 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   const genericError = { error: "Incorrect email or password." };
 
   if (!email || !password) return genericError;
-  if (underLockout(email)) {
+  if (underLockout("signin", email)) {
     return { error: "Too many attempts. Try again in 15 minutes." };
   }
 
@@ -173,10 +195,10 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   // time can't be used to enumerate registered emails.
   const passwordOk = await verifyPassword(password, account?.passwordHash ?? DUMMY_HASH);
   if (!account || !passwordOk) {
-    recordFailure(email);
+    recordFailure("signin", email);
     return genericError;
   }
-  clearFailures(email);
+  clearFailures("signin", email);
 
   await establishSession(account.email, account.name, next);
 }

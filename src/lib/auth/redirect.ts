@@ -8,6 +8,13 @@ import type { Role } from "../types";
 
 export function safeNextPath(next: string | null | undefined): string | null {
   if (!next) return null;
+  // Browsers normalize backslash to forward slash in http(s) URLs, so
+  // `/\evil.example` is fetched as `//evil.example` — protocol-relative, and
+  // therefore off-site — even though it passes a startsWith("//") check.
+  if (next.includes("\\")) return null;
+  // A raw CR/LF or control character in a Location header is a header
+  // injection primitive; nothing legitimate needs one in a path.
+  if (/[\u0000-\u001f\u007f]/.test(next)) return null;
   if (!next.startsWith("/") || next.startsWith("//")) return null;
   return next;
 }
