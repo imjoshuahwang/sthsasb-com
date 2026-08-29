@@ -94,7 +94,7 @@ interface AuditRow {
 }
 
 interface ClubRow {
-  id: string; club_name: string; advisor1: string; advisor2: string | null;
+  id: string; club_name: string; category: string; advisor1: string; advisor2: string | null;
   president_name: string; president_phone: string; president_email: string;
   club_email: string | null; social_handle: string | null; meeting_schedule: string;
   meeting_location: string; submitted_by: string; school_year: string; created_at: string;
@@ -105,7 +105,7 @@ interface ClubRow {
 // explicitly in the query below, so president_phone/president_email/
 // club_email never leave Postgres for that code path in the first place.
 interface SafeClubRow {
-  id: string; club_name: string; advisor1: string; advisor2: string | null;
+  id: string; club_name: string; category: string; advisor1: string; advisor2: string | null;
   president_name: string; social_handle: string | null;
   meeting_schedule: string; meeting_location: string; school_year: string;
 }
@@ -174,7 +174,7 @@ function auditFromRow(r: AuditRow): AuditEvent {
 
 function clubFromRow(r: ClubRow): ClubSubmission {
   return {
-    id: r.id, clubName: r.club_name, advisor1: r.advisor1, advisor2: r.advisor2,
+    id: r.id, clubName: r.club_name, category: r.category, advisor1: r.advisor1, advisor2: r.advisor2,
     presidentName: r.president_name, presidentPhone: r.president_phone, presidentEmail: r.president_email,
     clubEmail: r.club_email, socialHandle: r.social_handle, meetingSchedule: r.meeting_schedule,
     meetingLocation: r.meeting_location, submittedBy: r.submitted_by, schoolYear: r.school_year,
@@ -189,7 +189,7 @@ function clubFromRow(r: ClubRow): ClubSubmission {
 // onto the public /clubs page by default.
 function safeClubFromRow(r: SafeClubRow): SafeClub {
   return {
-    id: r.id, clubName: r.club_name, advisor1: r.advisor1, advisor2: r.advisor2,
+    id: r.id, clubName: r.club_name, category: r.category, advisor1: r.advisor1, advisor2: r.advisor2,
     presidentName: r.president_name, socialHandle: r.social_handle,
     meetingSchedule: r.meeting_schedule, meetingLocation: r.meeting_location,
     schoolYear: r.school_year,
@@ -648,7 +648,7 @@ export const supabaseDb: DataAPI = {
   async submitClubForm(input) {
     const sb = client();
     const { data, error } = await sb.from("club_submissions").insert({
-      club_name: input.clubName, advisor1: input.advisor1, advisor2: input.advisor2 ?? null,
+      club_name: input.clubName, category: input.category, advisor1: input.advisor1, advisor2: input.advisor2 ?? null,
       president_name: input.presidentName, president_phone: input.presidentPhone,
       president_email: input.presidentEmail, club_email: input.clubEmail ?? null,
       social_handle: input.socialHandle ?? null, meeting_schedule: input.meetingSchedule,
@@ -683,7 +683,7 @@ export const supabaseDb: DataAPI = {
     const sb = client();
     const { data, error } = await sb
       .from("club_submissions")
-      .select("id, club_name, advisor1, advisor2, president_name, social_handle, meeting_schedule, meeting_location, school_year")
+      .select("id, club_name, category, advisor1, advisor2, president_name, social_handle, meeting_schedule, meeting_location, school_year")
       .order("club_name", { ascending: true });
     if (error) throw new Error(`club_submissions public list failed: ${error.message}`);
     return (data ?? []).map((r) => safeClubFromRow(r as SafeClubRow));
