@@ -1,11 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { submitClubForm } from "@/app/clubs/actions";
+import { submitClubForm } from "@/app/(site)/clubs/actions";
 import {
   initialClubFormState,
   type ClubFormFields,
-} from "@/app/clubs/club-form-schema";
+} from "@/app/(site)/clubs/club-form-schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

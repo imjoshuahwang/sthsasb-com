@@ -20,9 +20,13 @@ export function safeNextPath(next: string | null | undefined): string | null {
 }
 
 /** Where someone lands with no `next` param. Staff share the admin shell
- *  with admins — the super-admin panels inside it are gated separately. */
-export function roleHomePath(role: Role): "/admin" | "/" {
-  return role === "student" ? "/" : "/admin";
+ *  with admins — the super-admin panels inside it are gated separately.
+ *  Staff/admin default straight into Gatsby (not the plain dashboard) per
+ *  Josh's live-UI feedback wave — judgment call: he said "Gatsby as default
+ *  landing view" without naming which roles, so this only repoints the
+ *  staff/admin home; students still land on "/". */
+export function roleHomePath(role: Role): "/admin/gatsby" | "/" {
+  return role === "student" ? "/" : "/admin/gatsby";
 }
 
 /**

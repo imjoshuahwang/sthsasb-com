@@ -5,10 +5,21 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronsLeft, Menu, X } from "lucide-react";
+import { AlertTriangle, ChevronsLeft, ExternalLink, Menu, Settings, X } from "lucide-react";
 import { NAV_ICONS } from "@/components/shell/icons";
 import { navForRole, SIDEBAR_COOKIE } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { SignOutButton } from "@/components/student/sign-out-button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SessionUser } from "@/lib/types";
 
 /** Spring, not a fade: the rail should feel like it's being pushed, not dissolved. */
@@ -21,9 +32,13 @@ export interface SidebarProps {
   session: SessionUser;
   /** Read server-side from the cookie so the first paint is already correct. */
   defaultCollapsed: boolean;
+  /** From schoolContext (src/lib/gatsby/school-context.ts) — surfaced in the
+   *  profile popover's Integrations section, not as a top-level nav item. */
+  driveUrl: string;
+  driveUrlMisconfigured: boolean;
 }
 
-export function Sidebar({ session, defaultCollapsed }: SidebarProps) {
+export function Sidebar({ session, defaultCollapsed, driveUrl, driveUrlMisconfigured }: SidebarProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -64,8 +79,8 @@ export function Sidebar({ session, defaultCollapsed }: SidebarProps) {
 
   const railContent = (
     <div className="flex h-full flex-col gap-1 p-2">
-      <div className={cn("flex items-center gap-2 px-1 pb-3", collapsed ? "justify-center" : "justify-between")}>
-        {collapsed ? (
+      {collapsed ? (
+        <div className="flex justify-center px-1 pb-3">
           <Link
             href="/admin"
             aria-label="Gatsby"
@@ -73,30 +88,35 @@ export function Sidebar({ session, defaultCollapsed }: SidebarProps) {
           >
             G
           </Link>
-        ) : (
-          <Link href="/admin" className="shrink-0">
+        </div>
+      ) : (
+        // Bleeds past the rail's own p-2 gutter (-mx-2 cancels it, px-3
+        // adds back a smaller, tighter margin) so the enlarged wordmark has
+        // room to breathe at ~3x its old height without the collapse button
+        // competing for the same row's width — logo on its own row, button
+        // beneath it, right-aligned.
+        <div className="-mx-2 -mt-2 flex flex-col gap-1 px-3 pt-3 pb-3">
+          <Link href="/admin" className="flex justify-center">
             <Image
               src="/gatsby-logo.png"
               alt="Gatsby"
-              width={104}
-              height={35}
+              width={214}
+              height={72}
               priority
-              className="h-6 w-auto object-contain"
+              className="max-w-full object-contain"
             />
           </Link>
-        )}
-        {!collapsed && (
           <button
             type="button"
             onClick={toggle}
             aria-label="Collapse sidebar"
             title="Collapse sidebar  ⌘\\"
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground ring-1 ring-transparent transition-colors hover:bg-muted hover:text-foreground hover:ring-border"
+            className="flex size-7 shrink-0 items-center justify-center self-end rounded-md text-muted-foreground ring-1 ring-transparent transition-colors hover:bg-muted hover:text-foreground hover:ring-border"
           >
             <ChevronsLeft className="size-4" />
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {collapsed && (
         <button
           type="button"
@@ -145,34 +165,78 @@ export function Sidebar({ session, defaultCollapsed }: SidebarProps) {
       </nav>
 
       <div className={cn("mt-1 border-t border-border pt-2", collapsed && "flex justify-center")}>
-        {collapsed ? (
-          <span
-            title={`${session.name} · ${session.email}`}
-            className="flex size-7 items-center justify-center rounded-full bg-foreground/[0.06] text-[11px] font-medium text-foreground"
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className={cn(
+              "flex items-center gap-2 rounded-md text-left outline-none transition-colors hover:bg-muted data-popup-open:bg-muted",
+              collapsed ? "size-7 justify-center" : "w-full px-2 py-1",
+            )}
           >
-            {initials(session.name)}
-          </span>
-        ) : (
-          <div className="px-2 py-1">
-            <p className="truncate text-sm font-medium text-foreground">{session.name}</p>
-            <p className="truncate font-mono text-[11px] text-muted-foreground">{session.email}</p>
-          </div>
-        )}
+            {collapsed ? (
+              <span
+                title={`${session.name} · ${session.email}`}
+                className="flex size-7 items-center justify-center rounded-full bg-foreground/[0.06] text-[11px] font-medium text-foreground"
+              >
+                {initials(session.name)}
+              </span>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-foreground">{session.name}</p>
+                  <p className="truncate font-mono text-[11px] text-muted-foreground">{session.email}</p>
+                </span>
+                <Settings className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              </>
+            )}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="top" className="w-56">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Integrations</DropdownMenuLabel>
+              <div className="flex items-center gap-1 px-1.5">
+                <DropdownMenuItem
+                  render={<a href={driveUrl} target="_blank" rel="noreferrer" />}
+                  className="-mx-1.5 flex-1"
+                >
+                  <ExternalLink className="size-4" />
+                  STHS Drive
+                </DropdownMenuItem>
+                {driveUrlMisconfigured && (
+                  <Tooltip>
+                    <TooltipTrigger
+                      aria-label="STHS Drive link is not configured"
+                      className="inline-flex items-center justify-center rounded-full p-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+                    >
+                      <AlertTriangle className="size-3.5" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      STHS_GOOGLE_DRIVE_URL isn&apos;t set — this links to the generic Drive homepage, not the ASB folder.
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+              </div>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <div className="p-0.5">
+              <SignOutButton className="w-full justify-start gap-1.5 px-1.5 py-1 text-sm font-normal" />
+            </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );
 
   return (
     <>
-      {/* Mobile trigger — the rail itself is hidden below lg. Sits below the
-          site-wide NavBar (which is sticky at the very top of every page,
-          admin included) rather than at top-3, so it never sits on top of
-          the wordmark or sign-in control on narrow screens. */}
+      {/* Mobile trigger — the rail itself is hidden below lg. Admin routes
+          render no site-wide NavBar above this shell (only public routes
+          do, via src/app/(site)/layout.tsx), so this sits at top-3 flush
+          with the top of the viewport instead of below a bar that isn't
+          there. */}
       <button
         type="button"
         onClick={() => setMobileOpen(true)}
         aria-label="Open navigation"
-        className="fixed left-3 top-20 z-40 flex size-9 items-center justify-center rounded-md bg-background text-foreground ring-1 ring-border shadow-sm lg:hidden"
+        className="fixed left-3 top-3 z-40 flex size-9 items-center justify-center rounded-md bg-background text-foreground ring-1 ring-border shadow-sm lg:hidden"
       >
         <Menu className="size-4" />
       </button>
@@ -180,7 +244,7 @@ export function Sidebar({ session, defaultCollapsed }: SidebarProps) {
       <motion.aside
         animate={{ width: collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH }}
         transition={SPRING}
-        className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] shrink-0 border-r border-border bg-sidebar lg:block"
+        className="sticky top-0 hidden h-dvh shrink-0 border-r border-border bg-sidebar lg:block"
       >
         {railContent}
       </motion.aside>

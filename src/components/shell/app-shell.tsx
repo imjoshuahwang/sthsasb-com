@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Container } from "@/components/shell/container";
 import { SIDEBAR_COOKIE } from "@/lib/nav";
+import { schoolContext } from "@/lib/gatsby/school-context";
 import type { SessionUser } from "@/lib/types";
 
 /**
@@ -22,8 +23,13 @@ export async function AdminShell({
   const collapsed = jar.get(SIDEBAR_COOKIE)?.value === "1";
 
   return (
-    <div className="flex min-h-[calc(100dvh-3.5rem)]">
-      <Sidebar session={session} defaultCollapsed={collapsed} />
+    <div className="flex min-h-dvh">
+      <Sidebar
+        session={session}
+        defaultCollapsed={collapsed}
+        driveUrl={schoolContext.driveUrl}
+        driveUrlMisconfigured={schoolContext.driveUrlMisconfigured}
+      />
       <div className="min-w-0 flex-1">
         <Container className="py-6">{children}</Container>
       </div>
