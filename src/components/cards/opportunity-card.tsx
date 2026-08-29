@@ -44,7 +44,11 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
         transition={{ duration: reduce ? 0 : 0.5, ease: EASE_OUT }}
       >
         {/* Front */}
-        <div className="absolute inset-0 flex flex-col overflow-hidden rounded-[11px] border border-border bg-card shadow-xs [backface-visibility:hidden]">
+        <div
+          aria-hidden={flipped}
+          inert={flipped ? true : undefined}
+          className="absolute inset-0 flex flex-col overflow-hidden rounded-[11px] border border-border bg-card shadow-xs [backface-visibility:hidden]"
+        >
           <div className="relative shrink-0" style={{ height: "25%", backgroundColor: opportunity.color }}>
             {opportunity.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -70,12 +74,16 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
 
         {/* Back */}
         <div
+          aria-hidden={!flipped}
+          inert={!flipped ? true : undefined}
           className="absolute inset-0 flex flex-col overflow-hidden rounded-[11px] border border-border bg-card p-4 shadow-xs [backface-visibility:hidden] [transform:rotateY(180deg)]"
-          onClick={(e) => e.stopPropagation()}
         >
           <button
             type="button"
-            onClick={() => setFlipped(false)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setFlipped(false);
+            }}
             className="mb-2 flex items-center gap-1 self-start text-[11px] text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="size-3" /> Back
@@ -90,7 +98,7 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
               {spotsLabel(opportunity)}
             </Badge>
           </div>
-          <div className="mt-3">
+          <div className="mt-3" onClick={(e) => e.stopPropagation()}>
             <SignupButton
               opportunityId={opportunity.id}
               opportunityTitle={opportunity.title}

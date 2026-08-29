@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Container } from "@/components/shell/container";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { getSession } from "@/lib/auth";
 import { safeNextPath, resolveRedirect } from "@/lib/auth/redirect";
 import { LoginCard } from "./login-card";
@@ -23,7 +23,6 @@ export default async function LoginPage(props: PageProps<"/login">) {
       <Card className="w-full max-w-sm">
         <CardHeader className="items-center gap-1 text-center">
           <span className="text-lg font-semibold tracking-tight text-foreground">sthsasb</span>
-          <CardTitle className="text-xl">Sign in</CardTitle>
         </CardHeader>
         <CardContent>
           {/* Empty string, not "/" — an explicit "/" would override
