@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -21,11 +22,15 @@ import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { GradePicker } from "@/components/admin/grade-picker";
 import { HistoricalBadge } from "@/components/historical-badge";
+import { HISTORICAL_HOURS_LABEL } from "@/lib/data/seed/roster";
 import { cn } from "@/lib/utils";
 
 type StudentRow = {
   email: string;
+  /** Raw roster name — what an adjustment is recorded against. */
   name: string;
+  /** Same name, cased the way the public board cases it. Display only. */
+  displayLabel: string;
   gradeLevel: GradeLevel | null;
   /** False for staff/admin accounts — they get no grade and never rank. */
   isStudent: boolean;
@@ -33,14 +38,45 @@ type StudentRow = {
   entries: HoursEntry[];
 };
 
+type Population = "students" | "staff";
+
 const SOURCE_LABEL: Record<HoursEntry["source"], string> = {
   attendance: "Attendance",
   admin_manual: "Manual adjustment",
   gatsby: "Gatsby import",
 };
 
+/** Imported rows carry source: "admin_manual" (importRoster wrote them that
+ *  way) but historical: true — show the shared historical string instead of
+ *  "Manual adjustment" so they never read as something Mr. Pham typed by hand. */
+function sourceLabel(e: HoursEntry): string {
+  return e.historical ? HISTORICAL_HOURS_LABEL : SOURCE_LABEL[e.source];
+}
+
+/**
+ * One population at a time. The rows arrive sorted by hours descending, and
+ * staff hold 2657 of the 2965 logged hours — so an unsplit table put six
+ * teachers above the highest student and buried the people this page exists to
+ * manage. The tabs are the same split the leaderboard uses, by email domain.
+ */
 export function HoursSheet({ students }: { students: StudentRow[] }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // The sidebar's two Hours sub-tabs (src/lib/nav.ts) are just links to
+  // ?tab=students / ?tab=staff, and treat an absent param as "students" —
+  // reading straight off the URL instead of local state is what makes
+  // clicking a sub-tab actually switch this table instead of only
+  // highlighting the sidebar.
+  const population: Population = searchParams.get("tab") === "staff" ? "staff" : "students";
+
+  function setPopulation(next: Population) {
+    if (next === population) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", next);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }
 
   function toggle(email: string) {
     setExpanded((prev) => {
@@ -51,8 +87,15 @@ export function HoursSheet({ students }: { students: StudentRow[] }) {
     });
   }
 
-  const csvRows = students.map((s) => ({
-    name: s.name,
+  const shown = students.filter((s) => (population === "students" ? s.isStudent : !s.isStudent));
+  const counts = {
+    students: students.filter((s) => s.isStudent).length,
+    staff: students.length - students.filter((s) => s.isStudent).length,
+  };
+
+  // Export follows the tab: "hours" of everyone was never a sheet anyone wanted.
+  const csvRows = shown.map((s) => ({
+    name: s.displayLabel,
     email: s.email,
     grade: s.gradeLevel ?? "",
     totalHours: s.total,
@@ -60,9 +103,32 @@ export function HoursSheet({ students }: { students: StudentRow[] }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-medium text-foreground">Hours</h2>
-        <ExportCsvButton rows={csvRows} filename={`asb-hours-${todayStamp()}.csv`} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-base font-medium text-foreground">Hours</h2>
+          <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-[3px]">
+            {(["students", "staff"] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPopulation(p)}
+                aria-pressed={population === p}
+                className={cn(
+                  "rounded-md px-3 py-1 text-sm capitalize transition-colors",
+                  population === p
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {p} ({counts[p]})
+              </button>
+            ))}
+          </div>
+        </div>
+        <ExportCsvButton
+          rows={csvRows}
+          filename={`asb-hours-${population}-${todayStamp()}.csv`}
+        />
       </div>
 
       <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
@@ -77,14 +143,14 @@ export function HoursSheet({ students }: { students: StudentRow[] }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {students.length === 0 && (
+            {shown.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                  No students yet.
+                  No {population === "students" ? "students" : "staff accounts"} yet.
                 </TableCell>
               </TableRow>
             )}
-            {students.map((s) => (
+            {shown.map((s) => (
               <StudentRows
                 key={s.email}
                 student={s}
@@ -124,7 +190,7 @@ function StudentRows({
         toast.error(result.error);
         return;
       }
-      toast.success(`${hours >= 0 ? "+" : ""}${hours}h for ${student.name}`);
+      toast.success(`${hours >= 0 ? "+" : ""}${hours}h for ${student.displayLabel}`);
       setDelta("");
       setNote("");
     });
@@ -144,11 +210,18 @@ function StudentRows({
             <ChevronRightIcon className="size-4 text-muted-foreground" />
           )}
         </TableCell>
-        <TableCell className="font-medium">{student.name}</TableCell>
+        {/* displayLabel, not name: one person renders one way everywhere. The
+            raw roster casing ("timothy trotto") read as a different man from the
+            "Timothy T." on the board. */}
+        <TableCell className="font-medium">{student.displayLabel}</TableCell>
         <TableCell className="text-muted-foreground">{student.email}</TableCell>
         <TableCell onClick={(e) => e.stopPropagation()}>
           {student.isStudent ? (
-            <GradePicker email={student.email} name={student.name} gradeLevel={student.gradeLevel} />
+            <GradePicker
+              email={student.email}
+              name={student.name}
+              gradeLevel={student.gradeLevel}
+            />
           ) : (
             <span className="text-xs text-muted-foreground">Staff</span>
           )}
@@ -176,7 +249,7 @@ function StudentRows({
                           {e.hours}h
                         </span>
                         <span className="text-muted-foreground">
-                          {SOURCE_LABEL[e.source]}
+                          {sourceLabel(e)}
                           {e.opportunityTitle ? ` — ${e.opportunityTitle}` : ""}
                           {e.note ? ` — ${e.note}` : ""}
                         </span>

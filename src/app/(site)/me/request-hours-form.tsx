@@ -45,7 +45,7 @@ export function RequestHoursForm() {
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-[11px] border border-border bg-card p-4">
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
       <div>
         <h2 className="text-sm font-medium text-foreground">Request hours</h2>
         <p className="text-xs text-muted-foreground">

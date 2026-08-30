@@ -29,7 +29,7 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
         ← Back to opportunities
       </Link>
 
-      <div className="mt-4 overflow-hidden rounded-[11px] border border-border bg-card shadow-xs">
+      <div className="mt-4 overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         <div className="h-36 w-full sm:h-44" style={{ backgroundColor: opportunity.color }}>
           {opportunity.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element

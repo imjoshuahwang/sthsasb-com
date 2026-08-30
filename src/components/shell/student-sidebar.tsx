@@ -7,6 +7,10 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { SignOutButton } from "@/components/student/sign-out-button";
 import { SidebarShell } from "@/components/shell/sidebar-shell";
+import { GatsbyMark, GatsbyWordmark } from "@/components/shell/brand";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { canSeeDrive } from "@/lib/auth/permissions";
+import type { StudentProfile } from "@/lib/types";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,18 +34,27 @@ export interface StudentSidebarProps {
    *  profile popover's Integrations section, not as a top-level nav item. */
   driveUrl: string;
   driveUrlMisconfigured: boolean;
+  /** Null when signed out, or when the signed-in user has no student profile
+   *  row yet. Only used for canSeeDrive() — nothing else here reads it. */
+  profile: StudentProfile | null;
 }
 
 /**
  * Mirrors the admin Sidebar's chrome (see sidebar.tsx) via the shared
  * SidebarShell, but with the student nav list and student branding.
  *
- * The wordmark is deliberately plain text, not the Gatsby logo — per the
- * product vision (plans/gatsby-overhaul/COORDINATOR.md): "Student-facing
- * brand: STHS ASB. Admin shell + AI: Gatsby." Gatsby is Mr. Pham's admin
- * assistant brand and should never appear on student-facing pages.
+ * Reversed decision (was: "Student-facing brand: STHS ASB. Admin shell + AI:
+ * Gatsby," per plans/gatsby-overhaul/COORDINATOR.md) — the product owner now
+ * wants Gatsby as the single brand everywhere, students included. See
+ * src/components/shell/brand.tsx for the shared marks this pulls from.
  */
-export function StudentSidebar({ session, defaultCollapsed, driveUrl, driveUrlMisconfigured }: StudentSidebarProps) {
+export function StudentSidebar({
+  session,
+  defaultCollapsed,
+  driveUrl,
+  driveUrlMisconfigured,
+  profile,
+}: StudentSidebarProps) {
   return (
     <SidebarShell
       items={STUDENT_NAV_ITEMS}
@@ -49,12 +62,8 @@ export function StudentSidebar({ session, defaultCollapsed, driveUrl, driveUrlMi
       cookieName={STUDENT_SIDEBAR_COOKIE}
       defaultCollapsed={defaultCollapsed}
       activeIndicatorId="student-sidebar-active"
-      logo={
-        <span className="block py-1 text-center text-2xl font-extrabold tracking-tight text-foreground">
-          STHS <span className="text-primary">ASB</span>
-        </span>
-      }
-      collapsedLogo="S"
+      logo={<GatsbyWordmark className="h-9 w-auto" />}
+      collapsedLogo={<GatsbyMark className="size-7" />}
       footer={(collapsed) =>
         session ? (
           <DropdownMenu>
@@ -82,31 +91,39 @@ export function StudentSidebar({ session, defaultCollapsed, driveUrl, driveUrlMi
               )}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" side="top" className="w-56">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Integrations</DropdownMenuLabel>
-                <div className="flex items-center gap-1 px-1.5">
-                  <DropdownMenuItem
-                    render={<a href={driveUrl} target="_blank" rel="noreferrer" />}
-                    className="-mx-1.5 flex-1"
-                  >
-                    <ExternalLink className="size-4" />
-                    STHS Drive
-                  </DropdownMenuItem>
-                  {driveUrlMisconfigured && (
-                    <Tooltip>
-                      <TooltipTrigger
-                        aria-label="STHS Drive link is not configured"
-                        className="inline-flex items-center justify-center rounded-full p-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+              <div className="px-1.5 py-1">
+                <ThemeToggle />
+              </div>
+              {canSeeDrive({ session, profile }) && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Integrations</DropdownMenuLabel>
+                    <div className="flex items-center gap-1 px-1.5">
+                      <DropdownMenuItem
+                        render={<a href={driveUrl} target="_blank" rel="noreferrer" />}
+                        className="-mx-1.5 flex-1"
                       >
-                        <AlertTriangle className="size-3.5" />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        STHS_GOOGLE_DRIVE_URL isn&apos;t set — this links to the generic Drive homepage, not the ASB folder.
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
-                </div>
-              </DropdownMenuGroup>
+                        <ExternalLink className="size-4" />
+                        STHS Drive
+                      </DropdownMenuItem>
+                      {driveUrlMisconfigured && (
+                        <Tooltip>
+                          <TooltipTrigger
+                            aria-label="STHS Drive link is not configured"
+                            className="inline-flex items-center justify-center rounded-full p-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+                          >
+                            <AlertTriangle className="size-3.5" />
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            STHS_GOOGLE_DRIVE_URL isn&apos;t set — this links to the generic Drive homepage, not the ASB folder.
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                    </div>
+                  </DropdownMenuGroup>
+                </>
+              )}
               <DropdownMenuSeparator />
               <div className="p-0.5">
                 <SignOutButton className="w-full justify-start gap-1.5 px-1.5 py-1 text-sm font-normal" />

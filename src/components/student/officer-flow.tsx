@@ -58,7 +58,9 @@ export function AskOfficerStep({
 }) {
   return (
     <>
-      <p className="text-sm">Are you in Executive Council or a class officer?</p>
+      <p className="text-sm">
+        Are you a class officer? (Freshman, Sophomore, Junior, or Senior Class Officer)
+      </p>
       <div className="flex gap-2">
         <Button type="button" variant="outline" className="flex-1" onClick={onNo} disabled={pending}>
           {pending ? pendingLabel : "No"}

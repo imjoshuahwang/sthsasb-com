@@ -39,7 +39,7 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
             setFlipped((f) => !f);
           }
         }}
-        className="relative h-full w-full cursor-pointer [transform-style:preserve-3d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-[11px]"
+        className="relative h-full w-full cursor-pointer [transform-style:preserve-3d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-xl"
         animate={{ rotateY: flipped ? 180 : 0 }}
         transition={{ duration: reduce ? 0 : 0.5, ease: EASE_OUT }}
       >
@@ -47,7 +47,7 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
         <div
           aria-hidden={flipped}
           inert={flipped ? true : undefined}
-          className="absolute inset-0 flex flex-col overflow-hidden rounded-[11px] border border-border bg-card shadow-xs [backface-visibility:hidden]"
+          className="absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs [backface-visibility:hidden]"
         >
           <div className="relative shrink-0" style={{ height: "25%", backgroundColor: opportunity.color }}>
             {opportunity.imageUrl ? (
@@ -76,7 +76,7 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
         <div
           aria-hidden={!flipped}
           inert={!flipped ? true : undefined}
-          className="absolute inset-0 flex flex-col overflow-hidden rounded-[11px] border border-border bg-card p-4 shadow-xs [backface-visibility:hidden] [transform:rotateY(180deg)]"
+          className="absolute inset-0 flex flex-col overflow-hidden rounded-xl border border-border bg-card p-4 shadow-xs [backface-visibility:hidden] [transform:rotateY(180deg)]"
         >
           <button
             type="button"

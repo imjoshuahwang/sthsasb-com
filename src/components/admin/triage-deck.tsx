@@ -264,7 +264,7 @@ export function TriageDeck({
             ) : null}
 
             {!top ? (
-              <div className="flex h-64 items-center justify-center rounded-[11px] border border-dashed border-border">
+              <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-border">
                 <p className="text-sm text-muted-foreground">
                   {stackKind === "gatsby-suggestion" ? "No suggestions right now." : "Queue clear."}
                 </p>
@@ -290,7 +290,7 @@ export function TriageDeck({
                       <motion.div
                         key={card.id}
                         className={cn(
-                          "absolute inset-x-0 top-0 flex h-60 flex-col justify-between rounded-[11px] border border-border bg-card p-6 shadow-xs",
+                          "absolute inset-x-0 top-0 flex h-60 flex-col justify-between rounded-xl border border-border bg-card p-6 shadow-xs",
                           interactive && "cursor-pointer",
                         )}
                         style={{

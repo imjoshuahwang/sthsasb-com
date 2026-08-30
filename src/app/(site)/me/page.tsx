@@ -65,7 +65,7 @@ export default async function MyHoursPage() {
         {entries.length === 0 ? (
           <p className="text-sm text-muted-foreground">No hours logged yet.</p>
         ) : (
-          <div className="overflow-hidden rounded-[11px] border border-border bg-card shadow-xs">
+          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -100,7 +100,7 @@ export default async function MyHoursPage() {
       <div className="flex flex-col gap-3">
         <h2 className="text-sm font-medium text-foreground">My signups</h2>
         {upcoming.length === 0 ? (
-          <Link href="/" className="text-sm text-primary hover:underline">
+          <Link href="/" className="text-sm text-foreground underline underline-offset-2 hover:no-underline">
             Browse opportunities
           </Link>
         ) : (

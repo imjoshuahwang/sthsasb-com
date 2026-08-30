@@ -30,7 +30,13 @@ export function StatTile({
       <p
         className={cn(
           "mt-1.5 text-2xl font-semibold tracking-tight tabular-nums",
-          tone === "warn" ? "text-[#b45309]" : tone === "good" ? "text-[#15803d]" : "text-foreground",
+          // Raw hex has no dark variant and fails contrast on `--card` in dark
+          // mode; these are the same pairs audit-badge.tsx already uses.
+          tone === "warn"
+            ? "text-amber-600 dark:text-amber-400"
+            : tone === "good"
+              ? "text-emerald-600 dark:text-emerald-400"
+              : "text-foreground",
         )}
       >
         {value}
@@ -40,8 +46,10 @@ export function StatTile({
   );
 
   const base = cn(
-    "block rounded-xl bg-card p-3.5 ring-1 ring-border transition-colors",
-    href && "hover:bg-muted/60 hover:ring-foreground/20",
+    // Border (not ring) + shadow-xs: matches every other card in the shell, so
+    // a tile and its neighbours share one box size and one corner.
+    "block rounded-xl border border-border bg-card p-3.5 shadow-xs transition-colors",
+    href && "hover:border-primary/40",
     className,
   );
 

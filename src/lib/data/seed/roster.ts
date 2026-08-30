@@ -145,6 +145,9 @@ export const SEED_STAFF: [string, string][] = [
   ["mcdonalds@esuhsd.org", "Susan McDonald"],
   ["mehtak@esuhsd.org", "Kamini Mehta"],
   ["melbym@esuhsd.org", "Michelle Melby"],
+  // Absent from the district export; added from clubs.ts advisor evidence — see
+  // .context/redteam/build6-advisors.md ("Mercurio note") and b2-roster-hygiene.md.
+  ["mercuriok@esuhsd.org", "Kristi Mercurio"],
   ["meyersl@esuhsd.org", "Lindsay Meyers"],
   ["moralesal@esuhsd.org", "Mayra Morales"],
   ["mozquijanok@esuhsd.org", "Katherine Moz"],

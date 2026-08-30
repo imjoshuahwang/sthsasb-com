@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { ExternalLinkIcon, PresentationIcon } from "lucide-react";
+import { AlertTriangleIcon, ExternalLinkIcon, PresentationIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { buildTodaysDeckAction } from "@/app/admin/slides/actions";
@@ -19,6 +19,11 @@ export function SlidesButton() {
   const [pending, startTransition] = useTransition();
   const [deck, setDeck] = useState<{ url: string; title: string; slideCount: number } | null>(null);
   const [progress, setProgress] = useState(0);
+  // Separate from the toast: a toast disappears on its own, so a failure
+  // (most commonly the service account not being configured yet) needs a
+  // state that stays on screen until the next attempt, not just a spinner
+  // that quietly resets to nothing.
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!pending) return;
@@ -33,11 +38,14 @@ export function SlidesButton() {
 
   function build() {
     setProgress(4);
+    setError(null);
     startTransition(async () => {
       const result = await buildTodaysDeckAction();
       if (!result.ok || !result.url) {
         setProgress(0);
-        toast.error(result.error ?? "Couldn't build the deck.");
+        const message = result.error ?? "Couldn't build the deck.";
+        setError(message);
+        toast.error(message);
         return;
       }
       setProgress(100);
@@ -63,6 +71,12 @@ export function SlidesButton() {
               style={{ width: `${progress}%` }}
             />
           </div>
+        ) : null}
+        {error ? (
+          <p className="flex max-w-72 items-start gap-1 text-xs text-destructive">
+            <AlertTriangleIcon className="mt-0.5 size-3 shrink-0" aria-hidden />
+            <span>{error}</span>
+          </p>
         ) : null}
       </div>
       {deck ? (

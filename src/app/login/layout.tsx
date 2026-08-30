@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GatsbyWordmark } from "@/components/shell/brand";
 
 /**
  * Minimal pre-auth chrome for /login — deliberately NOT the full student
@@ -19,12 +20,8 @@ export default function LoginLayout({ children }: { children: React.ReactNode })
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="flex justify-center border-b border-border py-4">
-        <Link
-          href="/"
-          aria-label="Santa Teresa ASB"
-          className="text-lg font-extrabold tracking-tight text-foreground"
-        >
-          STHS <span className="text-primary">ASB</span>
+        <Link href="/" aria-label="Gatsby — Santa Teresa ASB">
+          <GatsbyWordmark className="h-8 w-auto" />
         </Link>
       </header>
       <main className="flex flex-1 flex-col">{children}</main>

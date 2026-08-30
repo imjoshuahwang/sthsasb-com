@@ -2,6 +2,8 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { EASE_OUT } from "@/lib/ease";
+import { EmptyState } from "@/components/shell/empty-state";
+import { cn } from "@/lib/utils";
 import type { TriageKind } from "@/lib/types";
 
 /**
@@ -30,6 +32,15 @@ export const KIND_META: Record<TriageKind, { label: string; description: string 
 
 export const KIND_ORDER: TriageKind[] = ["attendance", "staffing", "club_review", "hours_request"];
 
+// Columns follow the number of live kinds: a fixed 2-up grid left three decks
+// sitting next to an empty half-cell.
+const GRID_COLS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-1 sm:grid-cols-2",
+  3: "grid-cols-1 sm:grid-cols-3",
+  4: "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4",
+};
+
 export function TriageDeckGrid({
   counts,
   onSelect,
@@ -45,7 +56,7 @@ export function TriageDeckGrid({
   const visible = KIND_ORDER.filter((k) => counts[k] > 0);
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className={cn("grid gap-3", GRID_COLS[visible.length] ?? "grid-cols-1")}>
       <AnimatePresence mode="popLayout">
         {visible.length === 0 ? (
           <motion.div
@@ -54,9 +65,15 @@ export function TriageDeckGrid({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22, ease: EASE_OUT }}
-            className="col-span-full flex h-64 items-center justify-center rounded-[11px] border border-dashed border-border"
+            className="col-span-full"
           >
-            <p className="text-sm text-muted-foreground">Nothing waiting on anyone. Queue clear.</p>
+            {/* Sized to the populated grid, not h-64 — clearing the last card
+                used to make the page grow ~130px. */}
+            <EmptyState
+              title="Queue clear"
+              hint="Nothing is waiting on anyone. New attendance, staffing and club decisions show up here."
+              className="py-12"
+            />
           </motion.div>
         ) : (
           visible.map((kind) => {
@@ -74,7 +91,7 @@ export function TriageDeckGrid({
                 whileTap={{ scale: 0.98 }}
                 transition={{ duration: 0.24, ease: EASE_OUT }}
                 onClick={() => onSelect(kind)}
-                className="flex flex-col items-start gap-3 rounded-[11px] border border-border bg-card p-5 text-left shadow-xs transition-colors hover:border-foreground/20"
+                className="flex flex-col items-start gap-3 rounded-xl border border-border bg-card p-5 text-left shadow-xs transition-colors hover:border-foreground/20"
               >
                 <div className="flex w-full items-start justify-between gap-2">
                   <p className="text-base font-medium text-foreground">{meta.label}</p>

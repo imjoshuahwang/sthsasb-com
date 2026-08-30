@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adjustHoursAction } from "@/app/admin/hours/actions";
 import { HistoricalBadge } from "@/components/historical-badge";
+import { HISTORICAL_HOURS_LABEL } from "@/lib/data/seed/roster";
 import type { HoursEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,13 @@ const SOURCE_LABEL: Record<HoursEntry["source"], string> = {
   admin_manual: "Manual adjustment",
   gatsby: "Gatsby import",
 };
+
+/** Imported rows carry source: "admin_manual" (importRoster wrote them that
+ *  way) but historical: true — show the shared historical string instead of
+ *  "Manual adjustment" so they never read as something Mr. Pham typed by hand. */
+function sourceLabel(e: HoursEntry): string {
+  return e.historical ? HISTORICAL_HOURS_LABEL : SOURCE_LABEL[e.source];
+}
 
 /** Hours history + add-hours form for one student — adapted from the
  *  per-row expansion in hours-sheet.tsx, now scoped to its own page instead
@@ -68,7 +76,7 @@ export function StudentHoursPanel({
                   {e.hours}h
                 </span>
                 <span className="text-muted-foreground">
-                  {SOURCE_LABEL[e.source]}
+                  {sourceLabel(e)}
                   {e.opportunityTitle ? ` — ${e.opportunityTitle}` : ""}
                   {e.note ? ` — ${e.note}` : ""}
                 </span>

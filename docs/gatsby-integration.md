@@ -375,3 +375,48 @@ answers.** A markdown row and a `Signup`/`HoursEntry` record disagreeing is not 
 was written to prevent for itself, now happening one layer up between two systems
 instead of within one file. If the ledger stays useful as a historical archive, mark it
 read-only and say so in the note; don't let two things both claim to be live.
+
+---
+
+## The in-app Gatsby chat (separate from this bridge)
+
+Added 2026-08-30. `/admin/gatsby` used to embed the Open WebUI container from
+`ops/gatsby-chat/` in an iframe, pointed at by `GATSBY_CHAT_URL`. It no longer does.
+The chat is now native React (`src/components/admin/gatsby-chat.tsx`) talking to
+`POST /api/gatsby/chat`, which streams from OpenRouter.
+
+**Honest note:** Open WebUI is a SvelteKit app. Its components cannot be dropped into
+this React codebase, so nothing was forked from it — the new surface matches its layout
+and interaction pattern (centered column, right-aligned user turns, streaming assistant
+prose, autogrowing composer) and shares no code with it.
+
+### What that changed
+
+| | Before | Now |
+|---|---|---|
+| Chat UI | `<iframe src={GATSBY_CHAT_URL}>` | native, `gatsby-chat.tsx` |
+| Model | whatever the container was configured with | resolved by `src/lib/gatsby/model.ts` |
+| Persona | Open WebUI's own system prompt | `glm.md` at the repo root |
+| Auth | none (the container was open on localhost) | the app's session cookie, `isStaff` only |
+
+### Configuration
+
+- `OPENROUTER_API_KEY` — required. Unset, `/api/gatsby/chat` returns **503** with an
+  explanatory message and the page says so up front rather than failing on first send.
+  Same posture as the bridge above: it never falls open.
+- `OPENROUTER_MODEL` — optional pin. Unset, `src/lib/gatsby/model.ts` resolves the newest
+  `z-ai/glm-*-flash` from OpenRouter's keyless `/api/v1/models` list once per process,
+  falling back to `z-ai/glm-5.3-flash` (verified live 2026-08-30, $0.075/M in,
+  $0.25/M out) if that fetch fails.
+
+### `ops/gatsby-chat/` is now optional
+
+The container is still on disk and still works standalone — Josh's OpenRouter key lives
+in its `.env`, which is why it wasn't removed. The app simply no longer points at it, and
+`GATSBY_CHAT_URL` is unused. Nothing breaks if the container is never started again.
+
+### What is deliberately NOT wired up
+
+The sixteen management actions under `/api/gatsby/manage/*` and their OpenAPI spec are
+untouched, and the in-app chat cannot call them. Gatsby drafts and advises; a human
+commits. Tool-calling through this chat, with an approval step, is a follow-up.

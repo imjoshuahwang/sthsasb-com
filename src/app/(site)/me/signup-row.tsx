@@ -12,7 +12,7 @@ export function SignupRow({ signup }: { signup: ResolvedSignup & { opportunity: 
   const [pending, startTransition] = useTransition();
 
   return (
-    <div className="flex flex-col gap-3 rounded-[11px] border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <p className="text-sm font-medium text-foreground">{signup.opportunity.title}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">

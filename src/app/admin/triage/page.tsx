@@ -1,5 +1,7 @@
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon } from "lucide-react";
 import { db } from "@/lib/data";
 import { TriageDeck } from "@/components/admin/triage-deck";
+import { PageHeader } from "@/components/shell/page-header";
 import type { ClubSubmission } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -39,12 +41,51 @@ function findClubDuplicateHints(clubs: ClubSubmission[]): string[] {
   return hints;
 }
 
+/** The gestures the deck answers to, spelled out beside it — the deck itself
+ *  only has room for one line of hint under the card. */
+const GESTURES = [
+  { icon: ArrowRightIcon, label: "Confirm", hint: "swipe right, or click the card" },
+  { icon: ArrowLeftIcon, label: "Dismiss", hint: "swipe left, or right-click" },
+  { icon: ArrowUpIcon, label: "Snooze", hint: "comes back tomorrow" },
+  { icon: ArrowDownIcon, label: "Skip", hint: "back of today's queue" },
+];
+
 export default async function AdminTriagePage() {
   const [cards, clubs] = await Promise.all([db.listTriageCards(), db.listClubForms()]);
   const clubDuplicateHints = findClubDuplicateHints(clubs);
   return (
-    <div className="mx-auto w-full max-w-xl">
-      <TriageDeck initialCards={cards} clubDuplicateHints={clubDuplicateHints} />
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Triage"
+        subtitle={
+          cards.length > 0
+            ? `${cards.length} ${cards.length === 1 ? "decision" : "decisions"} waiting. One card at a time.`
+            : "Queue clear — nothing needs a decision right now."
+        }
+      />
+
+      {/* The deck takes the width it needs and the legend fills the rest of the
+          row, instead of a narrow centred column with dead gutters either side. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start">
+        <TriageDeck initialCards={cards} clubDuplicateHints={clubDuplicateHints} />
+
+        <aside className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+          <h2 className="border-b border-border px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Gestures
+          </h2>
+          <ul className="flex flex-col divide-y divide-border">
+            {GESTURES.map(({ icon: Icon, label, hint }) => (
+              <li key={label} className="flex items-start gap-2.5 px-4 py-2.5">
+                <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0">
+                  <span className="block text-sm text-foreground">{label}</span>
+                  <span className="block text-xs text-muted-foreground">{hint}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
     </div>
   );
 }

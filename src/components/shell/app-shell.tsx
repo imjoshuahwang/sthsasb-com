@@ -2,8 +2,10 @@ import { cookies } from "next/headers";
 import { Sidebar } from "@/components/shell/sidebar";
 import { StudentSidebar } from "@/components/shell/student-sidebar";
 import { Container } from "@/components/shell/container";
+import { GatsbyFab } from "@/components/gatsby/gatsby-fab";
 import { STUDENT_SIDEBAR_COOKIE } from "@/lib/nav";
 import { schoolContext } from "@/lib/gatsby/school-context";
+import { db } from "@/lib/data";
 import type { SessionUser } from "@/lib/types";
 
 /**
@@ -36,6 +38,10 @@ export async function AdminShell({
       <div className="min-w-0 flex-1 pt-14 lg:pt-0">
         <Container className="py-6">{children}</Container>
       </div>
+      {/* Staff-only by construction: mounted here and nowhere in StudentShell,
+          so a student route can never render it. Hides itself on
+          /admin/gatsby. */}
+      <GatsbyFab />
     </div>
   );
 }
@@ -60,6 +66,9 @@ export async function StudentShell({
 }) {
   const jar = await cookies();
   const collapsed = jar.get(STUDENT_SIDEBAR_COOKIE)?.value === "1";
+  // Only needed for canSeeDrive()'s officerScope check — skip the lookup
+  // entirely when signed out rather than passing a session-less email.
+  const profile = session ? await db.getStudentProfile(session.email) : null;
 
   return (
     <div className="flex min-h-dvh">
@@ -68,6 +77,7 @@ export async function StudentShell({
         defaultCollapsed={collapsed}
         driveUrl={schoolContext.driveUrl}
         driveUrlMisconfigured={schoolContext.driveUrlMisconfigured}
+        profile={profile}
       />
       {/* Same fixed-mobile-trigger clearance as AdminShell above — every
           (site) page supplies its own Container/padding, so this can't be

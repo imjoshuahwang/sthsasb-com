@@ -186,8 +186,8 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
     const officerScope = raw.data.officerScope.trim();
     const officerRole = raw.data.officerRole.trim();
 
-    if (!studentId) {
-      return { error: "Enter your student ID." };
+    if (!/^\d{8}$/.test(studentId)) {
+      return { error: "Student ID must be 8 digits." };
     }
     if (!GRADE_LEVELS.includes(gradeLevelNum as GradeLevel)) {
       return { error: "Select your grade level." };
@@ -229,16 +229,33 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   // manual admin job. What we do instead: cap it at ten attempts per address
   // per fifteen minutes, in a bucket that is NOT shared with sign-in, so
   // probing is slow and can never lock the real owner out.
+  // Split into two tries on purpose: a duplicate email and a profile-write
+  // failure used to share one catch and one generic message, which made
+  // them indistinguishable to the user. They need different handling —
+  // a duplicate is the user's problem (go sign in), a profile-write failure
+  // is ours (the account now exists; don't strand it).
   const passwordHash = await hashPassword(password);
   try {
     await db.createAccount({ email, name, passwordHash, role });
-    if (studentProfile) {
-      await db.setStudentProfile({ email, name, actor: email, ...studentProfile });
-    }
   } catch (e) {
     recordFailure("register", email);
     console.error("register: createAccount failed", e);
-    return { error: "Could not create that account. If you already have one, sign in instead." };
+    return { error: "This email is already registered. Switch to the Sign in tab to sign in." };
+  }
+
+  if (studentProfile) {
+    try {
+      await db.setStudentProfile({ email, name, actor: email, ...studentProfile });
+    } catch (e) {
+      // The account row now exists with no profile attached. Reporting this
+      // as a failure would be a dead end: every retry would fail forever on
+      // the uniqueness constraint we just satisfied. Instead, sign the user
+      // in now — establishSession finds the missing profile and redirects to
+      // /welcome, the route that exists precisely to collect it.
+      console.error("register: setStudentProfile failed", e);
+      clearFailures("register", email);
+      await establishSession(email, name, next);
+    }
   }
 
   clearFailures("register", email);

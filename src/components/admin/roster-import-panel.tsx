@@ -59,7 +59,7 @@ export function RosterImportPanel() {
 
 function ResultCard({ label, imported, skipped }: { label: string; imported: number; skipped: number }) {
   return (
-    <div className="rounded-[11px] border border-border bg-card p-3 shadow-xs">
+    <div className="rounded-xl border border-border bg-card p-3 shadow-xs">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="text-lg font-semibold tracking-tight text-foreground">
         +{imported} <span className="text-sm font-normal text-muted-foreground">new</span>

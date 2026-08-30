@@ -5,24 +5,71 @@
 import {
   GRADE_LABELS, GRADE_LEVELS,
   type ClassStanding, type ClubSubmission, type GradeLevel, type Leaderboard,
-  type Opportunity, type ResolvedSignup, type StudentSummary, type TriageCard,
+  type Opportunity, type ResolvedSignup, type StaffBoard, type StudentSummary,
+  type TriageCard,
 } from "../types";
-import { displayName, isStudentEmail } from "../students";
+import { displayName, isStaffEmail, isStudentEmail } from "../students";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+// Totals are rounded to cents, not tenths: district hours come in quarters, and
+// 16.25h must stay 16.25h. This only exists to kill the float noise from three
+// seeded 0.5833333333 rows, which rendered raw in a badge.
+const roundHours = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Students only. Staff and admin accounts are dropped by email domain before
+ * The district export (and the Gatsby scheduling import) can carry rows dated
+ * months into the future — a shift that's on the calendar isn't one that
+ * happened. Shared here so mock and Supabase can't drift on the cutoff: a
+ * student is ranked, and credited toward any goal, on work already done —
+ * never on a date that hasn't arrived yet.
+ */
+export function isEarned(createdAt: string, now: number): boolean {
+  return new Date(createdAt).getTime() <= now;
+}
+
+/** Filters an hours list down to rows that have actually happened. */
+export function earnedEntries<T extends { createdAt: string }>(entries: T[], now: number): T[] {
+  return entries.filter((h) => isEarned(h.createdAt, now));
+}
+
+/** Shared by both sides of the board so a teacher and a student with the same
+ *  hours are ranked, rounded, and rendered by exactly the same rules. */
+function rank(people: StudentSummary[]) {
+  const earners = people.filter((s) => s.totalHours > 0);
+  const ranked = [...earners].sort(
+    (a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name),
+  );
+  const entry = (s: StudentSummary) => ({
+    displayName: displayName(s.name),
+    hours: roundHours(s.totalHours),
+  });
+  return {
+    earners,
+    topEarner: ranked[0] ? entry(ranked[0]) : null,
+    top: ranked.slice(0, 5).map(entry),
+    average: round1(
+      earners.length ? earners.reduce((t, s) => t + s.totalHours, 0) / earners.length : 0,
+    ),
+  };
+}
+
+/**
+ * Two sides, one board. Students and staff are split by email domain before
  * anything is ranked, so a teacher who was hand-granted hours can never top
- * the board or move a class average.
+ * the student board or move a class average — and, because staff hold the bulk
+ * of the logged hours, students are never buried underneath them either.
  */
 export function buildLeaderboard(people: StudentSummary[]): Leaderboard {
   const students = people.filter((p) => isStudentEmail(p.email));
   const excludedNonStudents = people.length - students.length;
-  const earners = students.filter((s) => s.totalHours > 0);
-  const ranked = [...earners].sort(
-    (a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name),
-  );
+  const staffRank = rank(people.filter((p) => isStaffEmail(p.email)));
+  const staff: StaffBoard = {
+    topEarner: staffRank.topEarner,
+    averageHours: staffRank.average,
+    top: staffRank.top,
+    earnerCount: staffRank.earners.length,
+  };
+  const { earners, topEarner, top, average: avg } = rank(students);
 
   // A grade stands as soon as it has any student on record, not just earners:
   // a class of 20 with two contributors should not out-average a class of
@@ -42,24 +89,29 @@ export function buildLeaderboard(people: StudentSummary[]): Leaderboard {
     .filter((c) => c.studentCount > 0)
     .sort((a, b) => b.averageHours - a.averageHours || b.totalHours - a.totalHours);
 
-  const avg = earners.length
-    ? earners.reduce((t, s) => t + s.totalHours, 0) / earners.length
-    : 0;
-
   return {
-    topEarner: ranked[0]
-      ? { displayName: displayName(ranked[0].name), hours: ranked[0].totalHours }
-      : null,
-    classAverage: round1(avg),
-    top: ranked.slice(0, 5).map((s) => ({ displayName: displayName(s.name), hours: s.totalHours })),
+    topEarner,
+    classAverage: avg,
+    top,
     classStandings,
     topClass: classStandings[0] ?? null,
-    ungraded: earners
+    ungraded: [...earners]
       .filter((s) => s.gradeLevel === null)
       .sort((a, b) => b.totalHours - a.totalHours)
-      .map((s) => ({ displayName: displayName(s.name), hours: s.totalHours })),
+      .map((s) => ({ displayName: displayName(s.name), hours: roundHours(s.totalHours) })),
     excludedNonStudents,
+    // Reported so the page can qualify the standings rather than present a
+    // four-class race decided by whatever fraction of the roster has a grade.
+    gradedStudents: students.filter((s) => s.gradeLevel !== null).length,
+    studentCount: students.length,
+    staff,
   };
+}
+
+/** Do the class standings represent the school, or a handful of accounts?
+ *  Under half the roster graded and the standings are a sample, not a result. */
+export function standingsAreRepresentative(l: Leaderboard): boolean {
+  return l.studentCount > 0 && l.gradedStudents * 2 >= l.studentCount;
 }
 
 /** The class carrying the least — who a loose job should be handed to. */

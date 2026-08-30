@@ -1,13 +1,15 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertTriangle, ExternalLink, Menu, Settings, X } from "lucide-react";
+import { GatsbyWordmark } from "@/components/shell/brand";
 import { NAV_ICONS } from "@/components/shell/icons";
 import { ADMIN_HOTKEYS, navForRole } from "@/lib/nav";
+import type { NavItem } from "@/lib/nav";
+import { canSeeDrive } from "@/lib/auth/permissions";
 import { cn } from "@/lib/utils";
 import { SignOutButton } from "@/components/student/sign-out-button";
 import {
@@ -34,9 +36,21 @@ export interface SidebarProps {
 
 export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const items = navForRole(session.role);
+  // Paths that have query-string sub-tabs beneath them (today: /admin/hours).
+  // Their parent row must NOT also light up, or /admin/hours?tab=staff shows
+  // two highlighted items — "Hours" and "Staff" — for one destination.
+  const parentsWithSubTabs = new Set(
+    items.filter((i) => i.activeParam).map((i) => i.href.split("?")[0]),
+  );
+  // No student profile exists in the admin shell (this sidebar only ever
+  // renders for staff/admin sessions), so the officer-scope branch of
+  // canSeeDrive never applies here — this narrows to "is this session an
+  // admin", but goes through the shared helper so the rule lives in one place.
+  const canDrive = canSeeDrive({ session });
 
   // A fixed drawer must own the scroll gesture. Otherwise a swipe on its
   // scrim moves the page behind it and returns the person somewhere else when
@@ -102,21 +116,14 @@ export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarPro
     <div className="flex h-full flex-col gap-1 p-2">
       <div className="-mx-2 -mt-2 flex flex-col gap-1 px-3 pt-3 pb-3">
         <Link href="/admin" className="flex justify-center">
-          <Image
-            src="/gatsby-logo.png"
-            alt="Gatsby"
-            width={300}
-            height={101}
-            priority
-            className="max-w-full object-contain"
-          />
+          <GatsbyWordmark priority />
         </Link>
       </div>
 
       <nav className="mt-1 flex flex-1 flex-col gap-0.5 overflow-y-auto">
         {items.map((item) => {
           const Icon = NAV_ICONS[item.icon];
-          const active = isActive(pathname, item.href);
+          const active = isActive(pathname, searchParams, item, parentsWithSubTabs);
           return (
             <Link
               key={item.href}
@@ -162,32 +169,36 @@ export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarPro
             <Settings className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-56">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Integrations</DropdownMenuLabel>
-              <div className="flex items-center gap-1 px-1.5">
-                <DropdownMenuItem
-                  render={<a href={driveUrl} target="_blank" rel="noreferrer" />}
-                  className="-mx-1.5 flex-1"
-                >
-                  <ExternalLink className="size-4" />
-                  STHS Drive
-                </DropdownMenuItem>
-                {driveUrlMisconfigured && (
-                  <Tooltip>
-                    <TooltipTrigger
-                      aria-label="STHS Drive link is not configured"
-                      className="inline-flex items-center justify-center rounded-full p-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+            {canDrive && (
+              <>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Integrations</DropdownMenuLabel>
+                  <div className="flex items-center gap-1 px-1.5">
+                    <DropdownMenuItem
+                      render={<a href={driveUrl} target="_blank" rel="noreferrer" />}
+                      className="-mx-1.5 flex-1"
                     >
-                      <AlertTriangle className="size-3.5" />
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      STHS_GOOGLE_DRIVE_URL isn&apos;t set — this links to the generic Drive homepage, not the ASB folder.
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-              </div>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
+                      <ExternalLink className="size-4" />
+                      STHS Drive
+                    </DropdownMenuItem>
+                    {driveUrlMisconfigured && (
+                      <Tooltip>
+                        <TooltipTrigger
+                          aria-label="STHS Drive link is not configured"
+                          className="inline-flex items-center justify-center rounded-full p-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
+                        >
+                          <AlertTriangle className="size-3.5" />
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          STHS_GOOGLE_DRIVE_URL isn&apos;t set — this links to the generic Drive homepage, not the ASB folder.
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
+                  </div>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <div className="p-0.5">
               <SignOutButton className="w-full justify-start gap-1.5 px-1.5 py-1 text-sm font-normal" />
             </div>
@@ -256,9 +267,28 @@ export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarPro
 }
 
 /** "/admin" only matches exactly; every other href matches its own subtree. */
-function isActive(pathname: string, href: string): boolean {
-  if (href === "/admin") return pathname === "/admin";
-  return pathname === href || pathname.startsWith(`${href}/`);
+/** Sub-tabs that differ only by query string (Hours → Students/Staff) can't be
+ *  matched on pathname alone — every sibling would light up at once. When an
+ *  item declares `activeParam`, the current `?key=` has to agree too, with an
+ *  absent param counting as the `isDefault` item (which is what the page does
+ *  with no `?tab=`). Conversely a bare parent row whose path has sub-tabs
+ *  never claims active for itself; its child does. */
+function isActive(
+  pathname: string,
+  params: URLSearchParams,
+  item: NavItem,
+  parentsWithSubTabs: Set<string>,
+): boolean {
+  const path = item.href.split("?")[0];
+  if (path === "/admin") return pathname === "/admin";
+  const pathMatches = pathname === path || pathname.startsWith(`${path}/`);
+  if (!pathMatches) return false;
+
+  if (!item.activeParam) return !parentsWithSubTabs.has(path);
+
+  const current = params.get(item.activeParam.key);
+  if (current === null) return item.activeParam.isDefault === true;
+  return current === item.activeParam.value;
 }
 
 function initials(name: string): string {

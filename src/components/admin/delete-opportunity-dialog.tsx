@@ -40,7 +40,7 @@ export function DeleteOpportunityDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="ghost" size="icon-sm" />}>
-        <Trash2Icon className="text-destructive" />
+        <Trash2Icon className="text-muted-foreground" />
         <span className="sr-only">Delete {title}</span>
       </DialogTrigger>
       <DialogContent>

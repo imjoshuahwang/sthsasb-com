@@ -103,7 +103,7 @@ export function NewOpportunityDialog() {
         <PlusIcon />
         New opportunity
       </DialogTrigger>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-lg">
+      <DialogContent className="flex max-h-[85vh] flex-col p-6 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>New opportunity</DialogTitle>
         </DialogHeader>
@@ -133,7 +133,7 @@ export function NewOpportunityDialog() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="op-location">Location</Label>
               <Input
@@ -158,7 +158,7 @@ export function NewOpportunityDialog() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="op-starts">Starts</Label>
               <Input
@@ -179,7 +179,7 @@ export function NewOpportunityDialog() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="op-capacity">Capacity</Label>
               <Input
@@ -234,7 +234,7 @@ export function NewOpportunityDialog() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="op-status">Status</Label>
               <Select

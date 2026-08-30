@@ -31,7 +31,13 @@ export function CalendarQrDialog() {
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
-    if (next) setUrl(`${window.location.origin}/`);
+    // Prefer the configured public URL over window.location.origin — the
+    // origin this dialog is opened from can be a preview deploy or an admin
+    // sitting on a different domain than the one printed on the poster.
+    if (next) {
+      const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
+      setUrl(`${configured || window.location.origin}/`);
+    }
   }
 
   function download() {
@@ -43,38 +49,14 @@ export function CalendarQrDialog() {
     link.click();
   }
 
-  // A dedicated print window instead of printing the dialog in place — the
-  // backdrop, dialog chrome, and buttons would all print otherwise. Simplest
-  // reliable way to get "just the QR" on paper is a blank document with only
-  // the QR and a caption.
+  // A window.open() popup is unreliable: popup blockers kill it silently
+  // (no error, no window — exactly the "nothing happens" this was filed
+  // for), and even when it opens, calling print() before the <img> decodes
+  // commonly yields a blank page. Printing the current document instead
+  // sidesteps both — a print-only node below is the only thing left visible
+  // when the browser's print CSS kicks in.
   function print() {
-    const canvas = canvasRef.current;
-    if (!canvas || !url) return;
-    const dataUrl = canvas.toDataURL("image/png");
-    const printWindow = window.open("", "_blank", "width=480,height=640");
-    if (!printWindow) return;
-    printWindow.document.write(`<!doctype html>
-<html>
-  <head>
-    <title>STHS ASB calendar QR</title>
-    <style>
-      body { display: flex; flex-direction: column; align-items: center; justify-content: center;
-             height: 100vh; margin: 0; gap: 16px; font-family: system-ui, sans-serif; text-align: center; }
-      img { width: 320px; height: 320px; }
-      p { margin: 0; color: #444; }
-      .label { font-size: 20px; font-weight: 600; color: #111; }
-      .url { font-size: 13px; font-family: ui-monospace, monospace; }
-    </style>
-  </head>
-  <body>
-    <img src="${dataUrl}" alt="QR code linking to the ASB calendar" />
-    <p class="label">Scan for the ASB calendar</p>
-    <p class="url">${url}</p>
-  </body>
-</html>`);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
+    window.print();
   }
 
   return (
@@ -115,6 +97,38 @@ export function CalendarQrDialog() {
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      {url && (
+        // Off-screen on normal display; the @media print block below hides
+        // everything else and un-hides just this subtree, so printing the
+        // whole document effectively prints only the poster.
+        <div
+          id="calendar-qr-print"
+          className="fixed left-[-9999px] top-0 flex flex-col items-center gap-4"
+        >
+          <QRCodeCanvas value={url} size={320} level="M" marginSize={0} />
+          <p className="text-xl font-semibold">Scan for the ASB calendar</p>
+          <p className="font-mono text-sm text-muted-foreground">{url}</p>
+        </div>
+      )}
+      <style>{`
+        @media print {
+          body * {
+            visibility: hidden;
+          }
+          #calendar-qr-print,
+          #calendar-qr-print * {
+            visibility: visible;
+          }
+          #calendar-qr-print {
+            position: fixed;
+            inset: 0;
+            left: 0;
+            justify-content: center;
+            padding-top: 15vh;
+          }
+        }
+      `}</style>
     </Dialog>
   );
 }

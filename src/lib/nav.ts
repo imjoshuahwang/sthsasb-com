@@ -28,23 +28,38 @@ export interface NavItem {
    *  to every signed-in staff/admin (the default for all items today). */
   adminOnly?: boolean;
   /** True renders this item as a sub-tab of the item directly above it
-   *  (smaller, indented, no bullet) — Students lives under Hours because
-   *  everything on the Students page is a per-student rollup of hours. */
+   *  (smaller, indented, no bullet) — Students/Staff live under Hours
+   *  because both are per-person rollups of the same hours ledger. */
   indent?: boolean;
+  /** For sub-tabs that differ only by query string (Hours → Students/Staff,
+   *  both /admin/hours). Path equality alone would light up every sibling at
+   *  once, so the sidebar additionally matches `?<key>=<value>` — treating a
+   *  missing param as this item when `isDefault` is set, which is what the
+   *  page itself does with an absent `?tab=`. */
+  activeParam?: { key: string; value: string; isDefault?: boolean };
 }
 
 export const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: "LayoutDashboard" },
+  // Gatsby sits directly under Dashboard, ahead of the day-to-day queues: it's
+  // the front door to everything else, not one more tool in the list.
+  { href: "/admin/gatsby", label: "Gatsby", icon: "Sparkles" },
   { href: "/admin/triage", label: "Triage", icon: "ListChecks" },
   { href: "/admin/opportunities", label: "Opportunities", icon: "CalendarDays" },
   { href: "/admin/signups", label: "Signups", icon: "ClipboardList" },
   { href: "/admin/hours", label: "Hours", icon: "Timer" },
-  { href: "/admin/students", label: "Students", icon: "Contact", indent: true },
+  // Two sub-tabs of one page, not two pages: /admin/hours already renders a
+  // Students/Staff population toggle, and these drive it via ?tab= so each
+  // half is linkable. /admin/students stays reachable (Hours rows link into
+  // it) but has no sidebar entry of its own — two items labelled "Students"
+  // pointing at different pages is a worse IA than one.
+  { href: "/admin/hours?tab=students", label: "Students", icon: "Contact", indent: true,
+    activeParam: { key: "tab", value: "students", isDefault: true } },
+  { href: "/admin/hours?tab=staff", label: "Staff", icon: "Briefcase", indent: true,
+    activeParam: { key: "tab", value: "staff" } },
   { href: "/admin/clubs", label: "Clubs", icon: "Users" },
-  { href: "/admin/gatsby", label: "Gatsby", icon: "Sparkles" },
   { href: "/admin/calendar", label: "Calendar", icon: "CalendarRange" },
   { href: "/admin/audit", label: "Audit", icon: "ScrollText" },
-  { href: "/admin/import", label: "Import roster", icon: "UploadCloud", adminOnly: true },
   { href: "/admin/settings", label: "Settings", icon: "Settings" },
 ];
 
@@ -65,6 +80,7 @@ export const ADMIN_HOTKEYS: Hotkey[] = [
   { keys: "g d", label: "Go to Dashboard", href: "/admin" },
   { keys: "g t", label: "Go to Triage", href: "/admin/triage" },
   { keys: "g s", label: "Go to Settings", href: "/admin/settings" },
+  { keys: "g g", label: "Open Gatsby", href: "/admin/gatsby" },
 ];
 
 export function navForRole(role: Role): NavItem[] {
@@ -79,5 +95,7 @@ export const STUDENT_NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Opportunities", icon: "CalendarDays" },
   { href: "/me", label: "My Hours", icon: "Timer" },
   { href: "/leaderboard", label: "Leaderboard", icon: "Trophy" },
-  { href: "/clubs", label: "Clubs", icon: "Users" },
+  // No Clubs entry: the club directory is staff-facing work-in-progress, so
+  // it is hidden from the student sidebar. /clubs still renders for anyone
+  // holding the URL — this is a nav decision, not an access-control one.
 ];

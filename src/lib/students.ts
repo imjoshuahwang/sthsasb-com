@@ -1,7 +1,9 @@
-// Who counts as a student. The leaderboard, class standings, and every public
-// ranking run through here — staff accounts (phamma@esuhsd.org, the admin
-// logins, anyone hand-granted hours) are excluded by domain, not by a list of
-// names that would go stale the moment a teacher changes.
+// Who counts as a student, and who counts as staff. The leaderboard, class
+// standings, and every public ranking run through here — staff accounts
+// (phamma@esuhsd.org, the admin logins, anyone hand-granted hours) are split
+// off by domain, not by a list of names that would go stale the moment a
+// teacher changes. The two predicates below are mirrors of each other on
+// purpose: every account belongs to at most one population, never both.
 
 import type { GradeLevel } from "./types";
 
@@ -9,15 +11,54 @@ export function studentDomain(): string {
   return process.env.ALLOWED_STUDENT_DOMAIN ?? "students.esuhsd.org";
 }
 
+/** The district domain without the student subdomain — teachers and staff. */
+export function staffDomain(): string {
+  return process.env.ALLOWED_STAFF_DOMAIN ?? "esuhsd.org";
+}
+
 export function isStudentEmail(email: string): boolean {
   return email.trim().toLowerCase().endsWith(`@${studentDomain()}`);
 }
 
-/** "Joshua Hwang" -> "Joshua H." — the only form a name takes publicly. */
+/**
+ * Staff = district domain, minus the students. The isStudentEmail() guard has
+ * to come first: `@students.esuhsd.org` also ends in `@esuhsd.org`'s suffix
+ * once you drop the `@`, and a student landing on the teacher board would be
+ * the same bug in the other direction.
+ */
+export function isStaffEmail(email: string): boolean {
+  const e = email.trim().toLowerCase();
+  return !isStudentEmail(e) && e.endsWith(`@${staffDomain()}`);
+}
+
+/** "ava" -> "Ava", "JORDAN" -> "Jordan", "o'connor" -> "O'Connor". The district
+ *  export is inconsistently cased and it lands straight on a public page. */
+function titleCase(word: string): string {
+  return word.replace(/[^-'’]+/g, (p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase());
+}
+
+/**
+ * "Joshua Hwang" -> "Joshua H." — the only form a name takes publicly. Never a
+ * full surname, never an email.
+ *
+ * Two rules the roster forced:
+ *  - The initial comes from the token *after* the first name, not the last one.
+ *    Compound surnames are known by their first half, so "Kaela Dacanay Pelayo"
+ *    is Kaela D. and "Christopher Dela cruz" is Christopher D. Taking the last
+ *    token renamed both of them to somebody else.
+ *  - A single-word roster entry ("Yuika") has no surname to initial, so it
+ *    renders as just the name. Inventing an initial would be inventing data.
+ */
 export function displayName(fullName: string): string {
   const parts = fullName.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0];
-  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
+  if (parts.length === 1) return titleCase(parts[0]);
+  return `${titleCase(parts[0])} ${parts[1][0].toUpperCase()}.`;
+}
+
+/** Full name for admin-only surfaces, cased consistently with displayName() so
+ *  "timothy trotto" and "Timothy T." read as the same man on two pages. */
+export function properName(fullName: string): string {
+  return fullName.trim().split(/\s+/).map(titleCase).join(" ");
 }
 
 export function toGradeLevel(v: unknown): GradeLevel | null {

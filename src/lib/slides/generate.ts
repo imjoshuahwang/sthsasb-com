@@ -8,7 +8,6 @@
 //                                anyone hands over a template file.
 
 import { db } from "@/lib/data";
-import { hasServiceAccount } from "@/lib/google/token";
 import { adminEmails } from "@/lib/auth";
 import { buildDeckPlan, type DeckPlan, type DeckSlide } from "./deck";
 import {
@@ -23,6 +22,21 @@ export interface DeckResult {
   slideCount?: number;
   warnings: string[];
   error?: string;
+  /** Set only when `error` is a missing-env-var preflight failure, so the
+   *  button can point someone at setup instead of treating this the same as
+   *  a mid-build API error. Empty/absent otherwise. */
+  missingEnv?: string[];
+}
+
+/** The two service-account vars are required together — the JWT signer
+ *  needs both the issuer email and the key to sign with. Named explicitly
+ *  (rather than the old single "Google isn't connected" message) so whoever
+ *  sees the failure knows exactly which .env entry is missing. */
+function missingServiceAccountEnv(): string[] {
+  const missing: string[] = [];
+  if (!process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL?.trim()) missing.push("GOOGLE_SERVICE_ACCOUNT_EMAIL");
+  if (!process.env.GOOGLE_PRIVATE_KEY?.trim()) missing.push("GOOGLE_PRIVATE_KEY");
+  return missing;
 }
 
 /** Slides object ids: letters, digits, underscore and hyphen, 5–50 chars. */
@@ -93,12 +107,13 @@ function recipients(): string[] {
 }
 
 export async function buildTodaysDeck(now = new Date()): Promise<DeckResult> {
-  if (!hasServiceAccount()) {
+  const missingEnv = missingServiceAccountEnv();
+  if (missingEnv.length > 0) {
     return {
       ok: false,
       warnings: [],
-      error:
-        "Google isn't connected yet — set GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_PRIVATE_KEY (see docs/daily-slides.md).",
+      error: `Google isn't connected — missing ${missingEnv.join(" and ")} in the environment. See docs/daily-slides.md to set it up.`,
+      missingEnv,
     };
   }
 

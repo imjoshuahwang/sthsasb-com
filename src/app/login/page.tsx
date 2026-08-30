@@ -22,7 +22,11 @@ export default async function LoginPage(props: PageProps<"/login">) {
     <Container className="flex flex-1 items-center justify-center py-16">
       <Card className="w-full max-w-sm">
         <CardHeader className="items-center gap-1 text-center">
-          <span className="text-lg font-semibold tracking-tight text-foreground">sthsasb</span>
+          {/* login/layout.tsx (sibling-owned) already renders the full
+              GatsbyWordmark image above this card, so repeating the image
+              here would double the logo on one screen — plain text in the
+              existing type style reads as a title, not a second lockup. */}
+          <span className="text-lg font-semibold tracking-tight text-foreground">Gatsby</span>
         </CardHeader>
         <CardContent>
           {/* Empty string, not "/" — an explicit "/" would override

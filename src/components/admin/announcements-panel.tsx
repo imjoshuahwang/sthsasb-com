@@ -5,6 +5,7 @@ import { XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/shell/empty-state";
 import { createAnnouncementAction, deleteAnnouncementAction } from "@/app/admin/actions";
 import { cn } from "@/lib/utils";
 import type { Announcement, AnnouncementKind } from "@/lib/types";
@@ -64,14 +65,17 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-3 p-4">
+      {/* Grid, not flex-wrap: wrapping left the kind/date/post trio orphaned on a
+          half-empty second row at narrow widths. Below `sm` each control is its
+          own full-width row instead. */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(12rem,1fr)_auto_auto_auto]">
         <Input
           value={body}
           onChange={(e) => setBody(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
           placeholder="New announcement"
-          className="h-8 min-w-[12rem] flex-1"
+          className="h-8"
         />
         <select
           value={kind}
@@ -90,18 +94,22 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
           value={activeUntil}
           onChange={(e) => setActiveUntil(e.target.value)}
           aria-label="Expires on (optional)"
-          className="h-8 w-[9.5rem]"
+          className="h-8 sm:w-[9.5rem]"
         />
         <Button size="sm" onClick={add} disabled={pending || !body.trim()}>
           Post
         </Button>
       </div>
       {announcements.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No announcements posted yet.</p>
+        <EmptyState
+          title="No announcements posted yet"
+          hint="Anything you post here lands on today's deck and the student home page."
+          className="py-8"
+        />
       ) : (
-        <ul className="flex flex-col gap-1">
+        <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border">
           {announcements.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-2 text-sm">
+            <li key={a.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
               <span className="flex min-w-0 items-center gap-2">
                 <KindBadge kind={a.kind} />
                 <span className="truncate text-foreground">{a.body}</span>

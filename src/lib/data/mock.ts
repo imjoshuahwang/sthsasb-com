@@ -7,7 +7,7 @@ import type {
   SafeClub, Signup, Leaderboard, StudentProfile, StudentSummary, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
-import { buildLeaderboard, buildTriageCards } from "./derive";
+import { buildLeaderboard, buildTriageCards, earnedEntries } from "./derive";
 import { SEED_CLUBS } from "./seed/clubs";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
 import { randomBytes, scryptSync } from "crypto";
@@ -77,7 +77,7 @@ function seed(): Store {
   for (const email of devAdminEmails) {
     const now = "2026-08-20T09:00:00Z";
     s.accounts.set(email, {
-      email, name: email === "phamma@esuhsd.org" ? "Mr. Pham" : "Josh Hwang",
+      email, name: email === "phamma@esuhsd.org" ? "Mr. Pham" : "Joshua Hwang",
       passwordHash: devHash, role: "admin", createdAt: now, updatedAt: now,
     });
   }
@@ -347,6 +347,22 @@ export const mockDb: DataAPI = {
     // the mock used to happily accept a signup for an id that never existed
     // and silently file it as waitlist #1 against a capacity of zero.
     if (!opp) throw new Error("That opportunity no longer exists.");
+    // Signup eligibility is enforced HERE, not in the UI: SignupButton only
+    // hides the control for `closed`, and the board's Archive still links past
+    // events straight to /o/[id], so a past-but-still-`open` shift rendered a
+    // live Sign Up button — free hours credit. Both checks are synchronous on
+    // purpose; adding an `await` here would reopen the double-signup race the
+    // comment above guards against.
+    if (opp.status !== "open") {
+      throw new Error(
+        opp.status === "closed"
+          ? "Signups are closed for this event."
+          : "That event isn't open for signups yet.",
+      );
+    }
+    if (new Date(opp.endsAt).getTime() <= Date.now()) {
+      throw new Error("That event has already ended.");
+    }
 
     const existing = s.signups.find(
       (x) => x.opportunityId === opportunityId && x.studentEmail === studentEmail && x.state === "active",
@@ -367,6 +383,15 @@ export const mockDb: DataAPI = {
     const s = store();
     const su = s.signups.find((x) => x.id === signupId);
     if (!su || su.state !== "active") return;
+    // Ownership lives at the data layer, not in the action: signup ids are
+    // sequential base36, so an id arriving from the browser is an enumerable
+    // guess. Without this a student could cancel anyone's signup — and the
+    // audit row below would file it under the *attacker's* email, so the log
+    // read like a legitimate self-cancel. `asAdmin` callers are already gated
+    // on a staff session by src/app/admin/signups/actions.ts.
+    if (!asAdmin && su.studentEmail.trim().toLowerCase() !== actor.trim().toLowerCase()) {
+      throw new Error("That signup isn't yours to cancel.");
+    }
     su.state = asAdmin ? "removed_admin" : "cancelled_self";
     su.stateChangedBy = actor;
     su.stateReason = reason ?? null;
@@ -392,6 +417,13 @@ export const mockDb: DataAPI = {
     const s = store();
     const su = s.signups.find((x) => x.id === signupId);
     if (!su) throw new Error("signup not found");
+    // A waitlisted student never worked the shift, so awarding hours is always
+    // a mistake. signups-view.tsx already disables the checkbox, but the action
+    // is callable directly — the guard has to be here too. Un-ticking stays
+    // allowed at any slot so a past mis-award can still be undone.
+    if (attended && resolve(s, su.opportunityId).find((x) => x.id === signupId)?.slot === "waitlist") {
+      throw new Error("That student is on the waitlist — move them into a confirmed spot before marking attendance.");
+    }
     su.attended = attended;
     const opp = s.opportunities.find((o) => o.id === su.opportunityId);
     const existing = s.hours.find((h) => h.signupId === signupId);
@@ -428,7 +460,10 @@ export const mockDb: DataAPI = {
         const profile = s.studentProfiles.get(email);
         return {
           email, name,
-          totalHours: s.hours.filter((h) => h.studentEmail === email).reduce((t, h) => t + h.hours, 0),
+          // Only rows already earned rank a student — a future-dated import
+          // row (a scheduled shift, not a worked one) can't move the board.
+          totalHours: earnedEntries(s.hours.filter((h) => h.studentEmail === email), Date.now())
+            .reduce((t, h) => t + h.hours, 0),
           gradeLevel: profile?.gradeLevel ?? null,
           studentId: profile?.studentId ?? null,
           asbPeriod: profile?.asbPeriod ?? null,
@@ -467,9 +502,13 @@ export const mockDb: DataAPI = {
   },
   async getHours(studentEmail) {
     const s = store();
-    const entries = s.hours
-      .filter((h) => h.studentEmail === studentEmail)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    // "Hours earned" (the label this feeds on /me and /admin/hours) excludes
+    // anything dated after today — a scheduled-but-not-worked shift isn't a
+    // hole in the history, it just hasn't happened.
+    const entries = earnedEntries(
+      s.hours.filter((h) => h.studentEmail === studentEmail),
+      Date.now(),
+    ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
   },
   async getHoursReport({ start, end }) {

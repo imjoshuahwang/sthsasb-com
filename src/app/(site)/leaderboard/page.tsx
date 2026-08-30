@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Container } from "@/components/shell/container";
 import {
-  ClassStandings, LeaderboardStats, TopEarners,
+  BoardTabs, ClassStandings, LeaderboardStats, StaffStats, TopEarners,
+  type BoardSide,
 } from "@/components/student/leaderboard-panel";
 import { db, displayName } from "@/lib/data";
 import { getSession } from "@/lib/auth";
@@ -9,31 +10,63 @@ import { isStudentEmail } from "@/lib/students";
 import { GRADE_LEVELS, GRADE_LABELS, type Leaderboard, type StudentSummary } from "@/lib/types";
 
 /**
- * Public leaderboard: students only, grouped strictly by grade level.
- * The admin breakdown below is gated on session.isAdmin — Mr. Pham is the
- * only person who sees per-grade rosters, who has no grade on file, or how
- * many staff accounts were excluded.
+ * Two sides of one board: students by default, teachers behind `?side=teachers`.
+ * The split is by email domain, so staff hours can never move a student ranking
+ * or a class average — and students are never buried under the ~90% of logged
+ * hours that belong to staff.
+ *
+ * Both sides render `First L.` only, so the teacher side leaks no more than the
+ * student one. The admin breakdown below is gated on session.isAdmin — Mr. Pham
+ * is the only person who sees per-grade rosters, who has no grade on file, or
+ * how many staff accounts there are.
  */
-export default async function LeaderboardPage() {
+export default async function LeaderboardPage(props: PageProps<"/leaderboard">) {
+  const searchParams = await props.searchParams;
+  const rawSide = searchParams.side;
+  const side: BoardSide =
+    (Array.isArray(rawSide) ? rawSide[0] : rawSide) === "teachers" ? "teachers" : "students";
+
   const [leaderboard, session] = await Promise.all([db.leaderboard(), getSession()]);
   const isAdmin = !!session?.isAdmin;
   const people = isAdmin ? await db.listStudents() : [];
 
   return (
     <Container className="flex flex-col gap-8 py-8">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">Leaderboard</h1>
+      <div className="flex flex-col gap-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Leaderboard</h1>
+        <BoardTabs side={side} />
+      </div>
 
-      <LeaderboardStats leaderboard={leaderboard} />
+      {side === "students" ? (
+        <>
+          <LeaderboardStats leaderboard={leaderboard} />
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-medium text-foreground">Class standings</h2>
-        <ClassStandings leaderboard={leaderboard} />
-      </section>
+          <section className="flex flex-col gap-3">
+            <h2 className="text-sm font-medium text-foreground">Class standings</h2>
+            <ClassStandings leaderboard={leaderboard} />
+          </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-medium text-foreground">Top earners</h2>
-        <TopEarners leaderboard={leaderboard} />
-      </section>
+          <section className="flex flex-col gap-3">
+            <h2 className="text-sm font-medium text-foreground">Top students</h2>
+            <TopEarners entries={leaderboard.top} />
+          </section>
+        </>
+      ) : (
+        <>
+          <StaffStats leaderboard={leaderboard} />
+
+          <section className="flex flex-col gap-3">
+            <h2 className="text-sm font-medium text-foreground">Top teachers</h2>
+            <TopEarners
+              entries={leaderboard.staff.top}
+              emptyLabel="No staff hours logged yet."
+            />
+            <p className="text-xs text-muted-foreground">
+              Staff hours are tracked on their own board and never count toward class standings.
+            </p>
+          </section>
+        </>
+      )}
 
       {isAdmin ? <AdminBreakdown people={people} leaderboard={leaderboard} /> : null}
     </Container>
@@ -59,7 +92,7 @@ function AdminBreakdown({
   const zeroHours = students.filter((s) => s.totalHours === 0);
 
   return (
-    <section className="flex flex-col gap-4 rounded-[11px] border border-dashed border-border p-4">
+    <section className="flex flex-col gap-4 rounded-xl border border-dashed border-border p-4">
       <h2 className="text-sm font-medium text-foreground">Admin breakdown</h2>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -73,7 +106,11 @@ function AdminBreakdown({
             ) : (
               g.roster.map((s) => (
                 <p key={s.email} className="flex justify-between text-sm">
-                  <span className="text-foreground">{s.name}</span>
+                  {/* displayName, not s.name: one person, one rendering per page.
+                      Printing the full name here put "Bryan Phipps" a few rows
+                      under "Bryan P." and made one man read as two. Full names
+                      live on /admin/hours. */}
+                  <span className="text-foreground">{displayName(s.name)}</span>
                   <span className="text-muted-foreground">{s.totalHours}h</span>
                 </p>
               ))
@@ -97,10 +134,18 @@ function AdminBreakdown({
         {zeroHours.length > 0 ? (
           <p className="text-muted-foreground">{zeroHours.length} signed up but no hours yet</p>
         ) : null}
+        {leaderboard.staff.earnerCount > 0 ? (
+          <p className="text-muted-foreground">
+            {leaderboard.staff.earnerCount} staff{" "}
+            {leaderboard.staff.earnerCount === 1 ? "account" : "accounts"} with hours, ranked on
+            the Teachers side
+          </p>
+        ) : null}
         {leaderboard.excludedNonStudents > 0 ? (
           <p className="text-muted-foreground">
             {leaderboard.excludedNonStudents} non-student{" "}
-            {leaderboard.excludedNonStudents === 1 ? "account" : "accounts"} excluded from rankings
+            {leaderboard.excludedNonStudents === 1 ? "account" : "accounts"} excluded from student
+            rankings
           </p>
         ) : null}
       </div>

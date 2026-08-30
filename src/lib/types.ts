@@ -205,6 +205,24 @@ export interface Leaderboard {
   ungraded: { displayName: string; hours: number }[];
   /** Non-student accounts excluded from every ranking above. */
   excludedNonStudents: number;
+  /** Students with a grade on file, out of every student on the roster. Class
+   *  standings only cover the graded ones, so the UI can say how much of the
+   *  school the standings actually represent instead of implying all of it. */
+  gradedStudents: number;
+  studentCount: number;
+  /** The staff side of the same board — teachers ranked among themselves.
+   *  Separate fields, never merged into the student numbers above: staff hold
+   *  ~90% of all logged hours, so one combined list is a list of teachers. */
+  staff: StaffBoard;
+}
+
+/** Mirror of the student side: same shape, same `First L.` rendering. */
+export interface StaffBoard {
+  topEarner: { displayName: string; hours: number } | null;
+  averageHours: number; // mean total across staff with any hours
+  top: { displayName: string; hours: number }[]; // top 5
+  /** Staff accounts with any hours — admin-only, it is a headcount. */
+  earnerCount: number;
 }
 
 export type AnnouncementKind = "info" | "event" | "urgent";

@@ -32,7 +32,36 @@ The Sheets export and the slide builder share one Google service account.
 | `SLIDES_SHARE_WITH` | no | Comma-separated emails granted writer. Defaults to `ADMIN_EMAILS`. |
 
 Without the two required vars the button doesn't error out mid-flight — it
-returns "Google isn't connected yet" and points here.
+fails a preflight check before any network call and reports exactly which
+var is missing, pointing back here.
+
+### Creating the service account (one-time)
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), pick or
+   create a project, then **APIs & Services → Library** and enable both the
+   **Google Slides API** and the **Google Drive API**. Both are required —
+   Slides builds the deck, Drive is what copies the template and shares the
+   result.
+2. **APIs & Services → Credentials → Create credentials → Service account**.
+   Any name/description is fine; it doesn't need project-level roles, since
+   every permission it uses comes from files being shared with it directly.
+3. Open the new service account → **Keys → Add key → Create new key → JSON**.
+   This downloads a JSON file — treat it like a password, it's the only copy.
+4. From that JSON, copy two fields into the app's environment:
+   - `client_email` → `GOOGLE_SERVICE_ACCOUNT_EMAIL`
+   - `private_key` → `GOOGLE_PRIVATE_KEY`, with its newlines escaped as
+     literal `\n` (the JSON file already has them this way if pasted as a
+     single-line string; most `.env` tooling requires the whole value quoted
+     on one line).
+5. **Share the template deck (and, if used, the destination Drive folder)
+   with the service account's email as Editor.** Without this step every
+   build fails with a 403 from the Drive API the first time it tries to copy
+   the template.
+6. Set `SLIDES_TEMPLATE_ID` / `SLIDES_FOLDER_ID` / `SLIDES_SHARE_WITH` as
+   needed (see the table above and "Getting the template id" below) — none
+   of the three are required for the button to work, but without
+   `SLIDES_SHARE_WITH` (and no `ADMIN_EMAILS` fallback) nobody but the
+   service account itself can open the finished deck.
 
 ### Getting the template id
 

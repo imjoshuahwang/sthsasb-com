@@ -28,6 +28,7 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [studentId, setStudentId] = useState("");
   const [gradeLevel, setGradeLevel] = useState<GradeLevel | "">("");
   const [asbPeriod, setAsbPeriod] = useState("");
@@ -54,10 +55,13 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
   function handleBasicsNext() {
     if (name.trim().length < 2) return setBasicsError("Enter your full name.");
     if (!gradeLevel) return setBasicsError("Select your grade.");
-    if (!studentId.trim()) return setBasicsError("Enter your student ID.");
+    // Same 8-digit shape the server enforces (actions.ts) — catch the typo
+    // here instead of round-tripping a server rejection.
+    if (!/^\d{8}$/.test(studentId.trim())) return setBasicsError("Student ID must be 8 digits.");
     if (!email.trim()) return setBasicsError("Enter your school email.");
     if (password.length < 8) return setBasicsError("Password must be at least 8 characters.");
-    if (!asbPeriod.trim()) return setBasicsError("Enter your ASB period.");
+    if (password !== confirmPassword) return setBasicsError("Passwords don't match.");
+    if (!asbPeriod) return setBasicsError("Select your ASB period.");
     setBasicsError(null);
     setStep("ask_officer");
   }
@@ -87,7 +91,7 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wiz-student-id">Student ID</Label>
-            <Input id="wiz-student-id" value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="123456" />
+            <Input id="wiz-student-id" value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="84012345" />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wiz-email">School email</Label>
@@ -98,18 +102,44 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
             <Input id="wiz-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} maxLength={128} />
           </div>
           <div className="flex flex-col gap-1.5">
+            <Label htmlFor="wiz-confirm-password">Confirm password</Label>
+            <Input
+              id="wiz-confirm-password"
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              minLength={8}
+              maxLength={128}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="wiz-period">ASB period</Label>
-            <Input id="wiz-period" value={asbPeriod} onChange={(e) => setAsbPeriod(e.target.value)} placeholder="Period 4" />
+            {/* Base UI Select: value must be defined from the very first render
+                (never undefined→defined) or the trigger throws. "" is the
+                defined-but-empty sentinel, same idiom as the grade Select above. */}
+            <Select value={asbPeriod} onValueChange={(v) => setAsbPeriod(v ?? "")}>
+              <SelectTrigger id="wiz-period" className="w-full">
+                <SelectValue placeholder="Select period">
+                  {asbPeriod || "Select period"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Period 4">Period 4</SelectItem>
+                <SelectItem value="Period 5">Period 5</SelectItem>
+                <SelectItem value="Period 6">Period 6</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           {basicsError ? <p className="text-xs text-destructive">{basicsError}</p> : null}
           <Button type="button" onClick={handleBasicsNext} className="mt-1">Next</Button>
-          <button
-            type="button"
-            onClick={onStaffClick}
-            className="self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
-          >
-            Staff?
-          </button>
+          <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="h-px flex-1 bg-border" />
+            <span>or</span>
+            <div className="h-px flex-1 bg-border" />
+          </div>
+          <Button type="button" variant="outline" onClick={onStaffClick} className="w-full">
+            Click here if you&apos;re staff
+          </Button>
         </>
       )}
 

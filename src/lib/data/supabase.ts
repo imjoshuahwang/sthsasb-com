@@ -19,7 +19,7 @@ import type {
   ResolvedSignup, Role, SafeClub, SignupState, StudentSummary, TaskStage, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
-import { buildLeaderboard, buildTriageCards } from "./derive";
+import { buildLeaderboard, buildTriageCards, earnedEntries, isEarned } from "./derive";
 import { toGradeLevel } from "../students";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
 
@@ -398,6 +398,25 @@ export const supabaseDb: DataAPI = {
 
   async signUp({ opportunityId, studentEmail, studentName, wantsReminder }) {
     const sb = client();
+
+    // Same eligibility gate as mock.ts, same messages: a finished event, a
+    // `closed` event and a `draft`/`scheduled` one must all refuse. The UI-only
+    // check in SignupButton is bypassable by calling the action directly, so
+    // the two backends have to agree here or the guard is decorative.
+    const gateRow = await fetchOpportunityRow(sb, opportunityId);
+    if (!gateRow) throw new Error("That opportunity no longer exists.");
+    const gate = oppFromRow(gateRow);
+    if (gate.status !== "open") {
+      throw new Error(
+        gate.status === "closed"
+          ? "Signups are closed for this event."
+          : "That event isn't open for signups yet.",
+      );
+    }
+    if (new Date(gate.endsAt).getTime() <= Date.now()) {
+      throw new Error("That event has already ended.");
+    }
+
     await touchStudent(sb, studentEmail, studentName);
 
     const { data: existing, error: existingErr } = await sb
@@ -445,11 +464,32 @@ export const supabaseDb: DataAPI = {
 
   async cancelSignup({ signupId, actor, asAdmin, reason }) {
     const sb = client();
-    const { data, error } = await sb
+
+    // Ownership guard, mirroring mock.ts: signup ids are guessable, so a
+    // student may only cancel their own. The pre-read exists to produce a
+    // clear error instead of a silent no-op; the student_email filter added to
+    // the UPDATE below is what actually holds if the row changes underneath us.
+    let ownerEmail: string | null = null;
+    if (!asAdmin) {
+      const { data: owner, error: ownerErr } = await sb
+        .from("signups").select("student_email").eq("id", signupId).maybeSingle();
+      if (ownerErr) throw new Error(`signups lookup failed: ${ownerErr.message}`);
+      if (!owner) return; // unknown id — no-op, same as mock.ts
+      ownerEmail = (owner as { student_email: string }).student_email;
+      if ((ownerEmail ?? "").trim().toLowerCase() !== actor.trim().toLowerCase()) {
+        throw new Error("That signup isn't yours to cancel.");
+      }
+    }
+
+    let update = sb
       .from("signups")
       .update({ state: asAdmin ? "removed_admin" : "cancelled_self", state_changed_by: actor, state_reason: reason ?? null })
-      .eq("id", signupId).eq("state", "active")
-      .select().single();
+      .eq("id", signupId).eq("state", "active");
+    // Compare against the stored address, not `actor`: the pre-read matched
+    // case-insensitively, but `.eq` is exact and a case mismatch here would
+    // silently no-op a legitimate self-cancel.
+    if (!asAdmin && ownerEmail) update = update.eq("student_email", ownerEmail);
+    const { data, error } = await update.select().single();
     if (error) {
       if (error.code === "PGRST116") return; // no active row matched — no-op, same as mock.ts
       throw new Error(`signups cancel failed: ${error.message}`);
@@ -498,6 +538,17 @@ export const supabaseDb: DataAPI = {
     if (!suData) throw new Error("signup not found");
     const su = suData as SignupRow;
 
+    // Waitlist guard, mirroring mock.ts: a waitlisted student never worked the
+    // shift, so awarding hours is always a mistake. Un-ticking stays allowed at
+    // any slot so a past mis-award can still be undone (signups-view.tsx keeps
+    // an already-ticked waitlist checkbox clickable for exactly that reason).
+    if (attended && su.opportunity_id) {
+      const resolved = await resolveForOpportunity(sb, su.opportunity_id);
+      if (resolved.find((x) => x.id === signupId)?.slot === "waitlist") {
+        throw new Error("That student is on the waitlist — move them into a confirmed spot before marking attendance.");
+      }
+    }
+
     const { error: updErr } = await sb.from("signups").update({ attended }).eq("id", signupId);
     if (updErr) throw new Error(`signups attendance update failed: ${updErr.message}`);
 
@@ -528,7 +579,7 @@ export const supabaseDb: DataAPI = {
     const sb = client();
     const [su, hr, st] = await Promise.all([
       sb.from("signups").select("student_email, student_name"),
-      sb.from("hours_entries").select("student_email, student_name, hours"),
+      sb.from("hours_entries").select("student_email, student_name, hours, created_at"),
       sb.from("students").select("email, grade_level, student_id, asb_period, officer_scope, officer_role"),
     ]);
     if (su.error) throw new Error(`signups list failed: ${su.error.message}`);
@@ -541,8 +592,14 @@ export const supabaseDb: DataAPI = {
     // via their students row (touchStudent runs at registration) — without
     // this they'd be invisible until their first shift.
     for (const r of st.data ?? []) if (!known.has(r.email)) known.set(r.email, r.email);
+    const now = Date.now();
     const totals = new Map<string, number>();
-    for (const r of hr.data ?? []) totals.set(r.student_email, (totals.get(r.student_email) ?? 0) + Number(r.hours));
+    // A scheduled-but-not-worked row (a future created_at) can't rank a
+    // student — see isEarned in derive.ts.
+    for (const r of hr.data ?? []) {
+      if (!isEarned(r.created_at, now)) continue;
+      totals.set(r.student_email, (totals.get(r.student_email) ?? 0) + Number(r.hours));
+    }
     const profiles = new Map<string, StudentProfileRow>();
     for (const r of st.data ?? []) profiles.set(r.email, r as StudentProfileRow);
     return [...known.entries()]
@@ -607,7 +664,9 @@ export const supabaseDb: DataAPI = {
       .from("hours_entries").select("*").eq("student_email", studentEmail)
       .order("created_at", { ascending: false });
     if (error) throw new Error(`hours_entries list failed: ${error.message}`);
-    const entries = (data ?? []).map((r) => hoursFromRow(r as HoursRow));
+    // "Hours earned" (the label this feeds on /me and /admin/hours) excludes
+    // anything dated after today — see isEarned in derive.ts.
+    const entries = earnedEntries((data ?? []).map((r) => hoursFromRow(r as HoursRow)), Date.now());
     return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
   },
 

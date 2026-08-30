@@ -14,6 +14,8 @@ export interface OpportunityBuckets {
   active: OpportunityWithCounts[];
   /** Next 7 days, open, but every spot taken — waitlist only. */
   full: OpportunityWithCounts[];
+  /** Next 7 days, but signups are closed (not a capacity thing). */
+  closed: OpportunityWithCounts[];
   /** Upcoming, but further out than the active window. */
   later: OpportunityWithCounts[];
   /** Already over. */
@@ -25,14 +27,20 @@ export function bucketOpportunities(
   now: number,
 ): OpportunityBuckets {
   const horizon = now + ACTIVE_WINDOW_DAYS * 86_400_000;
-  const buckets: OpportunityBuckets = { active: [], full: [], later: [], past: [] };
+  const buckets: OpportunityBuckets = { active: [], full: [], closed: [], later: [], past: [] };
 
   for (const o of opportunities) {
+    // draft/scheduled/archived rows aren't published to students yet — never
+    // bucket them, so nothing downstream can link to a page that 404s them.
+    if (o.status !== "open" && o.status !== "closed") continue;
+
     if (new Date(o.endsAt).getTime() < now) {
       buckets.past.push(o);
     } else if (new Date(o.startsAt).getTime() > horizon) {
       buckets.later.push(o);
-    } else if (o.status === "open" && o.spotsLeft > 0) {
+    } else if (o.status === "closed") {
+      buckets.closed.push(o);
+    } else if (o.spotsLeft > 0) {
       buckets.active.push(o);
     } else {
       buckets.full.push(o);
@@ -43,6 +51,7 @@ export function bucketOpportunities(
     a.startsAt.localeCompare(b.startsAt);
   buckets.active.sort(byStart);
   buckets.full.sort(byStart);
+  buckets.closed.sort(byStart);
   buckets.later.sort(byStart);
   buckets.past.sort((a, b) => b.startsAt.localeCompare(a.startsAt)); // newest first
   return buckets;

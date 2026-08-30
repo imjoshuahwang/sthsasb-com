@@ -3,6 +3,7 @@
 // string. Every name here must match an `icon` in src/lib/nav.ts.
 
 import {
+  Briefcase,
   CalendarDays,
   CalendarRange,
   ClipboardList,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 
 export const NAV_ICONS: Record<string, LucideIcon> = {
+  Briefcase,
   CalendarDays,
   CalendarRange,
   ClipboardList,
