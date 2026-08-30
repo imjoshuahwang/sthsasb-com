@@ -113,12 +113,16 @@ export function SidebarShell({
           <Link href={logoHref} className="flex justify-center">
             {logo}
           </Link>
+          {/* Collapsing only affects the persistent desktop rail — the mobile
+              drawer is a full-overlay with its own X close button, so this
+              toggle has nothing to do there and would just leave a dead
+              icon-rail behind the drawer's close control. */}
           <button
             type="button"
             onClick={toggle}
             aria-label="Collapse sidebar"
             title="Collapse sidebar  ⌘\\"
-            className="flex size-7 shrink-0 items-center justify-center self-end rounded-md text-muted-foreground ring-1 ring-transparent transition-colors hover:bg-muted hover:text-foreground hover:ring-border"
+            className="hidden size-7 shrink-0 items-center justify-center self-end rounded-md text-muted-foreground ring-1 ring-transparent transition-colors hover:bg-muted hover:text-foreground hover:ring-border lg:flex"
           >
             <ChevronsLeft className="size-4" />
           </button>
@@ -130,7 +134,7 @@ export function SidebarShell({
           onClick={toggle}
           aria-label="Expand sidebar"
           title="Expand sidebar  ⌘\\"
-          className="mb-1 flex size-7 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground ring-1 ring-transparent transition-colors hover:bg-muted hover:text-foreground hover:ring-border"
+          className="mb-1 hidden size-7 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground ring-1 ring-transparent transition-colors hover:bg-muted hover:text-foreground hover:ring-border lg:flex"
         >
           <ChevronsLeft className="size-4 rotate-180" />
         </button>

@@ -60,8 +60,8 @@ export function StudentSidebar({ session, defaultCollapsed, driveUrl, driveUrlMi
           <DropdownMenu>
             <DropdownMenuTrigger
               className={cn(
-                "flex items-center gap-2 rounded-md text-left outline-none transition-colors hover:bg-muted data-popup-open:bg-muted",
-                collapsed ? "size-7 justify-center" : "w-full px-2 py-1",
+                "flex items-center gap-2.5 rounded-md text-left outline-none transition-colors hover:bg-muted data-popup-open:bg-muted",
+                collapsed ? "size-7 justify-center" : "w-full px-2 py-1.5",
               )}
             >
               {collapsed ? (

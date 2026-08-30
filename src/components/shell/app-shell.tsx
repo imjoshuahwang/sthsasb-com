@@ -27,7 +27,13 @@ export async function AdminShell({
         driveUrl={schoolContext.driveUrl}
         driveUrlMisconfigured={schoolContext.driveUrlMisconfigured}
       />
-      <div className="min-w-0 flex-1">
+      {/* pt-14 clears the fixed mobile nav trigger (size-9 at top-3, so its
+          bottom edge sits at 48px) — below lg that button floats over
+          whatever page content starts at the top of the column, otherwise
+          clipping straight through a heading. Container's own py-6 still
+          applies on top of this once lg:pt-0 removes it, so desktop is
+          pixel-identical to before. */}
+      <div className="min-w-0 flex-1 pt-14 lg:pt-0">
         <Container className="py-6">{children}</Container>
       </div>
     </div>
@@ -63,7 +69,11 @@ export async function StudentShell({
         driveUrl={schoolContext.driveUrl}
         driveUrlMisconfigured={schoolContext.driveUrlMisconfigured}
       />
-      <div className="min-w-0 flex-1">{children}</div>
+      {/* Same fixed-mobile-trigger clearance as AdminShell above — every
+          (site) page supplies its own Container/padding, so this can't be
+          folded into one shared component the way the trigger button itself
+          is; each shell adds it at the same wrapper level instead. */}
+      <div className="min-w-0 flex-1 pt-14 lg:pt-0">{children}</div>
     </div>
   );
 }

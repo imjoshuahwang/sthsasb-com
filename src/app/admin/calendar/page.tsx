@@ -2,6 +2,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { AlertTriangleIcon, ClockIcon } from "lucide-react";
 import { db } from "@/lib/data";
+import { CalendarQrDialog } from "@/components/admin/calendar-qr-dialog";
 import { MonthCalendar, type CalendarEntry } from "@/components/admin/month-calendar";
 import { NewOpportunityDialog } from "@/components/admin/new-opportunity-dialog";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
@@ -58,7 +59,10 @@ export default async function AdminCalendarPage(props: PageProps<"/admin/calenda
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-medium text-foreground">Calendar</h2>
-        <NewOpportunityDialog />
+        <div className="flex items-center gap-2">
+          <CalendarQrDialog />
+          <NewOpportunityDialog />
+        </div>
       </div>
       <MonthCalendar entries={entries} initialMonth={monthParam ?? null} selectedDate={selectedDate ?? null} />
       {selectedDate ? (
