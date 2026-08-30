@@ -17,6 +17,8 @@ export interface NavItem {
   /** Extra words the palette should match on but never display. */
   keywords?: string[];
   section: "main" | "manage" | "ops";
+  /** Off the sidebar and palette for now, route and data layer untouched. */
+  hidden?: boolean;
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -38,7 +40,7 @@ export const NAV_ITEMS: NavItem[] = [
 
   { href: "/admin/tasks", label: "Tasks", icon: "SquareCheck", roles: ["staff", "admin"], section: "ops", hint: "Delegate a job and see who accepted", keywords: ["delegate", "assign", "todo"] },
   { href: "/admin/messages", label: "Messages", icon: "MessageSquare", roles: ["staff", "admin"], section: "ops", hint: "Group threads with officers and clubs", keywords: ["chat", "groups", "remind"] },
-  { href: "/admin/paperwork", label: "Paperwork", icon: "FileText", roles: ["staff", "admin"], section: "ops", hint: "RPOs, fundraisers, activations, transfers", keywords: ["rpo", "fundraiser", "activation", "transfer", "minutes", "drive"] },
+  { href: "/admin/paperwork", label: "Paperwork", icon: "FileText", roles: ["staff", "admin"], section: "ops", hint: "RPOs, fundraisers, activations, transfers", keywords: ["rpo", "fundraiser", "activation", "transfer", "minutes", "drive"], hidden: true },
   { href: "/admin/resets", label: "Password resets", icon: "KeyRound", roles: ["staff", "admin"], section: "ops", hint: "Approve or deny, and message the student", keywords: ["password", "locked out", "reset"] },
   { href: "/admin/audit", label: "Audit", icon: "ScrollText", roles: ["staff", "admin"], section: "ops", hint: "Every change, split by what kind it was", keywords: ["log", "history", "who changed"] },
 ];
@@ -50,7 +52,7 @@ export const SECTION_LABELS: Record<NavItem["section"], string> = {
 };
 
 export function navFor(role: Role): NavItem[] {
-  return NAV_ITEMS.filter((item) => !item.roles || item.roles.includes(role));
+  return NAV_ITEMS.filter((item) => !item.hidden && (!item.roles || item.roles.includes(role)));
 }
 
 // ---------------------------------------------------------------------------
@@ -70,6 +72,8 @@ export interface Shortcut {
   chord?: string;
   keywords?: string[];
   group: "Create" | "Go to" | "Review" | "Export";
+  /** Off the palette for now, route and data layer untouched. */
+  hidden?: boolean;
 }
 
 export const SHORTCUTS: Shortcut[] = [
@@ -84,7 +88,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "with-hours", label: "Students with hours", href: "/admin/students?filter=has", roles: ["staff", "admin"], group: "Review", keywords: ["earned", "logged"] },
   { id: "officers", label: "Officers only", href: "/admin/students?filter=officers", roles: ["staff", "admin"], group: "Review", keywords: ["exec", "council", "class officers"] },
   { id: "pending-resets", label: "Pending password resets", href: "/admin/resets", roles: ["staff", "admin"], chord: "P", group: "Review", keywords: ["locked out", "password"] },
-  { id: "tabled", label: "Tabled paperwork", href: "/admin/paperwork?status=tabled", roles: ["staff", "admin"], group: "Review", keywords: ["rpo", "blocked", "rejected", "missing form"] },
+  { id: "tabled", label: "Tabled paperwork", href: "/admin/paperwork?status=tabled", roles: ["staff", "admin"], group: "Review", keywords: ["rpo", "blocked", "rejected", "missing form"], hidden: true },
   { id: "drafts", label: "Draft opportunities", href: "/admin/opportunities?view=draft", roles: ["staff", "admin"], chord: "D", group: "Review", keywords: ["unpublished", "not posted", "saved"] },
 
   { id: "export-hours", label: "Export hours CSV", href: "/api/export?table=hours", roles: ["staff", "admin"], group: "Export", keywords: ["download", "spreadsheet", "csv"] },
@@ -96,5 +100,5 @@ export const SHORTCUTS: Shortcut[] = [
 ];
 
 export function shortcutsFor(role: Role): Shortcut[] {
-  return SHORTCUTS.filter((s) => !s.roles || s.roles.includes(role));
+  return SHORTCUTS.filter((s) => !s.hidden && (!s.roles || s.roles.includes(role)));
 }

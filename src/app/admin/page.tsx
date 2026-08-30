@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { format, formatDistanceToNowStrict } from "date-fns";
-import { ArrowRight, CircleCheckBig, FileWarning, KeyRound, MessageSquare, ShieldAlert, SquareCheck } from "lucide-react";
+import { ArrowRight, CircleCheckBig, KeyRound, MessageSquare, ShieldAlert, SquareCheck } from "lucide-react";
 import { Wide, PageHeader } from "@/components/shell/page-header";
 import { StatTile } from "@/components/shell/stat-tile";
 import { ActivityHeatmap, type HeatDay } from "@/components/admin/dashboard/activity-heatmap";
@@ -8,7 +8,6 @@ import { HoursDistribution } from "@/components/admin/dashboard/hours-distributi
 import { SpotsBadge } from "@/components/cards/spots-badge";
 import { formatOpportunityWhen } from "@/components/cards/opportunity-format";
 import { auditCategory, AUDIT_CATEGORIES } from "@/lib/audit";
-import { buildClubStandings, requestsAtRisk } from "@/lib/clubs";
 import { db, displayName } from "@/lib/data";
 import { ops } from "@/lib/data/ops";
 import { getSession } from "@/lib/auth";
@@ -21,8 +20,13 @@ import { currentSemester, formatHours, roundUpHours } from "@/lib/hours";
  *
  * Order is by urgency, not by category — what needs a decision today, then the
  * standing numbers, then the shape of the semester.
+ *
+ * Clubs, Paperwork and Pending Requests are temporarily off this dashboard.
+ * The logic that fed the old "pending requests will be tabled" row —
+ * buildClubStandings/requestsAtRisk in lib/clubs.ts — is untouched; only the
+ * two lines that called it and pushed a row into the "Needs you" inbox here
+ * were removed.
  */
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
 export default async function AdminDashboardPage() {
   const session = await getSession();
@@ -30,11 +34,10 @@ export default async function AdminDashboardPage() {
   const semester = currentSemester(nowIso);
   const today = nowIso.slice(0, 10);
 
-  const [opportunities, students, auditEvents, clubForms] = await Promise.all([
+  const [opportunities, students, auditEvents] = await Promise.all([
     db.listOpportunities({ includeHidden: true }),
     db.listStudents(),
     db.listAudit(200),
-    db.listClubForms(),
   ]);
 
   // One roster, not two. The hours totals and the head-count have to come from
@@ -44,9 +47,7 @@ export default async function AdminDashboardPage() {
   // real one.
   const roster = students;
   const hoursByEmail = new Map(students.map((s) => [s.email, s.totalHours]));
-  const withHours = roster.filter((s) => (hoursByEmail.get(s.email) ?? 0) > 0);
   const zeroHours = roster.filter((s) => (hoursByEmail.get(s.email) ?? 0) <= 0);
-  const totalHours = roundUpHours(students.reduce((sum, s) => sum + s.totalHours, 0));
 
   // Every signup across every opportunity, once — the counts below all derive
   // from this rather than re-querying per tile.
@@ -67,13 +68,6 @@ export default async function AdminDashboardPage() {
   const pendingResets = ops.listResets().filter((r) => r.status === "pending");
   const openTasks = ops.listTasks().filter((t) => t.status !== "done");
   const awaitingAnswer = openTasks.filter((t) => t.status === "offered");
-  const paperwork = ops.listPaperwork();
-  const tabled = paperwork.filter((p) => p.status === "tabled");
-  // Requests still waiting on a meeting whose club has no approved activation.
-  // Every one of these is a table that hasn't happened yet and still can be
-  // avoided — which is the only reason this is in the decisions row.
-  const atRisk = requestsAtRisk(buildClubStandings(paperwork, clubForms));
-  const atRiskAmount = atRisk.reduce((sum, r) => sum + (r.item.amount ?? 0), 0);
   const dmGroups = ops.listGroups().filter((gr) => gr.kind === "dm");
   const studentMessages = dmGroups.flatMap((gr) => ops.listMessages(gr.id)).filter((m) => m.authorEmail !== session?.email);
   const staffLoginAlerts = ops.listStaffLoginAlerts();
@@ -82,9 +76,6 @@ export default async function AdminDashboardPage() {
     .filter((o) => new Date(o.startsAt).getTime() >= now && (o.status === "open" || o.status === "scheduled"))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     .slice(0, 6);
-
-  const drafts = opportunities.filter((o) => o.status === "draft");
-  const waitlisted = allSignups.filter((s) => s.slot === "waitlist" && s.state === "active");
 
   // 12 weeks of signup activity, Sunday-aligned so the grid reads like a calendar.
   const heat: HeatDay[] = buildHeatDays(allSignups.map((s) => s.createdAt), 84);
@@ -125,13 +116,10 @@ export default async function AdminDashboardPage() {
       href: "/admin/tasks",
       cta: "Chase",
     },
-    atRisk.length && {
-      icon: FileWarning,
-      label: `${atRisk.length} pending request${atRisk.length === 1 ? "" : "s"} will be tabled — no club activation on file`,
-      detail: `${[...new Set(atRisk.map((r) => r.standing.club))].slice(0, 3).join(", ")}${atRiskAmount ? ` · ${usd.format(atRiskAmount)} on hold` : ""}`,
-      href: "/admin/paperwork?blocked=1",
-      cta: "See which",
-    },
+    // Pending club-activation requests (Clubs/Paperwork/Pending Requests) are
+    // temporarily off this dashboard. The logic that fed this row —
+    // requestsAtRisk(buildClubStandings(...)) in lib/clubs.ts — is untouched;
+    // re-adding it here is a matter of calling that and pushing a row back in.
     studentMessages.length && {
       icon: MessageSquare,
       label: `${studentMessages.length} message${studentMessages.length === 1 ? "" : "s"} from students`,
@@ -152,7 +140,7 @@ export default async function AdminDashboardPage() {
     <Wide className="flex flex-col gap-5">
       <PageHeader
         title="ASB Dashboard"
-        subtitle={`${format(new Date(), "EEEE, MMMM d")} · ${semester.label} · ${roster.length} students on the roster`}
+        subtitle={`${format(new Date(), "EEEE, MMMM d")} · ${semester.label}`}
       />
 
       {/* What needs a decision today. First, because everything below it is
@@ -187,23 +175,11 @@ export default async function AdminDashboardPage() {
       )}
 
       {/* Standing numbers. Every tile that names a set of students is a link
-          to that exact set — a count you can't drill into is trivia. */}
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
-        <StatTile
-          label="With hours"
-          value={withHours.length}
-          sub={`of ${roster.length} students`}
-          href="/admin/students?filter=has"
-          tone="good"
-        />
-        <StatTile
-          label="Zero hours"
-          value={zeroHours.length}
-          sub="haven't earned any"
-          href="/admin/students?filter=zero"
-          tone={zeroHours.length > roster.length / 2 ? "warn" : "default"}
-        />
-        <StatTile label="Hours awarded" value={totalHours} sub={`${semester.label} to date`} href="/admin/hours" />
+          to that exact set — a count you can't drill into is trivia.
+          With hours / Zero hours / Hours awarded / Open shifts / On
+          waitlists / Tabled are removed for now — the roster head-count and
+          hours totals still power the chart below, just not as tiles. */}
+      <section className="grid grid-cols-2 gap-3 sm:max-w-md">
         <StatTile
           label="To verify"
           value={needsVerifying.length}
@@ -211,9 +187,6 @@ export default async function AdminDashboardPage() {
           href="/admin/today"
           tone={needsVerifying.length ? "warn" : "good"}
         />
-        <StatTile label="Open shifts" value={opportunities.filter((o) => o.status === "open").length} sub={`${drafts.length} in drafts`} href="/admin/opportunities" />
-        <StatTile label="On waitlists" value={waitlisted.length} sub="students queued" href="/admin/signups" />
-        <StatTile label="Tabled" value={tabled.length} sub="blocking a club" href="/admin/paperwork?status=tabled" tone={tabled.length ? "warn" : "default"} />
         <StatTile label="Open tasks" value={openTasks.length} sub={`${awaitingAnswer.length} unanswered`} href="/admin/tasks" />
       </section>
 

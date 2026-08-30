@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, RotateCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import { SignupButton } from "@/components/cards/signup-button";
 import { SpotsBadge } from "@/components/cards/spots-badge";
 import { formatOpportunityWhen } from "@/components/cards/opportunity-format";
@@ -82,18 +82,9 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
           </div>
         </div>
 
-        {/* Back */}
-        <div
-          className="absolute inset-0 flex flex-col overflow-hidden rounded-xl bg-card p-4 shadow-xs ring-1 ring-border [backface-visibility:hidden] [transform:rotateY(180deg)]"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            onClick={() => setFlipped(false)}
-            className="mb-2 flex items-center gap-1 self-start text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="size-3" /> Back
-          </button>
+        {/* Back — clicking anywhere here (outside the sign-up control) bubbles up
+            to the outer flip handler and flips the card back, same as the front. */}
+        <div className="absolute inset-0 flex flex-col overflow-hidden rounded-xl bg-card p-4 shadow-xs ring-1 ring-border [backface-visibility:hidden] [transform:rotateY(180deg)]">
           <h3 className="text-sm font-medium leading-snug tracking-tight text-foreground">{opportunity.title}</h3>
           <div className="mt-2 flex-1 overflow-y-auto pr-1">
             <p className="text-xs leading-relaxed text-muted-foreground">{opportunity.description}</p>
@@ -104,7 +95,7 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
               {formatHours(opportunity.hoursValue)} credit
             </span>
           </div>
-          <div className="mt-3">
+          <div className="mt-3" onClick={(e) => e.stopPropagation()}>
             <SignupButton
               opportunityId={opportunity.id}
               opportunityTitle={opportunity.title}

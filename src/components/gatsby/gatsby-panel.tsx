@@ -18,7 +18,10 @@ export function GatsbyPanel({ session }: { session: SessionUser | null }) {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+      // ⌘G doubles as the trigger — Chrome's own "find next" only fires with
+      // no other modal open and is easy to live without inside the app shell,
+      // same tradeoff the existing ⌘J (browser downloads) already makes.
+      if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "j" || e.key.toLowerCase() === "g")) {
         e.preventDefault();
         setOpen((o) => !o);
       }
@@ -36,7 +39,7 @@ export function GatsbyPanel({ session }: { session: SessionUser | null }) {
         data-gatsby-launcher
         type="button"
         onClick={() => setOpen(true)}
-        title="Ask Gatsby  ⌘J"
+        title="Ask Gatsby  ⌘G"
         aria-label="Ask Gatsby"
         // Rests as a 36px circle and grows into the labelled pill on hover or
         // keyboard focus. It used to sit there at full width permanently, which
@@ -53,7 +56,7 @@ export function GatsbyPanel({ session }: { session: SessionUser | null }) {
         <span className="grid grid-cols-[0fr] overflow-hidden transition-[grid-template-columns] duration-200 ease-out group-hover:grid-cols-[1fr] group-focus-visible:grid-cols-[1fr]">
           <span className="flex min-w-0 items-center gap-2 whitespace-nowrap pl-2">
             Gatsby
-            <kbd className="rounded border border-background/25 px-1 font-mono text-[10px] opacity-70">⌘J</kbd>
+            <kbd className="rounded border border-background/25 px-1 font-mono text-[10px] opacity-70">⌘G</kbd>
           </span>
         </span>
       </button>

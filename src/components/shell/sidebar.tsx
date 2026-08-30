@@ -65,7 +65,7 @@ export function Sidebar({ items, session, defaultCollapsed }: SidebarProps) {
       <div className={cn("flex items-center gap-2 px-1 pb-2", collapsed ? "justify-center" : "justify-between")}>
         {!collapsed && (
           <Link href="/dashboard" className="truncate px-1 text-sm font-semibold tracking-tight text-foreground">
-            Santa Teresa ASB
+            Gatsby
           </Link>
         )}
         <button

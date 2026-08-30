@@ -2,6 +2,7 @@ import { Narrow, PageHeader } from "@/components/shell/page-header";
 import { StatTile } from "@/components/shell/stat-tile";
 import { EmptyState } from "@/components/shell/empty-state";
 import { GroupStandings, type GroupRow } from "@/components/leaderboard/group-standings";
+import { LeaderboardTabs } from "@/components/leaderboard/leaderboard-tabs";
 import { db, displayName } from "@/lib/data";
 import { ops } from "@/lib/data/ops";
 import { getSession } from "@/lib/auth";
@@ -57,13 +58,23 @@ export default async function LeaderboardPage() {
     .map(([club, v]) => ({ label: club, ...v }))
     .sort((a, b) => b.totalHours - a.totalHours || a.label.localeCompare(b.label));
 
-  return (
-    <Narrow className="flex flex-col gap-6">
-      <PageHeader
-        title="Leaderboard"
-        subtitle={`${semester.label} · first name and last initial only, never full names or emails.`}
-      />
+  // Teachers/staff log a flat number of hours per event, not a semester goal,
+  // so they get their own ranked list rather than being folded into the
+  // student one above.
+  const staff = ops.listStaff();
+  const staffHours = ops.listStaffHours();
+  const staffHoursByEmail = new Map<string, number>();
+  for (const entry of staffHours) {
+    staffHoursByEmail.set(entry.staffEmail, (staffHoursByEmail.get(entry.staffEmail) ?? 0) + entry.hours);
+  }
+  const teacherRanked = staff
+    .map((t) => ({ ...t, totalHours: staffHoursByEmail.get(t.email) ?? 0 }))
+    .filter((t) => t.totalHours > 0)
+    .sort((a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name));
+  const teacherTopHours = teacherRanked[0]?.totalHours ?? 0;
 
+  const studentsPanel = (
+    <div key="students-panel" className="flex flex-col gap-6">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile
           label="Top earner"
@@ -130,6 +141,64 @@ export default async function LeaderboardPage() {
       )}
 
       <GroupStandings byClass={byClass} byClub={byClub} />
+    </div>
+  );
+
+  const teachersPanel = (
+    <div key="teachers-panel" className="flex flex-col gap-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatTile
+          label="Top earner"
+          value={teacherRanked[0] ? formatHours(teacherRanked[0].totalHours) : "—"}
+          sub={teacherRanked[0]?.name ?? "No hours logged yet"}
+        />
+        <StatTile label="Teachers earning" value={teacherRanked.length} sub={`of ${staff.length} on staff`} />
+      </div>
+
+      {teacherRanked.length === 0 ? (
+        <EmptyState
+          title="No staff hours logged yet this semester."
+          hint="Staff hours are added from Hours → Staff by an admin, one chaperoned shift at a time."
+        />
+      ) : (
+        <div className="overflow-hidden rounded-xl ring-1 ring-border">
+          <ol>
+            {teacherRanked.map((t, i) => {
+              const pct = teacherTopHours > 0 ? (t.totalHours / teacherTopHours) * 100 : 0;
+              return (
+                <li
+                  key={t.email}
+                  className="relative flex items-center gap-3 border-b border-border px-3 py-2.5 last:border-b-0"
+                >
+                  <span aria-hidden className="absolute inset-y-0 left-0 bg-primary/[0.07]" style={{ width: `${pct}%` }} />
+                  <span className="relative w-6 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                    {i + 1}
+                  </span>
+                  <span className="relative min-w-0 flex-1 truncate text-sm text-foreground">
+                    {t.name}
+                    <span className="ml-1.5 text-xs text-muted-foreground">{t.department}</span>
+                  </span>
+                  <span className="relative shrink-0 font-mono text-sm tabular-nums text-foreground">
+                    {roundUpHours(t.totalHours)}
+                    <span className="text-muted-foreground">h</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <Narrow className="flex flex-col gap-6">
+      <PageHeader
+        title="Leaderboard"
+        subtitle={`${semester.label} · students shown as first name and last initial only.`}
+      />
+
+      <LeaderboardTabs students={studentsPanel} teachers={teachersPanel} />
     </Narrow>
   );
 }

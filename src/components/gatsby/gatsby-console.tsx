@@ -30,10 +30,13 @@ interface Answer {
 export function GatsbyConsole({
   role,
   compact = false,
+  hideSuggestions = false,
   onNavigate,
 }: {
   role: Role;
   compact?: boolean;
+  /** The full /gatsby page gives the input room to breathe instead — the chips are a compact-panel affordance. */
+  hideSuggestions?: boolean;
   onNavigate?: () => void;
 }) {
   const [goal, setGoal] = useState("");
@@ -66,7 +69,10 @@ export function GatsbyConsole({
     <div className={cn("flex flex-col gap-4", compact ? "text-sm" : "")}>
       <form
         onSubmit={(e) => { e.preventDefault(); ask(goal); }}
-        className="flex items-end gap-2 rounded-xl bg-card p-2 ring-1 ring-border focus-within:ring-2 focus-within:ring-foreground/70"
+        className={cn(
+          "flex items-end gap-2 rounded-xl bg-card ring-1 ring-border focus-within:ring-2 focus-within:ring-foreground/70",
+          compact ? "p-2" : "p-3",
+        )}
       >
         <textarea
           value={goal}
@@ -74,21 +80,27 @@ export function GatsbyConsole({
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(goal); }
           }}
-          rows={compact ? 2 : 3}
+          rows={compact ? 2 : 6}
           placeholder="What are you trying to get done?"
-          className="min-h-0 w-full resize-none bg-transparent px-2 py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          className={cn(
+            "min-h-0 w-full resize-none bg-transparent text-foreground outline-none placeholder:text-muted-foreground",
+            compact ? "px-2 py-1.5 text-sm" : "px-2 py-2 text-base",
+          )}
         />
         <button
           type="submit"
           disabled={pending || !goal.trim()}
           aria-label="Ask Gatsby"
-          className="mb-1 flex size-8 shrink-0 items-center justify-center rounded-lg bg-foreground text-background transition-opacity disabled:opacity-30"
+          className={cn(
+            "mb-1 flex shrink-0 items-center justify-center rounded-lg bg-foreground text-background transition-opacity disabled:opacity-30",
+            compact ? "size-8" : "size-10",
+          )}
         >
-          {pending ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
+          {pending ? <Loader2 className={cn("animate-spin", compact ? "size-4" : "size-5")} /> : <ArrowUp className={cn(compact ? "size-4" : "size-5")} />}
         </button>
       </form>
 
-      {!answer && !pending && (
+      {!hideSuggestions && !answer && !pending && (
         <div className="flex flex-wrap gap-1.5">
           {starterGoals(role).map((s) => (
             <button

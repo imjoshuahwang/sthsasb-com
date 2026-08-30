@@ -33,7 +33,7 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
             href="/dashboard"
             className="mr-auto text-sm font-semibold tracking-tight text-foreground lg:hidden"
           >
-            Santa Teresa ASB
+            Gatsby
           </Link>
           {session ? (
             <>

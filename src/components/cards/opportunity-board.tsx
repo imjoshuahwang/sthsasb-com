@@ -40,15 +40,18 @@ export function OpportunityBoard({
   const mine = useMemo(() => new Set(mySignupIds), [mySignupIds]);
 
   const shown = useMemo(() => {
-    // eslint-disable-next-line react-hooks/purity -- clock read only decides "is this within a week"; a stale read costs a re-render, never a wrong write
-    const weekOut = Date.now() + 7 * 24 * 60 * 60 * 1000;
-    return opportunities.filter((o) => {
-      if (filter === "open" && o.spotsLeft <= 0) return false;
-      if (filter === "week" && new Date(o.startsAt).getTime() > weekOut) return false;
-      if (filter === "mine" && !mine.has(o.id)) return false;
-      if (query.trim() && bestScore([o.title, o.location, o.description], query.trim()) < 0.5) return false;
-      return true;
-    });
+    // eslint-disable-next-line react-hooks/purity -- clock read only decides "is this active/upcoming"; a stale read costs a re-render, never a wrong write
+    const now = Date.now();
+    const weekOut = now + 7 * 24 * 60 * 60 * 1000;
+    return opportunities
+      .filter((o) => o.status !== "closed" && o.status !== "archived" && o.status !== "draft" && new Date(o.endsAt).getTime() >= now)
+      .filter((o) => {
+        if (filter === "open" && o.spotsLeft <= 0) return false;
+        if (filter === "week" && new Date(o.startsAt).getTime() > weekOut) return false;
+        if (filter === "mine" && !mine.has(o.id)) return false;
+        if (query.trim() && bestScore([o.title, o.location, o.description], query.trim()) < 0.5) return false;
+        return true;
+      });
   }, [opportunities, filter, mine, query]);
 
   return (
