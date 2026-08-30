@@ -41,9 +41,11 @@ export interface NavItem {
 
 export const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: "LayoutDashboard" },
-  // Gatsby sits directly under Dashboard, ahead of the day-to-day queues: it's
-  // the front door to everything else, not one more tool in the list.
-  { href: "/admin/gatsby", label: "Gatsby", icon: "Sparkles" },
+  // No Gatsby entry. The assistant is parked (2026-08-30): /admin/gatsby still
+  // renders for anyone who types the URL, but it is deliberately absent from
+  // the sidebar, the hotkeys, the dashboard, and the FAB until it earns a
+  // place back. Removing the nav item is the whole change — the page, its
+  // route, the chat component and the API all stay exactly where they are.
   { href: "/admin/triage", label: "Triage", icon: "ListChecks" },
   { href: "/admin/opportunities", label: "Opportunities", icon: "CalendarDays" },
   { href: "/admin/signups", label: "Signups", icon: "ClipboardList" },
@@ -80,7 +82,6 @@ export const ADMIN_HOTKEYS: Hotkey[] = [
   { keys: "g d", label: "Go to Dashboard", href: "/admin" },
   { keys: "g t", label: "Go to Triage", href: "/admin/triage" },
   { keys: "g s", label: "Go to Settings", href: "/admin/settings" },
-  { keys: "g g", label: "Open Gatsby", href: "/admin/gatsby" },
 ];
 
 export function navForRole(role: Role): NavItem[] {

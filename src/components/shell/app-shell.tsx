@@ -2,7 +2,6 @@ import { cookies } from "next/headers";
 import { Sidebar } from "@/components/shell/sidebar";
 import { StudentSidebar } from "@/components/shell/student-sidebar";
 import { Container } from "@/components/shell/container";
-import { GatsbyFab } from "@/components/gatsby/gatsby-fab";
 import { STUDENT_SIDEBAR_COOKIE } from "@/lib/nav";
 import { schoolContext } from "@/lib/gatsby/school-context";
 import { db } from "@/lib/data";
@@ -38,10 +37,10 @@ export async function AdminShell({
       <div className="min-w-0 flex-1 pt-14 lg:pt-0">
         <Container className="py-6">{children}</Container>
       </div>
-      {/* Staff-only by construction: mounted here and nowhere in StudentShell,
-          so a student route can never render it. Hides itself on
-          /admin/gatsby. */}
-      <GatsbyFab />
+      {/* The Gatsby FAB used to hang here. Unmounted while the assistant is
+          parked — see the note in src/lib/nav.ts. The component itself is
+          kept at src/components/gatsby/gatsby-fab.tsx; mounting it again is
+          a one-line change. */}
     </div>
   );
 }

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { format } from "date-fns";
-import { ArrowRight, Sparkles } from "lucide-react";
 import { db } from "@/lib/data";
 import { isStudentEmail } from "@/lib/students";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
@@ -76,22 +75,6 @@ export default async function AdminDashboardPage() {
           </>
         }
       />
-
-      <Link
-        href="/admin/gatsby"
-        className="group flex items-center gap-4 rounded-xl border border-primary/20 bg-primary/5 p-4 shadow-xs transition-colors hover:border-primary/40 hover:bg-primary/10"
-      >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <Sparkles className="size-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold tracking-tight text-foreground">Gatsby</span>
-          <span className="block text-sm text-muted-foreground">
-            Plan events, message the team, and track paperwork in one place.
-          </span>
-        </span>
-        <ArrowRight className="size-4 shrink-0 text-primary transition-transform group-hover:translate-x-0.5" aria-hidden />
-      </Link>
 
       {metrics.length > 0 ? (
         <div className={cn("grid gap-3", METRIC_COLS[metrics.length] ?? "grid-cols-2 lg:grid-cols-4")}>
