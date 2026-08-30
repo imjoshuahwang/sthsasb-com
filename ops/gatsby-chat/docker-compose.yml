@@ -1,0 +1,36 @@
+# Open WebUI, standing in as the chat front-end for the "Gatsby" ASB
+# assistant. Not part of the Next.js app or its build — this is a sidecar
+# the admin/gatsby page either iframes or links out to (see
+# src/components/admin/gatsby-manager.tsx).
+#
+# Bring up:   docker compose --env-file .env up -d
+# Tear down:  docker compose down
+#
+# Secrets live in ./.env (gitignored, see repo .gitignore's `.env*` rule —
+# never commit it). It needs:
+#   OPENROUTER_API_KEY  — from https://openrouter.ai/keys
+#   WEBUI_SECRET_KEY     — random string, signs Open WebUI's own session
+#                          cookies (`openssl rand -hex 32`)
+#
+# Port 3939 was picked because 3000 and 3411 are already used by Next dev
+# servers elsewhere in this workspace.
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: gatsby-open-webui
+    restart: unless-stopped
+    ports:
+      - "3939:8080"
+    environment:
+      # Pre-seeds an OpenAI-compatible connection pointed at OpenRouter, so
+      # "Admin Settings -> Connections" already has it on first boot instead
+      # of needing manual entry. OpenRouter's API is OpenAI-compatible at
+      # this base URL.
+      OPENAI_API_BASE_URL: "https://openrouter.ai/api/v1"
+      OPENAI_API_KEY: "${OPENROUTER_API_KEY}"
+      WEBUI_SECRET_KEY: "${WEBUI_SECRET_KEY}"
+    volumes:
+      - gatsby-open-webui-data:/app/backend/data
+
+volumes:
+  gatsby-open-webui-data:

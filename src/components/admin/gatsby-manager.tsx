@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Check, ExternalLink, MessageCircle, Plus, Send } from "lucide-react";
+import { AlertTriangle, ExternalLink, MessageCircle, Plus, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,32 +14,25 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { AsbMessage, AsbTask, MessageChannel, PaperworkItem, TaskStage } from "@/lib/types";
-import { createGatsbyPaperwork, createGatsbyTask, moveGatsbyPaperwork, moveGatsbyTask, sendGatsbyMessage } from "@/app/admin/gatsby/actions";
-
-const stages: { id: TaskStage; label: string }[] = [
-  { id: "backlog", label: "Backlog" }, { id: "in_progress", label: "In Progress" },
-  { id: "review", label: "Review" }, { id: "completed", label: "Completed" },
-];
-
-function taskForNextStage(task: AsbTask) {
-  return stages[Math.min(stages.findIndex((stage) => stage.id === task.stage) + 1, stages.length - 1)].id;
-}
+import type { AsbMessage, MessageChannel } from "@/lib/types";
+import { sendGatsbyMessage } from "@/app/admin/gatsby/actions";
 
 export function GatsbyManager({
-  tasks,
   messages,
-  paperwork,
   driveUrl,
   driveUrlMisconfigured = false,
   advisorName = "Advisor",
+  chatUrl,
 }: {
-  tasks: AsbTask[];
   messages: AsbMessage[];
-  paperwork: PaperworkItem[];
   driveUrl: string;
   driveUrlMisconfigured?: boolean;
   advisorName?: string;
+  /** Base URL of the Open WebUI instance running the Gatsby chat, e.g.
+   * "http://localhost:3939" — read server-side from GATSBY_CHAT_URL. Null
+   * when that env var isn't set (dev without the Docker sidecar running,
+   * or a deploy that hasn't wired it up yet). */
+  chatUrl: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -57,9 +50,6 @@ export function GatsbyManager({
     ],
     [advisorName],
   );
-  const [taskTitle, setTaskTitle] = useState("");
-  const [assignee, setAssignee] = useState("");
-  const [paperworkTitle, setPaperworkTitle] = useState("");
   const channelMessages = useMemo(() => messages.filter((message) => message.channel === channel), [messages, channel]);
 
   const run = (action: () => Promise<{ ok: boolean; error?: string }>, success: string) => startTransition(async () => {
@@ -102,34 +92,41 @@ export function GatsbyManager({
       </Card>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-sm">
-          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div><h3 className="font-semibold">Project board</h3><p className="text-sm text-muted-foreground">Event prep, from idea to done.</p></div>
-            <div className="flex flex-wrap gap-2">
-              <Input value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} placeholder="Add a task" className="h-8 min-w-0 flex-1 sm:w-40 sm:flex-none" />
-              <Input value={assignee} onChange={(event) => setAssignee(event.target.value)} placeholder="Assign to" className="h-8 min-w-0 flex-1 sm:w-32 sm:flex-none" />
-              <Button size="sm" disabled={pending || !taskTitle.trim()} onClick={() => run(async () => {
-                const result = await createGatsbyTask({ title: taskTitle, assignee }); if (result.ok) { setTaskTitle(""); setAssignee(""); } return result;
-              }, "Task assigned.")}>Add</Button>
+        {/* Chat replaces the old kanban board + paperwork tracker (both
+            removed — see the commit that added this section). Embedded via
+            iframe rather than a "open in new tab" link: Open WebUI serves no
+            X-Frame-Options/CSP frame-ancestors header (confirmed against a
+            live container before choosing this), so framing isn't blocked,
+            and an inline chat is a much better fit for "manage ASB from one
+            dashboard" than bouncing staff to a separate tab. The external
+            link stays as a fallback for whenever the iframe can't load
+            (e.g. third-party cookie restrictions in some browsers). */}
+        <section className="flex min-h-[640px] min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+          <div className="flex items-center justify-between border-b border-border p-4">
+            <div className="flex items-center gap-2"><Sparkles className="size-4 text-primary" /><h3 className="font-semibold">Gatsby chat</h3></div>
+            {chatUrl && (
+              <Button variant="outline" size="sm" nativeButton={false} render={<a href={chatUrl} target="_blank" rel="noreferrer" />}>
+                <ExternalLink /> Open in new tab
+              </Button>
+            )}
+          </div>
+          {chatUrl ? (
+            <iframe
+              src={chatUrl}
+              title="Gatsby chat"
+              className="min-h-[600px] w-full flex-1 border-0"
+              allow="clipboard-write; microphone"
+            />
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
+              <Sparkles className="size-6 text-muted-foreground/60" />
+              <p className="text-sm text-muted-foreground">Gatsby chat isn&apos;t configured yet.</p>
+              <p className="max-w-sm text-xs text-muted-foreground">
+                Set <code className="rounded bg-muted px-1 py-0.5">GATSBY_CHAT_URL</code> to the Open WebUI instance
+                (e.g. http://localhost:3939) to embed it here.
+              </p>
             </div>
-          </div>
-          <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
-            {stages.map((stage) => (
-              <div key={stage.id} className="min-h-44 rounded-lg bg-muted/55 p-3">
-                <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{stage.label}</h4>
-                <div className="space-y-2">
-                  {tasks.filter((task) => task.stage === stage.id).map((task) => (
-                    <article key={task.id} className="rounded-md border border-border bg-background p-3 shadow-xs">
-                      <p className="text-sm font-medium">{task.title}</p>
-                      {(task.event || task.assignee) && <p className="mt-1 text-xs text-muted-foreground">{[task.event, task.assignee].filter(Boolean).join(" · ")}</p>}
-                      {task.stage !== "completed" && <button type="button" disabled={pending} onClick={() => run(() => moveGatsbyTask(task.id, taskForNextStage(task)), "Task moved.")} className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">Move forward <span aria-hidden>→</span></button>}
-                      {task.stage === "completed" && <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><Check className="size-3" /> Done</span>}
-                    </article>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+          )}
         </section>
 
         <section className="flex min-h-96 min-w-0 flex-col rounded-xl border border-border bg-card shadow-sm">
@@ -140,11 +137,6 @@ export function GatsbyManager({
           <div className="border-t border-border p-3"><div className="flex gap-2"><Input value={body} onChange={(event) => setBody(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && body.trim()) run(async () => { const result = await sendGatsbyMessage(channel, body); if (result.ok) setBody(""); return result; }, "Message sent."); }} placeholder={`Message ${channels.find((item) => item.id === channel)?.label}`} /><Button size="icon" aria-label="Send message" disabled={pending || !body.trim()} onClick={() => run(async () => { const result = await sendGatsbyMessage(channel, body); if (result.ok) setBody(""); return result; }, "Message sent.")}><Send /></Button></div></div>
         </section>
       </div>
-
-      <section className="min-w-0 rounded-xl border border-border bg-card p-5 shadow-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><h3 className="font-semibold">Paperwork</h3><p className="text-sm text-muted-foreground">Track progress; keep source files in Drive.</p></div><div className="flex gap-2"><Input value={paperworkTitle} onChange={(event) => setPaperworkTitle(event.target.value)} placeholder="New request" className="h-8 w-52" /><Button size="sm" disabled={pending || !paperworkTitle.trim()} onClick={() => run(async () => { const result = await createGatsbyPaperwork({ title: paperworkTitle, type: "ASB request" }); if (result.ok) setPaperworkTitle(""); return result; }, "Paperwork item created.")}>Add</Button></div></div>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{paperwork.length === 0 ? <p className="text-sm text-muted-foreground">No active paperwork.</p> : paperwork.map((item) => <div key={item.id} className="flex items-center justify-between rounded-lg border border-border p-3"><div><p className="text-sm font-medium">{item.title}</p><p className="text-xs capitalize text-muted-foreground">{item.state.replaceAll("_", " ")}</p></div>{item.state !== "completed" && <Button size="xs" variant="outline" disabled={pending} onClick={() => run(() => moveGatsbyPaperwork(item.id, item.state === "draft" ? "submitted" : "completed"), "Paperwork updated.")}>{item.state === "draft" ? "Submit" : "Complete"}</Button>}</div>)}</div>
-      </section>
 
       <GatsbyHeroBanner />
     </div>

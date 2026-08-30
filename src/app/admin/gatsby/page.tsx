@@ -4,10 +4,8 @@ import { adminEmails, getSession } from "@/lib/auth";
 import { GatsbyManager } from "@/components/admin/gatsby-manager";
 
 export default async function GatsbyPage() {
-  const [tasks, messages, paperwork, session] = await Promise.all([
-    db.listTasks(),
+  const [messages, session] = await Promise.all([
     db.listMessages(),
-    db.listPaperwork(),
     getSession(),
   ]);
   // The "advisor" message channel used to hardcode "Mr. Pham" — wrong for any
@@ -22,12 +20,11 @@ export default async function GatsbyPage() {
   const advisorName = viewerIsPrimaryAdmin ? "Team notes" : primaryAdmin?.name || "Advisor";
   return (
     <GatsbyManager
-      tasks={tasks}
       messages={messages}
-      paperwork={paperwork}
       driveUrl={schoolContext.driveUrl}
       driveUrlMisconfigured={schoolContext.driveUrlMisconfigured}
       advisorName={advisorName}
+      chatUrl={process.env.GATSBY_CHAT_URL || null}
     />
   );
 }
