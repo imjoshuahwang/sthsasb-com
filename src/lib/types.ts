@@ -304,13 +304,12 @@ export interface AsbMessage {
 
 export type PaperworkState = "draft" | "submitted" | "under_review" | "approved" | "tabled" | "rejected" | "completed";
 
-/** Status-only workflow record. Files remain in the district Google Drive. */
+/** Status-only workflow record. The app tracks workflow, not source files. */
 export interface PaperworkItem {
   id: string;
   title: string;
   type: string;
   state: PaperworkState;
-  driveUrl: string | null;
   createdBy: string;
   createdAt: string;
 }

@@ -16,8 +16,5 @@ The app runs on [http://localhost:3000](http://localhost:3000).
 - shadcn/ui for base components
 - [beUI](https://beui.dev) for animated/motion components (registry namespace `@beui`, requires the `motion` package)
 
-Copy `.env.example` to `.env.local` and fill in the values before running any feature that talks to Google Sheets, Telegram, or the admin tooling.
-
-For the Gatsby workspace, set `STHS_GOOGLE_DRIVE_URL` to the shared Santa
-Teresa ASB Drive folder. Without it, the visible Drive shortcut safely opens
-Google Drive but cannot know the district's shared-folder URL.
+Copy `.env.example` to `.env.local` and fill in the values before running the
+Gatsby bridge, Telegram deep links, or the admin tooling.

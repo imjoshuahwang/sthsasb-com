@@ -132,7 +132,7 @@ interface MessageRow {
 }
 
 interface PaperworkRow {
-  id: string; title: string; type: string; state: PaperworkState; drive_url: string | null;
+  id: string; title: string; type: string; state: PaperworkState;
   created_by: string; created_at: string;
 }
 
@@ -220,7 +220,7 @@ function messageFromRow(r: MessageRow): AsbMessage {
 }
 
 function paperworkFromRow(r: PaperworkRow): PaperworkItem {
-  return { id: r.id, title: r.title, type: r.type, state: r.state, driveUrl: r.drive_url, createdBy: r.created_by, createdAt: r.created_at };
+  return { id: r.id, title: r.title, type: r.type, state: r.state, createdBy: r.created_by, createdAt: r.created_at };
 }
 
 // ---------------------------------------------------------------------------
@@ -1078,7 +1078,7 @@ export const supabaseDb: DataAPI = {
   async createPaperwork(input) {
     const sb = client();
     const { data, error } = await sb.from("paperwork_items").insert({
-      title: input.title, type: input.type, state: input.state, drive_url: input.driveUrl, created_by: input.createdBy,
+      title: input.title, type: input.type, state: input.state, created_by: input.createdBy,
     }).select().single();
     if (error) throw new Error(`paperwork_items insert failed: ${error.message}`);
     const item = paperworkFromRow(data as PaperworkRow);

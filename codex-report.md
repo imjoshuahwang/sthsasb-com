@@ -1,67 +1,67 @@
-# Wave 5 report — red-team auth, contention, and browser QA
+# Google integration removal report
 
 ## Outcome
 
-Wave 5 completed as a report-only validation pass. The three required detailed reports are in `.context/wave5/`:
+Removed Google-hosted integrations from the application. No user role can now
+open the old Drive shortcut, attach a Drive URL to paperwork, trigger the
+Google Sheet export, or build/share a Google Slides deck from the admin app.
 
-- `5a-red-team.md`
-- `5b-load-test.md`
-- `5c-qa.md`
+## Changes
 
-No product source was changed.
+- Removed the admin dashboard Slides button and its server action.
+- Removed `/api/export` and the Google service-account, Sheets-export, and
+  Slides client code.
+- Removed daily Slides and Sheet-export setup documentation and environment
+  variables.
+- Removed `driveUrl` from the paperwork type, Gatsby management schema, data
+  adapters, and generated OpenAPI contract.
+- Added `supabase/migrations/0012_remove_paperwork_drive_url.sql` to drop the
+  legacy `paperwork_items.drive_url` column in existing databases.
+- Updated Gatsby context and integration documentation so it no longer directs
+  anyone to external Drive files.
 
-## Evidence
+Archival ASB research and historical planning files still mention the real
+organization's former Google systems; they are not application integrations and
+were left unchanged.
 
-```text
-# 200 concurrent board requests
-HTTP codes: 200 x 200
-p50: 6.244690s
-p95: 6.395540s
-max: 6.409373s
-
-# 200 concurrent unique signups for one capacity-10 event
-HTTP codes: 200 x 200
-confirmed: 10
-waitlist: 190
-unique waitlist positions: 190
-p50: 1.736284s
-p95: 2.006776s
-max: 2.040985s
-
-# post-run admin UI
-10/10 confirmed · 190 waitlisted
-```
-
-Auth checks confirmed a generic unknown-credential response and that sign-out blocks direct and Back-history access to `/admin` by redirecting to `/login?next=/admin`.
-
-## Result
-
-No confirmed application defect appeared in the inspected desktop/mobile and route sweep. The result is `DONE_WITH_CONCERNS`, rather than an unconditional sign-off, because separate student/staff browser sessions, several registration edge cases, expiry simulation, and an explicit visible rate-limit response were not independently verified. See the individual reports for exact scope and screenshots.
-
-## Push verification
+## Verification receipts
 
 ```text
-$ git fetch origin main && git merge origin/main --no-edit
-# exit 0; merged origin/main as d54ac9e
+$ npm install --ignore-scripts
+added 622 packages, and audited 623 packages in 5s
+found 0 vulnerabilities
+
+$ npx eslint src/app/admin/import/page.tsx src/app/admin/page.tsx \
+    src/app/api/gatsby/manage/_lib/actions.ts \
+    src/app/api/gatsby/openapi.json/route.ts src/lib/data/index.ts \
+    src/lib/data/supabase.ts src/lib/gatsby/school-context.ts src/lib/types.ts
+# exit 0; no output
 
 $ npx tsc --noEmit
-# exit 0
+# exit 0; no output
 
-$ npx eslint src/
-# exit 0
+$ npm run build
+# exit 0; Next.js 16.3.2 compiled, typechecked, and generated 45 pages
+# route table contains no /api/export route or admin slide action
 
 $ git diff --check
 # exit 0
 
-$ npm run build
-# exit 0; Next.js 16.3.2, 46 static pages generated
-
-$ gstack-redact --from-file codex-report.md --repo-visibility private --json
-# exit 0; HIGH 0, MEDIUM 0, LOW 0, WARN 0
+$ find src README.md .env.example docs/gatsby-integration.md -type f -print0 \
+    | xargs -0 grep -nHiE \
+      'google[ _-]?drive|STHS_GOOGLE_DRIVE|driveUrl|drive_url|SLIDES_|SHEET_ID|GOOGLE_SERVICE_ACCOUNT|EXPORT_CRON_SECRET|SlidesButton|runFullExport|buildTodaysDeck|Integrations'
+# exit 1; no matches
 ```
 
 The repository has no `VERSION` or `CHANGELOG.md`; the existing `package.json`
 version is `0.1.0`. No application test runner is configured in this checkout.
+
+The repository-wide `npm run lint` remains blocked by 880 pre-existing errors
+in the tracked `.claude/skills/gstack` tree. Focused lint over all changed
+application files passed.
+
+The removal is committed on the `remove-google-drive` branch. No deployment
+was performed.
 
 ---
 

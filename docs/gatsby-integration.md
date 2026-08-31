@@ -88,15 +88,12 @@ check, so a malformed correction never reaches the data layer.
 
 Every write uses the same data layer as the admin dashboard; it is not a
 suggestion queue. The bearer secret remains required for every request. The
-school context points Gatsby to `STHS_GOOGLE_DRIVE_URL` for current bell
-schedules, the ASB constitution, Homecoming plans, and district guidelines.
-Those materials are intentionally not copied into this application because
-they change and may be district-controlled. Gatsby must request the source
-document when a fact is not in the returned context rather than invent it.
+returned school context is limited to the records and rules represented by
+this application; Gatsby must ask when a fact is not present rather than
+invent it.
 
-Paperwork rows hold only workflow status and an optional Drive URL. Keep source
-files, signatures, phone numbers, and other student-sensitive content in the
-district-controlled Drive.
+Paperwork rows hold workflow status only. Source files, signatures, phone
+numbers, and other student-sensitive content are outside this application.
 
 ### `GET /api/gatsby/opportunities`
 

@@ -119,7 +119,6 @@ export async function GET(req: NextRequest) {
         properties: {
           title: { type: "string", minLength: 1, maxLength: 240 },
           type: { type: "string", minLength: 1, maxLength: 120 },
-          driveUrl: { type: ["string", "null"], format: "uri" },
           state: { ...paperworkStateSchema, default: "draft" },
         },
         required: ["title", "type"],
