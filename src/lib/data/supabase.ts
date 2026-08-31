@@ -53,7 +53,7 @@ interface AccountRow {
 }
 
 interface StudentProfileRow {
-  email: string; grade_level: number | null; student_id: string | null; asb_period: string | null;
+  email: string; name: string | null; grade_level: number | null; student_id: string | null; asb_period: string | null;
   officer_scope: string | null; officer_role: string | null;
 }
 
@@ -617,7 +617,7 @@ export const supabaseDb: DataAPI = {
     const [su, hr, st] = await Promise.all([
       sb.from("signups").select("student_email, student_name"),
       sb.from("hours_entries").select("student_email, student_name, hours, created_at"),
-      sb.from("students").select("email, grade_level, student_id, asb_period, officer_scope, officer_role"),
+      sb.from("students").select("email, name, grade_level, student_id, asb_period, officer_scope, officer_role"),
     ]);
     if (su.error) throw new Error(`signups list failed: ${su.error.message}`);
     if (hr.error) throw new Error(`hours_entries list failed: ${hr.error.message}`);
@@ -628,7 +628,13 @@ export const supabaseDb: DataAPI = {
     // A freshly registered student with no signups/hours yet is still known
     // via their students row (touchStudent runs at registration) — without
     // this they'd be invisible until their first shift.
-    for (const r of st.data ?? []) if (!known.has(r.email)) known.set(r.email, r.email);
+    // The roster directory is the authoritative person record. Historical
+    // imported hours may have used an email in student_name; do not let that
+    // leak onto the public leaderboard when the roster has a real name.
+    for (const r of st.data ?? []) {
+      const profile = r as StudentProfileRow;
+      known.set(profile.email, profile.name?.trim() || known.get(profile.email) || profile.email);
+    }
     const now = Date.now();
     const totals = new Map<string, number>();
     // A scheduled-but-not-worked row (a future created_at) can't rank a

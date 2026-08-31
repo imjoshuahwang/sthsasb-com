@@ -9,16 +9,6 @@
 
 import type { Role } from "@/lib/types";
 
-/** Cookie the student sidebar's collapse toggle writes to and the student
- *  shell reads server-side to pick the first-paint width. Lives here — not
- *  in student-sidebar.tsx — because that file is a "use client" module: a
- *  plain string constant exported from a client module does not cross back
- *  to a server component import (only the component itself gets a client
- *  reference), so app-shell.tsx would see `undefined` instead of the cookie
- *  name. The admin sidebar has no collapse toggle (deliberately fixed-width
- *  — see the shell overhaul commit), so it needs no equivalent cookie. */
-export const STUDENT_SIDEBAR_COOKIE = "asb_student_sidebar";
-
 export interface NavItem {
   href: string;
   label: string;

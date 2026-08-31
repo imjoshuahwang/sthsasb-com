@@ -7,7 +7,7 @@ import { getSession } from "@/lib/auth";
  * src/app/login/ so it can render minimal pre-auth chrome instead of this
  * shell (see src/app/login/layout.tsx).
  *
- * Renders the collapsible student sidebar (logo, nav list, profile footer)
+ * Renders the fixed student sidebar (logo, nav list, profile footer)
  * mirroring the admin shell — see src/components/shell/app-shell.tsx +
  * student-sidebar.tsx. This used to render a slim top NavBar instead; that
  * component is gone (killed the last asymmetry between the two shells).

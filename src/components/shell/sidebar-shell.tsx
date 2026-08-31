@@ -1,8 +1,7 @@
 "use client";
 
-// Shared chrome between the admin sidebar (src/components/shell/sidebar.tsx)
-// and the student sidebar (src/components/shell/student-sidebar.tsx): the
-// collapsible rail, mobile drawer, keyboard shortcut, and nav-item list.
+// Shared chrome for the student sidebar: a fixed desktop rail, mobile drawer,
+// and nav-item list.
 // Branding (logo) and the footer (profile popover vs. sign-in prompt) differ
 // enough between the two audiences that they stay as render props here
 // rather than being baked in — but the two callers must NEVER share a
@@ -11,13 +10,12 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { ChevronsLeft, Menu } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Menu } from "lucide-react";
 import { NAV_ICONS } from "@/components/shell/icons";
 import { cn } from "@/lib/utils";
 import type { NavItem } from "@/lib/nav";
 
-const COLLAPSED_WIDTH = 56;
 const EXPANDED_WIDTH = 224;
 
 // `motion/react` only ships to people who actually see the animation — see
@@ -43,59 +41,26 @@ const MobileDrawer = dynamic(
 
 export interface SidebarShellProps {
   items: NavItem[];
-  /** Where the logo links to when clicked (collapsed or expanded). */
+  /** Where the logo links to when clicked. */
   logoHref: string;
-  /** Full lockup shown when the rail is expanded. */
+  /** Full lockup shown in the fixed rail. */
   logo: React.ReactNode;
-  /** Compact mark shown when the rail is collapsed to an icon rail. */
-  collapsedLogo: React.ReactNode;
-  /** Cookie the collapse toggle writes to — distinct per shell so an admin's
-   *  and a student's collapse preference never fight over one value. */
-  cookieName: string;
-  /** Read server-side from the cookie so the first paint is already correct. */
-  defaultCollapsed: boolean;
   /** `motion.span layoutId` for the active-item indicator — must differ
    *  between shells so two mounted sidebars never share a layout animation. */
   activeIndicatorId: string;
-  /** Footer block (profile popover, sign-in prompt, ...); receives the
-   *  current collapsed state so it can swap between icon-only and full. */
-  footer: (collapsed: boolean) => React.ReactNode;
+  /** Footer block (profile popover, sign-in prompt, ...). */
+  footer: React.ReactNode;
 }
 
 export function SidebarShell({
   items,
   logoHref,
   logo,
-  collapsedLogo,
-  cookieName,
-  defaultCollapsed,
   activeIndicatorId,
   footer,
 }: SidebarShellProps) {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  const toggle = useCallback(() => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      document.cookie = `${cookieName}=${next ? "1" : "0"}; path=/; max-age=${400 * 24 * 60 * 60}; samesite=lax`;
-      return next;
-    });
-  }, [cookieName]);
-
-  // ⌘\ toggles the rail — the same shortcut Linear and VS Code use, so nobody
-  // has to learn a new one.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
-        e.preventDefault();
-        toggle();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [toggle]);
 
   // A fixed drawer must own the scroll gesture. Otherwise a swipe on its
   // scrim moves the page behind it and returns the person somewhere else when
@@ -111,52 +76,11 @@ export function SidebarShell({
 
   const railContent = (
     <div className="flex h-full flex-col gap-1 p-2">
-      {collapsed ? (
-        <div className="flex justify-center px-1 pb-3">
-          <Link
-            href={logoHref}
-            aria-label="Home"
-            className="flex size-7 shrink-0 items-center justify-center rounded-md text-sm font-bold text-foreground"
-          >
-            {collapsedLogo}
-          </Link>
-        </div>
-      ) : (
-        // Bleeds past the rail's own p-2 gutter (-mx-2 cancels it, px-3
-        // adds back a smaller, tighter margin) so the enlarged wordmark has
-        // room to breathe at ~3x its old height without the collapse button
-        // competing for the same row's width — logo on its own row, button
-        // beneath it, right-aligned.
-        <div className="-mx-2 -mt-2 flex flex-col gap-1 px-3 pt-3 pb-3">
-          <Link href={logoHref} className="flex justify-center">
-            {logo}
-          </Link>
-          {/* Collapsing only affects the persistent desktop rail — the mobile
-              drawer is a full-overlay with its own X close button, so this
-              toggle has nothing to do there and would just leave a dead
-              icon-rail behind the drawer's close control. */}
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label="Collapse sidebar"
-            title="Collapse sidebar  ⌘\\"
-            className="hidden size-7 shrink-0 items-center justify-center self-end rounded-md text-muted-foreground ring-1 ring-transparent transition-colors hover:bg-muted hover:text-foreground hover:ring-border lg:flex"
-          >
-            <ChevronsLeft className="size-4" />
-          </button>
-        </div>
-      )}
-      {collapsed && (
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label="Expand sidebar"
-          title="Expand sidebar  ⌘\\"
-          className="mb-1 hidden size-7 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground ring-1 ring-transparent transition-colors hover:bg-muted hover:text-foreground hover:ring-border lg:flex"
-        >
-          <ChevronsLeft className="size-4 rotate-180" />
-        </button>
-      )}
+      <div className="-mx-2 -mt-2 flex px-3 pt-3 pb-4">
+        <Link href={logoHref} className="flex w-full justify-center">
+          {logo}
+        </Link>
+      </div>
 
       <nav className="mt-1 flex flex-1 flex-col gap-0.5 overflow-y-auto">
         {items.map((item) => {
@@ -169,11 +93,9 @@ export function SidebarShell({
               // Closes the mobile drawer from the click that navigates, so it
               // never covers the page you just asked for.
               onClick={() => setMobileOpen(false)}
-              title={collapsed ? item.label : undefined}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "group relative flex h-8 items-center gap-2.5 rounded-md px-2 text-sm transition-colors",
-                collapsed && "justify-center px-0",
                 active
                   ? "bg-foreground/[0.06] font-medium text-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -181,15 +103,13 @@ export function SidebarShell({
             >
               {active && <NavActiveIndicator layoutId={activeIndicatorId} />}
               {Icon ? <Icon className="size-4 shrink-0" /> : null}
-              {!collapsed && <span className="truncate">{item.label}</span>}
+              <span className="truncate">{item.label}</span>
             </Link>
           );
         })}
       </nav>
 
-      <div className={cn("mt-1 border-t border-border pt-2", collapsed && "flex justify-center")}>
-        {footer(collapsed)}
-      </div>
+      <div className="mt-1 border-t border-border pt-2">{footer}</div>
     </div>
   );
 
@@ -208,7 +128,7 @@ export function SidebarShell({
         <Menu className="size-4" />
       </button>
 
-      <DesktopRail collapsed={collapsed} collapsedWidth={COLLAPSED_WIDTH} expandedWidth={EXPANDED_WIDTH}>
+      <DesktopRail collapsed={false} collapsedWidth={EXPANDED_WIDTH} expandedWidth={EXPANDED_WIDTH}>
         {railContent}
       </DesktopRail>
 

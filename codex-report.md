@@ -113,3 +113,32 @@ $ npm run build
 
 DONE. The test reproduces the reported staff `next=/me` path and proves it now
 lands at `/admin`. No browser pass was run in this work order.
+
+---
+
+# Student sidebar and leaderboard follow-up — 2026-08-31
+
+## Outcome
+
+- Student navigation is permanently full-width. The collapse/expand controls,
+  keyboard toggle, persisted collapse preference, and icon-only footer states
+  have been removed.
+- The Gatsby wordmark in the student sidebar is now 56px high (was 36px).
+- The Supabase leaderboard directory query now reads the roster `name` field
+  and treats it as authoritative. A historical hours row whose `student_name`
+  contains an email can no longer make that email appear as the student's
+  leaderboard name when a roster name is available.
+
+## Verification
+
+```text
+$ ./node_modules/.bin/eslint src/components/shell/sidebar-shell.tsx src/components/shell/student-sidebar.tsx src/components/shell/app-shell.tsx 'src/app/(site)/layout.tsx' src/lib/nav.ts src/lib/data/supabase.ts
+# exit 0
+
+$ git diff --check
+# exit 0
+```
+
+The fresh workspace did not have its own dependencies installed, so the
+focused lint command temporarily used the matching `node_modules` from the
+`tel-aviv` Conductor checkout and removed that temporary link afterward.

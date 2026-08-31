@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { LogIn, Settings } from "lucide-react";
-import { STUDENT_NAV_ITEMS, STUDENT_SIDEBAR_COOKIE } from "@/lib/nav";
-import { cn } from "@/lib/utils";
+import { Settings } from "lucide-react";
+import { STUDENT_NAV_ITEMS } from "@/lib/nav";
 import { Button } from "@/components/ui/button";
 import { SignOutButton } from "@/components/student/sign-out-button";
 import { SidebarShell } from "@/components/shell/sidebar-shell";
-import { GatsbyMark, GatsbyWordmark } from "@/components/shell/brand";
+import { GatsbyWordmark } from "@/components/shell/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   DropdownMenu,
@@ -22,8 +21,6 @@ export interface StudentSidebarProps {
    *  reachable signed out (see src/app/(site)/page.tsx). The footer swaps to
    *  a "Sign in" prompt instead of the profile popover in that case. */
   session: SessionUser | null;
-  /** Read server-side from the cookie so the first paint is already correct. */
-  defaultCollapsed: boolean;
 }
 
 /**
@@ -37,42 +34,24 @@ export interface StudentSidebarProps {
  */
 export function StudentSidebar({
   session,
-  defaultCollapsed,
 }: StudentSidebarProps) {
   return (
     <SidebarShell
       items={STUDENT_NAV_ITEMS}
       logoHref="/"
-      cookieName={STUDENT_SIDEBAR_COOKIE}
-      defaultCollapsed={defaultCollapsed}
       activeIndicatorId="student-sidebar-active"
-      logo={<GatsbyWordmark className="h-9 w-auto" />}
-      collapsedLogo={<GatsbyMark className="size-7" />}
-      footer={(collapsed) =>
+      logo={<GatsbyWordmark className="h-14 w-auto" />}
+      footer={
         session ? (
           <DropdownMenu>
             <DropdownMenuTrigger
-              className={cn(
-                "flex items-center gap-2.5 rounded-md text-left outline-none transition-colors hover:bg-muted data-popup-open:bg-muted",
-                collapsed ? "size-7 justify-center" : "w-full px-2 py-1.5",
-              )}
+              className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted data-popup-open:bg-muted"
             >
-              {collapsed ? (
-                <span
-                  title={`${session.name} · ${session.email}`}
-                  className="flex size-7 items-center justify-center rounded-full bg-foreground/[0.06] text-[11px] font-medium text-foreground"
-                >
-                  {initials(session.name)}
-                </span>
-              ) : (
-                <>
-                  <span className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">{session.name}</p>
-                    <p className="truncate font-mono text-[11px] text-muted-foreground">{session.email}</p>
-                  </span>
-                  <Settings className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                </>
-              )}
+              <span className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-foreground">{session.name}</p>
+                <p className="truncate font-mono text-[11px] text-muted-foreground">{session.email}</p>
+              </span>
+              <Settings className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" side="top" className="w-56">
               <div className="px-1.5 py-1">
@@ -84,17 +63,6 @@ export function StudentSidebar({
               </div>
             </DropdownMenuContent>
           </DropdownMenu>
-        ) : collapsed ? (
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label="Sign in"
-            title="Sign in"
-            nativeButton={false}
-            render={<Link href="/login" />}
-          >
-            <LogIn className="size-4" />
-          </Button>
         ) : (
           <Button size="sm" className="w-full" nativeButton={false} render={<Link href="/login" />}>
             Sign in
@@ -103,9 +71,4 @@ export function StudentSidebar({
       }
     />
   );
-}
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
