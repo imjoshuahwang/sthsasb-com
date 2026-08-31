@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
+import { revalidatePublicBoards } from "@/lib/data/public-cache";
 import type { ActionResult } from "@/app/admin/actions";
 
 /** Loading 77 real students' and 84 real staff's names/emails — and their
@@ -26,6 +27,7 @@ export async function importRosterAction(): Promise<ActionResult<ImportRosterRes
     revalidatePath("/admin/hours");
     revalidatePath("/admin/audit");
     revalidatePath("/admin/import");
+    revalidatePublicBoards();
     return { ok: true, data: result };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Failed to import the roster." };

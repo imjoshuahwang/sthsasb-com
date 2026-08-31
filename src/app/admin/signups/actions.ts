@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
+import { revalidatePublicBoards, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import type { ActionResult } from "@/app/admin/actions";
 
 async function requireStaff() {
@@ -21,6 +22,7 @@ export async function setAttendanceAction(
     revalidatePath("/admin/signups");
     revalidatePath("/admin/hours");
     revalidatePath("/admin/audit");
+    revalidatePublicBoards();
     return { ok: true, data: undefined };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Failed to update attendance." };
@@ -36,6 +38,7 @@ export async function removeSignupAction(
     await db.cancelSignup({ signupId, actor: session.email, asAdmin: true, reason });
     revalidatePath("/admin/signups");
     revalidatePath("/admin/audit");
+    revalidatePublicOpportunities();
     return { ok: true, data: undefined };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Failed to remove signup." };

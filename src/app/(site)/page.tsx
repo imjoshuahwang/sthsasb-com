@@ -2,11 +2,12 @@ import { redirect } from "next/navigation";
 import { Container } from "@/components/shell/container";
 import { OpportunityBoard } from "@/components/cards/opportunity-board";
 import { db } from "@/lib/data";
+import { getCachedPublicOpportunities } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 
 export default async function Home() {
-  const [opportunities, session] = await Promise.all([db.listOpportunities(), getSession()]);
+  const [opportunities, session] = await Promise.all([getCachedPublicOpportunities(), getSession()]);
 
   // A returning student whose account predates register-wizard.tsx (see
   // src/proxy.ts for the full explanation): redirect here directly rather

@@ -6,6 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/data";
+import { revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { errorResponse, requireGatsbyAuth } from "../_lib/auth";
 
 export async function POST(req: NextRequest) {
@@ -33,5 +34,6 @@ export async function POST(req: NextRequest) {
   }
 
   const signup = await db.signUp({ opportunityId, studentEmail, studentName });
+  revalidatePublicOpportunities();
   return NextResponse.json({ signup, opportunity });
 }

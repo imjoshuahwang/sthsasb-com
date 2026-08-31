@@ -5,6 +5,7 @@ import {
   type BoardSide,
 } from "@/components/student/leaderboard-panel";
 import { db, displayName } from "@/lib/data";
+import { getCachedPublicLeaderboard } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import { isStudentEmail } from "@/lib/students";
 import { GRADE_LEVELS, GRADE_LABELS, type Leaderboard, type StudentSummary } from "@/lib/types";
@@ -27,7 +28,7 @@ export default async function LeaderboardPage(props: PageProps<"/leaderboard">) 
   const requestedSide: BoardSide =
     (Array.isArray(rawSide) ? rawSide[0] : rawSide) === "teachers" ? "teachers" : "students";
 
-  const [leaderboard, session] = await Promise.all([db.leaderboard(), getSession()]);
+  const [leaderboard, session] = await Promise.all([getCachedPublicLeaderboard(), getSession()]);
   // Staff/admin only: students must never reach the teacher side, even by
   // typing ?side=teachers directly, so the side is re-derived from the
   // session instead of trusted from the query string.
