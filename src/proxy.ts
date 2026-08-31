@@ -1,9 +1,9 @@
 // Backstop for the "student signed in but never finished their profile"
 // redirect. Accounts can reach this state two ways: a pre-wizard account
 // created before register-wizard.tsx existed, or (in theory) some other
-// creation path — either way db.getStudentProfile(email) comes back empty
-// and the student would otherwise land on a page missing profile data with
-// no way back to complete it.
+// creation path — either way the student has no StudentProfile and would
+// otherwise land on a page missing profile data with no way back to
+// complete it.
 //
 // The primary catches are direct `redirect("/welcome")` calls at the two
 // points that actually produce a new session/page for a student:
@@ -40,12 +40,15 @@
 // isolate), so this runs in the same process as the rest of the server and
 // `db` (mock or Supabase) behaves exactly like it does everywhere else.
 //
-// Cost: one getStudentProfile lookup per matched hard navigation for a
-// signed-in student. Next's guidance is to keep Proxy checks cheap and
-// cookie-only where possible, but a single indexed point-lookup is the
-// cheapest way to answer "does this student have a profile yet" — there's
-// no cookie-only substitute for it, and this school's traffic is a few
-// hundred students.
+// Cost, as of the v2 session cookie (src/lib/auth/session.ts): normally
+// ZERO DB calls. The cookie's `profileComplete` flag is written once, at
+// mint time (establishSession) and refreshed once, when the wizard actually
+// finishes (welcome/actions.ts's completeStudentProfile) — so a v2 cookie is
+// trusted directly here, no lookup needed. The only case that still pays for
+// a getStudentProfile lookup is a v1 cookie minted before this change
+// (`identity.profileComplete === undefined`): those age out naturally within
+// MAX_AGE_SECONDS of deploying this, and until they do, this fallback keeps
+// them behaving exactly as before rather than guessing.
 
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
@@ -58,8 +61,10 @@ export default async function proxy(request: NextRequest) {
   if (!identity) return NextResponse.next();
   if (deriveRole(identity.email) !== "student") return NextResponse.next();
 
-  const profile = await db.getStudentProfile(identity.email);
-  if (profile) return NextResponse.next();
+  const hasProfile = identity.profileComplete !== undefined
+    ? identity.profileComplete
+    : !!(await db.getStudentProfile(identity.email));
+  if (hasProfile) return NextResponse.next();
 
   const url = request.nextUrl.clone();
   url.pathname = "/welcome";

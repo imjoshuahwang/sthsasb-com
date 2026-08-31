@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
+import { revalidatePublicLeaderboard, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import type { Announcement, Opportunity, OpportunityStatus, TriageCard } from "@/lib/types";
 
 export type ActionResult<T = void> =
@@ -54,6 +55,7 @@ export async function updateOpportunityAction(
     const parsed = patchSchema.parse(patch);
     const updated = await db.updateOpportunity(id, parsed, session.email);
     revalidateAdmin();
+    revalidatePublicOpportunities();
     return { ok: true, data: updated };
   } catch (e) {
     return { ok: false, error: actionErrorMessage(e, "Failed to update opportunity.") };
@@ -103,6 +105,7 @@ export async function createOpportunityAction(
       createdBy: session.email,
     });
     revalidateAdmin();
+    revalidatePublicOpportunities();
     return { ok: true, data: created };
   } catch (e) {
     return { ok: false, error: actionErrorMessage(e, "Failed to create opportunity.") };
@@ -114,6 +117,7 @@ export async function deleteOpportunityAction(id: string): Promise<ActionResult>
     const session = await requireStaff();
     await db.deleteOpportunity(id, session.email);
     revalidateAdmin();
+    revalidatePublicOpportunities();
     return { ok: true, data: undefined };
   } catch (e) {
     return { ok: false, error: actionErrorMessage(e, "Failed to delete opportunity.") };
@@ -139,6 +143,7 @@ export async function resolveTriageCardAction(
     const result = await db.resolveTriageCard({ cardId, decision, actor: session.email });
     if (!result.ok) return { ok: false, error: result.message };
     revalidateAdmin();
+    revalidatePublicLeaderboard();
     return { ok: true, data: { message: result.message, cards: await db.listTriageCards() } };
   } catch (e) {
     return { ok: false, error: actionErrorMessage(e, "Couldn't record that decision.") };
@@ -194,6 +199,7 @@ export async function setStudentGradeAction(
     await db.setStudentGrade({ ...parsed, actor: session.email });
     revalidateAdmin();
     revalidatePath("/leaderboard");
+    revalidatePublicLeaderboard();
     return { ok: true, data: undefined };
   } catch (e) {
     return { ok: false, error: actionErrorMessage(e, "Couldn't set that grade.") };

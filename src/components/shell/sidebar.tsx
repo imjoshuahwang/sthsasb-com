@@ -1,40 +1,42 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { AlertTriangle, ExternalLink, Menu, Settings, X } from "lucide-react";
+import { Menu, Settings } from "lucide-react";
 import { GatsbyWordmark } from "@/components/shell/brand";
 import { NAV_ICONS } from "@/components/shell/icons";
 import { ADMIN_HOTKEYS, navForRole } from "@/lib/nav";
 import type { NavItem } from "@/lib/nav";
-import { canSeeDrive } from "@/lib/auth/permissions";
 import { cn } from "@/lib/utils";
 import { SignOutButton } from "@/components/student/sign-out-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SessionUser } from "@/lib/types";
 
 const SIDEBAR_WIDTH = 224;
 
+// `motion/react` only ships to people who actually see the animation — see
+// src/components/shell/sidebar-motion.tsx. ssr:false because these are
+// client-only animations with nothing to prerender.
+const NavActiveIndicator = dynamic(
+  () => import("@/components/shell/sidebar-motion").then((mod) => mod.NavActiveIndicator),
+  { ssr: false },
+);
+const MobileDrawer = dynamic(
+  () => import("@/components/shell/sidebar-motion").then((mod) => mod.MobileDrawer),
+  { ssr: false },
+);
+
 export interface SidebarProps {
   session: SessionUser;
-  /** From schoolContext (src/lib/gatsby/school-context.ts) — surfaced in the
-   *  profile popover's Integrations section, not as a top-level nav item. */
-  driveUrl: string;
-  driveUrlMisconfigured: boolean;
 }
 
-export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarProps) {
+export function Sidebar({ session }: SidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -46,11 +48,6 @@ export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarPro
   const parentsWithSubTabs = new Set(
     items.filter((i) => i.activeParam).map((i) => i.href.split("?")[0]),
   );
-  // No student profile exists in the admin shell (this sidebar only ever
-  // renders for staff/admin sessions), so the officer-scope branch of
-  // canSeeDrive never applies here — this narrows to "is this session an
-  // admin", but goes through the shared helper so the rule lives in one place.
-  const canDrive = canSeeDrive({ session });
 
   // A fixed drawer must own the scroll gesture. Otherwise a swipe on its
   // scrim moves the page behind it and returns the person somewhere else when
@@ -140,13 +137,7 @@ export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarPro
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              {active && (
-                <motion.span
-                  layoutId="admin-sidebar-active"
-                  transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                  className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-foreground"
-                />
-              )}
+              {active && <NavActiveIndicator layoutId="admin-sidebar-active" />}
               {Icon ? <Icon className={cn("shrink-0", item.indent ? "size-3.5" : "size-4")} /> : null}
               <span className="truncate">{item.label}</span>
             </Link>
@@ -169,36 +160,6 @@ export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarPro
             <Settings className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-56">
-            {canDrive && (
-              <>
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Integrations</DropdownMenuLabel>
-                  <div className="flex items-center gap-1 px-1.5">
-                    <DropdownMenuItem
-                      render={<a href={driveUrl} target="_blank" rel="noreferrer" />}
-                      className="-mx-1.5 flex-1"
-                    >
-                      <ExternalLink className="size-4" />
-                      STHS Drive
-                    </DropdownMenuItem>
-                    {driveUrlMisconfigured && (
-                      <Tooltip>
-                        <TooltipTrigger
-                          aria-label="STHS Drive link is not configured"
-                          className="inline-flex items-center justify-center rounded-full p-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
-                        >
-                          <AlertTriangle className="size-3.5" />
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          STHS_GOOGLE_DRIVE_URL isn&apos;t set — this links to the generic Drive homepage, not the ASB folder.
-                        </TooltipContent>
-                      </Tooltip>
-                    )}
-                  </div>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-              </>
-            )}
             <div className="p-0.5">
               <SignOutButton className="w-full justify-start gap-1.5 px-1.5 py-1 text-sm font-normal" />
             </div>
@@ -231,37 +192,9 @@ export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarPro
         {railContent}
       </aside>
 
-      <AnimatePresence>
-        {mobileOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              onClick={() => setMobileOpen(false)}
-              className="fixed inset-0 z-50 bg-foreground/20 lg:hidden"
-            />
-            <motion.aside
-              initial={{ x: -260 }}
-              animate={{ x: 0 }}
-              exit={{ x: -260 }}
-              transition={{ type: "spring", stiffness: 300, damping: 25 }}
-              className="fixed inset-y-0 left-0 z-50 w-[224px] border-r border-border bg-sidebar lg:hidden"
-            >
-              <button
-                type="button"
-                onClick={() => setMobileOpen(false)}
-                aria-label="Close navigation"
-                className="absolute right-2 top-2 z-10 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-              {railContent}
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+      <MobileDrawer open={mobileOpen} onClose={() => setMobileOpen(false)}>
+        {railContent}
+      </MobileDrawer>
     </>
   );
 }

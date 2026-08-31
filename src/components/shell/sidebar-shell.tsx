@@ -9,19 +9,37 @@
 // NavItem list. Each passes its own.
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { ChevronsLeft, Menu, X } from "lucide-react";
+import { ChevronsLeft, Menu } from "lucide-react";
 import { NAV_ICONS } from "@/components/shell/icons";
 import { cn } from "@/lib/utils";
 import type { NavItem } from "@/lib/nav";
 
-/** Spring, not a fade: the rail should feel like it's being pushed, not dissolved. */
-const SPRING = { type: "spring", stiffness: 300, damping: 25 } as const;
-
 const COLLAPSED_WIDTH = 56;
 const EXPANDED_WIDTH = 224;
+
+// `motion/react` only ships to people who actually see the animation — see
+// src/components/shell/sidebar-motion.tsx. ssr:false because these are
+// client-only animations with nothing to prerender.
+const NavActiveIndicator = dynamic(
+  () => import("@/components/shell/sidebar-motion").then((mod) => mod.NavActiveIndicator),
+  { ssr: false },
+);
+// Unlike the two below, the desktop rail is always-visible (not decorative,
+// not conditionally mounted), so it keeps prerendering (ssr default: true) —
+// only the mobile drawer and active-indicator overlay skip SSR, since
+// neither has anything to show in the initial server HTML anyway (the
+// drawer starts closed; the indicator only appears once an item is active
+// after hydration reads the pathname).
+const DesktopRail = dynamic(
+  () => import("@/components/shell/sidebar-motion").then((mod) => mod.DesktopRail),
+);
+const MobileDrawer = dynamic(
+  () => import("@/components/shell/sidebar-motion").then((mod) => mod.MobileDrawer),
+  { ssr: false },
+);
 
 export interface SidebarShellProps {
   items: NavItem[];
@@ -161,13 +179,7 @@ export function SidebarShell({
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              {active && (
-                <motion.span
-                  layoutId={activeIndicatorId}
-                  transition={SPRING}
-                  className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-foreground"
-                />
-              )}
+              {active && <NavActiveIndicator layoutId={activeIndicatorId} />}
               {Icon ? <Icon className="size-4 shrink-0" /> : null}
               {!collapsed && <span className="truncate">{item.label}</span>}
             </Link>
@@ -196,45 +208,13 @@ export function SidebarShell({
         <Menu className="size-4" />
       </button>
 
-      <motion.aside
-        animate={{ width: collapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH }}
-        transition={SPRING}
-        className="sticky top-0 hidden h-dvh shrink-0 border-r border-border bg-sidebar lg:block"
-      >
+      <DesktopRail collapsed={collapsed} collapsedWidth={COLLAPSED_WIDTH} expandedWidth={EXPANDED_WIDTH}>
         {railContent}
-      </motion.aside>
+      </DesktopRail>
 
-      <AnimatePresence>
-        {mobileOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              onClick={() => setMobileOpen(false)}
-              className="fixed inset-0 z-50 bg-foreground/20 lg:hidden"
-            />
-            <motion.aside
-              initial={{ x: -260 }}
-              animate={{ x: 0 }}
-              exit={{ x: -260 }}
-              transition={SPRING}
-              className="fixed inset-y-0 left-0 z-50 w-[224px] border-r border-border bg-sidebar lg:hidden"
-            >
-              <button
-                type="button"
-                onClick={() => setMobileOpen(false)}
-                aria-label="Close navigation"
-                className="absolute right-2 top-2 z-10 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-              {railContent}
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+      <MobileDrawer open={mobileOpen} onClose={() => setMobileOpen(false)}>
+        {railContent}
+      </MobileDrawer>
     </>
   );
 }

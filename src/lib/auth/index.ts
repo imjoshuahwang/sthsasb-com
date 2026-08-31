@@ -9,16 +9,12 @@
 
 import { cookies } from "next/headers";
 import type { Role, SessionUser } from "../types";
+import { isAdminEmail } from "../students";
 import { SESSION_COOKIE, verifySessionCookie } from "./session";
 
-export function adminEmails(): string[] {
-  return (process.env.ADMIN_EMAILS ?? "phamma@esuhsd.org,imjoshuahwang@gmail.com")
-    .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-}
-
-export function isAdminEmail(email: string): boolean {
-  return adminEmails().includes(email.trim().toLowerCase());
-}
+// Keep the established auth-module imports working while allowing pure data
+// code to use the same classification without pulling in next/headers.
+export { adminEmails, isAdminEmail } from "../students";
 
 /** A domain env var that is present but empty is a misconfiguration, not a
  *  declaration that "" is a valid domain. `?? default` alone would not catch
@@ -84,7 +80,9 @@ export function deriveRole(email: string): Role {
   return "student";
 }
 
-export function sessionUserFor(identity: { email: string; name: string }): SessionUser {
+export function sessionUserFor(
+  identity: { email: string; name: string; profileComplete?: boolean | undefined },
+): SessionUser {
   const role = deriveRole(identity.email);
   return {
     email: identity.email,
@@ -92,6 +90,9 @@ export function sessionUserFor(identity: { email: string; name: string }): Sessi
     role,
     isAdmin: role === "admin",
     isStaff: role === "admin" || role === "staff",
+    // Staff/admin never have a StudentProfile, so "complete" is trivially
+    // true for them — only students carry the cookie's real tri-state value.
+    profileComplete: role === "student" ? identity.profileComplete : true,
   };
 }
 

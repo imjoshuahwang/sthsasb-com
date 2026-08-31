@@ -1,0 +1,33 @@
+-- Wave 2B: index support for the bulk signups queries introduced in Wave 2A
+-- (src/lib/data/supabase.ts: listOpportunities, listSignupsForStudent,
+-- listTriageCards), which replaced N per-opportunity round trips with
+-- `opportunity_id in (...) and state = 'active'` batch queries.
+--
+-- Every read against public.signups that filters by opportunity_id in this
+-- codebase also filters by state = 'active' in the same query (see
+-- fetchActiveSignupRows, withCounts, listOpportunities, the signup dedup
+-- check, listSignupsForStudent, and listTriageCards) — opportunity_id is
+-- never queried alone. The existing signups_opportunity_id_idx (opportunity_id,
+-- created_at) can only use opportunity_id as an index condition; state has to
+-- be evaluated as a heap-level filter on every matching row, active or not.
+-- A composite index that also carries state lets Postgres apply both
+-- predicates as index conditions and skip the heap fetch entirely for
+-- non-active (cancelled/removed) rows, which is where the real savings are
+-- once an opportunity has accumulated cancel/resignup churn. Keeping
+-- created_at as the third column preserves index support for the
+-- `order("created_at", ...)` used alongside these filters.
+--
+-- signups_opportunity_id_idx is left in place rather than dropped — it's
+-- redundant for this query shape but harmless, and dropping indexes is out
+-- of scope for a "survive Monday" pass.
+--
+-- No new index for hours_entries: the bulk `student_email in (...)` query
+-- added in Wave 2A is already covered by hours_entries_student_email_idx
+-- (student_email, created_at desc) from 0001_init.sql. Postgres can use a
+-- leading-column index for an IN (...) list the same way it does for a
+-- single `= `  lookup (internally it's evaluated as a series of index
+-- descents / a BitmapOr across the listed values), so no schema change is
+-- needed there.
+
+create index if not exists signups_opportunity_id_state_idx
+  on public.signups (opportunity_id, state, created_at);

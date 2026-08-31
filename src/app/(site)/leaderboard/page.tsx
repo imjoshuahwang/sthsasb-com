@@ -5,6 +5,7 @@ import {
   type BoardSide,
 } from "@/components/student/leaderboard-panel";
 import { db, displayName } from "@/lib/data";
+import { getCachedPublicLeaderboard } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import { isStudentEmail } from "@/lib/students";
 import { GRADE_LEVELS, GRADE_LABELS, type Leaderboard, type StudentSummary } from "@/lib/types";
@@ -16,25 +17,31 @@ import { GRADE_LEVELS, GRADE_LABELS, type Leaderboard, type StudentSummary } fro
  * hours that belong to staff.
  *
  * Both sides render `First L.` only, so the teacher side leaks no more than the
- * student one. The admin breakdown below is gated on session.isAdmin — Mr. Pham
- * is the only person who sees per-grade rosters, who has no grade on file, or
- * how many staff accounts there are.
+ * student one. The admin breakdown below is gated on session.isStaff — any
+ * signed-in staff or admin sees per-grade rosters, who has no grade on file, or
+ * how many staff accounts there are. Password resets are the only thing that
+ * stays admin-only; this is an ordinary admin-dashboard panel.
  */
 export default async function LeaderboardPage(props: PageProps<"/leaderboard">) {
   const searchParams = await props.searchParams;
   const rawSide = searchParams.side;
-  const side: BoardSide =
+  const requestedSide: BoardSide =
     (Array.isArray(rawSide) ? rawSide[0] : rawSide) === "teachers" ? "teachers" : "students";
 
-  const [leaderboard, session] = await Promise.all([db.leaderboard(), getSession()]);
-  const isAdmin = !!session?.isAdmin;
-  const people = isAdmin ? await db.listStudents() : [];
+  const [leaderboard, session] = await Promise.all([getCachedPublicLeaderboard(), getSession()]);
+  // Staff/admin only: students must never reach the teacher side, even by
+  // typing ?side=teachers directly, so the side is re-derived from the
+  // session instead of trusted from the query string.
+  const canSeeTeachers = !!session?.isStaff;
+  const side: BoardSide = canSeeTeachers ? requestedSide : "students";
+  const isStaff = !!session?.isStaff;
+  const people = isStaff ? await db.listStudents() : [];
 
   return (
     <Container className="flex flex-col gap-8 py-8">
       <div className="flex flex-col gap-4">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Leaderboard</h1>
-        <BoardTabs side={side} />
+        <BoardTabs side={side} canSeeTeachers={canSeeTeachers} />
       </div>
 
       {side === "students" ? (
@@ -68,7 +75,7 @@ export default async function LeaderboardPage(props: PageProps<"/leaderboard">) 
         </>
       )}
 
-      {isAdmin ? <AdminBreakdown people={people} leaderboard={leaderboard} /> : null}
+      {isStaff ? <AdminBreakdown people={people} leaderboard={leaderboard} /> : null}
     </Container>
   );
 }

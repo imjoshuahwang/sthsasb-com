@@ -14,6 +14,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/data";
+import { revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { errorResponse, requireGatsbyAuth } from "../_lib/auth";
 
 export async function POST(req: NextRequest) {
@@ -43,5 +44,6 @@ export async function POST(req: NextRequest) {
   }
 
   await db.cancelSignup({ signupId, actor: studentEmail, asAdmin: false });
+  revalidatePublicOpportunities();
   return NextResponse.json({ ok: true });
 }

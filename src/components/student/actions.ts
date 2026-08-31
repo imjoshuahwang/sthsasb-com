@@ -7,6 +7,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/data";
+import { revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import type { ResolvedSignup } from "@/lib/types";
 
@@ -28,6 +29,7 @@ export async function signUpForOpportunity(opportunityId: string): Promise<SignU
     revalidatePath("/");
     revalidatePath(`/o/${opportunityId}`);
     revalidatePath("/me");
+    revalidatePublicOpportunities();
     return { ok: true, signup };
   } catch (err) {
     return { ok: false, reason: "error", message: err instanceof Error ? err.message : "Couldn't sign you up." };
@@ -45,6 +47,7 @@ export async function cancelMySignup(signupId: string, opportunityId: string): P
     revalidatePath("/");
     revalidatePath(`/o/${opportunityId}`);
     revalidatePath("/me");
+    revalidatePublicOpportunities();
     return { ok: true };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : "Couldn't cancel that signup." };

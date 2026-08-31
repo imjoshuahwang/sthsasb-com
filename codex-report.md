@@ -1,56 +1,64 @@
-# Gatsby portal continuation report
+# Wave 5 report — red-team auth, contention, and browser QA
 
 ## Outcome
 
-Completed the unfinished Gatsby manager work on `gatsby-asb-manager-overhaul`.
-The admin-facing manager is now a clean white-card dashboard with event and
-hours shortcuts, a Drive link, Kanban board, Mr. Pham and event channels, and
-paperwork tracking. Its authenticated `/api/gatsby/manage` endpoint performs
-the requested writes through the same data layer as the portal.
+Wave 5 completed as a report-only validation pass. The three required detailed reports are in `.context/wave5/`:
 
-I also removed the remaining Gatsby icon/label above the manager headline and
-included message-channel data in the manager `GET` response.
+- `5a-red-team.md`
+- `5b-load-test.md`
+- `5c-qa.md`
 
-## Verification receipts
+No product source was changed.
+
+## Evidence
 
 ```text
-$ npx eslint src/app/admin/gatsby/actions.ts ... src/lib/types.ts
+# 200 concurrent board requests
+HTTP codes: 200 x 200
+p50: 6.244690s
+p95: 6.395540s
+max: 6.409373s
+
+# 200 concurrent unique signups for one capacity-10 event
+HTTP codes: 200 x 200
+confirmed: 10
+waitlist: 190
+unique waitlist positions: 190
+p50: 1.736284s
+p95: 2.006776s
+max: 2.040985s
+
+# post-run admin UI
+10/10 confirmed · 190 waitlisted
+```
+
+Auth checks confirmed a generic unknown-credential response and that sign-out blocks direct and Back-history access to `/admin` by redirecting to `/login?next=/admin`.
+
+## Result
+
+No confirmed application defect appeared in the inspected desktop/mobile and route sweep. The result is `DONE_WITH_CONCERNS`, rather than an unconditional sign-off, because separate student/staff browser sessions, several registration edge cases, expiry simulation, and an explicit visible rate-limit response were not independently verified. See the individual reports for exact scope and screenshots.
+
+## Push verification
+
+```text
+$ git fetch origin main && git merge origin/main --no-edit
+# exit 0; merged origin/main as d54ac9e
+
+$ npx tsc --noEmit
+# exit 0
+
+$ npx eslint src/
+# exit 0
+
+$ git diff --check
 # exit 0
 
 $ npm run build
-✓ Compiled successfully
-✓ Running TypeScript
-✓ Generating static pages using 9 workers (23/23)
-Route (app)
-├ ƒ /admin/gatsby
-└ ƒ /api/gatsby/manage
+# exit 0; Next.js 16.3.2, 46 static pages generated
 
-$ curl ... /api/gatsby/manage                 # no bearer token
-401
-{"error":"unauthorized"}
-
-$ curl ... POST /api/gatsby/manage             # authenticated assign_task
-200
-{"ok":true,"task":{"title":"Verification task", ...}}
-
-$ curl ... GET /api/gatsby/manage              # authenticated
-200
-"messages"
+$ gstack-redact --from-file codex-report.md --repo-visibility private --json
+# exit 0; HIGH 0, MEDIUM 0, LOW 0, WARN 0
 ```
 
-The production server at `http://localhost:3002/admin/gatsby` returned HTTP
-200, rendered all manager controls, and reported `(no console errors)`.
-Responsive screenshots are saved under `.context/` as
-`gatsby-manager-verified-{mobile,tablet,desktop}.png`.
-
-## Known verification boundary
-
-`npm run lint` fails on 1,339 pre-existing diagnostics in tracked
-`.claude/skills/gstack/**`, outside this feature's scope. The focused lint of
-all Gatsby-changed application files passed with exit 0.
-
-## Handoff
-
-No commit or deployment was requested. The feature files remain uncommitted,
-including the new admin page, manager API, data-layer additions, and Supabase
-migration `supabase/migrations/0002_gatsby_manager.sql`.
+The repository has no `VERSION` or `CHANGELOG.md`; the existing `package.json`
+version is `0.1.0`. No application test runner is configured in this checkout.

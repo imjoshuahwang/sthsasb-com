@@ -11,11 +11,23 @@ export type BoardSide = "students" | "teachers";
 // admin-only numbers (staff headcount, excluded accounts) that must never be
 // serialised into the HTML a signed-out visitor receives.
 
-export function BoardTabs({ side }: { side: BoardSide }) {
-  const tabs: { side: BoardSide; label: string }[] = [
-    { side: "students", label: "Students" },
-    { side: "teachers", label: "Teachers" },
-  ];
+export function BoardTabs({
+  side,
+  canSeeTeachers,
+}: {
+  side: BoardSide;
+  /** Staff and admins only. Students never get a Teachers tab: it would
+   *  otherwise put staff/teacher names and hours one click away from any
+   *  signed-in student on this student-facing route. */
+  canSeeTeachers: boolean;
+}) {
+  const tabs: { side: BoardSide; label: string }[] = canSeeTeachers
+    ? [
+        { side: "students", label: "Students" },
+        { side: "teachers", label: "Teachers" },
+      ]
+    : [{ side: "students", label: "Students" }];
+  if (tabs.length < 2) return null;
   return (
     <div
       role="tablist"

@@ -1,16 +1,14 @@
 import { redirect } from "next/navigation";
-import { AlertTriangle, ExternalLink } from "lucide-react";
 import { getSession } from "@/lib/auth";
-import { canSeeDrive } from "@/lib/auth/permissions";
-import { schoolContext } from "@/lib/gatsby/school-context";
 import { ADMIN_HOTKEYS } from "@/lib/nav";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
 import { RosterImportPanel } from "@/components/admin/roster-import-panel";
+import { DemoModeToggle } from "@/components/admin/admin-experience";
 
-const SETTINGS_TABS = ["appearance", "security", "integrations", "hotkeys", "roster"] as const;
+const SETTINGS_TABS = ["appearance", "demo", "security", "hotkeys", "roster"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 function isSettingsTab(value: string | undefined): value is SettingsTab {
@@ -36,20 +34,19 @@ export default async function AdminSettingsPage(props: PageProps<"/admin/setting
   const rawTab = searchParams.tab;
   const requestedTab = typeof rawTab === "string" ? rawTab : Array.isArray(rawTab) ? rawTab[0] : undefined;
   const defaultTab: SettingsTab = isSettingsTab(requestedTab) ? requestedTab : "appearance";
-  const canDrive = canSeeDrive({ session });
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h2 className="text-xl font-semibold tracking-tight text-foreground">Settings</h2>
-        <p className="text-sm text-muted-foreground">Appearance, account, and integrations for this dashboard.</p>
+        <p className="text-sm text-muted-foreground">Appearance, account, and preferences for this dashboard.</p>
       </div>
 
       <Tabs defaultValue={defaultTab} orientation="vertical" className="items-start gap-6 sm:flex-row">
         <TabsList variant="line" className="w-full shrink-0 sm:w-40">
           <TabsTrigger value="appearance">Appearance</TabsTrigger>
+          <TabsTrigger value="demo">Demo</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
-          <TabsTrigger value="integrations">Integrations</TabsTrigger>
           <TabsTrigger value="hotkeys">Hotkeys</TabsTrigger>
           <TabsTrigger value="roster">Roster</TabsTrigger>
         </TabsList>
@@ -63,6 +60,18 @@ export default async function AdminSettingsPage(props: PageProps<"/admin/setting
               </CardHeader>
               <CardContent>
                 <ThemeToggle />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="demo">
+            <Card>
+              <CardHeader>
+                <CardTitle>Demo</CardTitle>
+                <CardDescription>Practice the staff workflow with believable sample work.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <DemoModeToggle />
               </CardContent>
             </Card>
           </TabsContent>
@@ -84,49 +93,6 @@ export default async function AdminSettingsPage(props: PageProps<"/admin/setting
                   <p className="text-sm text-muted-foreground">
                     You&apos;re signed in as staff, not admin, so this control isn&apos;t shown —
                     it would only error if it were.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="integrations">
-            <Card>
-              <CardHeader>
-                <CardTitle>Integrations</CardTitle>
-                <CardDescription>
-                  {/* Gated off, there is no link in the profile menu either, so
-                      pointing at one would send someone hunting for something
-                      that isn't there. */}
-                  {canDrive
-                    ? "Also reachable from the profile menu at the bottom of the sidebar — this is the same link, surfaced here so it's discoverable without hunting for it."
-                    : "Nothing here is connected to your account today."}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {canDrive ? (
-                  <div className="flex items-center gap-2 rounded-xl bg-muted/20 p-4 ring-1 ring-foreground/10">
-                    <a
-                      href={schoolContext.driveUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:underline"
-                    >
-                      <ExternalLink className="size-4" />
-                      STHS Drive
-                    </a>
-                    {schoolContext.driveUrlMisconfigured && (
-                      <span className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
-                        <AlertTriangle className="size-3.5" />
-                        STHS_GOOGLE_DRIVE_URL isn&apos;t set — this links to the generic Drive
-                        homepage, not the ASB folder.
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    The STHS Drive holds district paperwork that isn&apos;t a general-staff
-                    resource — it&apos;s visible to admins and Exec Board officers only.
                   </p>
                 )}
               </CardContent>

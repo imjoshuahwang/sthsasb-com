@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
+import { revalidatePublicLeaderboard } from "@/lib/data/public-cache";
 import { hashPassword } from "@/lib/auth/password";
 import type { ActionResult } from "@/app/admin/actions";
 import type { HoursEntry } from "@/lib/types";
@@ -42,6 +43,7 @@ export async function adjustHoursAction(
     });
     revalidatePath("/admin/hours");
     revalidatePath("/admin/audit");
+    revalidatePublicLeaderboard();
     return { ok: true, data: entry };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Failed to adjust hours." };

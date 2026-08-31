@@ -8,7 +8,7 @@ import {
   type Opportunity, type ResolvedSignup, type StaffBoard, type StudentSummary,
   type TriageCard,
 } from "../types";
-import { displayName, isStaffEmail, isStudentEmail } from "../students";
+import { displayName, isAdminEmail, isStaffEmail, isStudentEmail } from "../students";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 // Totals are rounded to cents, not tenths: district hours come in quarters, and
@@ -60,9 +60,13 @@ function rank(people: StudentSummary[]) {
  * of the logged hours, students are never buried underneath them either.
  */
 export function buildLeaderboard(people: StudentSummary[]): Leaderboard {
-  const students = people.filter((p) => isStudentEmail(p.email));
-  const excludedNonStudents = people.length - students.length;
-  const staffRank = rank(people.filter((p) => isStaffEmail(p.email)));
+  // Admins operate the board but never participate in its student/staff
+  // population, totals, or rankings. Do this before every downstream split
+  // so an admin address on either district domain cannot leak into a count.
+  const countedPeople = people.filter((p) => !isAdminEmail(p.email));
+  const students = countedPeople.filter((p) => isStudentEmail(p.email));
+  const excludedNonStudents = countedPeople.length - students.length;
+  const staffRank = rank(countedPeople.filter((p) => isStaffEmail(p.email)));
   const staff: StaffBoard = {
     topEarner: staffRank.topEarner,
     averageHours: staffRank.average,

@@ -69,10 +69,17 @@ function collapseWhitespace(s: string): string {
 }
 
 async function establishSession(email: string, name: string, next: string | null) {
-  const jar = await cookies();
-  jar.set(SESSION_COOKIE, mintSessionCookie({ email, name }), sessionCookieOptions);
-
   const role = deriveRole(email);
+  // Staff/admin never carry a StudentProfile, so they're trivially
+  // "complete". This is the one DB lookup that actually has to happen here:
+  // it both decides the immediate redirect below AND becomes the cookie's
+  // `profileComplete` value that src/proxy.ts and src/app/(site)/page.tsx
+  // trust from then on without a DB call of their own.
+  const profileComplete = role !== "student" || !!(await db.getStudentProfile(email));
+
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, mintSessionCookie({ email, name, profileComplete }), sessionCookieOptions);
+
   // A fresh registration always sets a StudentProfile in the same request
   // (see the `register` action below), so this only ever fires for a
   // returning student whose account predates register-wizard.tsx. Redirect
@@ -84,7 +91,7 @@ async function establishSession(email: string, name: string, next: string | null
   // is observed to stay on the first target while the second target's
   // content renders (caught live testing this feature). Redirecting to the
   // final destination in one hop sidesteps the mismatch entirely.
-  if (role === "student" && !(await db.getStudentProfile(email))) {
+  if (role === "student" && !profileComplete) {
     redirect("/welcome");
   }
 

@@ -203,7 +203,7 @@ export interface Leaderboard {
   topClass: ClassStanding | null;
   /** Students with hours but no grade on file — admin-only surface. */
   ungraded: { displayName: string; hours: number }[];
-  /** Non-student accounts excluded from every ranking above. */
+  /** Non-student, non-admin accounts excluded from student rankings. */
   excludedNonStudents: number;
   /** Students with a grade on file, out of every student on the roster. Class
    *  standings only cover the graded ones, so the UI can say how much of the
@@ -322,9 +322,11 @@ export interface PaperworkItem {
  * requiring every outstanding cookie to be invalidated.
  *
  * admin   — ADMIN_EMAILS (Mr. Pham, Josh). Super-admin: password resets,
- *           teacher leaderboard breakdown, role management.
+ *           role management.
  * staff   — any other @esuhsd.org address that registered with the invite
- *           code. Full admin shell minus the super-admin panels.
+ *           code. Full admin shell minus the super-admin panels (password
+ *           resets, role management) — everything else, including the
+ *           leaderboard's admin breakdown, is staff-visible too.
  * student — @students.esuhsd.org. Student side only.
  */
 export type Role = "admin" | "staff" | "student";
@@ -337,6 +339,13 @@ export interface SessionUser {
   isAdmin: boolean;
   /** True for both admin and staff — the gate for /admin/* itself. */
   isStaff: boolean;
+  /** Whether this student has completed their StudentProfile, read straight
+   *  off the session cookie (see src/lib/auth/session.ts). `undefined` means
+   *  the cookie predates this field (a pre-existing v1 session) — callers
+   *  must fall back to a live `db.getStudentProfile` check in that case,
+   *  same as src/proxy.ts does. Always `true` for staff/admin, who never
+   *  have profiles. */
+  profileComplete: boolean | undefined;
 }
 
 export interface Account {

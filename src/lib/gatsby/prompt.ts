@@ -10,7 +10,6 @@
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { schoolContext } from "@/lib/gatsby/school-context";
 
 const GLM_PATH = path.join(process.cwd(), "glm.md");
 
@@ -41,19 +40,7 @@ async function loadIdentity(): Promise<string> {
   }
 }
 
-/**
- * The live-configuration tail: facts that come from env vars rather than
- * prose, so glm.md never has to be edited when a deployment differs. Kept
- * short — everything durable belongs in glm.md.
- */
-function environmentTail(): string {
-  const drive = schoolContext.driveUrlMisconfigured
-    ? "The shared ASB Drive folder is NOT configured in this deployment (STHS_GOOGLE_DRIVE_URL is unset), so do not hand out a Drive link — say it needs setting up in /admin/settings."
-    : `The shared ASB Drive folder for this deployment is ${schoolContext.driveUrl}.`;
-  return `\n\n---\n\n## This deployment\n\n${drive}`;
-}
-
 export async function gatsbySystemPrompt(): Promise<string> {
   cached ??= loadIdentity();
-  return (await cached) + environmentTail();
+  return await cached;
 }

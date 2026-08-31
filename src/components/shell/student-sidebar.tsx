@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, ExternalLink, LogIn, Settings } from "lucide-react";
+import { LogIn, Settings } from "lucide-react";
 import { STUDENT_NAV_ITEMS, STUDENT_SIDEBAR_COOKIE } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -9,18 +9,12 @@ import { SignOutButton } from "@/components/student/sign-out-button";
 import { SidebarShell } from "@/components/shell/sidebar-shell";
 import { GatsbyMark, GatsbyWordmark } from "@/components/shell/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { canSeeDrive } from "@/lib/auth/permissions";
-import type { StudentProfile } from "@/lib/types";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SessionUser } from "@/lib/types";
 
 export interface StudentSidebarProps {
@@ -30,13 +24,6 @@ export interface StudentSidebarProps {
   session: SessionUser | null;
   /** Read server-side from the cookie so the first paint is already correct. */
   defaultCollapsed: boolean;
-  /** From schoolContext (src/lib/gatsby/school-context.ts) — surfaced in the
-   *  profile popover's Integrations section, not as a top-level nav item. */
-  driveUrl: string;
-  driveUrlMisconfigured: boolean;
-  /** Null when signed out, or when the signed-in user has no student profile
-   *  row yet. Only used for canSeeDrive() — nothing else here reads it. */
-  profile: StudentProfile | null;
 }
 
 /**
@@ -51,9 +38,6 @@ export interface StudentSidebarProps {
 export function StudentSidebar({
   session,
   defaultCollapsed,
-  driveUrl,
-  driveUrlMisconfigured,
-  profile,
 }: StudentSidebarProps) {
   return (
     <SidebarShell
@@ -94,36 +78,6 @@ export function StudentSidebar({
               <div className="px-1.5 py-1">
                 <ThemeToggle />
               </div>
-              {canSeeDrive({ session, profile }) && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>Integrations</DropdownMenuLabel>
-                    <div className="flex items-center gap-1 px-1.5">
-                      <DropdownMenuItem
-                        render={<a href={driveUrl} target="_blank" rel="noreferrer" />}
-                        className="-mx-1.5 flex-1"
-                      >
-                        <ExternalLink className="size-4" />
-                        STHS Drive
-                      </DropdownMenuItem>
-                      {driveUrlMisconfigured && (
-                        <Tooltip>
-                          <TooltipTrigger
-                            aria-label="STHS Drive link is not configured"
-                            className="inline-flex items-center justify-center rounded-full p-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
-                          >
-                            <AlertTriangle className="size-3.5" />
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            STHS_GOOGLE_DRIVE_URL isn&apos;t set — this links to the generic Drive homepage, not the ASB folder.
-                          </TooltipContent>
-                        </Tooltip>
-                      )}
-                    </div>
-                  </DropdownMenuGroup>
-                </>
-              )}
               <DropdownMenuSeparator />
               <div className="p-0.5">
                 <SignOutButton className="w-full justify-start gap-1.5 px-1.5 py-1 text-sm font-normal" />

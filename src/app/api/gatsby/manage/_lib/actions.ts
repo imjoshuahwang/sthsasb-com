@@ -14,6 +14,7 @@
 // does — only how many HTTP paths can trigger it.
 import { z } from "zod";
 import { db } from "@/lib/data";
+import { revalidatePublicLeaderboard, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import type { Opportunity } from "@/lib/types";
 
 export const actor = "gatsby@sthsasb.com";
@@ -41,12 +42,15 @@ export const createEventSchema = z.object({
 export async function createEvent(input: z.infer<typeof createEventSchema>) {
   if (new Date(input.endsAt) <= new Date(input.startsAt)) throw new ActionError(400, "end time must be after start time");
   const event = await db.createOpportunity({ ...input, category: "", startsAt: new Date(input.startsAt).toISOString(), endsAt: new Date(input.endsAt).toISOString(), color: "#2c3e50", imageUrl: null, publishAt: null, createdBy: actor });
+  revalidatePublicOpportunities();
   return { event };
 }
 
 export const logHoursSchema = z.object({ studentEmail: z.string().email(), studentName: z.string().min(1).max(160), hours: z.number().finite().refine((value) => value !== 0), note: z.string().max(1000).optional() });
 export async function logHours(input: z.infer<typeof logHoursSchema>) {
-  return { hours: await db.adjustHours({ studentEmail: input.studentEmail, studentName: input.studentName, hours: input.hours, note: input.note, source: "gatsby", actor }) };
+  const hours = await db.adjustHours({ studentEmail: input.studentEmail, studentName: input.studentName, hours: input.hours, note: input.note, source: "gatsby", actor });
+  revalidatePublicLeaderboard();
+  return { hours };
 }
 
 // Correction path (gap 4): amends an existing hours total with a signed
@@ -54,7 +58,9 @@ export async function logHours(input: z.infer<typeof logHoursSchema>) {
 // required so the audit log always shows who changed what and why.
 export const adjustHoursSchema = z.object({ studentEmail: z.string().email(), studentName: z.string().min(1).max(160), hours: z.number().finite().refine((value) => value !== 0), note: z.string().min(1).max(1000) });
 export async function adjustHours(input: z.infer<typeof adjustHoursSchema>) {
-  return { hours: await db.adjustHours({ studentEmail: input.studentEmail, studentName: input.studentName, hours: input.hours, note: input.note, source: "gatsby", actor }) };
+  const hours = await db.adjustHours({ studentEmail: input.studentEmail, studentName: input.studentName, hours: input.hours, note: input.note, source: "gatsby", actor });
+  revalidatePublicLeaderboard();
+  return { hours };
 }
 
 export const assignTaskSchema = z.object({ title: z.string().min(1).max(240), event: z.string().max(120).nullable().optional(), assignee: z.string().max(160).nullable().optional(), stage: stageEnum.default("backlog") });
@@ -97,24 +103,29 @@ export async function updateOpportunity(input: z.infer<typeof updateOpportunityS
   if (input.hoursValue !== undefined) patch.hoursValue = input.hoursValue;
   if (input.status !== undefined) patch.status = input.status;
   if (input.color !== undefined) patch.color = input.color;
-  return { opportunity: await db.updateOpportunity(input.id, patch, actor) };
+  const opportunity = await db.updateOpportunity(input.id, patch, actor);
+  revalidatePublicOpportunities();
+  return { opportunity };
 }
 
 export const deleteOpportunitySchema = z.object({ id: z.string().min(1) });
 export async function deleteOpportunity(input: z.infer<typeof deleteOpportunitySchema>) {
   await db.deleteOpportunity(input.id, actor);
+  revalidatePublicOpportunities();
   return {};
 }
 
 export const cancelSignupSchema = z.object({ signupId: z.string().min(1), reason: z.string().max(500).optional() });
 export async function cancelSignup(input: z.infer<typeof cancelSignupSchema>) {
   await db.cancelSignup({ signupId: input.signupId, actor, asAdmin: true, reason: input.reason });
+  revalidatePublicOpportunities();
   return {};
 }
 
 export const setAttendanceSchema = z.object({ signupId: z.string().min(1), attended: z.boolean() });
 export async function setAttendance(input: z.infer<typeof setAttendanceSchema>) {
   await db.setAttendance({ signupId: input.signupId, attended: input.attended, actor });
+  revalidatePublicLeaderboard();
   return {};
 }
 
@@ -135,6 +146,7 @@ export async function setStudentProfile(input: z.infer<typeof setStudentProfileS
     email: input.email, name: input.name, gradeLevel: input.gradeLevel, studentId: input.studentId,
     asbPeriod: input.asbPeriod, officerScope: input.officerScope, officerRole: input.officerRole, actor,
   });
+  revalidatePublicLeaderboard();
   return {};
 }
 
@@ -142,6 +154,7 @@ export const resolveTriageCardSchema = z.object({ cardId: z.string().min(1), dec
 export async function resolveTriageCard(input: z.infer<typeof resolveTriageCardSchema>) {
   const result = await db.resolveTriageCard({ cardId: input.cardId, decision: input.decision, actor });
   if (!result.ok) throw new ActionError(400, result.message);
+  revalidatePublicLeaderboard();
   return { message: result.message };
 }
 

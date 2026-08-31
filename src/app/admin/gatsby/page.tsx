@@ -1,7 +1,5 @@
 import { db } from "@/lib/data";
-import { schoolContext } from "@/lib/gatsby/school-context";
 import { adminEmails, getSession } from "@/lib/auth";
-import { canSeeDrive } from "@/lib/auth/permissions";
 import { GatsbyManager } from "@/components/admin/gatsby-manager";
 
 export default async function GatsbyPage() {
@@ -22,10 +20,7 @@ export default async function GatsbyPage() {
   return (
     <GatsbyManager
       messages={messages}
-      driveUrl={schoolContext.driveUrl}
-      driveUrlMisconfigured={schoolContext.driveUrlMisconfigured}
       advisorName={advisorName}
-      showDrive={canSeeDrive({ session })}
       // The key itself never crosses to the client — only whether it exists,
       // so the chat can say "not configured" before someone types into it.
       chatConfigured={Boolean(process.env.OPENROUTER_API_KEY?.trim())}

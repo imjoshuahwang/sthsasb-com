@@ -59,7 +59,7 @@ function id(s: Store, prefix: string) {
   return `${prefix}_${s.seq.toString(36).padStart(4, "0")}`;
 }
 
-const ADMIN = "phamma@esuhsd.org";
+const ADMIN = "phamm@esuhsd.org";
 
 function seed(): Store {
   const s: Store = {
@@ -71,13 +71,13 @@ function seed(): Store {
   };
   // Dev-only: seed the two admin emails with a known password so localhost
   // needs zero setup. Mock backend only — never happens against Supabase.
-  const devAdminEmails = (process.env.ADMIN_EMAILS ?? "phamma@esuhsd.org,imjoshuahwang@gmail.com")
+  const devAdminEmails = (process.env.ADMIN_EMAILS ?? "phamm@esuhsd.org,imjoshuahwang@gmail.com")
     .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
   const devHash = seedPasswordHash("asb-dev");
   for (const email of devAdminEmails) {
     const now = "2026-08-20T09:00:00Z";
     s.accounts.set(email, {
-      email, name: email === "phamma@esuhsd.org" ? "Mr. Pham" : "Joshua Hwang",
+      email, name: email === "phamm@esuhsd.org" ? "Mr. Pham" : "Joshua Hwang",
       passwordHash: devHash, role: "admin", createdAt: now, updatedAt: now,
     });
   }
@@ -510,6 +510,19 @@ export const mockDb: DataAPI = {
       Date.now(),
     ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
+  },
+  async getHoursForEmails(emails) {
+    const s = store();
+    const now = Date.now();
+    const result = new Map<string, { entries: HoursEntry[]; total: number }>();
+    for (const email of emails) {
+      const entries = earnedEntries(
+        s.hours.filter((h) => h.studentEmail === email),
+        now,
+      ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      result.set(email, { entries, total: entries.reduce((t, h) => t + h.hours, 0) });
+    }
+    return result;
   },
   async getHoursReport({ start, end }) {
     const s = store();
