@@ -14,8 +14,16 @@ export default async function Home() {
   // bar lands on /welcome correctly even when Home was reached via a
   // client-side transition (Proxy redirecting THAT kind of request has been
   // observed to update rendered content without updating the URL bar).
-  if (session?.role === "student" && !(await db.getStudentProfile(session.email))) {
-    redirect("/welcome");
+  //
+  // `session.profileComplete` comes straight off the v2 session cookie (see
+  // src/lib/auth/session.ts) — no DB call needed. It's only `undefined` for
+  // a v1 cookie that predates that field, in which case we fall back to the
+  // real check, same as src/proxy.ts does.
+  if (session?.role === "student") {
+    const hasProfile = session.profileComplete !== undefined
+      ? session.profileComplete
+      : !!(await db.getStudentProfile(session.email));
+    if (!hasProfile) redirect("/welcome");
   }
 
   // Only the signed-in student's own signups — never another student's.

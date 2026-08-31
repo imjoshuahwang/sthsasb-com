@@ -84,7 +84,9 @@ export function deriveRole(email: string): Role {
   return "student";
 }
 
-export function sessionUserFor(identity: { email: string; name: string }): SessionUser {
+export function sessionUserFor(
+  identity: { email: string; name: string; profileComplete?: boolean | undefined },
+): SessionUser {
   const role = deriveRole(identity.email);
   return {
     email: identity.email,
@@ -92,6 +94,9 @@ export function sessionUserFor(identity: { email: string; name: string }): Sessi
     role,
     isAdmin: role === "admin",
     isStaff: role === "admin" || role === "staff",
+    // Staff/admin never have a StudentProfile, so "complete" is trivially
+    // true for them — only students carry the cookie's real tri-state value.
+    profileComplete: role === "student" ? identity.profileComplete : true,
   };
 }
 

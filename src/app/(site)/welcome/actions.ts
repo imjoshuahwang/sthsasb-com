@@ -3,13 +3,20 @@
 // Submit handler for the /welcome mini wizard. Unlike login/actions.ts's
 // `register`, the student is already authenticated — this only ever writes
 // a StudentProfile for the already-signed-in session, never touches
-// accounts/passwords, and never mints a new session cookie.
+// accounts/passwords. It DOES re-mint the session cookie once the profile
+// write succeeds (see below) — the cookie's `profileComplete` flag is what
+// src/proxy.ts and src/app/(site)/page.tsx trust without a DB call, so if
+// this action didn't refresh it, a student who just finished the wizard
+// would still carry an old "incomplete" cookie for up to 30 more days and
+// get redirected straight back to /welcome forever.
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/data";
 import { getSession } from "@/lib/auth";
 import { roleHomePath } from "@/lib/auth/redirect";
+import { mintSessionCookie, sessionCookieOptions, SESSION_COOKIE } from "@/lib/auth/session";
 import {
   CLASS_OFFICER_ROLES, EXEC_BOARD_ROLES, GRADE_LEVELS, OFFICER_ROLES,
   type GradeLevel, type OfficerRole,
@@ -88,6 +95,16 @@ export async function completeStudentProfile(
     officerRole: officerScope === "none" ? null : (officerRole as OfficerRole),
     actor: session.email,
   });
+
+  // Re-mint now that the profile actually exists, so the cookie stops
+  // saying "incomplete" for the rest of its 30-day life — see the file-top
+  // comment for why skipping this reintroduces an infinite /welcome loop.
+  const jar = await cookies();
+  jar.set(
+    SESSION_COOKIE,
+    mintSessionCookie({ email: session.email, name: session.name, profileComplete: true }),
+    sessionCookieOptions,
+  );
 
   redirect(roleHomePath(session.role));
 }

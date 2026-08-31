@@ -339,6 +339,13 @@ export interface SessionUser {
   isAdmin: boolean;
   /** True for both admin and staff — the gate for /admin/* itself. */
   isStaff: boolean;
+  /** Whether this student has completed their StudentProfile, read straight
+   *  off the session cookie (see src/lib/auth/session.ts). `undefined` means
+   *  the cookie predates this field (a pre-existing v1 session) — callers
+   *  must fall back to a live `db.getStudentProfile` check in that case,
+   *  same as src/proxy.ts does. Always `true` for staff/admin, who never
+   *  have profiles. */
+  profileComplete: boolean | undefined;
 }
 
 export interface Account {

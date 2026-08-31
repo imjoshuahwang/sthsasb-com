@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { Menu, Settings, X } from "lucide-react";
+import { Menu, Settings } from "lucide-react";
 import { GatsbyWordmark } from "@/components/shell/brand";
 import { NAV_ICONS } from "@/components/shell/icons";
 import { ADMIN_HOTKEYS, navForRole } from "@/lib/nav";
@@ -19,6 +19,18 @@ import {
 import type { SessionUser } from "@/lib/types";
 
 const SIDEBAR_WIDTH = 224;
+
+// `motion/react` only ships to people who actually see the animation — see
+// src/components/shell/sidebar-motion.tsx. ssr:false because these are
+// client-only animations with nothing to prerender.
+const NavActiveIndicator = dynamic(
+  () => import("@/components/shell/sidebar-motion").then((mod) => mod.NavActiveIndicator),
+  { ssr: false },
+);
+const MobileDrawer = dynamic(
+  () => import("@/components/shell/sidebar-motion").then((mod) => mod.MobileDrawer),
+  { ssr: false },
+);
 
 export interface SidebarProps {
   session: SessionUser;
@@ -125,13 +137,7 @@ export function Sidebar({ session }: SidebarProps) {
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              {active && (
-                <motion.span
-                  layoutId="admin-sidebar-active"
-                  transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                  className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-foreground"
-                />
-              )}
+              {active && <NavActiveIndicator layoutId="admin-sidebar-active" />}
               {Icon ? <Icon className={cn("shrink-0", item.indent ? "size-3.5" : "size-4")} /> : null}
               <span className="truncate">{item.label}</span>
             </Link>
@@ -186,37 +192,9 @@ export function Sidebar({ session }: SidebarProps) {
         {railContent}
       </aside>
 
-      <AnimatePresence>
-        {mobileOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              onClick={() => setMobileOpen(false)}
-              className="fixed inset-0 z-50 bg-foreground/20 lg:hidden"
-            />
-            <motion.aside
-              initial={{ x: -260 }}
-              animate={{ x: 0 }}
-              exit={{ x: -260 }}
-              transition={{ type: "spring", stiffness: 300, damping: 25 }}
-              className="fixed inset-y-0 left-0 z-50 w-[224px] border-r border-border bg-sidebar lg:hidden"
-            >
-              <button
-                type="button"
-                onClick={() => setMobileOpen(false)}
-                aria-label="Close navigation"
-                className="absolute right-2 top-2 z-10 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-              {railContent}
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+      <MobileDrawer open={mobileOpen} onClose={() => setMobileOpen(false)}>
+        {railContent}
+      </MobileDrawer>
     </>
   );
 }
