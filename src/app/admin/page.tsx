@@ -3,7 +3,6 @@ import { format } from "date-fns";
 import { db } from "@/lib/data";
 import { isStudentEmail } from "@/lib/students";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
-import { SlidesButton } from "@/components/admin/slides-button";
 import { AnnouncementsPanel } from "@/components/admin/announcements-panel";
 import { AuditBadge } from "@/components/admin/audit-badge";
 import { Button } from "@/components/ui/button";
@@ -65,14 +64,11 @@ export default async function AdminDashboardPage() {
             : `Queue clear · ${students.length} students`
         }
         actions={
-          <>
-            <SlidesButton />
-            {cards.length > 0 ? (
-              <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/admin/triage" />}>
-                Open triage ({cards.length})
-              </Button>
-            ) : null}
-          </>
+          cards.length > 0 ? (
+            <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/admin/triage" />}>
+              Open triage ({cards.length})
+            </Button>
+          ) : null
         }
       />
 
@@ -115,7 +111,7 @@ export default async function AdminDashboardPage() {
 
         <Panel title="Coming up">
           {comingUp.length === 0 ? (
-            <PanelEmpty title="Nothing scheduled" hint="Events you post show up here until they've happened." />
+            <PanelEmpty title="Nothing scheduled" />
           ) : (
             <ul className="flex flex-1 flex-col divide-y divide-border">
               {comingUp.map((o) => (
@@ -184,6 +180,6 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 
 /** The panel already draws the boundary, so the empty state inside it drops
  *  its own border and just centres in whatever height the row gives it. */
-function PanelEmpty({ title, hint }: { title: string; hint: string }) {
+function PanelEmpty({ title, hint }: { title: string; hint?: string }) {
   return <EmptyState title={title} hint={hint} className="flex-1 justify-center border-0 px-4 py-8" />;
 }
