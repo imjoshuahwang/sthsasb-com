@@ -1,6 +1,6 @@
 // Who counts as a student, and who counts as staff. The leaderboard, class
 // standings, and every public ranking run through here — staff accounts
-// (phamma@esuhsd.org, the admin logins, anyone hand-granted hours) are split
+// (phamm@esuhsd.org, the admin logins, anyone hand-granted hours) are split
 // off by domain, not by a list of names that would go stale the moment a
 // teacher changes. The two predicates below are mirrors of each other on
 // purpose: every account belongs to at most one population, never both.

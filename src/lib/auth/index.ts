@@ -12,7 +12,7 @@ import type { Role, SessionUser } from "../types";
 import { SESSION_COOKIE, verifySessionCookie } from "./session";
 
 export function adminEmails(): string[] {
-  return (process.env.ADMIN_EMAILS ?? "phamma@esuhsd.org,imjoshuahwang@gmail.com")
+  return (process.env.ADMIN_EMAILS ?? "phamm@esuhsd.org,imjoshuahwang@gmail.com")
     .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
 }
 

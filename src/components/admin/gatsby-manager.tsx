@@ -3,16 +3,11 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ExternalLink, MessageCircle, Plus, Send } from "lucide-react";
+import { MessageCircle, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { GatsbyChat } from "@/components/admin/gatsby-chat";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import type { AsbMessage, MessageChannel } from "@/lib/types";
 import { sendGatsbyMessage } from "@/app/admin/gatsby/actions";
 
@@ -33,19 +28,11 @@ import { sendGatsbyMessage } from "@/app/admin/gatsby/actions";
  */
 export function GatsbyManager({
   messages,
-  driveUrl,
-  driveUrlMisconfigured = false,
   advisorName = "Advisor",
-  showDrive = true,
   chatConfigured,
 }: {
   messages: AsbMessage[];
-  driveUrl: string;
-  driveUrlMisconfigured?: boolean;
   advisorName?: string;
-  /** Resolved server-side via canSeeDrive() — the Drive holds real district
-   *  paperwork and is not visible to every staff account. */
-  showDrive?: boolean;
   /** Whether OPENROUTER_API_KEY is set. Read server-side and passed down as a
    *  boolean: the key itself must never cross to the client, but the chat
    *  needs to say "not configured" up front rather than only after someone
@@ -88,26 +75,6 @@ export function GatsbyManager({
       <div className="flex flex-wrap items-center gap-2 border-b border-border pb-4">
         <Button size="sm" nativeButton={false} render={<Link href="/admin/opportunities" />}><Plus /> Schedule event</Button>
         <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/admin/hours" />}>Log hours</Button>
-        {showDrive && (
-          <>
-            <Button variant="outline" size="sm" nativeButton={false} render={<a href={driveUrl} target="_blank" rel="noreferrer" />}>
-              <ExternalLink /> STHS Drive
-            </Button>
-            {driveUrlMisconfigured && (
-              <Tooltip>
-                <TooltipTrigger
-                  aria-label="STHS Drive link is not configured"
-                  className="inline-flex items-center justify-center rounded-full p-1.5 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
-                >
-                  <AlertTriangle className="size-4" />
-                </TooltipTrigger>
-                <TooltipContent>
-                  STHS_GOOGLE_DRIVE_URL isn&apos;t set — this links to the generic Drive homepage, not the ASB folder.
-                </TooltipContent>
-              </Tooltip>
-            )}
-          </>
-        )}
       </div>
 
       {/* lg: rather than xl: — at 1024-1279px the two panels used to stack into

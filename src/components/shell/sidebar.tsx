@@ -4,37 +4,27 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertTriangle, ExternalLink, Menu, Settings, X } from "lucide-react";
+import { Menu, Settings, X } from "lucide-react";
 import { GatsbyWordmark } from "@/components/shell/brand";
 import { NAV_ICONS } from "@/components/shell/icons";
 import { ADMIN_HOTKEYS, navForRole } from "@/lib/nav";
 import type { NavItem } from "@/lib/nav";
-import { canSeeDrive } from "@/lib/auth/permissions";
 import { cn } from "@/lib/utils";
 import { SignOutButton } from "@/components/student/sign-out-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SessionUser } from "@/lib/types";
 
 const SIDEBAR_WIDTH = 224;
 
 export interface SidebarProps {
   session: SessionUser;
-  /** From schoolContext (src/lib/gatsby/school-context.ts) — surfaced in the
-   *  profile popover's Integrations section, not as a top-level nav item. */
-  driveUrl: string;
-  driveUrlMisconfigured: boolean;
 }
 
-export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarProps) {
+export function Sidebar({ session }: SidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -46,11 +36,6 @@ export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarPro
   const parentsWithSubTabs = new Set(
     items.filter((i) => i.activeParam).map((i) => i.href.split("?")[0]),
   );
-  // No student profile exists in the admin shell (this sidebar only ever
-  // renders for staff/admin sessions), so the officer-scope branch of
-  // canSeeDrive never applies here — this narrows to "is this session an
-  // admin", but goes through the shared helper so the rule lives in one place.
-  const canDrive = canSeeDrive({ session });
 
   // A fixed drawer must own the scroll gesture. Otherwise a swipe on its
   // scrim moves the page behind it and returns the person somewhere else when
@@ -169,36 +154,6 @@ export function Sidebar({ session, driveUrl, driveUrlMisconfigured }: SidebarPro
             <Settings className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-56">
-            {canDrive && (
-              <>
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Integrations</DropdownMenuLabel>
-                  <div className="flex items-center gap-1 px-1.5">
-                    <DropdownMenuItem
-                      render={<a href={driveUrl} target="_blank" rel="noreferrer" />}
-                      className="-mx-1.5 flex-1"
-                    >
-                      <ExternalLink className="size-4" />
-                      STHS Drive
-                    </DropdownMenuItem>
-                    {driveUrlMisconfigured && (
-                      <Tooltip>
-                        <TooltipTrigger
-                          aria-label="STHS Drive link is not configured"
-                          className="inline-flex items-center justify-center rounded-full p-1 text-amber-600 hover:bg-amber-500/10 dark:text-amber-400"
-                        >
-                          <AlertTriangle className="size-3.5" />
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          STHS_GOOGLE_DRIVE_URL isn&apos;t set — this links to the generic Drive homepage, not the ASB folder.
-                        </TooltipContent>
-                      </Tooltip>
-                    )}
-                  </div>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-              </>
-            )}
             <div className="p-0.5">
               <SignOutButton className="w-full justify-start gap-1.5 px-1.5 py-1 text-sm font-normal" />
             </div>

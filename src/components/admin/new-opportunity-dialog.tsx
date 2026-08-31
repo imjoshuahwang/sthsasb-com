@@ -34,14 +34,26 @@ const EMPTY_FORM = {
   description: "",
   location: "",
   category: CATEGORIES[0] as string,
-  startsAt: "",
-  endsAt: "",
+  startsDate: "",
+  startsTime: "",
+  endsDate: "",
+  endsTime: "",
   capacity: "8",
   hoursValue: "2",
   color: OPPORTUNITY_COLORS[0],
   status: "open" as CreateStatus,
-  publishAt: "",
+  publishDate: "",
+  publishTime: "",
 };
+
+// datetime-local inputs silently report "" until every date AND time segment
+// (including AM/PM) is filled in, which let real users submit a form that
+// looked complete. Separate date + time inputs are simpler and combine into
+// the same "YYYY-MM-DDTHH:mm" shape the server expects.
+function combineDateTime(date: string, time: string): string {
+  if (!date || !time) return "";
+  return `${date}T${time}`;
+}
 
 export function NewOpportunityDialog() {
   const [open, setOpen] = useState(false);
@@ -56,8 +68,24 @@ export function NewOpportunityDialog() {
     startTransition(async () => {
       const capacity = Number(form.capacity);
       const hoursValue = Number(form.hoursValue);
-      if (!form.title.trim() || !form.location.trim() || !form.startsAt || !form.endsAt) {
-        toast.error("Fill in title, location, start, and end.");
+      const startsAt = combineDateTime(form.startsDate, form.startsTime);
+      const endsAt = combineDateTime(form.endsDate, form.endsTime);
+      const publishAt = combineDateTime(form.publishDate, form.publishTime);
+
+      if (!form.title.trim()) {
+        toast.error("Title is required.");
+        return;
+      }
+      if (!form.location.trim()) {
+        toast.error("Location is required.");
+        return;
+      }
+      const missingDateTime: string[] = [];
+      if (!startsAt) missingDateTime.push("Start date and time");
+      if (!endsAt) missingDateTime.push("End date and time");
+      if (form.status === "scheduled" && !publishAt) missingDateTime.push("Publish date and time");
+      if (missingDateTime.length > 0) {
+        toast.error(`${missingDateTime.join(", ")} ${missingDateTime.length > 1 ? "are" : "is"} required.`);
         return;
       }
       if (!Number.isFinite(capacity) || capacity < 1) {
@@ -73,13 +101,13 @@ export function NewOpportunityDialog() {
         description: form.description.trim(),
         location: form.location.trim(),
         category: form.category,
-        startsAt: form.startsAt,
-        endsAt: form.endsAt,
+        startsAt,
+        endsAt,
         capacity,
         hoursValue,
         color: form.color,
         status: form.status,
-        publishAt: form.status === "scheduled" ? form.publishAt || null : null,
+        publishAt: form.status === "scheduled" ? publishAt || null : null,
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -160,22 +188,38 @@ export function NewOpportunityDialog() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
-              <Label htmlFor="op-starts">Starts</Label>
-              <Input
-                id="op-starts"
-                type="datetime-local"
-                value={form.startsAt}
-                onChange={(e) => set("startsAt", e.target.value)}
-              />
+              <Label htmlFor="op-starts-date">Starts</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  id="op-starts-date"
+                  type="date"
+                  value={form.startsDate}
+                  onChange={(e) => set("startsDate", e.target.value)}
+                />
+                <Input
+                  id="op-starts-time"
+                  type="time"
+                  value={form.startsTime}
+                  onChange={(e) => set("startsTime", e.target.value)}
+                />
+              </div>
             </div>
             <div className="grid gap-1.5">
-              <Label htmlFor="op-ends">Ends</Label>
-              <Input
-                id="op-ends"
-                type="datetime-local"
-                value={form.endsAt}
-                onChange={(e) => set("endsAt", e.target.value)}
-              />
+              <Label htmlFor="op-ends-date">Ends</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  id="op-ends-date"
+                  type="date"
+                  value={form.endsDate}
+                  onChange={(e) => set("endsDate", e.target.value)}
+                />
+                <Input
+                  id="op-ends-time"
+                  type="time"
+                  value={form.endsTime}
+                  onChange={(e) => set("endsTime", e.target.value)}
+                />
+              </div>
             </div>
           </div>
 
@@ -253,13 +297,21 @@ export function NewOpportunityDialog() {
             </div>
             {form.status === "scheduled" && (
               <div className="grid gap-1.5">
-                <Label htmlFor="op-publish">Publish at</Label>
-                <Input
-                  id="op-publish"
-                  type="datetime-local"
-                  value={form.publishAt}
-                  onChange={(e) => set("publishAt", e.target.value)}
-                />
+                <Label htmlFor="op-publish-date">Publish at</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <Input
+                    id="op-publish-date"
+                    type="date"
+                    value={form.publishDate}
+                    onChange={(e) => set("publishDate", e.target.value)}
+                  />
+                  <Input
+                    id="op-publish-time"
+                    type="time"
+                    value={form.publishTime}
+                    onChange={(e) => set("publishTime", e.target.value)}
+                  />
+                </div>
               </div>
             )}
           </div>

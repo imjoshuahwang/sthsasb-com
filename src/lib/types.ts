@@ -322,9 +322,11 @@ export interface PaperworkItem {
  * requiring every outstanding cookie to be invalidated.
  *
  * admin   — ADMIN_EMAILS (Mr. Pham, Josh). Super-admin: password resets,
- *           teacher leaderboard breakdown, role management.
+ *           role management.
  * staff   — any other @esuhsd.org address that registered with the invite
- *           code. Full admin shell minus the super-admin panels.
+ *           code. Full admin shell minus the super-admin panels (password
+ *           resets, role management) — everything else, including the
+ *           leaderboard's admin breakdown, is staff-visible too.
  * student — @students.esuhsd.org. Student side only.
  */
 export type Role = "admin" | "staff" | "student";
