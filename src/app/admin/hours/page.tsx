@@ -17,22 +17,21 @@ import { isStudentEmail, properName } from "@/lib/students";
 // instead of a free-text email field with no directory behind it.
 export default async function AdminHoursPage() {
   const roster = await db.listStudents();
-  const students = await Promise.all(
-    roster.map(async ({ email, name, gradeLevel }) => {
-      const { entries, total } = await db.getHours(email);
-      return {
-        email,
-        name,
-        displayLabel: properName(name),
-        gradeLevel,
-        isStudent: isStudentEmail(email),
-        entries,
-        // Three seeded rows carry ten-decimal hours; the badge rendered them
-        // raw. Cents, not tenths — district hours come in quarters.
-        total: Math.round(total * 100) / 100,
-      };
-    }),
-  );
+  const hoursByEmail = await db.getHoursForEmails(roster.map(({ email }) => email));
+  const students = roster.map(({ email, name, gradeLevel }) => {
+    const { entries, total } = hoursByEmail.get(email) ?? { entries: [], total: 0 };
+    return {
+      email,
+      name,
+      displayLabel: properName(name),
+      gradeLevel,
+      isStudent: isStudentEmail(email),
+      entries,
+      // Three seeded rows carry ten-decimal hours; the badge rendered them
+      // raw. Cents, not tenths — district hours come in quarters.
+      total: Math.round(total * 100) / 100,
+    };
+  });
   return (
     <div className="flex flex-col gap-6">
       <HoursSheet students={students} />

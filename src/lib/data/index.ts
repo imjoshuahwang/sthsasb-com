@@ -37,6 +37,11 @@ export interface DataAPI {
   setAttendance(input: { signupId: string; attended: boolean; actor: string }): Promise<void>;
 
   getHours(studentEmail: string): Promise<{ entries: HoursEntry[]; total: number }>;
+  /** Bulk form of getHours — one call for an entire roster instead of one
+   *  per student (e.g. /admin/hours). Same earned-entries filtering as
+   *  getHours; a requested email with no entries still gets a `{ entries:
+   *  [], total: 0 }` map entry rather than being omitted. */
+  getHoursForEmails(emails: string[]): Promise<Map<string, { entries: HoursEntry[]; total: number }>>;
   /** Every HoursEntry with createdAt inside [start, end] (inclusive), grouped
    *  per student. Replaces looping GET /hours?email= once per roster member
    *  for a bulk/date-ranged report (e.g. the Telegram bot's weekly report). */

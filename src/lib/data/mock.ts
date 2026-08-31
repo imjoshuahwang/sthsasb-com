@@ -511,6 +511,19 @@ export const mockDb: DataAPI = {
     ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
   },
+  async getHoursForEmails(emails) {
+    const s = store();
+    const now = Date.now();
+    const result = new Map<string, { entries: HoursEntry[]; total: number }>();
+    for (const email of emails) {
+      const entries = earnedEntries(
+        s.hours.filter((h) => h.studentEmail === email),
+        now,
+      ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      result.set(email, { entries, total: entries.reduce((t, h) => t + h.hours, 0) });
+    }
+    return result;
+  },
   async getHoursReport({ start, end }) {
     const s = store();
     const inWindow = s.hours.filter((h) => h.createdAt >= start && h.createdAt <= end);

@@ -331,7 +331,27 @@ export const supabaseDb: DataAPI = {
     const { data, error } = await q.order("starts_at", { ascending: true });
     if (error) throw new Error(`opportunities list failed: ${error.message}`);
     const opps = (data ?? []).map((r) => oppFromRow(r as OpportunityRow));
-    return Promise.all(opps.map((o) => withCounts(sb, o)));
+    if (opps.length === 0) return [];
+
+    // One bulk count query for every opportunity on the page instead of one
+    // withCounts() round trip per opportunity — the ~26-query student home
+    // page and the admin dashboard's opportunity list both funnel through
+    // here, and N separate `count: exact` queries against a shared-CPU
+    // free-tier Postgres is the single biggest hit on Monday's load.
+    const ids = opps.map((o) => o.id);
+    const { data: signupRows, error: signupsErr } = await sb
+      .from("signups").select("opportunity_id")
+      .in("opportunity_id", ids).eq("state", "active");
+    if (signupsErr) throw new Error(`signups count failed: ${signupsErr.message}`);
+    const activeCounts = new Map<string, number>();
+    for (const r of (signupRows ?? []) as { opportunity_id: string }[]) {
+      activeCounts.set(r.opportunity_id, (activeCounts.get(r.opportunity_id) ?? 0) + 1);
+    }
+    return opps.map((o) => {
+      const active = activeCounts.get(o.id) ?? 0;
+      const confirmedCount = Math.min(active, o.capacity);
+      return { ...o, confirmedCount, waitlistCount: active - confirmedCount, spotsLeft: Math.max(0, o.capacity - confirmedCount) };
+    });
   },
 
   async getOpportunity(id) {
@@ -509,14 +529,31 @@ export const supabaseDb: DataAPI = {
     if (error) throw new Error(`signups list failed: ${error.message}`);
     const mine = (data ?? []) as SignupRow[];
     const oppIds = [...new Set(mine.map((r) => r.opportunity_id))];
+    if (oppIds.length === 0) return [];
+
+    // Bulk-fetch every opportunity the student is signed up for, plus every
+    // active signup across all of them, in two round trips instead of two
+    // per opportunity — this runs on every "/" load for a signed-in student.
+    const [oppsRes, activeRes] = await Promise.all([
+      sb.from("opportunities").select("*").in("id", oppIds),
+      sb.from("signups").select("*").in("opportunity_id", oppIds).eq("state", "active"),
+    ]);
+    if (oppsRes.error) throw new Error(`opportunities select failed: ${oppsRes.error.message}`);
+    if (activeRes.error) throw new Error(`signups select failed: ${activeRes.error.message}`);
+    const opportunities = new Map<string, Opportunity>();
+    for (const r of (oppsRes.data ?? []) as OpportunityRow[]) opportunities.set(r.id, oppFromRow(r));
+    const grouped = new Map<string, SignupRow[]>();
+    for (const r of (activeRes.data ?? []) as SignupRow[]) {
+      const list = grouped.get(r.opportunity_id) ?? [];
+      list.push(r);
+      grouped.set(r.opportunity_id, list);
+    }
 
     const results: (ResolvedSignup & { opportunity: Opportunity })[] = [];
     for (const oppId of oppIds) {
-      const oppRow = await fetchOpportunityRow(sb, oppId);
-      if (!oppRow) continue;
-      const opportunity = oppFromRow(oppRow);
-      const activeRows = await fetchActiveSignupRows(sb, oppId);
-      const resolved = resolveRows(activeRows, opportunity.capacity);
+      const opportunity = opportunities.get(oppId);
+      if (!opportunity) continue;
+      const resolved = resolveRows(grouped.get(oppId) ?? [], opportunity.capacity);
       for (const r of resolved) {
         if (r.studentEmail === studentEmail) results.push({ ...r, opportunity });
       }
@@ -668,6 +705,34 @@ export const supabaseDb: DataAPI = {
     // anything dated after today — see isEarned in derive.ts.
     const entries = earnedEntries((data ?? []).map((r) => hoursFromRow(r as HoursRow)), Date.now());
     return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
+  },
+
+  async getHoursForEmails(emails) {
+    // Bulk equivalent of getHours() above, for callers that need every
+    // roster member's hours at once (e.g. /admin/hours on a 163-person
+    // roster) — one query instead of one per student. Same earned-entries
+    // filtering as getHours, applied per email after grouping in memory.
+    if (emails.length === 0) return new Map();
+    const sb = client();
+    const { data, error } = await sb
+      .from("hours_entries").select("*").in("student_email", emails)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(`hours_entries list failed: ${error.message}`);
+    const now = Date.now();
+    const byEmail = new Map<string, HoursEntry[]>();
+    for (const r of (data ?? []) as HoursRow[]) {
+      const entry = hoursFromRow(r);
+      if (!isEarned(entry.createdAt, now)) continue;
+      const list = byEmail.get(entry.studentEmail) ?? [];
+      list.push(entry);
+      byEmail.set(entry.studentEmail, list);
+    }
+    const result = new Map<string, { entries: HoursEntry[]; total: number }>();
+    for (const email of emails) {
+      const entries = byEmail.get(email) ?? [];
+      result.set(email, { entries, total: entries.reduce((t, h) => t + h.hours, 0) });
+    }
+    return result;
   },
 
   async getHoursReport({ start, end }) {
@@ -833,8 +898,26 @@ export const supabaseDb: DataAPI = {
     const sb = client();
     const opportunities = (await supabaseDb.listOpportunities({ includeHidden: true })) as Opportunity[];
     const signupsByOpportunity = new Map<string, ResolvedSignup[]>();
-    for (const o of opportunities) {
-      signupsByOpportunity.set(o.id, await resolveForOpportunity(sb, o.id));
+    if (opportunities.length > 0) {
+      // One bulk query for every active signup across every opportunity,
+      // instead of resolveForOpportunity's two queries (a redundant re-fetch
+      // of the opportunity row we already have in hand, plus a signups
+      // fetch) run once per opportunity. Capacity comes straight off the
+      // `opportunities` array above — no re-fetch needed.
+      const oppIds = opportunities.map((o) => o.id);
+      const { data: signupRows, error: signupsErr } = await sb
+        .from("signups").select("*")
+        .in("opportunity_id", oppIds).eq("state", "active");
+      if (signupsErr) throw new Error(`signups list failed: ${signupsErr.message}`);
+      const grouped = new Map<string, SignupRow[]>();
+      for (const r of (signupRows ?? []) as SignupRow[]) {
+        const list = grouped.get(r.opportunity_id) ?? [];
+        list.push(r);
+        grouped.set(r.opportunity_id, list);
+      }
+      for (const o of opportunities) {
+        signupsByOpportunity.set(o.id, resolveRows(grouped.get(o.id) ?? [], o.capacity));
+      }
     }
     const [clubs, { classStandings }, decided, snoozed] = await Promise.all([
       supabaseDb.listClubForms(),
