@@ -6,6 +6,7 @@
 // because it's a second source of truth.
 
 import { db } from "@/lib/data";
+import { isAdminEmail } from "@/lib/students";
 import type {
   AuditEvent, ClubSubmission, HoursEntry, Leaderboard, OpportunityWithCounts, ResolvedSignup,
 } from "@/lib/types";
@@ -71,7 +72,7 @@ export async function runFullExport(): Promise<ExportResult> {
   // Every known student — from signups AND from hours entries that were
   // never tied to a signup (e.g. an admin_manual grant) — via db's own
   // listStudents(), then pull each one's full ledger.
-  const students = await db.listStudents();
+  const students = (await db.listStudents()).filter((student) => !isAdminEmail(student.email));
   const hoursByStudent = await Promise.all(
     students.map((st) => db.getHours(st.email)),
   );

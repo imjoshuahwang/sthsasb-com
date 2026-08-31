@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { EASE_OUT } from "@/lib/ease";
 import { cn } from "@/lib/utils";
 import { resolveTriageCardAction } from "@/app/admin/actions";
+import { DEMO_TRIAGE_CARDS, useDemoMode } from "@/components/admin/admin-experience";
 import { KIND_META, KIND_ORDER, TriageDeckGrid } from "@/components/admin/triage-deck-grid";
 import type { TriageCard, TriageKind } from "@/lib/types";
 
@@ -69,6 +70,30 @@ export function TriageDeck({
   stackKind?: "triage" | "gatsby-suggestion";
   /** One-line hints ("X" looks similar to "Y") surfaced on club_review cards. */
   clubDuplicateHints?: string[];
+}) {
+  const { enabled: demoMode } = useDemoMode();
+  const isDemoDeck = demoMode && stackKind === "triage";
+  return (
+    <TriageDeckContent
+      key={isDemoDeck ? "demo" : "live"}
+      initialCards={isDemoDeck ? DEMO_TRIAGE_CARDS : initialCards}
+      stackKind={stackKind}
+      clubDuplicateHints={clubDuplicateHints}
+      isDemoDeck={isDemoDeck}
+    />
+  );
+}
+
+function TriageDeckContent({
+  initialCards,
+  stackKind = "triage",
+  clubDuplicateHints = [],
+  isDemoDeck,
+}: {
+  initialCards: TriageCard[];
+  stackKind?: "triage" | "gatsby-suggestion";
+  clubDuplicateHints?: string[];
+  isDemoDeck: boolean;
 }) {
   const [cards, setCards] = useState(initialCards);
   const [dragX, setDragX] = useState(0);
@@ -169,12 +194,14 @@ export function TriageDeck({
         }, EXIT_MS);
       }
 
-      if (decision === "yes" || decision === "no" || decision === "remind_later") {
+      if (isDemoDeck) {
+        toast.success("Demo decision recorded locally.");
+      } else if (decision === "yes" || decision === "no" || decision === "remind_later") {
         decide(card, decision);
       }
       // "defer" never reaches the server — it's a same-session reorder only.
     },
-    [top, decide, reduce],
+    [top, decide, reduce, isDemoDeck],
   );
 
   // Trackpad: horizontal wheel travel past the threshold commits. Damped so

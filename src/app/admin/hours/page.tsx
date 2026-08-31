@@ -1,6 +1,6 @@
 import { db } from "@/lib/data";
 import { HoursSheet } from "@/components/admin/hours-sheet";
-import { isStudentEmail, properName } from "@/lib/students";
+import { isAdminEmail, isStudentEmail, properName } from "@/lib/students";
 
 // Roster comes from db.listStudents(): the union of everyone who has ever
 // signed up OR received hours, so manually-awarded students appear too.
@@ -17,8 +17,9 @@ import { isStudentEmail, properName } from "@/lib/students";
 // instead of a free-text email field with no directory behind it.
 export default async function AdminHoursPage() {
   const roster = await db.listStudents();
-  const hoursByEmail = await db.getHoursForEmails(roster.map(({ email }) => email));
-  const students = roster.map(({ email, name, gradeLevel }) => {
+  const countedRoster = roster.filter(({ email }) => !isAdminEmail(email));
+  const hoursByEmail = await db.getHoursForEmails(countedRoster.map(({ email }) => email));
+  const students = countedRoster.map(({ email, name, gradeLevel }) => {
     const { entries, total } = hoursByEmail.get(email) ?? { entries: [], total: 0 };
     return {
       email,

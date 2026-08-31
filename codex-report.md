@@ -1,122 +1,106 @@
-# Wave 3B report — public board and leaderboard cache
+# Waves 4A and 4B report — admin exclusions and demo walkthrough
 
 ## Outcome
 
-Completed Wave 3B from `HANDOFF.md`.
+Completed both requested Waves 4A and 4B from `HANDOFF.md`.
 
-The public opportunities page and public leaderboard now use short-lived
-Next.js `unstable_cache` wrappers:
-
-- `/` reads opportunities through `getCachedPublicOpportunities()`
-- `/leaderboard` reads rankings through `getCachedPublicLeaderboard()`
-- both caches revalidate every 10 seconds
-- mutation paths now invalidate the matching cache tags with
-  `revalidateTag(tag, { expire: 0 })`
-
-Admin reads that need hidden/draft data still call the live data layer directly.
+- Admin addresses in `ADMIN_EMAILS` are now neither students nor staff for
+  population predicates, leaderboard ranks, staff headcounts, Hours rows, or
+  the Google Sheet export. `isAdminEmail` lives in the pure student/population
+  module and is re-exported from auth, so the data reducer does not import
+  `next/headers`.
+- Settings now has a persisted, client-only Demo tab. When enabled it replaces
+  triage, Hours, Signups, and Students with believable local sample data.
+  Triage decisions only update local UI; manual-hour controls, grade changes,
+  student links, signup removal, and attendance checkboxes are disabled or
+  absent. No demo ID reaches a server action or data backend.
+- Admin first-login onboarding is a five-step Dialog tour, persisted per email
+  in localStorage. It takes an admin through Dashboard, Triage, Opportunities,
+  Hours, and Calendar without adding a dependency.
 
 ## Files changed
 
-- `src/lib/data/public-cache.ts` — cache wrappers, tags, and invalidation helpers
-- `src/app/(site)/page.tsx` — uses cached public opportunities
-- `src/app/(site)/leaderboard/page.tsx` — uses cached public leaderboard
-- `src/app/admin/actions.ts` — invalidates public opportunity/leaderboard tags after relevant staff mutations
-- `src/app/admin/hours/actions.ts` — invalidates leaderboard after manual hour adjustments
-- `src/app/admin/import/actions.ts` — invalidates both public caches after roster import
-- `src/app/admin/signups/actions.ts` — invalidates board/leaderboard after attendance or signup removal
-- `src/components/student/actions.ts` — invalidates public opportunity board after student signup/cancel
-- `src/app/api/gatsby/signup/route.ts` and `src/app/api/gatsby/cancel/route.ts` — invalidates board after Gatsby student signup/cancel
-- `src/app/api/gatsby/manage/_lib/actions.ts` — invalidates public tags after Gatsby opportunity, hours, attendance, profile, and triage writes
+- `src/lib/students.ts`, `src/lib/auth/index.ts`, `src/lib/data/derive.ts` —
+  shared admin classification and admin-free leaderboard derivation
+- `src/app/admin/hours/page.tsx`, `src/lib/sheetexport/export.ts`,
+  `src/lib/types.ts` — exclude administrators from Hours and exported totals
+- `src/components/admin/admin-experience.tsx` — client-only demo data/context,
+  Settings toggle, and persisted walkthrough
+- `src/components/shell/app-shell.tsx`, `src/app/admin/settings/page.tsx` —
+  make the experience available across the admin shell and Settings
+- `src/components/admin/triage-deck.tsx`, `hours-sheet.tsx`, `signups-view.tsx`,
+  and `src/app/admin/students/student-directory.tsx` — render demo data and
+  remove every write path while it is enabled
 
 ## Verification receipts
 
 ```text
-$ npx tsc --noEmit
+$ npx tsc --noEmit && npx eslint src/ && git diff --check
 # exit 0
 ```
 
+Focused reducer proof, with Mr. Pham deliberately given 90 hours:
+
 ```text
-$ npx eslint src/
-# exit 0
+$ ADMIN_EMAILS='phamm@esuhsd.org' node ...buildLeaderboard(...)
+{"studentCount":1,"staffEarnerCount":1,"staffTop":[{"displayName":"Dana A.","hours":5}],"topStudent":{"displayName":"Casey N.","hours":3},"excludedNonStudents":1}
+```
+
+Mr. Pham does not appear in either population or any hours total; the regular
+staff member remains the only staff earner.
+
+Browser proof against `npm run dev -- --webpack` on the mock backend:
+
+```text
+# Demo on, /admin/triage
+Attendance 1
+Staffing 1
+Club reviews 1
+Hours requests 1
+
+# Demo on, /admin/hours
+students (3)  staff (1)
+Maya Patel ... Demo student ... 14.5h
+Liam Chen ... Demo student ... 9h
+Sofia Garcia ... Demo student ... 6.5h
 ```
 
 ```text
-$ npm run dev -- --webpack
-> asb-signup@0.1.0 dev
-> next dev --webpack
+# Demo on, /admin/signups
+Spirit Week poster crew — Sep 1
+3/6 confirmed · 1 waitlisted · ASB room
+Maya Patel ... Demo record
+Liam Chen ... Demo record
+Sofia Garcia ... Demo record
 
-▲ Next.js 16.3.2 (webpack)
-- Local:         http://localhost:3000
-- Network:       http://192.168.4.33:3000
-- Environments: .env.local
-✓ Ready in 305ms
-✓ Running next.config.ts took 15ms
-```
-
-Browser timing/network receipts after the routes compiled:
-
-```text
-$ browse reload / on localhost:3000
-Reloaded http://localhost:3000/
-Network idle
-ttfb         65ms
-load         677ms
-total        677ms
-GET http://localhost:3000/ → 200 (65ms, 11030B)
-GET http://localhost:3000/?_rsc=6vtVf9jdg7RPZ7S_ → 200 (12ms, 4635B)
+# Browser accessibility snapshot
+@e6 [checkbox] [disabled]
+@e7 [checkbox] [disabled]
+@e8 [checkbox] [disabled]
 ```
 
 ```text
-$ browse reload /leaderboard on localhost:3000
-Reloaded http://localhost:3000/leaderboard
-Network idle
-ttfb         100ms
-load         701ms
-total        701ms
-GET http://localhost:3000/leaderboard → 200 (100ms, 12863B)
-```
+# Demo off, same mock backend immediately returns actual data
+Hours
+students (8)  staff (0)
+Casey Nguyen ... 9.5h
+Alex Tran ... 6h
+...
 
-Clean HTTP repeat-load timings:
-
-```text
-$ for path in / / /leaderboard /leaderboard; do /usr/bin/curl -sS -o /dev/null -w "$path status=%{http_code} ttfb=%{time_starttransfer}s total=%{time_total}s\n" "http://localhost:3000$path"; done
-/ status=200 ttfb=0.047456s total=0.047560s
-/ status=200 ttfb=0.023111s total=0.023201s
-/leaderboard status=200 ttfb=0.037864s total=0.037978s
-/leaderboard status=200 ttfb=0.034448s total=0.034637s
-```
-
-Next wrote the expected tagged cache entries:
-
-```text
-$ node -e '...inspect .next/dev/cache/fetch-cache/*...'
-.next/dev/cache/fetch-cache/1a10ad249380a505f27f67a175168970c637c9e636ffa84e5c0f3e25b061a260
-{
-  "kind": "FETCH",
-  "tags": [
-    "public-leaderboard"
-  ],
-  "revalidate": 10,
-  "bodyLen": 854
-}
-.next/dev/cache/fetch-cache/c4601ccd7748eaab20b8966753e309f88d191a977881d6989c1867e796e9914a
-{
-  "kind": "FETCH",
-  "tags": [
-    "public-opportunities"
-  ],
-  "revalidate": 10,
-  "bodyLen": 3087
-}
+# First-login walkthrough
+Getting started · 1/5  Your dashboard
+click Next
+http://localhost:3000/admin/triage
+Getting started · 2/5  Clear decisions first
 ```
 
 ## Notes / boundaries
 
-- I used `unstable_cache`, not `"use cache"`, matching the handoff decision.
-- I used `revalidateTag(tag, { expire: 0 })` because this Next 16 install
-  requires the second argument and documents `{ expire: 0 }` for immediate
-  expiration.
-- Dev-browser console has HMR WebSocket errors from the local webpack dev
-  server/browser daemon path. The app still rendered and returned 200s; I did
-  not treat those dev-HMR errors as a product regression.
-- I did not run Wave 4A/4B.
+- The mock seed has no administrator in `listStudents()` unless that person
+  has activity, so the focused reducer proof supplies Mr. Pham's hours rather
+  than pretending the existing mock screen alone demonstrates the regression.
+- The local browser reported the existing webpack/HMR WebSocket errors. Pages
+  still rendered with HTTP 200; this is the known dev-server/browser-daemon
+  issue documented in the handoff, not a product regression.
+- Demo mode and the walkthrough use `localStorage`; no database schema,
+  Supabase write, or package dependency was added.

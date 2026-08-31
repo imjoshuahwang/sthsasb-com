@@ -24,6 +24,7 @@ import { GradePicker } from "@/components/admin/grade-picker";
 import { HistoricalBadge } from "@/components/historical-badge";
 import { HISTORICAL_HOURS_LABEL } from "@/lib/data/seed/roster";
 import { cn } from "@/lib/utils";
+import { DEMO_HOURS_STUDENTS, useDemoMode } from "@/components/admin/admin-experience";
 
 type StudentRow = {
   email: string;
@@ -60,6 +61,7 @@ function sourceLabel(e: HoursEntry): string {
  * manage. The tabs are the same split the leaderboard uses, by email domain.
  */
 export function HoursSheet({ students }: { students: StudentRow[] }) {
+  const { enabled: demoMode } = useDemoMode();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const router = useRouter();
   const pathname = usePathname();
@@ -87,10 +89,11 @@ export function HoursSheet({ students }: { students: StudentRow[] }) {
     });
   }
 
-  const shown = students.filter((s) => (population === "students" ? s.isStudent : !s.isStudent));
+  const visibleStudents = demoMode ? DEMO_HOURS_STUDENTS : students;
+  const shown = visibleStudents.filter((s) => (population === "students" ? s.isStudent : !s.isStudent));
   const counts = {
-    students: students.filter((s) => s.isStudent).length,
-    staff: students.length - students.filter((s) => s.isStudent).length,
+    students: visibleStudents.filter((s) => s.isStudent).length,
+    staff: visibleStudents.length - visibleStudents.filter((s) => s.isStudent).length,
   };
 
   // Export follows the tab: "hours" of everyone was never a sheet anyone wanted.
@@ -156,6 +159,7 @@ export function HoursSheet({ students }: { students: StudentRow[] }) {
                 student={s}
                 open={expanded.has(s.email)}
                 onToggle={() => toggle(s.email)}
+                demoMode={demoMode}
               />
             ))}
           </TableBody>
@@ -169,10 +173,12 @@ function StudentRows({
   student,
   open,
   onToggle,
+  demoMode,
 }: {
   student: StudentRow;
   open: boolean;
   onToggle: () => void;
+  demoMode: boolean;
 }) {
   const [delta, setDelta] = useState("");
   const [note, setNote] = useState("");
@@ -217,11 +223,15 @@ function StudentRows({
         <TableCell className="text-muted-foreground">{student.email}</TableCell>
         <TableCell onClick={(e) => e.stopPropagation()}>
           {student.isStudent ? (
-            <GradePicker
-              email={student.email}
-              name={student.name}
-              gradeLevel={student.gradeLevel}
-            />
+            demoMode ? (
+              <span className="text-xs text-muted-foreground">Demo student</span>
+            ) : (
+              <GradePicker
+                email={student.email}
+                name={student.name}
+                gradeLevel={student.gradeLevel}
+              />
+            )
           ) : (
             <span className="text-xs text-muted-foreground">Staff</span>
           )}
@@ -263,28 +273,15 @@ function StudentRows({
                 </div>
               )}
 
-              <div
-                className="flex flex-wrap items-center gap-2"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <Input
-                  type="number"
-                  step={0.5}
-                  placeholder="+/- hours"
-                  value={delta}
-                  onChange={(e) => setDelta(e.target.value)}
-                  className="h-8 w-28"
-                />
-                <Input
-                  placeholder="Note (optional)"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  className="h-8 w-56"
-                />
-                <Button size="sm" onClick={submitAdjustment} disabled={pending}>
-                  {pending ? "Saving…" : "Adjust hours"}
-                </Button>
-              </div>
+              {demoMode ? (
+                <p className="text-sm text-muted-foreground">Demo record — adjustments are disabled.</p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  <Input type="number" step={0.5} placeholder="+/- hours" value={delta} onChange={(e) => setDelta(e.target.value)} className="h-8 w-28" />
+                  <Input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="h-8 w-56" />
+                  <Button size="sm" onClick={submitAdjustment} disabled={pending}>{pending ? "Saving…" : "Adjust hours"}</Button>
+                </div>
+              )}
             </div>
           </TableCell>
         </TableRow>

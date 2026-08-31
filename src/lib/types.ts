@@ -203,7 +203,7 @@ export interface Leaderboard {
   topClass: ClassStanding | null;
   /** Students with hours but no grade on file — admin-only surface. */
   ungraded: { displayName: string; hours: number }[];
-  /** Non-student accounts excluded from every ranking above. */
+  /** Non-student, non-admin accounts excluded from student rankings. */
   excludedNonStudents: number;
   /** Students with a grade on file, out of every student on the roster. Class
    *  standings only cover the graded ones, so the UI can say how much of the

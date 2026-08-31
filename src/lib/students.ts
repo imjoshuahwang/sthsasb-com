@@ -7,6 +7,18 @@
 
 import type { GradeLevel } from "./types";
 
+/** Administrators are operators, not part of either ASB population. Keeping
+ * this beside the population predicates lets rankings and operational totals
+ * exclude them without importing the request-bound auth module. */
+export function adminEmails(): string[] {
+  return (process.env.ADMIN_EMAILS ?? "phamm@esuhsd.org,imjoshuahwang@gmail.com")
+    .split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
+}
+
+export function isAdminEmail(email: string): boolean {
+  return adminEmails().includes(email.trim().toLowerCase());
+}
+
 export function studentDomain(): string {
   return process.env.ALLOWED_STUDENT_DOMAIN ?? "students.esuhsd.org";
 }
@@ -17,7 +29,8 @@ export function staffDomain(): string {
 }
 
 export function isStudentEmail(email: string): boolean {
-  return email.trim().toLowerCase().endsWith(`@${studentDomain()}`);
+  const normalized = email.trim().toLowerCase();
+  return !isAdminEmail(normalized) && normalized.endsWith(`@${studentDomain()}`);
 }
 
 /**
@@ -28,7 +41,7 @@ export function isStudentEmail(email: string): boolean {
  */
 export function isStaffEmail(email: string): boolean {
   const e = email.trim().toLowerCase();
-  return !isStudentEmail(e) && e.endsWith(`@${staffDomain()}`);
+  return !isAdminEmail(e) && !isStudentEmail(e) && e.endsWith(`@${staffDomain()}`);
 }
 
 /** "ava" -> "Ava", "JORDAN" -> "Jordan", "o'connor" -> "O'Connor". The district

@@ -6,8 +6,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
 import { RosterImportPanel } from "@/components/admin/roster-import-panel";
+import { DemoModeToggle } from "@/components/admin/admin-experience";
 
-const SETTINGS_TABS = ["appearance", "security", "hotkeys", "roster"] as const;
+const SETTINGS_TABS = ["appearance", "demo", "security", "hotkeys", "roster"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 function isSettingsTab(value: string | undefined): value is SettingsTab {
@@ -44,6 +45,7 @@ export default async function AdminSettingsPage(props: PageProps<"/admin/setting
       <Tabs defaultValue={defaultTab} orientation="vertical" className="items-start gap-6 sm:flex-row">
         <TabsList variant="line" className="w-full shrink-0 sm:w-40">
           <TabsTrigger value="appearance">Appearance</TabsTrigger>
+          <TabsTrigger value="demo">Demo</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
           <TabsTrigger value="hotkeys">Hotkeys</TabsTrigger>
           <TabsTrigger value="roster">Roster</TabsTrigger>
@@ -58,6 +60,18 @@ export default async function AdminSettingsPage(props: PageProps<"/admin/setting
               </CardHeader>
               <CardContent>
                 <ThemeToggle />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="demo">
+            <Card>
+              <CardHeader>
+                <CardTitle>Demo</CardTitle>
+                <CardDescription>Practice the staff workflow with believable sample work.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <DemoModeToggle />
               </CardContent>
             </Card>
           </TabsContent>
