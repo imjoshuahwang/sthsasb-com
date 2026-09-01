@@ -18,6 +18,13 @@ const resolver = `
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 export async function resolve(specifier, context, next) {
+  // "server-only" is a Next build-time alias, not a real installed package
+  // (src/lib/data/seed/roster.ts imports it as a guard against a client
+  // bundle pulling in the roster). Plain \`node --test\` cannot resolve it, so
+  // stub it as an empty module rather than weakening the guard in product code.
+  if (specifier === "server-only" || specifier === "client-only") {
+    return { url: "data:text/javascript,", shortCircuit: true };
+  }
   if (specifier.startsWith(".") && !/\\.[mc]?[jt]sx?$/.test(specifier)) {
     const base = new URL(specifier, context.parentURL).href;
     for (const candidate of [base + ".ts", base + "/index.ts", base + ".tsx"]) {
