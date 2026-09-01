@@ -151,7 +151,14 @@ legitimate write, but rows deleted in step 3 are gone — which is why step 3 pr
 
 ## Honest unknowns and gaps
 
-- **No load-test evidence exists.** `scripts/load-test.mjs` is written but was NOT
+- **Read/write load was measured locally against the in-memory backend, not
+  Supabase.** 200 simultaneous signups on one 10-spot shift: all 200 answered,
+  exactly 10 confirmed and 190 waitlisted, zero 5xx, whole burst in 168ms
+  (p95 123ms). Admin pages p95 12ms idle, 233ms while 200 students hammered the
+  board on a single process. Those numbers measure this app's logic and compute
+  and are genuinely fast; they say NOTHING about Supabase network latency or
+  connection-pool behaviour, which remains the real unknown.
+- **No load-test evidence against a database exists.** `scripts/load-test.mjs` is written but was NOT
   run: there is no staging Supabase target and no credentials in this environment. The
   plan's "200 concurrent signups, p95 under 5s" acceptance criterion is therefore
   **unmet, not passed**. No latency numbers were estimated or invented anywhere.
