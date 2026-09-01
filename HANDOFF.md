@@ -68,43 +68,35 @@ matching dates and credit.
 
 ## DEPLOYMENT — read this before touching production
 
-### Two migrations are unapplied: `0013` and `0014`.
+### Three migrations are unapplied: `0013`, `0014`, `0015`.
 
 This project applies migrations **by hand in the Supabase SQL editor**. It does not
 use `supabase db push` (`docs/data-backend.md`).
 
-### Order: MIGRATE FIRST, then deploy immediately. Not the other way round.
+### Order no longer matters for 0013 and 0014. Only 0015 is order-sensitive.
 
-**The trap, which was nearly invisible:** `0013` makes `opportunities.event_id` NOT
-NULL with no default. The code currently in production inserts thirteen named columns
-when creating an opportunity and `event_id` is not one of them. So once `0013` is
-applied, the old code can still **read** everything but **cannot create a shift** —
-from the admin UI or from Gatsby. And the instinctive recovery, reverting the deploy,
-does not fix it.
+The original 0013 promoted `opportunities.event_id` to NOT NULL, and that one line
+made the deploy order load-bearing: the code running in production inserts a fixed
+list of named columns and `event_id` is not among them, so the constraint left the
+old code able to read but unable to create a shift — and reverting the deploy did
+not help, because the constraint lives in the database, not the code.
 
-**The escape hatch — put this in the deploy ticket:**
-
-```sql
-alter table public.opportunities alter column event_id drop not null;
-```
-
-Deploy-before-migrate is much worse: the new code references the new tables in ~45
-places and the entire admin surface fails on its first query. Migrate-first trades a
-broad read outage for a narrow write outage.
+**That has been fixed by splitting the constraint out.** `0013` now leaves the column
+nullable, so it is safe to apply at any time against either version of the code, with
+no write outage and nothing to undo. `0015` adds the constraint afterwards. This is
+the ordinary expand/contract shape: widen the schema, ship the code, then tighten.
 
 ### Runbook
 
 1. **Take a backup.** Supabase → Database → Backups, or `pg_dump` of
    `opportunities`, `opportunity_events`, `opportunity_series`, `hours_entries`,
-   `signups`. Step 4 deletes rows irreversibly.
-2. **Tell Mr. Pham not to post a new shift for the next few minutes.** That is the
-   only user-visible effect of the whole procedure.
-3. **Apply `0013_opportunity_events_and_series.sql`.** Paste it whole; it is
-   idempotent and aborts rather than half-converting the table.
+   `signups`. Step 3 deletes rows irreversibly.
+2. **Apply `0013_opportunity_events_and_series.sql`.** Paste it whole; it is
+   idempotent. No write freeze is needed and no rush to deploy afterwards.
    Verify: `select count(*) from public.opportunities where event_id is null;` → **0**.
    And `select count(*) from public.opportunity_events;` → should equal the
    pre-migration opportunity count.
-4. **Preview 0014's deletion before running it:**
+3. **Preview 0014's deletion before running it:**
    ```sql
    select count(*) from (
      select row_number() over (partition by signup_id order by created_at asc, id asc) rn
@@ -114,25 +106,38 @@ broad read outage for a narrow write outage.
    **0** → 0014 is a pure index add, proceed. **More than 0** → stop and look at those
    rows first. They are real double-awards that changed students' hour totals, and
    somebody should know which students before the evidence is deleted.
-5. **Apply `0014_attendance_award_uniqueness.sql`.**
+4. **Apply `0014_attendance_award_uniqueness.sql`.**
    Verify: `select indexname from pg_indexes where indexname =
    'hours_entries_signup_id_unique_idx';` → one row.
-6. **Optionally apply `0011_query_storm_indexes.sql`** if it never ran — check
+5. **Optionally apply `0011_query_storm_indexes.sql`** if it never ran — check
    `select indexname from pg_indexes where indexname = 'signups_opportunity_id_state_idx';`
-   Pure index, no correctness risk.
-7. **Deploy immediately.** The gap between step 3 and here is the write-outage window.
-   Minutes, not hours. **Do not start step 3 unless you are ready to deploy.**
-8. **Verify after deploy, in this order:** admin opportunities grid loads (proves the
-   new tables read); create a throwaway one-off shift (proves the write path the
-   migration window broke); confirm attendance on a test signup **twice** — the second
-   must be a graceful "already awarded", not a crash; delete the throwaway.
+   Pure index, no correctness risk, and it accelerates the bulk reads this release leans on.
+6. **Deploy the new code.** No deadline pressure — steps 2-5 left production fully
+   working on the old code.
+7. **Verify after deploy, in this order:** admin opportunities grid loads (proves the
+   new tables read); create a throwaway one-off shift (proves the write path); confirm
+   attendance on a test signup **twice** — the second must be a graceful "already
+   awarded", not a crash; delete the throwaway.
    `GET /api/gatsby/opportunities` with a valid bearer returns 200.
+8. **Only once the deploy is confirmed good, apply
+   `0015_opportunity_event_id_not_null.sql`.** This is the one order-sensitive step.
+   It adopts any rows the old code created in the meantime, then adds the constraint.
+   If you are not confident the old code is fully gone, **wait** — nothing depends on
+   this constraint. It is a guarantee against future orphans, not something this
+   release needs.
 
 ### Rollback
 
-Reverting the deploy alone is **not** sufficient — you must also run the `drop not
-null` above. The new tables and backfilled rows can stay; they cost nothing and make
-re-deploying a no-op.
+Before 0015, rollback is just reverting the deploy — the schema is additive and the
+old code ignores it entirely. Nothing else to do.
+
+After 0015, reverting the deploy also needs:
+
+```sql
+alter table public.opportunities alter column event_id drop not null;
+```
+
+Keep the columns and backfilled events; they cost nothing and make a re-deploy a no-op.
 
 **Never drop `opportunity_events` or `opportunity_series`.** Any event created after
 the deploy has real shifts pointing at it via `on delete cascade`, and signups cascade
@@ -140,7 +145,7 @@ from shifts — dropping the parent table would delete students' signups. It is 
 genuinely destructive action available here and there is no reason to take it.
 
 `0014` needs no rollback worth taking. The index can be dropped if it ever blocks a
-legitimate write, but rows deleted in step 4 are gone — which is why step 4 previews.
+legitimate write, but rows deleted in step 3 are gone — which is why step 3 previews.
 
 ---
 

@@ -195,7 +195,35 @@ update public.opportunities o
    set event_id = o.id
  where o.event_id is null;
 
--- 5. Prove the backfill, then lock the column down --------------------------
+-- 5. Prove the backfill. Do NOT constrain the column here -------------------
+--
+-- This file deliberately leaves `event_id` NULLABLE, and that is the whole
+-- point of splitting the constraint out into 0015.
+--
+-- An earlier version of this migration promoted `event_id` to `not null` right
+-- here. That single line made the deploy order load-bearing in a way that was
+-- very easy to get wrong: the code running in production before this release
+-- inserts a fixed list of named columns into `opportunities`, and `event_id`
+-- is not one of them. So the moment the constraint existed, the OLD code could
+-- still read everything but could no longer CREATE a shift — and the obvious
+-- recovery, rolling the deploy back, did not help, because the constraint
+-- lives in the database rather than in the code you just reverted.
+--
+-- Leaving the column nullable makes this file safe to apply at ANY time, with
+-- either version of the code running, in either order, with no write outage
+-- and nothing to undo. That is worth far more than having the constraint a few
+-- minutes earlier. The new code does not depend on the constraint: it always
+-- supplies `event_id`, and its row mapper already falls back to the row's own
+-- id for anything it somehow finds unparented.
+--
+-- The constraint still gets added — by `0015_opportunity_event_id_not_null.sql`,
+-- AFTER the new code is deployed and no writer that omits `event_id` is left
+-- running. This is the ordinary expand/contract shape: widen the schema, ship
+-- the code, then tighten.
+--
+-- The check below therefore REPORTS rather than enforces. It raises only if the
+-- backfill above genuinely failed to parent a row, which would be a real defect
+-- in this migration worth stopping for.
 
 do $$
 declare
@@ -205,19 +233,11 @@ begin
 
   if unparented > 0 then
     raise exception
-      'Refusing to set opportunities.event_id NOT NULL: % row(s) still have no parent event. The backfill above should have covered every row; investigate before re-running.',
+      'Backfill failed: % opportunity row(s) still have no parent event. Every row should have been parented by the two statements above; investigate before continuing.',
       unparented;
   end if;
 
-  if exists (
-    select 1 from information_schema.columns
-     where table_schema = 'public'
-       and table_name = 'opportunities'
-       and column_name = 'event_id'
-       and is_nullable = 'YES'
-  ) then
-    alter table public.opportunities alter column event_id set not null;
-  end if;
+  raise notice 'Backfill verified: every opportunity has a parent event. event_id is intentionally left nullable — apply 0015 after deploying the new code to add the NOT NULL constraint.';
 end
 $$;
 

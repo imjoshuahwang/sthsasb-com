@@ -78,10 +78,15 @@ interface OpportunityRow {
   starts_at: string; ends_at: string; capacity: number; hours_value: string | number;
   color: string; image_url: string | null; status: OpportunityStatus;
   publish_at: string | null; created_by: string; created_at: string;
-  // Added by 0013. event_id is `not null` in the database, but a row read back
-  // by a deploy that raced the migration would have it null, so the mapper
-  // below falls back to the row's own id — which is exactly what 0013's
-  // backfill assigns (the parent event reuses the opportunity's uuid).
+  // Added by 0013, which deliberately leaves event_id NULLABLE so that
+  // migration can be applied in any order relative to this deploy. The NOT NULL
+  // constraint arrives separately in 0015, run after the code is live.
+  //
+  // So null is genuinely reachable here: between 0013 and the deploy, the older
+  // code can insert rows without an event_id. The mapper falls back to the row's
+  // own id, which is exactly what the backfill assigns anyway (a wrapper event
+  // reuses the opportunity's uuid), so such a row still resolves to a real
+  // parent event once 0015's adoption pass has run.
   event_id: string | null; series_id: string | null; bonus_hours: string | number | null;
 }
 
