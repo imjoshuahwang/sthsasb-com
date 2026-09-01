@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { Container } from "@/components/shell/container";
+import { GatsbyWordmark } from "@/components/shell/brand";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { getSession } from "@/lib/auth";
 import { safeNextPath, resolveRedirect } from "@/lib/auth/redirect";
@@ -22,11 +24,19 @@ export default async function LoginPage(props: PageProps<"/login">) {
     <Container className="flex flex-1 items-center justify-center py-16">
       <Card className="w-full max-w-sm">
         <CardHeader className="items-center gap-1 text-center">
-          {/* login/layout.tsx (sibling-owned) already renders the full
-              GatsbyWordmark image above this card, so repeating the image
-              here would double the logo on one screen — plain text in the
-              existing type style reads as a title, not a second lockup. */}
-          <span className="text-lg font-semibold tracking-tight text-foreground">Gatsby</span>
+          {/* The one and only mark on this screen. login/layout.tsx used to
+              render a small copy in a bordered header above the card and this
+              slot held a plain-text "Gatsby" echo of it; the header is gone,
+              so the wordmark can be the title instead of competing with one.
+              `dark:invert` lives inside GatsbyWordmark and is load-bearing —
+              the asset is black-on-transparent PNG with no vector source, so
+              inverting is the only way it survives dark mode. Read the header
+              comment in src/components/shell/brand.tsx before changing it.
+              Sized here, at the call site, so the shared component keeps
+              behaving for the admin sidebar and student shell. */}
+          <Link href="/" aria-label="Gatsby — Santa Teresa ASB" className="mx-auto block">
+            <GatsbyWordmark priority className="h-14 w-auto sm:h-16" />
+          </Link>
         </CardHeader>
         <CardContent>
           {/* Empty string, not "/" — an explicit "/" would override

@@ -1,12 +1,14 @@
-import Link from "next/link";
-import { GatsbyWordmark } from "@/components/shell/brand";
-
 /**
  * Minimal pre-auth chrome for /login — deliberately NOT the full student
  * sidebar shell (see src/components/shell/app-shell.tsx StudentShell): no
  * nav list, no profile footer, since there's no session yet to build either
- * from. Just a wordmark header, matching what the old site-wide NavBar
- * showed here before the student sidebar replaced it everywhere else.
+ * from.
+ *
+ * There is no wordmark here any more. It used to render a small
+ * `h-8` GatsbyWordmark in a bordered header, which meant the screen showed
+ * the logo AND a plain-text "Gatsby" title on the card below it — two marks
+ * for one product. The mark now lives once, large and centred, at the top of
+ * the auth card itself (login/page.tsx), so this layout is only the frame.
  *
  * This lives at the top-level src/app/login/ (not inside the (site) route
  * group) specifically so it does NOT inherit (site)/layout.tsx's sidebar —
@@ -19,11 +21,6 @@ import { GatsbyWordmark } from "@/components/shell/brand";
 export default function LoginLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="flex justify-center border-b border-border py-4">
-        <Link href="/" aria-label="Gatsby — Santa Teresa ASB">
-          <GatsbyWordmark className="h-8 w-auto" />
-        </Link>
-      </header>
       <main className="flex flex-1 flex-col">{children}</main>
     </div>
   );
