@@ -1,175 +1,188 @@
-# Handoff — sthsasb.com Monday production-readiness push
+# Handoff — Gatsby Opportunities: parent events, recurring shifts, bonus hours
 
-Context window hit the 300K guard mid-Wave-3. Everything below is committed
-to `gatsby-cleanup-auth-fixes` — nothing uncommitted, nothing at risk. Start
-the next session by reading this file, then continue with Wave 3B.
+Branch `signup-ui-and-gatsby-fixes`. Supersedes the previous handoff (that work is
+merged and its content is no longer current).
 
-Full plan this work follows: `.context/attachments/XnAaMT/plan.md` (if still
-present in this worktree's `.context/`) — six waves, four already fully or
-partially done. This file only covers what changed and what's left; the
-plan has the original evidence/reasoning for every fix.
+**Status: complete and verified locally. NOT pushed, NOT merged, NOT migrated, NOT
+deployed.** Those four steps need a human decision and are described below.
 
-## Environment setup (already done, still valid)
+Full working notes, per wave, in `.context/aespa/` (gitignored). The gate notes
+(`wave2-gate-notes.md`, `wave3-gate-notes.md`, `wave4-gate-notes.md`,
+`wave5-gate-notes.md`) are the useful ones — they record what was verified and how.
 
-- `npm install` run, `.env.local` created with `DATA_BACKEND=mock`, a
-  generated `AUTH_SECRET`, and `ADMIN_EMAILS=imjoshuahwang@gmail.com,phamm@esuhsd.org`.
-- Dev server workaround: Turbopack's dev font loader is broken in this
-  environment (`Can't resolve '@vercel/turbopack-next/internal/font/google/font'`,
-  unrelated to our code — a Next 16 canary/Turbopack bug). Run dev with
-  `npm run dev -- --webpack`, not the default. Production builds don't hit
-  this path, but double-check at the Wave 6 production-build step anyway.
-- Admin login: `imjoshuahwang@gmail.com` / `asb-dev`. Plain staff login:
-  `advisor@esuhsd.org` / `asb-dev`. No student accounts are seeded — register
-  one via `/login` → "Create account" tab if you need to test as a student
-  (8-digit student ID required, e.g. `88888888`).
-- Browser testing: use the `browse` binary directly —
-  `/Users/joshuahwang/.claude/skills/gstack/browse/dist/browse` — not the
-  `/browse` Skill wrapper (that loads a large doc into context every call).
-  Refs (`@e1` etc.) go stale fast on this dev server (HMR-related); prefer
-  CSS selectors (`#some-id`, `button:has-text('X')`) over `@refs` between
-  separate command invocations.
+---
 
-## Done and committed
+## What shipped
 
-1. **`987c7f5` Wave 1** — the four launch-blocking bugs: opportunity-creation
-   datetime bug (split into date+time inputs, per-field errors), the
-   `phamma`→`phamm` admin-email typo (4 spots) + staff-gating widened per
-   the two-tier role decision, Teachers-tab leak on the student leaderboard
-   (plus a URL-bypass the fix agent caught: `?side=teachers`), and the STHS
-   Drive/Integrations removal from all five surfaces.
-2. **`9ffd641` Wave 2** — killed three N+1 query patterns in
-   `src/lib/data/supabase.ts` (student home ~26→2 queries, admin dashboard
-   triage ~38→10, `/admin/hours` ~166→4) via bulk queries grouped in
-   memory. New `DataAPI.getHoursForEmails()` bulk method, mirrored in
-   `mock.ts` and `supabase.ts`. Wrote (did NOT run)
-   `supabase/migrations/0011_query_storm_indexes.sql` — a composite
-   `(opportunity_id, state, created_at)` index on `signups`, reasoned
-   through carefully (every query against that table filters both columns
-   together; `hours_entries` needed no new index, its existing
-   `student_email`-leading index already covers the new bulk query).
-   **Josh needs to run this migration** via the Supabase dashboard SQL
-   editor before Monday (see `docs/data-backend.md` for the project's
-   documented convention — this project doesn't use `supabase db push`).
-3. **`130d71b` Wave 3, part 1** (3A + 3C of the plan's 3-agent wave):
-   - Session cookie bumped to v2 with a `profileComplete` flag, computed at
-     mint time and **re-minted** the moment `/welcome` completes a
-     student's profile (that re-mint is load-bearing — without it a
-     student finishing the wizard would loop back to `/welcome` forever
-     for the rest of their 30-day session; this is a real trap I found by
-     reading `src/proxy.ts`'s own comment block, which explains exactly
-     why the DB check existed — the plan's suggested fix as literally
-     stated would have reintroduced that bug). `proxy.ts` and the student
-     home page now trust the cookie; old v1 cookies fall back to the
-     previous DB check gracefully.
-     - Files: `src/lib/auth/session.ts`, `src/lib/types.ts`,
-       `src/lib/auth/index.ts`, `src/app/login/actions.ts`,
-       `src/app/(site)/welcome/actions.ts`, `src/proxy.ts`,
-       `src/app/(site)/page.tsx`.
-   - `motion/react` split out of the always-loaded sidebar shells into
-     `src/components/shell/sidebar-motion.tsx`, loaded via `next/dynamic`
-     — confirmed via network trace it now code-splits into its own chunk.
-     Desktop rail animation deliberately kept non-deferred (SSR'd) since
-     it's always-visible content, not a decorative overlay — deferring it
-     would blank the sidebar on first paint, a real regression.
+An **event** now owns **dated shifts**, and students sign up for one shift at a time.
+Previously those were the same database row, which is why recurring events could not
+exist: repeating one meant duplicating the whole plan, and "edit the event" and "edit
+Tuesday" were the same write.
 
-All three commits: full-repo `tsc --noEmit` and `eslint` clean, verified
-live in the browser against the running mock-backend dev server.
+- **Organizer planner** — three steps (Details → Shifts & dates → Review & publish),
+  lazily loaded. Manual dates, daily, weekly, monthly (by date or by weekday).
+  Required end date, capped at one school year. Preview shows every generated shift
+  and its count before anything is written.
+- **Recurrence engine** — `src/lib/opportunities/schedule.ts`. Pure, no I/O.
+  America/Los_Angeles wall clock: a 3pm shift stays 3pm across both DST changes.
+- **Copy an event** to a new first date; structure and relative spacing survive,
+  rosters and earned hours never do.
+- **Series edits** at three scopes: this occurrence / this and future / all.
+- **Bonus hours** — additive on top of base credit, gold star plus a text label.
+- **Dashboard, login, triage polish** — compact 2-up panels with full-width Recent
+  changes, full names on admin surfaces, one enlarged login wordmark, dismissible
+  Gestures card that stays dismissed.
+- **Gatsby API** extended additively; every existing call behaves identically.
 
-## Not started — do these next, in this order
+## Environment
 
-### Wave 3B — cache the public opportunity board + leaderboard
-**Deliberately deferred** because it shares `src/app/(site)/page.tsx` with
-3A (now landed, so this is unblocked) — run it solo, not parallel with
-anything else touching that file.
+- `npm ci`, then `.env.local` with at minimum `DATA_BACKEND=mock`, an `AUTH_SECRET`,
+  and `ADMIN_EMAILS`. `.env.example` is the template — note it still carries the old
+  `phamma@esuhsd.org` typo; use `phamm@esuhsd.org`.
+- Dev server: **`npm run dev -- --webpack`**. Turbopack's font loader is broken in
+  this environment. Production builds are unaffected.
+- `npx tsc --noEmit` reports 10 phantom `PageProps`/`LayoutProps` errors on a tree
+  with no `.next/types`. **Run `npm run build` once first.** Those are not real.
+- Tests: **`node --test "tests/*.test.mjs"`** — quoted. `node --test tests/` does not
+  work on this Node version.
 
-- Target: `db.listOpportunities()` (used by the student board) and
-  `db.leaderboard()` — cache with a short lifetime, invalidated instantly
-  on any staff create/edit/delete.
-- **Use `unstable_cache` from `next/cache`, NOT the new `"use cache"`
-  directive.** I checked: `"use cache"` requires setting
-  `cacheComponents: true` in `next.config.ts`, which is an app-wide
-  rendering-model flag change (Next 16's Cache Components) — too broad and
-  risky to flip two days before launch for what should be a narrow,
-  surgical cache on two reads. `unstable_cache` is the older stable
-  primitive, works today without that flag, supports `tags` +
-  `revalidate` (seconds) + `revalidateTag`.
-- Invalidation points already exist and are the right hooks: this codebase
-  already calls `revalidatePath(...)` at every staff mutation site (grep
-  `revalidatePath` across `src/app/admin/*/actions.ts` and
-  `src/components/student/actions.ts` — e.g. `src/app/admin/actions.ts:196`
-  calls `revalidatePath("/leaderboard")` already). Add a matching
-  `revalidateTag(...)` call alongside each existing `revalidatePath` call
-  for the tag(s) you choose, rather than inventing new invalidation
-  call-sites from scratch.
-- Verification: before/after page-load timing + a browser network trace
-  showing repeat loads hit the cache (per the original plan's Wave 3 done
-  condition).
+## Local verification (all green at handoff)
 
-### Wave 4A — exclude admins from every count
-- **Confirmed real bug** by reading `src/lib/data/derive.ts:62-70`
-  (`buildLeaderboard`): it buckets staff via `isStaffEmail()` (pure domain
-  check from `src/lib/students.ts`), which does NOT know about
-  `isAdminEmail()` (in `src/lib/auth/index.ts`, checks `ADMIN_EMAILS`).
-  Mr. Pham's `phamm@esuhsd.org` matches the staff domain, so he lands in
-  `staffRank`/staff totals even though `deriveRole()` elsewhere correctly
-  calls him "admin". Josh's decision: admins (Mr. Pham + anyone in
-  `ADMIN_EMAILS`) excluded from counts entirely; regular staff still count.
-- Fix: `buildLeaderboard` (and grep for any other count/total/ranked-list
-  site — the brief for this should say "students, staff, and hours alike"
-  per the plan) needs to filter out `isAdminEmail(email)` before bucketing,
-  not just split by domain.
-- **Watch for a circular-import risk**: `isAdminEmail`/`adminEmails` live
-  in `src/lib/auth/index.ts`, which imports `next/headers` (`cookies()`).
-  `derive.ts` is a pure data-processing module used by both `mock.ts` and
-  `supabase.ts` — importing from `auth/index.ts` pulls that dependency in
-  even though `isAdminEmail` itself doesn't need it. Consider moving
-  `isAdminEmail`/`adminEmails` into `src/lib/students.ts` (the "who counts
-  as what" file, no next/headers dependency) and re-exporting from
-  `auth/index.ts` for backward compat, rather than importing across that
-  boundary directly.
-- Smaller and more mechanical than 4B — do this one first, solo.
+```
+node --test "tests/*.test.mjs"   44 tests, 43 pass, 0 fail, 1 todo
+npx tsc --noEmit                 clean
+npx eslint src/ scripts/ tests/  clean
+npm run build                    exit 0
+git diff --check                 clean
+```
 
-### Wave 4B — demo mode + first-login walkthrough
-- Do this **after** 4A lands, solo (both may plausibly touch
-  `src/app/admin/page.tsx` — 4A for count correctness, 4B for walkthrough
-  anchors — sequencing avoids a conflict).
-- Demo mode: a Settings toggle, fake triage cards/hours/signups/students,
-  **in-memory only, never written to Supabase**. Recommended architecture
-  (not yet built, just reasoned through): since triage deck / hours sheet /
-  students list are already client components with real interactivity, add
-  a client-side `DemoModeContext` + toggle (persisted in `localStorage` or
-  a cookie) that each relevant client component reads — when on, render
-  synthesized fake props instead of the real ones passed down from the
-  server, entirely client-side. This structurally guarantees "never
-  touches the database" (it never calls a server action at all when demo
-  data is showing) rather than relying on a convention. Toggling off just
-  re-renders with the real server-fetched props already in hand.
-- First-login walkthrough for Mr. Pham: a simple sequential tour
-  (dashboard → triage deck → opportunities → hours → calendar), gated on a
-  persisted "has seen it" flag keyed by email. **No new npm dependency** —
-  no tour library is in `package.json` (checked: base-ui, lucide, motion,
-  no shepherd/driver.js/etc.) and installing one two days before launch is
-  out of proportion to the ask. Build it with the existing `Dialog`
-  primitive from `src/components/ui/`.
-- Done when (per the plan): dashboard totals no longer count Mr. Pham,
-  demo mode fills the triage deck with fake work on toggle-on and leaves
-  real data untouched on toggle-off.
+The one `todo` is a documented low-severity defect, not a flake: a shift scheduled
+inside the one hour that does not exist on spring-forward night resolves backward
+instead of forward (`src/lib/opportunities/schedule.ts:105`).
 
-### Waves 5 and 6 — untouched
-Red team + load test + full QA sweep (Wave 5), then integration/lint/build
-+ handback summary (Wave 6). Full detail in the original plan.
+The planner was additionally driven end to end in a browser: a weekly Tue→Tue
+schedule previewed "This creates 5 shifts" and saved exactly those five shifts with
+matching dates and credit.
 
-## Process notes for whoever continues this
+---
 
-- Each wave: launch scoped Agent-tool subagents on non-overlapping files
-  (see the prompts used for Waves 1-3 in this session's transcript for the
-  level of detail that worked well — exact file:line grounding from
-  reading the actual code first, not just the plan's summary, caught two
-  real bugs the plan's phrasing would have introduced: the leaderboard
-  URL-bypass and the session-cookie infinite-loop trap).
-- After each wave: full-repo `npx tsc --noEmit` + `npx eslint src/`, review
-  `git diff --stat` for unexpected file touches, live-browser-verify the
-  plan's stated "done when" condition, then commit before starting the
-  next wave.
-- `git status` right now: clean, on `gatsby-cleanup-auth-fixes`, 3 commits
-  ahead of what existed at session start (Waves 1, 2, 3-part-1).
+## DEPLOYMENT — read this before touching production
+
+### Two migrations are unapplied: `0013` and `0014`.
+
+This project applies migrations **by hand in the Supabase SQL editor**. It does not
+use `supabase db push` (`docs/data-backend.md`).
+
+### Order: MIGRATE FIRST, then deploy immediately. Not the other way round.
+
+**The trap, which was nearly invisible:** `0013` makes `opportunities.event_id` NOT
+NULL with no default. The code currently in production inserts thirteen named columns
+when creating an opportunity and `event_id` is not one of them. So once `0013` is
+applied, the old code can still **read** everything but **cannot create a shift** —
+from the admin UI or from Gatsby. And the instinctive recovery, reverting the deploy,
+does not fix it.
+
+**The escape hatch — put this in the deploy ticket:**
+
+```sql
+alter table public.opportunities alter column event_id drop not null;
+```
+
+Deploy-before-migrate is much worse: the new code references the new tables in ~45
+places and the entire admin surface fails on its first query. Migrate-first trades a
+broad read outage for a narrow write outage.
+
+### Runbook
+
+1. **Take a backup.** Supabase → Database → Backups, or `pg_dump` of
+   `opportunities`, `opportunity_events`, `opportunity_series`, `hours_entries`,
+   `signups`. Step 4 deletes rows irreversibly.
+2. **Tell Mr. Pham not to post a new shift for the next few minutes.** That is the
+   only user-visible effect of the whole procedure.
+3. **Apply `0013_opportunity_events_and_series.sql`.** Paste it whole; it is
+   idempotent and aborts rather than half-converting the table.
+   Verify: `select count(*) from public.opportunities where event_id is null;` → **0**.
+   And `select count(*) from public.opportunity_events;` → should equal the
+   pre-migration opportunity count.
+4. **Preview 0014's deletion before running it:**
+   ```sql
+   select count(*) from (
+     select row_number() over (partition by signup_id order by created_at asc, id asc) rn
+     from public.hours_entries where signup_id is not null
+   ) t where rn > 1;
+   ```
+   **0** → 0014 is a pure index add, proceed. **More than 0** → stop and look at those
+   rows first. They are real double-awards that changed students' hour totals, and
+   somebody should know which students before the evidence is deleted.
+5. **Apply `0014_attendance_award_uniqueness.sql`.**
+   Verify: `select indexname from pg_indexes where indexname =
+   'hours_entries_signup_id_unique_idx';` → one row.
+6. **Optionally apply `0011_query_storm_indexes.sql`** if it never ran — check
+   `select indexname from pg_indexes where indexname = 'signups_opportunity_id_state_idx';`
+   Pure index, no correctness risk.
+7. **Deploy immediately.** The gap between step 3 and here is the write-outage window.
+   Minutes, not hours. **Do not start step 3 unless you are ready to deploy.**
+8. **Verify after deploy, in this order:** admin opportunities grid loads (proves the
+   new tables read); create a throwaway one-off shift (proves the write path the
+   migration window broke); confirm attendance on a test signup **twice** — the second
+   must be a graceful "already awarded", not a crash; delete the throwaway.
+   `GET /api/gatsby/opportunities` with a valid bearer returns 200.
+
+### Rollback
+
+Reverting the deploy alone is **not** sufficient — you must also run the `drop not
+null` above. The new tables and backfilled rows can stay; they cost nothing and make
+re-deploying a no-op.
+
+**Never drop `opportunity_events` or `opportunity_series`.** Any event created after
+the deploy has real shifts pointing at it via `on delete cascade`, and signups cascade
+from shifts — dropping the parent table would delete students' signups. It is the one
+genuinely destructive action available here and there is no reason to take it.
+
+`0014` needs no rollback worth taking. The index can be dropped if it ever blocks a
+legitimate write, but rows deleted in step 4 are gone — which is why step 4 previews.
+
+---
+
+## Honest unknowns and gaps
+
+- **No load-test evidence exists.** `scripts/load-test.mjs` is written but was NOT
+  run: there is no staging Supabase target and no credentials in this environment. The
+  plan's "200 concurrent signups, p95 under 5s" acceptance criterion is therefore
+  **unmet, not passed**. No latency numbers were estimated or invented anywhere.
+  The harness refuses production by default: `sthsasb.com` is hardcoded as production
+  and is rejected *even with a matching confirmation token*; any unrecognised host is
+  treated as production. Adding a staging host requires a reviewed code change.
+- **Nothing was ever run against a real database.** All backend verification is static
+  reasoning plus the mock backend. The Supabase implementation is unexecuted code.
+- **`createEventPlan` on Supabase is not transactional.** Supabase's client has no
+  multi-statement transaction, so it writes in order and deletes the event on failure.
+  The window is one or two round trips; the worst case is one shiftless, un-signupable
+  event row. A `create_event_plan` plpgsql function would close it properly.
+- **Two known mock/Supabase divergences remain** (P2): a schedule passed at
+  "occurrence" scope is ignored by Supabase and throws in the mock; and a "this and
+  future" edit made on the *first* occurrence deletes and recreates the series on
+  Supabase but does not split it in the mock. Neither is reachable from the current UI.
+
+## Known P2s, deliberately not fixed
+
+Not defects introduced here unless noted; recorded so they are not rediscovered.
+
+- `/admin/audit` shows raw emails in its **Actor** column. The dashboard's Recent
+  changes panel renders only **Detail**, which already contains full names — so the
+  dashboard is correct and the requested fix was satisfied literally, but the surface
+  that actually shows emails was outside this release's scope. The
+  `humanizeAuditDetail` helper on the dashboard is consequently inert.
+- Event colour is stored on both the event and its shifts with no cascading write.
+  Must be fixed in **both** backends together or not at all.
+- `updateOpportunityAction` cannot move a one-off shift's date or time — affects every
+  backfilled legacy event.
+- My Hours derives the base/bonus split by **parsing a hand-written note string**. A
+  `bonusHours` column on the hours entry would make it solid.
+- Planner dialog lacks `aria-modal` / background `inert`; a screen-reader user can
+  browse the page behind it. Keyboard focus trapping itself is correct.
+- Escape closes the planner but drops focus to the top of the page instead of
+  returning it to the "New event" button.
+- The OpenAPI spec is hand-mirrored from the action registry with nothing enforcing
+  that they stay in sync.
+- `.env.example` still has the `phamma@esuhsd.org` typo.

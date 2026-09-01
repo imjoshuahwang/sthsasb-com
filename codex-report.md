@@ -1,144 +1,155 @@
-# Google integration removal report
+# Work-order ambiguity report
 
 ## Outcome
 
-Removed Google-hosted integrations from the application. No user role can now
-open the old Drive shortcut, attach a Drive URL to paperwork, trigger the
-Google Sheet export, or build/share a Google Slides deck from the admin app.
-
-## Changes
-
-- Removed the admin dashboard Slides button and its server action.
-- Removed `/api/export` and the Google service-account, Sheets-export, and
-  Slides client code.
-- Removed daily Slides and Sheet-export setup documentation and environment
-  variables.
-- Removed `driveUrl` from the paperwork type, Gatsby management schema, data
-  adapters, and generated OpenAPI contract.
-- Added `supabase/migrations/0012_remove_paperwork_drive_url.sql` to drop the
-  legacy `paperwork_items.drive_url` column in existing databases.
-- Updated Gatsby context and integration documentation so it no longer directs
-  anyone to external Drive files.
-
-Archival ASB research and historical planning files still mention the real
-organization's former Google systems; they are not application integrations and
-were left unchanged.
-
-## Verification receipts
-
-```text
-$ npm install --ignore-scripts
-added 622 packages, and audited 623 packages in 5s
-found 0 vulnerabilities
-
-$ npx eslint src/app/admin/import/page.tsx src/app/admin/page.tsx \
-    src/app/api/gatsby/manage/_lib/actions.ts \
-    src/app/api/gatsby/openapi.json/route.ts src/lib/data/index.ts \
-    src/lib/data/supabase.ts src/lib/gatsby/school-context.ts src/lib/types.ts
-# exit 0; no output
-
-$ npx tsc --noEmit
-# exit 0; no output
-
-$ npm run build
-# exit 0; Next.js 16.3.2 compiled, typechecked, and generated 45 pages
-# route table contains no /api/export route or admin slide action
-
-$ git diff --check
-# exit 0
-
-$ find src README.md .env.example docs/gatsby-integration.md -type f -print0 \
-    | xargs -0 grep -nHiE \
-      'google[ _-]?drive|STHS_GOOGLE_DRIVE|driveUrl|drive_url|SLIDES_|SHEET_ID|GOOGLE_SERVICE_ACCOUNT|EXPORT_CRON_SECRET|SlidesButton|runFullExport|buildTodaysDeck|Integrations'
-# exit 1; no matches
-```
-
-The repository has no `VERSION` or `CHANGELOG.md`; the existing `package.json`
-version is `0.1.0`. No application test runner is configured in this checkout.
-
-The repository-wide `npm run lint` remains blocked by 880 pre-existing errors
-in the tracked `.claude/skills/gstack` tree. Focused lint over all changed
-application files passed.
-
-The removal is committed on the `remove-google-drive` branch. No deployment
-was performed.
-
----
-
-# Sign-in routing fix report — 2026-08-31
-
-## Outcome
-
-Fixed the route decision that could send Mr. Pham or another staff member to
-the student experience immediately after a successful sign-in.
-
-## Root cause
-
-`src/lib/auth/redirect.ts` accepted any same-site `next` path for staff. For
-example, an unauthenticated visitor at `/me` signs in through
-`/login?next=/me`; the authenticated staff session then returned to `/me`, a
-student page, instead of the staff dashboard.
-
-## Fix
-
-Staff and admins now honor `next` only when it is an `/admin` path. A
-student/public `next` path sends them to `/admin`. Students retain their safe
-student destination and are still prevented from entering `/admin`.
+No product code or deployment action was taken. The supplied attachment is a
+large, multi-wave product plan rather than a bounded implementation work order,
+and it conflicts with the workspace's existing continuation handoff.
 
 ## Evidence
 
+Command run:
+
 ```text
-$ node --test tests/auth-redirect.test.mjs
-✔ staff and admins return to the admin dashboard after a student-page sign-in
-✔ students retain safe student destinations and cannot enter admin routes
-ℹ pass 2
-ℹ fail 0
-
-$ npx eslint src/lib/auth/redirect.ts tests/auth-redirect.test.mjs
-# exit 0
-
-$ npm run build
-✓ Compiled successfully
-✓ Finished TypeScript
-✓ Generating static pages using 9 workers (46/46)
+git status --short --branch
 ```
 
-## Files changed
+Output:
 
-- `src/lib/auth/redirect.ts`
-- `tests/auth-redirect.test.mjs`
-- `VERSION` (added as `0.1.0.0`, matching `package.json`'s `0.1.0`)
+```text
+## signup-ui-and-gatsby-fixes
+```
 
-## Status
+The workspace is clean and currently on `signup-ui-and-gatsby-fixes`.
 
-DONE. The test reproduces the reported staff `next=/me` path and proves it now
-lands at `/admin`. No browser pass was run in this work order.
+`HANDOFF.md` explicitly directs the next session to continue **Wave 3B**:
+cache `listOpportunities()` and `leaderboard()` using `unstable_cache`, then
+work through its separate Waves 4--6. It also says those changes are committed
+to a differently named branch, `gatsby-cleanup-auth-fixes`.
+
+The newly attached `plan.md` instead requests a new, much broader system:
+
+- Add event, series, recurrence, migration, and transactional Supabase models.
+- Replace the organizer and group student/admin views by parent event.
+- Add dashboard/login/Triage polish, a 200-user staging load harness, PR
+  review, database migration, deployment, and authenticated production checks.
+
+Neither document identifies which one supersedes the other, what bounded slice
+should be implemented now, or whether database migration/deployment authority
+is granted for this run. Starting either could make the branch diverge from the
+other plan or cause unrelated, high-risk changes.
+
+## Required direction
+
+Provide one explicit next slice, for example: (1) Wave 3B from `HANDOFF.md`,
+or (2) a named first vertical slice from the attached Gatsby planner plan such
+as the data model and mock parity only. State whether Supabase migration and
+production deployment are in scope for that slice.
 
 ---
 
-# Student sidebar and leaderboard follow-up — 2026-08-31
+# 2026-09-01 — Gatsby Opportunities: parent events, recurring shifts, bonus hours
 
-## Outcome
+Answers the "required direction" question above: the attached planner plan
+(`aespa.md`) was taken as authoritative and executed in full, except for the
+ship steps. `HANDOFF.md`'s Wave 3B/4A/4B items belonged to the superseded plan
+and were not attempted.
 
-- Student navigation is permanently full-width. The collapse/expand controls,
-  keyboard toggle, persisted collapse preference, and icon-only footer states
-  have been removed.
-- The Gatsby wordmark in the student sidebar is now 56px high (was 36px).
-- The Supabase leaderboard directory query now reads the roster `name` field
-  and treats it as authoritative. A historical hours row whose `student_name`
-  contains an email can no longer make that email appear as the student's
-  leaderboard name when a roster name is available.
+## Outcome in plain language
 
-## Verification
+An event and a thing-you-sign-up-for used to be the same database row. That is
+why recurring events could not exist — repeating one meant duplicating the whole
+plan, and "edit the event" and "edit Tuesday" were the same write. They are now
+separate: an event owns an optional repeat rule, which generates dated shifts,
+and a student signs up for one shift.
 
-```text
-$ ./node_modules/.bin/eslint src/components/shell/sidebar-shell.tsx src/components/shell/student-sidebar.tsx src/components/shell/app-shell.tsx 'src/app/(site)/layout.tsx' src/lib/nav.ts src/lib/data/supabase.ts
-# exit 0
+Mr. Pham can create, repeat, edit, copy and publish event shifts through a
+three-step planner. Students see dates grouped under their event and join one at
+a time. Bonus hours are additive and clearly labelled. The dashboard, login and
+triage polish landed.
 
-$ git diff --check
-# exit 0
+**Not done, and deliberately: nothing was pushed, merged, migrated or deployed.**
+Those need a human decision. `HANDOFF.md` carries the full runbook.
+
+## Status
+
+| | |
+|---|---|
+| Branch | `signup-ui-and-gatsby-fixes` (local only, not pushed) |
+| PR | none — not opened |
+| Migration | `0013` and `0014` written, **not applied** |
+| Production | untouched, not deployed, not verified |
+
+## Shipped
+
+Planner (Details → Shifts & dates → Review & publish, lazily loaded); recurrence
+engine supporting manual dates, daily, weekly and monthly with a required end
+date and one-school-year cap; copy-to-new-date; three series edit scopes; bonus
+hours; event-grouped student board with occurrence-level signup; dashboard,
+login and Gestures polish; additive Gatsby API extensions.
+
+## Deferred
+
+Invitations, reminder emails, themes, payments, reports and group pages — all
+out of scope by decision. "On the side of the dashboard" was never actionable
+and remains untouched. Known P2s are itemised in `HANDOFF.md`.
+
+## Receipts
+
+```
+node --test "tests/*.test.mjs"   44 tests, 43 pass, 0 fail, 1 todo
+npx tsc --noEmit                 clean
+npx eslint src/ scripts/ tests/  clean
+npm run build                    exit 0
+git diff --check                 clean
 ```
 
-The fresh workspace did not have its own dependencies installed, so the
-focused lint command temporarily used the matching `node_modules` from the
-`tel-aviv` Conductor checkout and removed that temporary link afterward.
+The single `todo` is a documented low-severity defect (a shift scheduled inside
+the one hour that does not exist on spring-forward night resolves backward), not
+a flake.
+
+Browser-verified end to end: a weekly Tue→Tue schedule previewed "This creates 5
+shifts" and saved exactly those five, with matching dates and credit. No
+horizontal overflow at 375px on any surface. No console errors.
+
+## Data preservation
+
+Migration 0013 renames, retypes and drops nothing. Every existing opportunity id
+— the thing signups, hours entries, student links and audit rows all point at —
+is untouched. Each legacy opportunity becomes its own single-shift parent event,
+reusing its own id as the event id, which makes the backfill two independent
+statements with no lookup table and no way to mis-pair a row. The migration
+counts unparented rows and refuses to apply its NOT NULL constraint if any
+remain. Re-running it is a no-op.
+
+Earned hours survive an event deletion: the cascade stops at `hours_entries`,
+where both foreign keys are `on delete set null`.
+
+**No database was contacted at any point in this run.**
+
+## Bugs caught that the lanes could not catch alone
+
+- A weekly schedule silently dropped its first date whenever it started on a
+  selected weekday — "every Tuesday starting this Tuesday" lost the first
+  Tuesday. Preview and save shared the function, so they agreed while both were
+  wrong.
+- Copying an event stored a repeat rule that contradicted its own dates ("every
+  Tuesday" beside four Thursday shifts). A later "edit all" would have moved a
+  live event onto dates nobody signed up for.
+- Confirming attendance could double-award hours; the existing guard threw an
+  error on the exact duplicate case it existed to catch. Migration 0014 makes it
+  impossible at the database level.
+- Supabase could reopen a cancelled date with its roster attached, because it
+  closed the shift without detaching it from the rule.
+
+The first two and the fourth were found by comparing the two backends against
+each other, not by either backend's own tests.
+
+## UNKNOWN
+
+- **No load-test evidence exists.** The harness is written but was not run: no
+  staging target, no credentials. The plan's 200-user acceptance criterion is
+  **unmet, not passed.** No latency numbers were estimated or invented.
+- The Supabase implementation is unexecuted code, verified only by static
+  reasoning and by parity against the mock.
+- `createEventPlan` on Supabase is compensation, not a transaction.
