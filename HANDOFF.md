@@ -1,70 +1,95 @@
-# Handoff — Gatsby Opportunities: parent events, recurring shifts, bonus hours
+# Handoff — Gatsby Opportunities: recurring events, dated shifts, bonus hours
 
-Branch `signup-ui-and-gatsby-fixes`. Supersedes the previous handoff (that work is
-merged and its content is no longer current).
+## What was the goal
 
-**Status: complete and verified locally. NOT pushed, NOT merged, NOT migrated, NOT
-deployed.** Those four steps need a human decision and are described below.
+Split the event Mr. Pham plans from the thing a student signs up for, so
+recurring events become possible; add an organizer planner, bonus hours, and
+the requested dashboard/login/triage polish. Full plan: `aespa.md` (committed).
 
-Full working notes, per wave, in `.context/aespa/` (gitignored). The gate notes
-(`wave2-gate-notes.md`, `wave3-gate-notes.md`, `wave4-gate-notes.md`,
-`wave5-gate-notes.md`) are the useful ones — they record what was verified and how.
+## What is DONE and verified
 
----
+**PR #12 is open, rebased onto main, and MERGEABLE/CLEAN.**
+https://github.com/imjoshuahwang/sthsasb-com/pull/12
+Branch `signup-ui-and-gatsby-fixes`, 12 commits, 57 files, +7641 / -1115.
 
-## What shipped
-
-An **event** now owns **dated shifts**, and students sign up for one shift at a time.
-Previously those were the same database row, which is why recurring events could not
-exist: repeating one meant duplicating the whole plan, and "edit the event" and "edit
-Tuesday" were the same write.
-
-- **Organizer planner** — three steps (Details → Shifts & dates → Review & publish),
-  lazily loaded. Manual dates, daily, weekly, monthly (by date or by weekday).
-  Required end date, capped at one school year. Preview shows every generated shift
-  and its count before anything is written.
-- **Recurrence engine** — `src/lib/opportunities/schedule.ts`. Pure, no I/O.
-  America/Los_Angeles wall clock: a 3pm shift stays 3pm across both DST changes.
-- **Copy an event** to a new first date; structure and relative spacing survive,
-  rosters and earned hours never do.
-- **Series edits** at three scopes: this occurrence / this and future / all.
-- **Bonus hours** — additive on top of base credit, gold star plus a text label.
-- **Dashboard, login, triage polish** — compact 2-up panels with full-width Recent
-  changes, full names on admin surfaces, one enlarged login wordmark, dismissible
-  Gestures card that stays dismissed.
-- **Gatsby API** extended additively; every existing call behaves identically.
-
-## Environment
-
-- `npm ci`, then `.env.local` with at minimum `DATA_BACKEND=mock`, an `AUTH_SECRET`,
-  and `ADMIN_EMAILS`. `.env.example` is the template — note it still carries the old
-  `phamma@esuhsd.org` typo; use `phamm@esuhsd.org`.
-- Dev server: **`npm run dev -- --webpack`**. Turbopack's font loader is broken in
-  this environment. Production builds are unaffected.
-- `npx tsc --noEmit` reports 10 phantom `PageProps`/`LayoutProps` errors on a tree
-  with no `.next/types`. **Run `npm run build` once first.** Those are not real.
-- Tests: **`node --test "tests/*.test.mjs"`** — quoted. `node --test tests/` does not
-  work on this Node version.
-
-## Local verification (all green at handoff)
+Evidence, re-run after the rebase:
 
 ```
-node --test "tests/*.test.mjs"   44 tests, 43 pass, 0 fail, 1 todo
+node --test "tests/*.test.mjs"   46 tests, 45 pass, 0 fail, 1 todo
 npx tsc --noEmit                 clean
-npx eslint src/ scripts/ tests/  clean
+npx eslint src/ tests/ scripts/  clean
 npm run build                    exit 0
 git diff --check                 clean
+gh pr view 12                    mergeable=MERGEABLE  state=CLEAN
 ```
 
-The one `todo` is a documented low-severity defect, not a flake: a shift scheduled
-inside the one hour that does not exist on spring-forward night resolves backward
-instead of forward (`src/lib/opportunities/schedule.ts:105`).
+Shipped: event/shift split with recurrence (manual dates, daily, weekly,
+monthly; required end date capped at one school year); three-step planner
+(Details → Shifts & dates → Review & publish, lazily loaded); copy-to-new-date;
+series edits at three scopes; additive bonus hours; event-grouped student board
+with occurrence-level signup; dashboard/login/triage polish; additive Gatsby
+API actions; migrations 0013/0014/0015; 46 tests (was 2).
 
-The planner was additionally driven end to end in a browser: a weekly Tue→Tue
-schedule previewed "This creates 5 shifts" and saved exactly those five shifts with
-matching dates and credit.
+Browser-verified end to end: a weekly Tue→Tue schedule previewed "This creates
+5 shifts" and saved exactly those five, matching dates and credit.
 
----
+Measured locally against the **in-memory** backend (production build):
+200 simultaneous signups on one 10-spot shift → all 200 answered, exactly 10
+confirmed / 190 waitlisted, zero 5xx, whole burst 168ms (p95 123ms). Admin
+pages p95 12ms idle, 233ms under a 200-student read storm. Board p95 178ms at
+50 concurrent. **These measure app logic and compute, NOT Supabase latency.**
+
+## What is IN PROGRESS
+
+Nothing. The rebase is complete, pushed with `--force-with-lease`, and the
+working tree is clean. This chat stopped because it hit its context budget,
+not mid-task.
+
+## Next steps in order
+
+1. Review and merge PR #12. Nothing is merged or deployed.
+2. Follow the deployment runbook below. Migrations are applied BY HAND.
+3. Optional, listed in "Known P2s": the `/admin/audit` Actor column still shows
+   raw emails, and `POST /api/gatsby/signup` returns 500 for expected
+   rejections such as "that event has already ended" (should be 409).
+4. Before a real signup rush, run `scripts/load-test.mjs` against a staging
+   Supabase copy. It has never been run against a database.
+
+## Commands and file paths
+
+```
+npm ci
+cp .env.example .env.local     # set DATA_BACKEND=mock, AUTH_SECRET, ADMIN_EMAILS
+npm run dev -- --webpack       # Turbopack's font loader is broken here
+npm run build                  # run ONCE before trusting tsc
+npx tsc --noEmit
+node --test "tests/*.test.mjs" # quoted — bare `tests/` does not work
+```
+
+Key files: `src/lib/opportunities/schedule.ts` (pure recurrence engine),
+`src/lib/data/{index,mock,supabase,public-cache}.ts`,
+`src/components/admin/opportunity-planner/`, `supabase/migrations/001[345]_*.sql`.
+Per-wave working notes and gate reports: `.context/aespa/` (gitignored).
+
+Admin login for local dev: `imjoshuahwang@gmail.com` / `asb-dev`.
+
+## Gotchas
+
+- **`npx tsc --noEmit` reports 10 phantom `PageProps`/`LayoutProps` errors** on
+  a tree with no `.next/types`. Run `npm run build` once first. Not real.
+- **`node --test tests/` silently runs almost nothing** on this Node version.
+  Always quote: `node --test "tests/*.test.mjs"`.
+- **`server-only` is a Next build-time alias, not an installed package.** The
+  test resolve hook stubs it; do not "fix" that by removing the guard from
+  `src/lib/data/seed/roster.ts`.
+- **The mock store is shared module state across tests in a file.** A test that
+  passes only because an earlier test left data behind is not a test — one of
+  mine did exactly that and had to be rewritten to build its own fixture.
+- **Mock and Supabase must be changed together.** Three real bugs this release
+  came from the two backends disagreeing while each was self-consistent, so no
+  single-backend test could see them.
+- The dev server and a `next start` cannot both hold the same port; Next 16
+  refuses a second server in one directory.
 
 ## DEPLOYMENT — read this before touching production
 
