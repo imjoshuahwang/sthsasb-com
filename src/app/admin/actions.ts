@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
 import { revalidatePublicLeaderboard, revalidatePublicOpportunities } from "@/lib/data/public-cache";
+import { revalidateAdminReads } from "@/lib/data/admin-cache";
 import type { Announcement, Opportunity, OpportunityStatus, TriageCard } from "@/lib/types";
 
 export type ActionResult<T = void> =
@@ -16,6 +17,9 @@ function revalidateAdmin() {
   for (const path of ["/", "/admin", "/admin/opportunities", "/admin/triage", "/admin/signups", "/admin/hours", "/admin/clubs", "/admin/audit"]) {
     revalidatePath(path);
   }
+  // Same sweep at the tag level — the cached admin reads in
+  // src/lib/data/admin-cache.ts are not covered by revalidatePath.
+  revalidateAdminReads();
 }
 
 /** ZodError.message is the raw JSON issues array, not a sentence — surfacing

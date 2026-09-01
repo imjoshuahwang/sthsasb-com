@@ -1,3 +1,10 @@
+// This file is ~1,200 lines of real roster and hours rows and must never reach
+// the browser. HISTORICAL_HOURS_LABEL used to live here and was imported by
+// three client components, which dragged all of it into the client bundle; the
+// label moved to ./labels.ts and this guard turns any future accidental client
+// import into a build error instead of a silent bundle bloat.
+import "server-only";
+
 // Real ASB roster + hours, imported from the district activity export
 // (VS_Custom_Activity_List_Report_2026-08-25.csv) on 2026-08-26.
 //
@@ -6,12 +13,6 @@
 //   ENTRIES: [email, fullName, hours, activityTitle, isoDate]
 // Hours are bucketed into semesters at read time — see src/lib/semester.ts.
 // Nothing here is invented; every row came from the export.
-
-// Shared UI copy for any HoursEntry with historical: true (see
-// src/lib/types.ts) — every render site (hours-sheet.tsx,
-// student-hours-panel.tsx, (site)/me/page.tsx) uses this exact string so a
-// historical row never blends in with one earned live in the app.
-export const HISTORICAL_HOURS_LABEL = "Historical — imported from the Aug 2026 district export";
 
 export const SEED_STUDENTS: [string, string][] = [
   ["akinokeilani3519@students.esuhsd.org", "Keilani Akino"],

@@ -22,7 +22,7 @@ import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { GradePicker } from "@/components/admin/grade-picker";
 import { HistoricalBadge } from "@/components/historical-badge";
-import { HISTORICAL_HOURS_LABEL } from "@/lib/data/seed/roster";
+import { HISTORICAL_HOURS_LABEL } from "@/lib/data/seed/labels";
 import { cn } from "@/lib/utils";
 import { DEMO_HOURS_STUDENTS, useDemoMode } from "@/components/admin/admin-experience";
 

@@ -7,6 +7,7 @@
 // someone to ADMIN_EMAILS or flipping a domain takes effect on their next
 // request instead of stranding every outstanding cookie with a stale role.
 
+import { cache } from "react";
 import { cookies } from "next/headers";
 import type { Role, SessionUser } from "../types";
 import { isAdminEmail } from "../students";
@@ -96,9 +97,18 @@ export function sessionUserFor(
   };
 }
 
-export async function getSession(): Promise<SessionUser | null> {
+/**
+ * Wrapped in React's cache() so the signature-verification work happens once
+ * per request instead of once per caller. The admin layout, the page inside
+ * it, and any server action it triggers all ask for the session on the same
+ * request; before this, each one re-read and re-verified the cookie.
+ *
+ * cache() is per-request, not cross-request — a new request always re-verifies,
+ * so a signed-out or role-changed user is never served a stale session.
+ */
+export const getSession = cache(async (): Promise<SessionUser | null> => {
   const jar = await cookies();
   const identity = verifySessionCookie(jar.get(SESSION_COOKIE)?.value);
   if (!identity) return null;
   return sessionUserFor(identity);
-}
+});

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
 import { revalidatePublicLeaderboard } from "@/lib/data/public-cache";
+import { revalidateAdminAudit, revalidateAdminRoster } from "@/lib/data/admin-cache";
 import { hashPassword } from "@/lib/auth/password";
 import type { ActionResult } from "@/app/admin/actions";
 import type { HoursEntry } from "@/lib/types";
@@ -43,6 +44,8 @@ export async function adjustHoursAction(
     });
     revalidatePath("/admin/hours");
     revalidatePath("/admin/audit");
+    revalidateAdminRoster();
+    revalidateAdminAudit();
     revalidatePublicLeaderboard();
     return { ok: true, data: entry };
   } catch (e) {
@@ -68,6 +71,7 @@ export async function resetPasswordAction(
     await db.setAccountPassword({ email: normalized, passwordHash, actor: session.email });
     revalidatePath("/admin/hours");
     revalidatePath("/admin/audit");
+    revalidateAdminAudit();
     return { ok: true, data: undefined };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Failed to reset password." };

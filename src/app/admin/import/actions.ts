@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
 import { revalidatePublicBoards } from "@/lib/data/public-cache";
+import { revalidateAdminReads } from "@/lib/data/admin-cache";
 import type { ActionResult } from "@/app/admin/actions";
 
 /** Loading 77 real students' and 84 real staff's names/emails — and their
@@ -27,6 +28,7 @@ export async function importRosterAction(): Promise<ActionResult<ImportRosterRes
     revalidatePath("/admin/hours");
     revalidatePath("/admin/audit");
     revalidatePath("/admin/import");
+    revalidateAdminReads();
     revalidatePublicBoards();
     return { ok: true, data: result };
   } catch (e) {
