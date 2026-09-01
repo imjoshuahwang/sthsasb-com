@@ -1,0 +1,154 @@
+"use client";
+
+// The three-step organizer flow: Details -> Shifts & dates -> Review & publish.
+//
+// This is the heavy component (DayPicker plus the whole form), so nothing
+// imports it directly — planner-launcher.tsx pulls it in through next/dynamic
+// only once someone clicks "New event", the same trick sidebar.tsx uses for
+// motion/react.
+
+import { useMemo, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import { createEventPlanAction } from "@/app/admin/actions";
+import { StepDetails } from "./step-details";
+import { StepShifts } from "./step-shifts";
+import { StepReview } from "./step-review";
+import {
+  buildSchedule, buildTemplate, detailsComplete, emptyDraft, previewSchedule,
+  type PlannerDraft,
+} from "./planner-model";
+
+const STEPS = [
+  { title: "Details", blurb: "What this event is." },
+  { title: "Shifts & dates", blurb: "When it happens, and what each shift is worth." },
+  { title: "Review & publish", blurb: "Every shift this will create." },
+];
+
+export function PlannerDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [step, setStep] = useState(0);
+  const [draft, setDraft] = useState<PlannerDraft>(() => emptyDraft());
+  const [pending, startTransition] = useTransition();
+
+  const patch = (p: Partial<PlannerDraft>) => setDraft((d) => ({ ...d, ...p }));
+  // The preview and the save call the same expander on the same draft, so the
+  // count below and the rows the backend writes cannot disagree.
+  const preview = useMemo(() => previewSchedule(draft), [draft]);
+
+  const canAdvance = step === 0 ? detailsComplete(draft) : preview.error === null;
+
+  function close() {
+    onOpenChange(false);
+    setStep(0);
+    setDraft(emptyDraft());
+  }
+
+  function save(status: "draft" | "open") {
+    startTransition(async () => {
+      const result = await createEventPlanAction({
+        event: {
+          name: draft.name,
+          welcomeMessage: draft.welcomeMessage,
+          category: draft.category,
+          defaultLocation: draft.defaultLocation,
+          color: draft.color,
+        },
+        series: { template: buildTemplate(draft), schedule: buildSchedule(draft) },
+        status,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      const saved = result.data.shiftCount;
+      // Say the number back. If it ever differs from what step 3 promised,
+      // that is a bug worth shouting about rather than swallowing.
+      toast.success(
+        saved === preview.occurrences.length
+          ? `${status === "open" ? "Published" : "Saved"} "${result.data.name}" — ${saved} ${saved === 1 ? "shift" : "shifts"}`
+          : `Saved "${result.data.name}", but it created ${saved} shifts and the preview said ${preview.occurrences.length}. Check the dates.`,
+      );
+      close();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
+      <DialogContent className="flex max-h-[88vh] w-full flex-col overflow-hidden p-4 sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>New event</DialogTitle>
+          <DialogDescription>
+            Step {step + 1} of {STEPS.length} · {STEPS[step].blurb}
+          </DialogDescription>
+        </DialogHeader>
+
+        <ol className="flex flex-wrap items-center gap-1.5" aria-label="Planner steps">
+          {STEPS.map((s, i) => (
+            <li key={s.title}>
+              <button
+                type="button"
+                // Backwards only: a later step can't be trusted until the one
+                // before it is valid.
+                disabled={i > step}
+                onClick={() => setStep(i)}
+                aria-current={i === step ? "step" : undefined}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition-colors disabled:opacity-50",
+                  i === step
+                    ? "bg-foreground text-background ring-foreground"
+                    : "text-muted-foreground ring-border enabled:hover:bg-muted",
+                )}
+              >
+                {i + 1}. {s.title}
+              </button>
+            </li>
+          ))}
+        </ol>
+
+        <div className="-mr-1 flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pr-1">
+          {step === 0 && <StepDetails draft={draft} patch={patch} />}
+          {step === 1 && <StepShifts draft={draft} patch={patch} preview={preview} />}
+          {step === 2 && <StepReview draft={draft} preview={preview} />}
+        </div>
+
+        <DialogFooter className="sm:justify-between">
+          <Button
+            variant="outline"
+            disabled={pending}
+            onClick={() => (step === 0 ? close() : setStep(step - 1))}
+          >
+            {step === 0 ? "Cancel" : "Back"}
+          </Button>
+          {step < STEPS.length - 1 ? (
+            <Button disabled={!canAdvance || pending} onClick={() => setStep(step + 1)}>
+              Next
+            </Button>
+          ) : (
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <Button
+                variant="outline"
+                disabled={pending || preview.error !== null}
+                onClick={() => save("draft")}
+              >
+                Save as draft
+              </Button>
+              <Button disabled={pending || preview.error !== null} onClick={() => save("open")}>
+                {pending ? "Working…" : `Publish ${preview.occurrences.length} shifts`}
+              </Button>
+            </div>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

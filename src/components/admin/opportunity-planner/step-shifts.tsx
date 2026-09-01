@@ -1,0 +1,347 @@
+"use client";
+
+// Step 2 of 3. The repeat rule and the shift template it stamps onto every
+// generated date.
+//
+// The date grid is the app's existing React DayPicker wrapper
+// (components/ui/calendar) rather than a second calendar idiom — DayPicker
+// already gives arrow-key navigation, a labelled grid, and per-day buttons a
+// screen reader can read, which a hand-rolled grid of divs would not.
+
+import { useMemo } from "react";
+import { format } from "date-fns";
+import { AlertCircleIcon } from "lucide-react";
+import { Calendar } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import { MAX_SCHEDULE_SPAN_DAYS } from "@/lib/types";
+import {
+  ORDINAL_OPTIONS,
+  SCHEDULE_KIND_LABELS,
+  WEEKDAY_LABELS,
+  civilToLocalNoon,
+  durationLabel,
+  localDateToCivil,
+  shiftCountLabel,
+  type MonthlyMode,
+  type PlannerDraft,
+  type ScheduleKind,
+  type SchedulePreview,
+} from "./planner-model";
+
+function NumberField({
+  id, label, value, onChange, min, step, hint,
+}: {
+  id: string; label: string; value: number; onChange: (n: number) => void;
+  min?: number; step?: number; hint?: string;
+}) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type="number"
+        min={min}
+        step={step}
+        value={Number.isFinite(value) ? value : ""}
+        onChange={(e) => onChange(e.target.value === "" ? NaN : Number(e.target.value))}
+      />
+      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
+  );
+}
+
+export function StepShifts({
+  draft,
+  patch,
+  preview,
+}: {
+  draft: PlannerDraft;
+  patch: (p: Partial<PlannerDraft>) => void;
+  preview: SchedulePreview;
+}) {
+  const selectedDates = useMemo(
+    () => draft.dates.map(civilToLocalNoon),
+    [draft.dates],
+  );
+
+  const repeats = draft.kind !== "dates";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-1.5">
+        <Label htmlFor="plan-kind">How often</Label>
+        <Select
+          value={draft.kind}
+          onValueChange={(v) => patch({ kind: v as ScheduleKind })}
+        >
+          <SelectTrigger id="plan-kind" className="w-full">
+            {/* Base UI's Select.Value renders the raw stored value unless it is
+                given a formatter, so without this the closed control reads
+                "weekly" instead of "Every week". Every Select in this planner
+                whose value differs from its label needs one. */}
+            <SelectValue>
+              {(v) => SCHEDULE_KIND_LABELS.find((k) => k.value === v)?.label ?? String(v ?? "")}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {SCHEDULE_KIND_LABELS.map((k) => (
+              <SelectItem key={k.value} value={k.value}>{k.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">
+          {SCHEDULE_KIND_LABELS.find((k) => k.value === draft.kind)?.blurb}
+        </p>
+      </div>
+
+      {draft.kind === "dates" ? (
+        <div
+          role="group"
+          aria-labelledby="plan-dates-label"
+          aria-describedby="plan-dates-count"
+          className="flex flex-col gap-2"
+        >
+          <Label id="plan-dates-label">Dates</Label>
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <Calendar
+              mode="multiple"
+              selected={selectedDates}
+              onSelect={(next) =>
+                patch({ dates: (next ?? []).map(localDateToCivil).sort() })
+              }
+              defaultMonth={selectedDates[0]}
+              className="mx-auto"
+            />
+          </div>
+          <p id="plan-dates-count" aria-live="polite" className="text-xs text-muted-foreground">
+            {draft.dates.length === 0
+              ? "No dates picked yet. Use the arrow keys to move, space or enter to pick a day."
+              : `${draft.dates.length} date${draft.dates.length === 1 ? "" : "s"} picked: ${draft.dates
+                  .map((d) => format(civilToLocalNoon(d), "MMM d"))
+                  .join(", ")}`}
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="plan-starts-on">First date</Label>
+              <Input
+                id="plan-starts-on"
+                type="date"
+                value={draft.startsOn}
+                onChange={(e) => patch({ startsOn: e.target.value })}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="plan-ends-on">Last date</Label>
+              <Input
+                id="plan-ends-on"
+                type="date"
+                value={draft.endsOn}
+                onChange={(e) => patch({ endsOn: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">
+                Required — a repeat can run up to one school year ({MAX_SCHEDULE_SPAN_DAYS} days).
+              </p>
+            </div>
+          </div>
+
+          <NumberField
+            id="plan-interval"
+            label={
+              draft.kind === "daily" ? "Every N days"
+                : draft.kind === "weekly" ? "Every N weeks" : "Every N months"
+            }
+            value={draft.interval}
+            min={1}
+            onChange={(n) => patch({ interval: n })}
+          />
+
+          {draft.kind === "weekly" && (
+            <div role="group" aria-labelledby="plan-weekdays-label" className="grid gap-1.5">
+              <Label id="plan-weekdays-label">On these days</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {WEEKDAY_LABELS.map((label, i) => {
+                  const on = draft.weekdays.includes(i);
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        patch({
+                          weekdays: on
+                            ? draft.weekdays.filter((d) => d !== i)
+                            : [...draft.weekdays, i],
+                        })
+                      }
+                      className={cn(
+                        "rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                        on
+                          ? "bg-foreground text-background ring-foreground"
+                          : "text-muted-foreground ring-border hover:bg-muted",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {draft.kind === "monthly" && (
+            <div className="flex flex-col gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="plan-monthly-mode">Which day</Label>
+                <Select
+                  value={draft.monthlyMode}
+                  onValueChange={(v) => patch({ monthlyMode: v as MonthlyMode })}
+                >
+                  <SelectTrigger id="plan-monthly-mode" className="w-full">
+                    <SelectValue>
+                      {(v) => (v === "weekday_of_month"
+                        ? "A weekday, e.g. the second Tuesday"
+                        : "A date, e.g. the 14th")}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="day_of_month">A date, e.g. the 14th</SelectItem>
+                    <SelectItem value="weekday_of_month">A weekday, e.g. the second Tuesday</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {draft.monthlyMode === "day_of_month" ? (
+                <NumberField
+                  id="plan-day-of-month"
+                  label="Day of the month"
+                  value={draft.dayOfMonth}
+                  min={1}
+                  onChange={(n) => patch({ dayOfMonth: n })}
+                  hint="Months without that day are skipped, never rolled forward."
+                />
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="plan-ordinal">Which one</Label>
+                    <Select
+                      value={String(draft.ordinal)}
+                      onValueChange={(v) => patch({ ordinal: Number(v) as PlannerDraft["ordinal"] })}
+                    >
+                      <SelectTrigger id="plan-ordinal" className="w-full">
+                        <SelectValue>
+                          {(v) => ORDINAL_OPTIONS.find((o) => String(o.value) === String(v))?.label ?? String(v ?? "")}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ORDINAL_OPTIONS.map((o) => (
+                          <SelectItem key={o.value} value={String(o.value)}>{o.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="plan-weekday">Weekday</Label>
+                    <Select
+                      value={String(draft.weekday)}
+                      onValueChange={(v) => patch({ weekday: Number(v) })}
+                    >
+                      <SelectTrigger id="plan-weekday" className="w-full">
+                        <SelectValue>
+                          {(v) => WEEKDAY_LABELS[Number(v)] ?? String(v ?? "")}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {WEEKDAY_LABELS.map((label, i) => (
+                          <SelectItem key={label} value={String(i)}>{label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          Every shift
+        </p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="plan-start-time">Starts at</Label>
+            <Input
+              id="plan-start-time"
+              type="time"
+              value={draft.startTime}
+              onChange={(e) => patch({ startTime: e.target.value })}
+            />
+          </div>
+          <NumberField
+            id="plan-duration"
+            label="Length (minutes)"
+            value={draft.durationMinutes}
+            min={1}
+            step={15}
+            onChange={(n) => patch({ durationMinutes: n })}
+            hint={Number.isFinite(draft.durationMinutes) ? durationLabel(draft.durationMinutes) : undefined}
+          />
+          <NumberField
+            id="plan-capacity"
+            label="Spots per shift"
+            value={draft.capacity}
+            min={1}
+            onChange={(n) => patch({ capacity: n })}
+          />
+          <NumberField
+            id="plan-hours"
+            label="Base credit (hours)"
+            value={draft.hoursValue}
+            min={0}
+            step={0.5}
+            onChange={(n) => patch({ hoursValue: n })}
+          />
+          <NumberField
+            id="plan-bonus"
+            label="Bonus hours"
+            value={draft.bonusHours}
+            min={0}
+            step={0.5}
+            onChange={(n) => patch({ bonusHours: n })}
+            hint="Added on top of base credit, not instead of it."
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="plan-desc">Shift description</Label>
+          <Textarea
+            id="plan-desc"
+            value={draft.description}
+            onChange={(e) => patch({ description: e.target.value })}
+            placeholder="What the shift actually is, and how to coordinate."
+            rows={2}
+          />
+        </div>
+      </div>
+
+      <p
+        aria-live="polite"
+        className={cn(
+          "flex items-start gap-1.5 text-sm",
+          preview.error ? "text-destructive" : "text-muted-foreground",
+        )}
+      >
+        {preview.error ? <AlertCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden /> : null}
+        <span>
+          {preview.error ?? `${shiftCountLabel(preview.dates.length)}${repeats ? "." : "."}`}
+        </span>
+      </p>
+    </div>
+  );
+}
