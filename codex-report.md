@@ -62,3 +62,54 @@ $ gstack-redact --from-file codex-report.md --repo-visibility private --json
 
 The repository has no `VERSION` or `CHANGELOG.md`; the existing `package.json`
 version is `0.1.0`. No application test runner is configured in this checkout.
+
+---
+
+# Sign-in routing fix report — 2026-08-31
+
+## Outcome
+
+Fixed the route decision that could send Mr. Pham or another staff member to
+the student experience immediately after a successful sign-in.
+
+## Root cause
+
+`src/lib/auth/redirect.ts` accepted any same-site `next` path for staff. For
+example, an unauthenticated visitor at `/me` signs in through
+`/login?next=/me`; the authenticated staff session then returned to `/me`, a
+student page, instead of the staff dashboard.
+
+## Fix
+
+Staff and admins now honor `next` only when it is an `/admin` path. A
+student/public `next` path sends them to `/admin`. Students retain their safe
+student destination and are still prevented from entering `/admin`.
+
+## Evidence
+
+```text
+$ node --test tests/auth-redirect.test.mjs
+✔ staff and admins return to the admin dashboard after a student-page sign-in
+✔ students retain safe student destinations and cannot enter admin routes
+ℹ pass 2
+ℹ fail 0
+
+$ npx eslint src/lib/auth/redirect.ts tests/auth-redirect.test.mjs
+# exit 0
+
+$ npm run build
+✓ Compiled successfully
+✓ Finished TypeScript
+✓ Generating static pages using 9 workers (46/46)
+```
+
+## Files changed
+
+- `src/lib/auth/redirect.ts`
+- `tests/auth-redirect.test.mjs`
+- `VERSION` (added as `0.1.0.0`, matching `package.json`'s `0.1.0`)
+
+## Status
+
+DONE. The test reproduces the reported staff `next=/me` path and proves it now
+lands at `/admin`. No browser pass was run in this work order.

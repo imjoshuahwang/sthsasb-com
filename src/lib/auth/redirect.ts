@@ -30,6 +30,11 @@ export function roleHomePath(role: Role): "/admin" | "/" {
   return role === "student" ? "/" : "/admin";
 }
 
+/** True only for the staff/admin application, including a query on /admin. */
+function isAdminPath(path: string): boolean {
+  return path === "/admin" || path.startsWith("/admin/") || path.startsWith("/admin?");
+}
+
 /**
  * The single place that turns a `next` param + a session into a redirect
  * target. A same-origin `next` isn't enough on its own: `/admin` is
@@ -42,6 +47,15 @@ export function roleHomePath(role: Role): "/admin" | "/" {
  */
 export function resolveRedirect(next: string | null | undefined, role: Role): string {
   const safe = safeNextPath(next);
-  if (safe && (role !== "student" || !safe.startsWith("/admin"))) return safe;
+  if (!safe) return roleHomePath(role);
+
+  // `next` means "resume the route this person was trying to reach", not
+  // "reuse the previous visitor's surface". A staff member can reach /login
+  // from a public/student page (for example, an opportunity's Sign Up button),
+  // but sending them back to /me or /clubs/form after authentication makes it
+  // look like their role was lost. Staff/admin accounts resume only admin
+  // routes; students can resume every non-admin route.
+  if (role === "student") return isAdminPath(safe) ? roleHomePath(role) : safe;
+  if (isAdminPath(safe)) return safe;
   return roleHomePath(role);
 }
