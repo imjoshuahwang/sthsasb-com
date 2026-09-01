@@ -93,7 +93,7 @@ export interface DataAPI {
    *  presidentPhone, presidentEmail, or clubEmail. */
   listClubsPublic(): Promise<SafeClub[]>;
 
-  /** Announcements feed the daily slide deck; activeOnly drops expired ones. */
+  /** Announcements feed the admin dashboard; activeOnly drops expired ones. */
   listAnnouncements(opts?: { activeOnly?: boolean }): Promise<Announcement[]>;
   createAnnouncement(input: {
     body: string; activeUntil?: string | null; createdBy: string; kind?: Announcement["kind"];

@@ -78,9 +78,9 @@ export async function sendMessage(input: z.infer<typeof sendMessageSchema>) {
   return { message: await db.sendMessage({ channel: input.channel, body: input.body, author: "Gatsby" }) };
 }
 
-export const filePaperworkSchema = z.object({ title: z.string().min(1).max(240), type: z.string().min(1).max(120), driveUrl: z.string().url().nullable().optional(), state: paperworkStateEnum.default("draft") });
+export const filePaperworkSchema = z.object({ title: z.string().min(1).max(240), type: z.string().min(1).max(120), state: paperworkStateEnum.default("draft") });
 export async function filePaperwork(input: z.infer<typeof filePaperworkSchema>) {
-  return { paperwork: await db.createPaperwork({ title: input.title, type: input.type, driveUrl: input.driveUrl ?? null, state: input.state, createdBy: actor }) };
+  return { paperwork: await db.createPaperwork({ title: input.title, type: input.type, state: input.state, createdBy: actor }) };
 }
 
 export const movePaperworkSchema = z.object({ id: z.string().min(1), state: paperworkStateEnum });
