@@ -395,15 +395,23 @@ const parity = await (async () => {
   }
 })();
 
-// Methods that exist on ONE backend on purpose. `getEventsByIds` is a narrow
-// read the Gatsby opportunities route feature-detects rather than requires
-// (src/app/api/gatsby/opportunities/route.ts:36 casts `db` to a Partial before
-// reaching for it), so its absence degrades to the slow full-plan read instead
-// of throwing. Pinned as a list rather than waved through: anything NEW showing
-// up on one side only is drift, and this test is where it should surface.
-const KNOWN_SUPABASE_ONLY = ["getEventsByIds"];
+// Neither backend may have a method the other lacks. This list is empty and
+// should stay that way.
+//
+// It used to hold `getEventsByIds`, a narrow read that lived only on Supabase
+// and that the Gatsby opportunities route discovered at runtime by casting
+// `db` through a Partial. That worked, but it degraded silently in exactly the
+// way you cannot see: rename the method and every caller quietly falls back to
+// the slow full-plan read, with nothing failing and no type error. It is on
+// DataAPI now and implemented by both backends, so the compiler enforces what
+// this test can only observe.
+//
+// If something lands here again, that is the argument to have — a
+// backend-specific method means callers must feature-detect, and a
+// feature-detected fast path is one rename away from being dead code.
+const KNOWN_SUPABASE_ONLY = [];
 
-test("mockDb and supabaseDb implement the same method set, apart from one known optional read", () => {
+test("mockDb and supabaseDb implement exactly the same method set", () => {
   const mockNames = parity.mock ? Object.keys(parity.mock).sort() : parity.mockNames.sort();
   const supaNames = parity.supa ? Object.keys(parity.supa).sort() : parity.supaNames.sort();
   assert.ok(mockNames.length > 40, `only found ${mockNames.length} methods (${parity.how})`);
@@ -412,7 +420,11 @@ test("mockDb and supabaseDb implement the same method set, apart from one known 
   assert.deepEqual(onlyMock, [],
     "a method the mock has and Supabase does not is a straight production break");
   assert.deepEqual(onlySupa, KNOWN_SUPABASE_ONLY,
-    "a Supabase-only method every caller must feature-detect; a new one here is unreviewed drift");
+    "a Supabase-only method forces callers to feature-detect; put it on DataAPI instead");
+  // The narrow event read specifically: both sides, or the cached public board
+  // and the Gatsby read route quietly go back to over-fetching.
+  assert.ok(mockNames.includes("getEventsByIds"), "mock is missing getEventsByIds");
+  assert.ok(supaNames.includes("getEventsByIds"), "supabase is missing getEventsByIds");
 });
 
 test("mockDb and supabaseDb declare the same arity for every method", { skip: !parity.mock }, () => {
@@ -423,4 +435,78 @@ test("mockDb and supabaseDb declare the same arity for every method", { skip: !p
   // Arity is a weak but real signal: a method that takes an options bag on one
   // backend and positional args on the other is a caller-visible divergence.
   assert.deepEqual(diffs, [], "name, mock arity, supabase arity");
+});
+
+// ---------------------------------------------------------------------------
+// The public board's shape, pinned.
+//
+// The board used to read event names OUTSIDE its cache, per request, with a
+// listEventPlans() that pulls every event, every series, every shift and a
+// bulk signup count in order to read a few strings. It was guarded by "only
+// when some event has 2+ shifts on the board", which sounds rare and is in
+// fact the normal case the moment anyone schedules a repeating event.
+//
+// getEventsByIds is the narrow replacement. These assert the two properties
+// that make the fix worth having and keep it from rotting: it does not
+// over-fetch, and it never invents an event that does not exist.
+// ---------------------------------------------------------------------------
+test("getEventsByIds returns only what was asked for, and skips unknown ids", async () => {
+  const plans = await mockDb.listEventPlans({ includeHidden: true });
+  assert.ok(plans.length >= 3, "need a few events seeded to make this meaningful");
+
+  const wanted = plans.slice(0, 2).map((p) => p.event.id);
+  const got = await mockDb.getEventsByIds(wanted);
+  assert.deepEqual(got.map((e) => e.id).sort(), [...wanted].sort(),
+    "asked for two events, must get exactly those two — not the whole table");
+
+  // Unknown ids are skipped rather than returned as holes, so a caller
+  // building a lookup map never has to filter nulls out of it.
+  const mixed = await mockDb.getEventsByIds([wanted[0], "ev_does_not_exist"]);
+  assert.deepEqual(mixed.map((e) => e.id), [wanted[0]]);
+
+  // Duplicates collapse; an empty request costs nothing and touches nothing.
+  assert.equal((await mockDb.getEventsByIds([wanted[0], wanted[0]])).length, 1);
+  assert.deepEqual(await mockDb.getEventsByIds([]), []);
+
+  // Every returned event carries a usable display name — the entire reason
+  // the board calls this at all.
+  for (const e of got) assert.ok(e.name && e.name.length > 0, "event has no name");
+});
+
+test("only multi-shift events get looked up; single-shift ones short-circuit", async () => {
+  // Builds its own multi-date event instead of relying on the seed. The seed
+  // has NO multi-shift event — every seeded row is a single-shift legacy wrap —
+  // and an earlier version of this test passed only because other tests in this
+  // file had left events behind in the shared in-memory store. A test that
+  // depends on its neighbours running first is not a test.
+  const plan = await mockDb.createEventPlan({
+    event: {
+      name: "Board grouping probe", welcomeMessage: "", category: "Events",
+      defaultLocation: "Room 803", color: "#a8571a", createdBy: ACTOR,
+    },
+    series: {
+      template: template(),
+      schedule: { kind: "dates", dates: ["2026-10-05", "2026-10-06", "2026-10-07"] },
+    },
+    status: "open", actor: ACTOR,
+  });
+  assert.equal(plan.shifts.length, 3);
+
+  const opportunities = await mockDb.listOpportunities();
+  const perEvent = new Map();
+  for (const o of opportunities) perEvent.set(o.eventId, (perEvent.get(o.eventId) ?? 0) + 1);
+
+  const multi = [...perEvent].filter(([, n]) => n > 1).map(([id]) => id);
+  const single = [...perEvent].filter(([, n]) => n === 1).map(([id]) => id);
+
+  assert.ok(multi.includes(plan.event.id), "the event just created should need a name");
+  assert.ok(single.length > 0, "the seed's single-shift legacy events should still be single");
+  assert.ok(!single.includes(plan.event.id));
+
+  // Only the multi-shift ids are ever passed to the narrow read, and each one
+  // resolves. The single-shift majority is never looked up at all — that
+  // short-circuit is what keeps a board of legacy rows free of event queries.
+  const events = await mockDb.getEventsByIds(multi);
+  assert.equal(events.length, multi.length);
+  assert.ok(events.some((e) => e.name === "Board grouping probe"));
 });

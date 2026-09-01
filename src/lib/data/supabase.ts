@@ -483,21 +483,7 @@ async function touchStudent(sb: SupabaseClient, email: string, name: string): Pr
 // DataAPI implementation
 // ---------------------------------------------------------------------------
 
-/**
- * Narrow reads that are NOT part of DataAPI, because they are an optimisation
- * rather than a capability: every one of them answers a question some DataAPI
- * method already answers, only without the rows the caller did not ask for.
- * Callers must treat them as an optional fast path and fall back to the
- * DataAPI method when the selected backend does not implement them (the mock
- * is in-memory, so the over-fetch these avoid costs it nothing).
- */
-export interface NarrowEventReads {
-  /** The parent event rows for a set of ids and nothing else — no series, no
-   *  shifts, no signup counts. ONE query, constant in the number of ids. */
-  getEventsByIds(ids: string[]): Promise<OpportunityEvent[]>;
-}
-
-export const supabaseDb: DataAPI & NarrowEventReads = {
+export const supabaseDb: DataAPI = {
   async getAccount(email) {
     const sb = client();
     const { data, error } = await sb.from("accounts").select("*").eq("email", email.trim().toLowerCase()).maybeSingle();
@@ -656,11 +642,10 @@ export const supabaseDb: DataAPI & NarrowEventReads = {
     return loadPlans(client(), { includeHidden: opts?.includeHidden });
   },
 
-  // Not DataAPI — see NarrowEventReads above. This exists for
-  // GET /api/gatsby/opportunities, which needs only `plan.event` and was
-  // paying for a full listEventPlans() (4 queries: every event, every series,
-  // every shift, plus a bulk signup count) to get it, on Gatsby's hottest
-  // read path. One `in (...)` select over opportunity_events instead.
+  // ONE `in (...)` select over opportunity_events, constant in the number of
+  // ids. Callers that need an event's name beside a shift they already have
+  // would otherwise pay for a full listEventPlans() — every event, every
+  // series, every shift, plus a bulk signup count — to read one string.
   async getEventsByIds(ids) {
     const unique = [...new Set(ids.filter(Boolean))];
     if (unique.length === 0) return [];

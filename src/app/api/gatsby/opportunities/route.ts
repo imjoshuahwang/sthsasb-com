@@ -15,32 +15,24 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/data";
-import type { NarrowEventReads } from "@/lib/data/supabase";
 import type { OpportunityEvent } from "@/lib/types";
 import { requireGatsbyAuth } from "../_lib/auth";
 
 /**
  * Parent events for exactly the shifts we are about to return, and nothing
- * else. The Supabase backend answers this in ONE query against
- * opportunity_events. A backend that does not implement the narrow read falls
- * back to listEventPlans() — same answer, more rows; the mock is in-memory so
- * the difference does not matter there.
+ * else — one query against opportunity_events, constant in the number of ids.
  *
- * Type-only import: `NarrowEventReads` is erased at build time, so this file
- * still runs against whichever backend DATA_BACKEND selected.
+ * This used to probe the backend at runtime for a narrow read and fall back to
+ * listEventPlans() when it was missing. That was a quiet trap: the probe was a
+ * cast through `unknown`, so renaming the method would have compiled fine and
+ * silently dropped every caller onto the slow path. getEventsByIds is on
+ * DataAPI now, so the compiler keeps both backends honest and this is just a
+ * function call.
  */
 async function loadParentEvents(eventIds: string[]): Promise<Map<string, OpportunityEvent>> {
   const events = new Map<string, OpportunityEvent>();
   if (eventIds.length === 0) return events;
-
-  const narrow = (db as unknown as Partial<NarrowEventReads>).getEventsByIds;
-  if (typeof narrow === "function") {
-    for (const event of await narrow(eventIds)) events.set(event.id, event);
-    return events;
-  }
-  for (const plan of await db.listEventPlans({ includeHidden: true })) {
-    events.set(plan.event.id, plan.event);
-  }
+  for (const event of await db.getEventsByIds(eventIds)) events.set(event.id, event);
   return events;
 }
 

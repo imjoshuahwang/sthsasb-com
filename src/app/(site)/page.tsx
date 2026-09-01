@@ -2,28 +2,13 @@ import { redirect } from "next/navigation";
 import { Container } from "@/components/shell/container";
 import { OpportunityBoard } from "@/components/cards/opportunity-board";
 import { db } from "@/lib/data";
-import { getCachedPublicOpportunities } from "@/lib/data/public-cache";
+import { getCachedPublicBoard } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
-import type { OpportunityWithCounts } from "@/lib/types";
-
-/** eventId -> event name for the events that have 2+ shifts in `onBoard`.
- *  Returns {} without touching the database when none do. */
-async function eventNamesForMultiShiftEvents(
-  onBoard: OpportunityWithCounts[],
-): Promise<Record<string, string>> {
-  const counts = new Map<string, number>();
-  for (const o of onBoard) counts.set(o.eventId, (counts.get(o.eventId) ?? 0) + 1);
-  const multi = new Set([...counts].filter(([, n]) => n > 1).map(([id]) => id));
-  if (multi.size === 0) return {};
-  const plans = await db.listEventPlans();
-  return Object.fromEntries(
-    plans.filter((p) => multi.has(p.event.id)).map((p) => [p.event.id, p.event.name]),
-  );
-}
 
 export default async function Home() {
-  const [opportunities, session] = await Promise.all([getCachedPublicOpportunities(), getSession()]);
+  const [board, session] = await Promise.all([getCachedPublicBoard(), getSession()]);
+  const { opportunities, eventNames } = board;
 
   // A returning student whose account predates register-wizard.tsx (see
   // src/proxy.ts for the full explanation): redirect here directly rather
@@ -51,12 +36,6 @@ export default async function Home() {
   // safe — it can't go stale inside a cached render.
   // eslint-disable-next-line react-hooks/purity -- see comment above
   const buckets = bucketOpportunities(opportunities, Date.now());
-
-  // Parent-event names, but ONLY when the board actually has an event with
-  // more than one shift on it. Every legacy event is single-shift, so on a
-  // board of legacy rows this check is a Map scan and the extra read never
-  // happens — the common case doesn't pay for the rare one.
-  const eventNames = await eventNamesForMultiShiftEvents(buckets.active);
 
   return (
     <Container className="flex flex-col gap-5 py-8">

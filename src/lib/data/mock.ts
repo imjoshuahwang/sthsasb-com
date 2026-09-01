@@ -538,6 +538,18 @@ export const mockDb: DataAPI = {
   // Parent events, series, and recurrence
   // -------------------------------------------------------------------------
 
+  async getEventsByIds(ids) {
+    const s = store();
+    // Same contract as the Supabase side: deduplicate, skip unknown ids rather
+    // than returning holes, and make no promise about order. Callers build a
+    // map from the result, so order never mattered — saying so keeps the two
+    // backends honestly interchangeable instead of one accidentally depending
+    // on insertion order the database would not reproduce.
+    const wanted = new Set(ids.filter(Boolean));
+    if (wanted.size === 0) return [];
+    return s.events.filter((ev) => wanted.has(ev.id));
+  },
+
   async listEventPlans(opts) {
     const s = store();
     const includeHidden = opts?.includeHidden ?? false;

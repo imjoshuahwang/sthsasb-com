@@ -44,6 +44,19 @@ export interface DataAPI {
    *  students, and an event whose shifts are all hidden is omitted. */
   listEventPlans(opts?: { includeHidden?: boolean }): Promise<EventPlan[]>;
   getEventPlan(eventId: string): Promise<EventPlan | null>;
+  /** Just the named events, and nothing hanging off them. For callers that
+   *  need an event's name or colour beside a shift they already have — the
+   *  public board's grouping header, the Gatsby read routes — and would
+   *  otherwise call listEventPlans and throw away every series, every sibling
+   *  shift, and a bulk signup count to get at one string.
+   *
+   *  On this interface rather than only on the backend that needed it first:
+   *  a narrow read that exists on one implementation has to be discovered at
+   *  runtime by the caller, which means a rename silently degrades every
+   *  caller back to the slow path with nothing failing. Declared here, the
+   *  compiler enforces that both backends keep it. Unknown ids are skipped,
+   *  so the result may be shorter than the input; order is not guaranteed. */
+  getEventsByIds(ids: string[]): Promise<OpportunityEvent[]>;
   /** The event that owns a given shift, for the "back to the event" links on
    *  the occurrence page. Null only if the id is unknown. */
   getEventPlanForOpportunity(opportunityId: string): Promise<EventPlan | null>;
