@@ -1,9 +1,7 @@
-import { cookies } from "next/headers";
 import { Sidebar } from "@/components/shell/sidebar";
 import { StudentSidebar } from "@/components/shell/student-sidebar";
 import { AdminExperience } from "@/components/admin/admin-experience";
 import { Container } from "@/components/shell/container";
-import { STUDENT_SIDEBAR_COOKIE } from "@/lib/nav";
 import type { SessionUser } from "@/lib/types";
 
 /**
@@ -44,7 +42,7 @@ export async function AdminShell({
 
 /**
  * The chrome every student-facing (site) route renders inside: the
- * collapsible student sidebar, mirroring AdminShell above. Unlike admin,
+ * fixed-width student sidebar, mirroring AdminShell above. Unlike admin,
  * `session` can be null (several student routes are reachable signed out —
  * see src/app/(site)/page.tsx) so the sidebar's footer degrades to a
  * "Sign in" prompt instead of the profile popover.
@@ -60,12 +58,9 @@ export async function StudentShell({
   session: SessionUser | null;
   children: React.ReactNode;
 }) {
-  const jar = await cookies();
-  const collapsed = jar.get(STUDENT_SIDEBAR_COOKIE)?.value === "1";
-
   return (
     <div className="flex min-h-dvh">
-      <StudentSidebar session={session} defaultCollapsed={collapsed} />
+      <StudentSidebar session={session} />
       {/* Same fixed-mobile-trigger clearance as AdminShell above — every
           (site) page supplies its own Container/padding, so this can't be
           folded into one shared component the way the trigger button itself
