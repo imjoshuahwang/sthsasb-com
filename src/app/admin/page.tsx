@@ -1,19 +1,19 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { db } from "@/lib/data";
+import { getCachedAudit, getCachedRoster, getCachedTriageCards } from "@/lib/data/admin-cache";
+import { getCachedPublicLeaderboard } from "@/lib/data/public-cache";
 import { isStudentEmail } from "@/lib/students";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { AnnouncementsPanel } from "@/components/admin/announcements-panel";
 import { AuditBadge } from "@/components/admin/audit-badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
 import { StatTile } from "@/components/shell/stat-tile";
 import { EmptyState } from "@/components/shell/empty-state";
 import { cn } from "@/lib/utils";
-
-// The mock backend is in-process state that changes at request time, and the
-// triage counts have to be true the moment the page renders.
-export const dynamic = "force-dynamic";
 
 // Zero-value metrics are dropped, so the surviving tiles have to expand to
 // fill the row — a fixed 4-up grid leaves a dead cell whenever a queue clears.
@@ -24,19 +24,86 @@ const METRIC_COLS: Record<number, string> = {
   4: "grid-cols-2 lg:grid-cols-4",
 };
 
-export default async function AdminDashboardPage() {
-  const [cards, leaderboard, people, opportunities, audit, announcements] = await Promise.all([
-    db.listTriageCards(),
-    db.leaderboard(),
-    db.listStudents(),
-    db.listOpportunities({ includeHidden: true }),
-    db.listAudit(8),
-    db.listAnnouncements({ activeOnly: true }),
-  ]);
+/**
+ * The page itself is synchronous on purpose: it renders the frame (panel
+ * chrome, grid, titles) immediately and hands every data-backed section its
+ * own Suspense boundary, so a slow query holds up one card instead of the
+ * whole screen. Reads go through src/lib/data/admin-cache.ts, and the sections
+ * that ask for the same cached entry (header and metrics both want the triage
+ * deck and the roster) share it rather than issuing a second query.
+ *
+ * No `force-dynamic` here — the /admin layout reads the session cookie, which
+ * already makes this whole subtree dynamic. Declaring it again only defeated
+ * the caching this page now depends on.
+ */
+export default function AdminDashboardPage() {
+  return (
+    <div className="flex flex-col gap-6">
+      <Suspense fallback={<HeaderFallback />}>
+        <DashboardHeader />
+      </Suspense>
 
-  const students = people.filter((p) => isStudentEmail(p.email));
-  // eslint-disable-next-line react-hooks/purity -- per-request render, see `dynamic` above
-  const buckets = bucketOpportunities(opportunities, Date.now());
+      <Suspense fallback={<Skeleton className="h-20 w-full rounded-xl" />}>
+        <MetricTiles />
+      </Suspense>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Panel title="Top contributors">
+          <Suspense fallback={<PanelFallback />}>
+            <TopContributors />
+          </Suspense>
+        </Panel>
+
+        <Panel title="Coming up">
+          <Suspense fallback={<PanelFallback />}>
+            <ComingUp />
+          </Suspense>
+        </Panel>
+
+        <Panel title="Recent changes">
+          <Suspense fallback={<PanelFallback />}>
+            <RecentChanges />
+          </Suspense>
+        </Panel>
+      </div>
+
+      <Panel title="Announcements">
+        <Suspense fallback={<PanelFallback />}>
+          <Announcements />
+        </Suspense>
+      </Panel>
+    </div>
+  );
+}
+
+/** The roster includes staff, so every student-facing count filters it. */
+async function students() {
+  return (await getCachedRoster()).filter((p) => isStudentEmail(p.email));
+}
+
+async function DashboardHeader() {
+  const [cards, people] = await Promise.all([getCachedTriageCards(), students()]);
+  return (
+    <PageHeader
+      title="Dashboard"
+      subtitle={
+        cards.length > 0
+          ? `${cards.length} ${cards.length === 1 ? "decision" : "decisions"} waiting · ${people.length} students`
+          : `Queue clear · ${people.length} students`
+      }
+      actions={
+        cards.length > 0 ? (
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/admin/triage" />}>
+            Open triage ({cards.length})
+          </Button>
+        ) : null
+      }
+    />
+  );
+}
+
+async function MetricTiles() {
+  const [cards, people] = await Promise.all([getCachedTriageCards(), students()]);
 
   // Every metric is a count of work waiting. A zero here means nothing to do,
   // so the card is not rendered at all rather than shown as a proud "0".
@@ -44,8 +111,56 @@ export default async function AdminDashboardPage() {
     { label: "Attendance to confirm", value: cards.filter((c) => c.kind === "attendance").length, href: "/admin/triage" },
     { label: "Unstaffed events", value: cards.filter((c) => c.kind === "staffing").length, href: "/admin/triage" },
     { label: "Club files to review", value: cards.filter((c) => c.kind === "club_review").length, href: "/admin/triage" },
-    { label: "Students with no hours", value: students.filter((s) => s.totalHours === 0).length, href: "/admin/hours" },
+    { label: "Students with no hours", value: people.filter((s) => s.totalHours === 0).length, href: "/admin/hours" },
   ].filter((m) => m.value > 0);
+
+  if (metrics.length === 0) {
+    return (
+      <EmptyState
+        title="Nothing waiting"
+        hint="Attendance is confirmed, every event is staffed, and no club filing is pending."
+        action={
+          <Link href="/admin/opportunities" className="text-sm text-primary hover:underline">
+            Post the next event
+          </Link>
+        }
+      />
+    );
+  }
+
+  return (
+    <div className={cn("grid gap-3", METRIC_COLS[metrics.length] ?? "grid-cols-2 lg:grid-cols-4")}>
+      {metrics.map((m) => (
+        <StatTile key={m.label} label={m.label} value={m.value} href={m.href} tone="warn" />
+      ))}
+    </div>
+  );
+}
+
+async function TopContributors() {
+  const leaderboard = await getCachedPublicLeaderboard();
+  if (leaderboard.top.length === 0) {
+    return <PanelEmpty title="No hours yet" hint="Approved hours land here as students log them." />;
+  }
+  return (
+    <ol className="flex flex-1 flex-col divide-y divide-border">
+      {leaderboard.top.map((entry, i) => (
+        <li key={`${entry.displayName}-${i}`} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
+          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className="w-4 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
+            <span className="truncate text-foreground">{entry.displayName}</span>
+          </span>
+          <span className="shrink-0 text-muted-foreground">{entry.hours}h</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+async function ComingUp() {
+  const opportunities = await db.listOpportunities({ includeHidden: true });
+  // eslint-disable-next-line react-hooks/purity -- rendered per request: the /admin layout reads the session cookie, so nothing under it is prerendered
+  const buckets = bucketOpportunities(opportunities, Date.now());
 
   // Date-sorted across active+full+later, not bucket-major — otherwise every
   // open event outranks every full (waitlist-only) one regardless of which
@@ -54,112 +169,55 @@ export default async function AdminDashboardPage() {
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     .slice(0, 5);
 
+  if (comingUp.length === 0) return <PanelEmpty title="Nothing scheduled" />;
+
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Dashboard"
-        subtitle={
-          cards.length > 0
-            ? `${cards.length} ${cards.length === 1 ? "decision" : "decisions"} waiting · ${students.length} students`
-            : `Queue clear · ${students.length} students`
-        }
-        actions={
-          cards.length > 0 ? (
-            <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/admin/triage" />}>
-              Open triage ({cards.length})
-            </Button>
-          ) : null
-        }
-      />
-
-      {metrics.length > 0 ? (
-        <div className={cn("grid gap-3", METRIC_COLS[metrics.length] ?? "grid-cols-2 lg:grid-cols-4")}>
-          {metrics.map((m) => (
-            <StatTile key={m.label} label={m.label} value={m.value} href={m.href} tone="warn" />
-          ))}
-        </div>
-      ) : (
-        <EmptyState
-          title="Nothing waiting"
-          hint="Attendance is confirmed, every event is staffed, and no club filing is pending."
-          action={
-            <Link href="/admin/opportunities" className="text-sm text-primary hover:underline">
-              Post the next event
-            </Link>
-          }
-        />
-      )}
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Panel title="Top contributors">
-          {leaderboard.top.length === 0 ? (
-            <PanelEmpty title="No hours yet" hint="Approved hours land here as students log them." />
-          ) : (
-            <ol className="flex flex-1 flex-col divide-y divide-border">
-              {leaderboard.top.map((entry, i) => (
-                <li key={`${entry.displayName}-${i}`} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
-                  <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                    <span className="w-4 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
-                    <span className="truncate text-foreground">{entry.displayName}</span>
-                  </span>
-                  <span className="shrink-0 text-muted-foreground">{entry.hours}h</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Panel>
-
-        <Panel title="Coming up">
-          {comingUp.length === 0 ? (
-            <PanelEmpty title="Nothing scheduled" />
-          ) : (
-            <ul className="flex flex-1 flex-col divide-y divide-border">
-              {comingUp.map((o) => (
-                <li key={o.id} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
-                  <Link
-                    href={`/admin/signups?opportunityId=${o.id}`}
-                    className="min-w-0 flex-1 truncate text-foreground hover:underline"
-                  >
-                    {o.title}
-                  </Link>
-                  <span className={cn("shrink-0 text-muted-foreground", o.confirmedCount === 0 && "text-destructive")}>
-                    {format(new Date(o.startsAt), "MMM d")} · {o.confirmedCount}/{o.capacity}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-
-        <Panel title="Recent changes">
-          {audit.length === 0 ? (
-            <PanelEmpty title="No activity" hint="Every edit anyone makes gets logged here." />
-          ) : (
-            <ul className="flex flex-1 flex-col divide-y divide-border">
-              {audit.map((e) => (
-                <li key={e.id} className="flex flex-col gap-1 px-4 py-2.5 text-sm">
-                  {/* Detail strings run long (the roster import writes a full sentence) and
-                      the column is ~335px, so the timestamp sits under the text rather than
-                      stealing width from it. */}
-                  <span className="flex min-w-0 items-start gap-2">
-                    <AuditBadge action={e.action} />
-                    <span className="line-clamp-2 text-foreground" title={e.detail}>
-                      {e.detail}
-                    </span>
-                  </span>
-                  <span className="text-xs text-muted-foreground">{format(new Date(e.at), "MMM d h:mm a")}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
-
-      <Panel title="Announcements">
-        <AnnouncementsPanel announcements={announcements} />
-      </Panel>
-    </div>
+    <ul className="flex flex-1 flex-col divide-y divide-border">
+      {comingUp.map((o) => (
+        <li key={o.id} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
+          <Link
+            href={`/admin/signups?opportunityId=${o.id}`}
+            className="min-w-0 flex-1 truncate text-foreground hover:underline"
+          >
+            {o.title}
+          </Link>
+          <span className={cn("shrink-0 text-muted-foreground", o.confirmedCount === 0 && "text-destructive")}>
+            {format(new Date(o.startsAt), "MMM d")} · {o.confirmedCount}/{o.capacity}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
+}
+
+async function RecentChanges() {
+  const audit = await getCachedAudit(8);
+  if (audit.length === 0) {
+    return <PanelEmpty title="No activity" hint="Every edit anyone makes gets logged here." />;
+  }
+  return (
+    <ul className="flex flex-1 flex-col divide-y divide-border">
+      {audit.map((e) => (
+        <li key={e.id} className="flex flex-col gap-1 px-4 py-2.5 text-sm">
+          {/* Detail strings run long (the roster import writes a full sentence) and
+              the column is ~335px, so the timestamp sits under the text rather than
+              stealing width from it. */}
+          <span className="flex min-w-0 items-start gap-2">
+            <AuditBadge action={e.action} />
+            <span className="line-clamp-2 text-foreground" title={e.detail}>
+              {e.detail}
+            </span>
+          </span>
+          <span className="text-xs text-muted-foreground">{format(new Date(e.at), "MMM d h:mm a")}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+async function Announcements() {
+  const announcements = await db.listAnnouncements({ activeOnly: true });
+  return <AnnouncementsPanel announcements={announcements} />;
 }
 
 /**
@@ -182,4 +240,28 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
  *  its own border and just centres in whatever height the row gives it. */
 function PanelEmpty({ title, hint }: { title: string; hint?: string }) {
   return <EmptyState title={title} hint={hint} className="flex-1 justify-center border-0 px-4 py-8" />;
+}
+
+/** Panel chrome is already painted by the time these show, so the fallbacks
+ *  are just the rows — same padding and divider rhythm as the real lists, so
+ *  nothing shifts when the data lands. */
+function PanelFallback() {
+  return (
+    <div className="flex flex-1 flex-col divide-y divide-border">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="px-4 py-2.5">
+          <Skeleton className="h-4 w-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function HeaderFallback() {
+  return (
+    <div className="flex flex-col gap-2">
+      <Skeleton className="h-7 w-40" />
+      <Skeleton className="h-4 w-64" />
+    </div>
+  );
 }

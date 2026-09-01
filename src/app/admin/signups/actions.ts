@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
 import { revalidatePublicBoards, revalidatePublicOpportunities } from "@/lib/data/public-cache";
+import { revalidateAdminReads } from "@/lib/data/admin-cache";
 import type { ActionResult } from "@/app/admin/actions";
 
 async function requireStaff() {
@@ -22,6 +23,8 @@ export async function setAttendanceAction(
     revalidatePath("/admin/signups");
     revalidatePath("/admin/hours");
     revalidatePath("/admin/audit");
+    // Attendance drives hours, the staffing triage counts, and the audit trail.
+    revalidateAdminReads();
     revalidatePublicBoards();
     return { ok: true, data: undefined };
   } catch (e) {
@@ -38,6 +41,7 @@ export async function removeSignupAction(
     await db.cancelSignup({ signupId, actor: session.email, asAdmin: true, reason });
     revalidatePath("/admin/signups");
     revalidatePath("/admin/audit");
+    revalidateAdminReads();
     revalidatePublicOpportunities();
     return { ok: true, data: undefined };
   } catch (e) {

@@ -1,10 +1,9 @@
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon } from "lucide-react";
 import { db } from "@/lib/data";
+import { getCachedTriageCards } from "@/lib/data/admin-cache";
 import { TriageDeck } from "@/components/admin/triage-deck";
 import { PageHeader } from "@/components/shell/page-header";
 import type { ClubSubmission } from "@/lib/types";
-
-export const dynamic = "force-dynamic";
 
 // Freshmen flood similarly-named clubs most years ("Key Club" / "Key Club
 // International", "Book Club" / "STHS Book Club") — this is a deliberately
@@ -51,7 +50,7 @@ const GESTURES = [
 ];
 
 export default async function AdminTriagePage() {
-  const [cards, clubs] = await Promise.all([db.listTriageCards(), db.listClubForms()]);
+  const [cards, clubs] = await Promise.all([getCachedTriageCards(), db.listClubForms()]);
   const clubDuplicateHints = findClubDuplicateHints(clubs);
   return (
     <div className="flex flex-col gap-6">

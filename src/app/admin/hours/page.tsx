@@ -1,8 +1,8 @@
-import { db } from "@/lib/data";
+import { getCachedRosterHours } from "@/lib/data/admin-cache";
 import { HoursSheet } from "@/components/admin/hours-sheet";
-import { isAdminEmail, isStudentEmail, properName } from "@/lib/students";
+import { isStudentEmail, properName } from "@/lib/students";
 
-// Roster comes from db.listStudents(): the union of everyone who has ever
+// Roster comes from getCachedRosterHours(), i.e. db.listStudents(): the union of everyone who has ever
 // signed up OR received hours, so manually-awarded students appear too.
 // isStudent is resolved here because the domain rule lives in a server-only
 // env var — the client sheet just renders what it's told, and it uses that flag
@@ -16,10 +16,13 @@ import { isAdminEmail, isStudentEmail, properName } from "@/lib/students";
 // Password reset moved to /admin/students/[email] — scoped to one student
 // instead of a free-text email field with no directory behind it.
 export default async function AdminHoursPage() {
-  const roster = await db.listStudents();
-  const countedRoster = roster.filter(({ email }) => !isAdminEmail(email));
-  const hoursByEmail = await db.getHoursForEmails(countedRoster.map(({ email }) => email));
-  const students = countedRoster.map(({ email, name, gradeLevel }) => {
+  // One cached call for what used to be a roster read plus a full hours read
+  // on every visit. The roster comes back already stripped of super-admins,
+  // and `hours` arrives as entry tuples because the cache can't round-trip a
+  // Map — see src/lib/data/admin-cache.ts.
+  const { roster, hours } = await getCachedRosterHours();
+  const hoursByEmail = new Map(hours);
+  const students = roster.map(({ email, name, gradeLevel }) => {
     const { entries, total } = hoursByEmail.get(email) ?? { entries: [], total: 0 };
     return {
       email,

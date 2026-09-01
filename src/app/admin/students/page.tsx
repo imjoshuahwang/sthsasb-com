@@ -1,9 +1,9 @@
-import { db } from "@/lib/data";
+import { getCachedRoster } from "@/lib/data/admin-cache";
 import { isStudentEmail } from "@/lib/students";
 import { StudentDirectory } from "./student-directory";
 
 /**
- * Every student (not staff/admin) from db.listStudents(), with name/email/
+ * Every student (not staff/admin) from the cached roster, with name/email/
  * grade/hours. `?filter=no-hours` (linked from the dashboard's zero-hours
  * callout) narrows to students with a zero total on load; the free-text
  * search box filters client-side from there.
@@ -13,7 +13,7 @@ export default async function AdminStudentsPage(props: PageProps<"/admin/student
   const rawFilter = searchParams.filter;
   const filter = (Array.isArray(rawFilter) ? rawFilter[0] : rawFilter) === "no-hours" ? "no-hours" : "all";
 
-  const roster = await db.listStudents();
+  const roster = await getCachedRoster();
   const students = roster
     .filter((s) => isStudentEmail(s.email))
     .map((s) => ({ email: s.email, name: s.name, totalHours: s.totalHours, gradeLevel: s.gradeLevel }));

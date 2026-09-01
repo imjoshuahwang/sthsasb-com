@@ -1,6 +1,6 @@
 import { HistoryIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { HISTORICAL_HOURS_LABEL } from "@/lib/data/seed/roster";
+import { HISTORICAL_HOURS_LABEL } from "@/lib/data/seed/labels";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /** Every render site for a HoursEntry (admin hours sheet, per-student admin

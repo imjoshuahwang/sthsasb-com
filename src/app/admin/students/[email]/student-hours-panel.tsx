@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { adjustHoursAction } from "@/app/admin/hours/actions";
 import { HistoricalBadge } from "@/components/historical-badge";
-import { HISTORICAL_HOURS_LABEL } from "@/lib/data/seed/roster";
+import { HISTORICAL_HOURS_LABEL } from "@/lib/data/seed/labels";
 import type { HoursEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
