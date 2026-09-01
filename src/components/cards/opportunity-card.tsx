@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { SignupButton } from "@/components/cards/signup-button";
 import { formatOpportunityWhen, spotsLabel } from "@/components/cards/opportunity-format";
+import { BonusBadge } from "@/components/cards/bonus-badge";
 import { EASE_OUT } from "@/lib/ease";
 import type { OpportunityWithCounts, ResolvedSignup } from "@/lib/types";
 
@@ -63,11 +64,15 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
               {formatOpportunityWhen(opportunity.startsAt, opportunity.endsAt)}
             </p>
             <p className="text-xs text-muted-foreground">{opportunity.location}</p>
-            <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+            <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
               <Badge variant={opportunity.spotsLeft > 0 ? "outline" : "secondary"}>
                 {spotsLabel(opportunity)}
               </Badge>
-              <Badge variant="ghost">{opportunity.hoursValue}h</Badge>
+              <Badge variant="ghost" className="ml-auto">
+                {opportunity.hoursValue}h
+              </Badge>
+              {/* Additive, and silent at 0 — see BonusBadge. */}
+              <BonusBadge bonusHours={opportunity.bonusHours} />
             </div>
           </div>
         </div>
@@ -92,11 +97,12 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
           <div className="mt-2 flex-1 overflow-y-auto pr-1">
             <p className="text-xs leading-relaxed text-muted-foreground">{opportunity.description}</p>
           </div>
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
             <Badge variant="ghost">{opportunity.hoursValue}h credit</Badge>
             <Badge variant={opportunity.spotsLeft > 0 ? "outline" : "secondary"}>
               {spotsLabel(opportunity)}
             </Badge>
+            <BonusBadge bonusHours={opportunity.bonusHours} />
           </div>
           <div className="mt-3" onClick={(e) => e.stopPropagation()}>
             <SignupButton
@@ -104,6 +110,8 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
               opportunityTitle={opportunity.title}
               status={opportunity.status}
               spotsLeft={opportunity.spotsLeft}
+              hoursValue={opportunity.hoursValue}
+              bonusHours={opportunity.bonusHours}
               hasSession={hasSession}
               existingSignup={existingSignup}
               returnTo={returnTo}

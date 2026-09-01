@@ -24,3 +24,10 @@ export function spotsLabel(o: SpotsInput): string {
   if (o.spotsLeft > 0) return `${o.spotsLeft} of ${o.capacity} spots left`;
   return o.waitlistCount > 0 ? `Full — waitlist open (${o.waitlistCount} waiting)` : "Full — waitlist open";
 }
+
+/** "Tue, Aug 25 · 3:40 PM" — the one-line form for a date row inside an event
+ *  card, where the end time would push the row into a truncation at 375px. */
+export function formatShiftDayTime(startsAt: string): string {
+  const start = new Date(startsAt);
+  return `${format(start, "EEE, MMM d")} · ${format(start, "h:mm a")}`;
+}

@@ -7,6 +7,7 @@ import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@
 import { db } from "@/lib/data";
 import { getSession } from "@/lib/auth";
 import { HistoricalBadge } from "@/components/historical-badge";
+import { BonusBadge, formatHoursNumber, parseBonusNote } from "@/components/cards/bonus-badge";
 import { SignupRow } from "./signup-row";
 import { RequestHoursForm } from "./request-hours-form";
 
@@ -34,6 +35,13 @@ export default async function MyHoursPage() {
 
   const progressPct = Math.min(100, Math.round((total / SEMESTER_HOURS_GOAL) * 100));
 
+  // `total` already includes bonus hours — the backend adds base + bonus into
+  // one entry (mock.ts / supabase.ts setAttendance) and records the split in
+  // the note. This only re-reads that note to say how much of the total came
+  // from bonuses; it never adds anything on top. Zero when nothing was a
+  // bonus shift, in which case nothing renders.
+  const bonusEarned = entries.reduce((sum, h) => sum + (parseBonusNote(h.note)?.bonus ?? 0), 0);
+
   return (
     <Container className="flex flex-col gap-8 py-10">
       <h1 className="text-2xl font-semibold tracking-tight text-foreground">My Hours</h1>
@@ -54,6 +62,12 @@ export default async function MyHoursPage() {
             <p className="mt-1.5 text-xs text-muted-foreground">
               {total} / {SEMESTER_HOURS_GOAL}
             </p>
+            {bonusEarned > 0 ? (
+              <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <BonusBadge bonusHours={bonusEarned} />
+                <span>of your {formatHoursNumber(total)} hours came from bonus shifts.</span>
+              </p>
+            ) : null}
           </div>
         </CardContent>
       </Card>
@@ -76,21 +90,32 @@ export default async function MyHoursPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {entries.map((h) => (
+                {entries.map((h) => {
+                  const split = parseBonusNote(h.note);
+                  return (
                   <TableRow key={h.id}>
                     <TableCell>
                       <span className="flex flex-wrap items-center gap-2">
                         {h.opportunityTitle ?? h.note ?? "—"}
                         {h.historical ? <HistoricalBadge /> : null}
+                        {split ? <BonusBadge bonusHours={split.bonus} /> : null}
                       </span>
                     </TableCell>
                     <TableCell>{format(new Date(h.createdAt), "MMM d, yyyy")}</TableCell>
-                    <TableCell>{h.hours}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {h.hours}
+                      {split ? (
+                        <span className="block text-xs text-muted-foreground">
+                          {formatHoursNumber(split.base)} + {formatHoursNumber(split.bonus)} bonus
+                        </span>
+                      ) : null}
+                    </TableCell>
                     <TableCell className="capitalize text-muted-foreground">
                       {h.source.replace("_", " ")}
                     </TableCell>
                   </TableRow>
-                ))}
+                  );
+                })}
               </TableBody>
             </Table>
           </div>

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import { OpportunityCard } from "@/components/cards/opportunity-card";
+import { EventCard } from "@/components/cards/event-card";
 import { formatOpportunityWhen } from "@/components/cards/opportunity-format";
 import { categoriesOf, type OpportunityBuckets } from "@/lib/opportunity-buckets";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,43 @@ export interface OpportunityBoardProps {
   hasSession: boolean;
   /** opportunityId -> the signed-in student's own signup. */
   mySignups: Record<string, ResolvedSignup>;
+  /** eventId -> parent event name, supplied only for events that actually have
+   *  several shifts on the board. Absent for every single-shift event, which
+   *  is most of them — see the comment on groupByEvent. */
+  eventNames?: Record<string, string>;
+}
+
+/** What one grid cell holds: either a lone shift (the common case, rendered
+ *  exactly as it always was) or an event that has several dates on the board
+ *  right now, folded into one card.
+ *
+ *  Most events have exactly one shift — every backfilled legacy event does —
+ *  so the grouping is a no-op for them by construction: an eventId that
+ *  appears once produces a plain shift cell and never touches EventCard. */
+type BoardCell =
+  | { kind: "shift"; opportunity: OpportunityWithCounts }
+  | { kind: "event"; eventId: string; shifts: OpportunityWithCounts[] };
+
+function groupByEvent(items: OpportunityWithCounts[]): BoardCell[] {
+  const counts = new Map<string, number>();
+  for (const o of items) counts.set(o.eventId, (counts.get(o.eventId) ?? 0) + 1);
+  if (![...counts.values()].some((n) => n > 1)) {
+    return items.map((o) => ({ kind: "shift", opportunity: o }) as const);
+  }
+  const cells: BoardCell[] = [];
+  const done = new Set<string>();
+  for (const o of items) {
+    if ((counts.get(o.eventId) ?? 0) < 2) {
+      cells.push({ kind: "shift", opportunity: o });
+      continue;
+    }
+    // The group lands where its earliest shift would have — `items` is already
+    // sorted by start time, so the board's date order is preserved.
+    if (done.has(o.eventId)) continue;
+    done.add(o.eventId);
+    cells.push({ kind: "event", eventId: o.eventId, shifts: items.filter((x) => x.eventId === o.eventId) });
+  }
+  return cells;
 }
 
 /**
@@ -23,11 +61,12 @@ export interface OpportunityBoardProps {
  * them, and one corner disclosure holding everything that isn't actionable
  * today — full shifts, anything past the 7-day window, and finished events.
  */
-export function OpportunityBoard({ buckets, hasSession, mySignups }: OpportunityBoardProps) {
+export function OpportunityBoard({ buckets, hasSession, mySignups, eventNames }: OpportunityBoardProps) {
   const [tab, setTab] = useState(ALL);
   const tabs = useMemo(() => [ALL, ...categoriesOf(buckets.active)], [buckets.active]);
 
   const visible = tab === ALL ? buckets.active : buckets.active.filter((o) => o.category === tab);
+  const cells = useMemo(() => groupByEvent(visible), [visible]);
   const archived = [
     { label: "Full — waitlist only", items: buckets.full },
     { label: "Closed", items: buckets.closed },
@@ -62,15 +101,25 @@ export function OpportunityBoard({ buckets, hasSession, mySignups }: Opportunity
         <p className="py-6 text-sm text-muted-foreground">Nothing open this week.</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map((o) => (
-            <OpportunityCard
-              key={o.id}
-              opportunity={o}
-              hasSession={hasSession}
-              existingSignup={mySignups[o.id] ?? null}
-              returnTo="/"
-            />
-          ))}
+          {cells.map((cell) =>
+            cell.kind === "event" ? (
+              <EventCard
+                key={cell.eventId}
+                eventId={cell.eventId}
+                eventName={eventNames?.[cell.eventId] ?? cell.shifts[0].title}
+                shifts={cell.shifts}
+                mySignups={mySignups}
+              />
+            ) : (
+              <OpportunityCard
+                key={cell.opportunity.id}
+                opportunity={cell.opportunity}
+                hasSession={hasSession}
+                existingSignup={mySignups[cell.opportunity.id] ?? null}
+                returnTo="/"
+              />
+            ),
+          )}
         </div>
       )}
     </div>

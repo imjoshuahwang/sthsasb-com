@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cancelMySignup } from "@/components/student/actions";
 import { formatOpportunityWhen } from "@/components/cards/opportunity-format";
+import { BonusBadge } from "@/components/cards/bonus-badge";
 import type { Opportunity, ResolvedSignup } from "@/lib/types";
 
 export function SignupRow({ signup }: { signup: ResolvedSignup & { opportunity: Opportunity } }) {
@@ -20,7 +21,8 @@ export function SignupRow({ signup }: { signup: ResolvedSignup & { opportunity: 
           {signup.opportunity.location}
         </p>
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <BonusBadge bonusHours={signup.opportunity.bonusHours} />
         <Badge variant={signup.slot === "waitlist" ? "secondary" : "outline"}>
           {signup.slot === "waitlist" ? `Waitlist #${signup.position}` : "Confirmed"}
         </Badge>
