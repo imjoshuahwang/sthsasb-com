@@ -15,8 +15,10 @@ import {
   adjustHours, adjustHoursSchema,
   assignTask, assignTaskSchema,
   cancelSignup, cancelSignupSchema,
+  copyEvent, copyEventSchema,
   createAnnouncement, createAnnouncementSchema,
   createEvent, createEventSchema,
+  createEventPlan, createEventPlanSchema,
   deleteAnnouncement, deleteAnnouncementSchema,
   deleteOpportunity, deleteOpportunitySchema,
   filePaperwork, filePaperworkSchema,
@@ -28,6 +30,7 @@ import {
   setAttendance, setAttendanceSchema,
   setStudentProfile, setStudentProfileSchema,
   updateOpportunity, updateOpportunitySchema,
+  updateSeries, updateSeriesSchema,
 } from "./_lib/actions";
 
 const actionSchema = z.discriminatedUnion("action", [
@@ -47,6 +50,11 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("resolve_triage_card") }).merge(resolveTriageCardSchema),
   z.object({ action: z.literal("create_announcement") }).merge(createAnnouncementSchema),
   z.object({ action: z.literal("delete_announcement") }).merge(deleteAnnouncementSchema),
+  // Additive: the parent-event / recurrence actions. Every literal above keeps
+  // its exact old shape, so a payload Gatsby sends today still parses.
+  z.object({ action: z.literal("create_event_plan") }).merge(createEventPlanSchema),
+  z.object({ action: z.literal("copy_event") }).merge(copyEventSchema),
+  z.object({ action: z.literal("update_series") }).merge(updateSeriesSchema),
 ]);
 
 export async function GET(req: NextRequest) {
@@ -83,6 +91,9 @@ export async function POST(req: NextRequest) {
       case "resolve_triage_card": return NextResponse.json({ ok: true, ...(await resolveTriageCard(input)) });
       case "create_announcement": return NextResponse.json({ ok: true, ...(await createAnnouncement(input)) });
       case "delete_announcement": return NextResponse.json({ ok: true, ...(await deleteAnnouncement(input)) });
+      case "create_event_plan": return NextResponse.json({ ok: true, ...(await createEventPlan(input)) });
+      case "copy_event": return NextResponse.json({ ok: true, ...(await copyEvent(input)) });
+      case "update_series": return NextResponse.json({ ok: true, ...(await updateSeries(input)) });
     }
   } catch (error) {
     if (error instanceof ActionError) return errorResponse(error.status, error.message);
