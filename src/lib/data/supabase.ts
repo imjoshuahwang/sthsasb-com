@@ -72,6 +72,40 @@ function client(): SupabaseClient {
   return cached;
 }
 
+/**
+ * Migration 0016 added accounts.status. A Vercel deploy can become live
+ * before the separately managed Supabase migration does, so reads that only
+ * use status for roster decoration must understand the older schema. Keep the
+ * check narrow: every other database error still fails loudly.
+ */
+export function isMissingAccountsStatusColumn(error: { code?: string; message: string }): boolean {
+  const message = error.message.toLowerCase();
+  return (
+    (error.code === "42703" || error.code === "PGRST204") &&
+    message.includes("accounts") &&
+    message.includes("status")
+  );
+}
+
+export async function loadAccountStatusRows(
+  sb: SupabaseClient,
+): Promise<{ email: string; status?: AccountStatus | null }[]> {
+  const current = await sb.from("accounts").select("email, status");
+  if (!current.error) {
+    return (current.data ?? []) as { email: string; status: AccountStatus | null }[];
+  }
+  if (!isMissingAccountsStatusColumn(current.error)) {
+    throw new Error(`accounts list failed: ${current.error.message}`);
+  }
+
+  // Pre-0016 accounts had no lifecycle state, which is equivalent to all
+  // accounts being active. Retry with only the legacy column so public and
+  // admin pages stay available while the migration is being rolled out.
+  const legacy = await sb.from("accounts").select("email");
+  if (legacy.error) throw new Error(`accounts list failed: ${legacy.error.message}`);
+  return (legacy.data ?? []) as { email: string }[];
+}
+
 // ---------------------------------------------------------------------------
 // Row <-> domain type mapping (snake_case DB columns -> camelCase types)
 // ---------------------------------------------------------------------------
@@ -1563,18 +1597,17 @@ export const supabaseDb: DataAPI = {
 
   async listStudents(): Promise<StudentSummary[]> {
     const sb = client();
-    const [su, hr, st, ac] = await Promise.all([
+    const [su, hr, st, accountRows] = await Promise.all([
       sb.from("signups").select("student_email, student_name"),
       sb.from("hours_entries").select("student_email, student_name, hours, created_at"),
       sb.from("students").select("email, name, grade_level, student_id, asb_period, officer_scope, officer_role"),
-      sb.from("accounts").select("email, status"),
+      loadAccountStatusRows(sb),
     ]);
     if (su.error) throw new Error(`signups list failed: ${su.error.message}`);
     if (hr.error) throw new Error(`hours_entries list failed: ${hr.error.message}`);
     if (st.error) throw new Error(`students list failed: ${st.error.message}`);
-    if (ac.error) throw new Error(`accounts list failed: ${ac.error.message}`);
     const statuses = new Map<string, AccountStatus>();
-    for (const r of ac.data ?? []) statuses.set(r.email, (r.status as AccountStatus | null) ?? "active");
+    for (const r of accountRows) statuses.set(r.email, r.status ?? "active");
     const known = new Map<string, string>();
     for (const r of su.data ?? []) known.set(r.student_email, r.student_name);
     for (const r of hr.data ?? []) known.set(r.student_email, r.student_name);

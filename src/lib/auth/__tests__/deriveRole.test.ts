@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deriveRole, isAdminEmail } from "../index";
+import { sessionCookieOptions } from "../session";
+import { isMissingAccountsStatusColumn, loadAccountStatusRows } from "../../data/supabase";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -11,5 +13,127 @@ describe("admin role fallback", () => {
 
     expect(isAdminEmail("phamma@esuhsd.org")).toBe(true);
     expect(deriveRole("phamma@esuhsd.org")).toBe("admin");
+  });
+});
+
+describe("remembered sessions", () => {
+  it("keeps the browser signed in for at least ten days", () => {
+    expect(sessionCookieOptions.maxAge).toBeGreaterThanOrEqual(10 * 24 * 60 * 60);
+  });
+});
+
+describe("legacy production schema", () => {
+  it("recognizes the missing accounts.status error from PostgREST", () => {
+    expect(isMissingAccountsStatusColumn({
+      code: "42703",
+      message: "column accounts.status does not exist",
+    })).toBe(true);
+
+    expect(isMissingAccountsStatusColumn({
+      code: "42P01",
+      message: "relation accounts does not exist",
+    })).toBe(false);
+    expect(isMissingAccountsStatusColumn({
+      code: "PGRST204",
+      message: "Could not find the 'status' column of 'accounts' in the schema cache",
+    })).toBe(true);
+    expect(isMissingAccountsStatusColumn({
+      code: "42703",
+      message: "column profiles.status does not exist",
+    })).toBe(false);
+    expect(isMissingAccountsStatusColumn({
+      code: "42703",
+      message: "column accounts.role does not exist",
+    })).toBe(false);
+  });
+
+  it("uses the current account schema without a retry", async () => {
+    const selected: string[] = [];
+    const fakeClient = {
+      from: () => ({
+        select: async (columns: string) => {
+          selected.push(columns);
+          return {
+            data: [{ email: "student@students.esuhsd.org", status: "deactivated" }],
+            error: null,
+          };
+        },
+      }),
+    };
+
+    const rows = await loadAccountStatusRows(fakeClient as never);
+
+    expect(selected).toEqual(["email, status"]);
+    expect(rows).toEqual([{ email: "student@students.esuhsd.org", status: "deactivated" }]);
+  });
+
+  it("retries the roster account read against the pre-migration schema", async () => {
+    const selected: string[] = [];
+    const fakeClient = {
+      from: () => ({
+        select: async (columns: string) => {
+          selected.push(columns);
+          return columns === "email, status"
+            ? { data: null, error: { code: "42703", message: "column accounts.status does not exist" } }
+            : { data: [{ email: "student@students.esuhsd.org" }], error: null };
+        },
+      }),
+    };
+
+    const rows = await loadAccountStatusRows(fakeClient as never);
+
+    expect(selected).toEqual(["email, status", "email"]);
+    expect(rows).toEqual([{ email: "student@students.esuhsd.org" }]);
+  });
+
+  it("does not hide unrelated account read failures", async () => {
+    const fakeClient = {
+      from: () => ({
+        select: async () => ({
+          data: null,
+          error: { code: "42501", message: "permission denied for table accounts" },
+        }),
+      }),
+    };
+
+    await expect(loadAccountStatusRows(fakeClient as never)).rejects.toThrow(
+      "accounts list failed: permission denied for table accounts",
+    );
+  });
+
+  it("surfaces a failure from the legacy-schema retry", async () => {
+    const fakeClient = {
+      from: () => ({
+        select: async (columns: string) => columns === "email, status"
+          ? { data: null, error: { code: "42703", message: "column accounts.status does not exist" } }
+          : { data: null, error: { code: "42501", message: "permission denied for table accounts" } },
+      }),
+    };
+
+    await expect(loadAccountStatusRows(fakeClient as never)).rejects.toThrow(
+      "accounts list failed: permission denied for table accounts",
+    );
+  });
+
+  it("normalizes an empty account result to an empty list", async () => {
+    const fakeClient = {
+      from: () => ({
+        select: async () => ({ data: null, error: null }),
+      }),
+    };
+
+    await expect(loadAccountStatusRows(fakeClient as never)).resolves.toEqual([]);
+  });
+
+  it("normalizes an empty legacy-schema retry to an empty list", async () => {
+    const fakeClient = {
+      from: () => ({
+        select: async (columns: string) => columns === "email, status"
+          ? { data: null, error: { code: "42703", message: "column accounts.status does not exist" } }
+          : { data: null, error: null },
+      }),
+    };
+
+    await expect(loadAccountStatusRows(fakeClient as never)).resolves.toEqual([]);
   });
 });
