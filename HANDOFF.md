@@ -49,9 +49,7 @@ not mid-task.
 
 1. Review and merge PR #12. Nothing is merged or deployed.
 2. Follow the deployment runbook below. Migrations are applied BY HAND.
-3. Optional, listed in "Known P2s": the `/admin/audit` Actor column still shows
-   raw emails, and `POST /api/gatsby/signup` returns 500 for expected
-   rejections such as "that event has already ended" (should be 409).
+3. ~~The two P2s above~~ — **both fixed** (see "Fixed after the first handoff").
 4. Before a real signup rush, run `scripts/load-test.mjs` against a staging
    Supabase copy. It has never been run against a database.
 
@@ -72,6 +70,52 @@ Key files: `src/lib/opportunities/schedule.ts` (pure recurrence engine),
 Per-wave working notes and gate reports: `.context/aespa/` (gitignored).
 
 Admin login for local dev: `imjoshuahwang@gmail.com` / `asb-dev`.
+
+## Fixed after the first handoff (both P2s from next-step 3)
+
+Two commits on the same branch. Gates re-run after them: 58 tests / 0 fail /
+1 pre-existing todo, `tsc --noEmit` clean, `eslint` clean, `npm run build`
+exit 0, `git diff --check` clean.
+
+**1. `POST /api/gatsby/signup` answered 500 to expected refusals.**
+`db.signUp()` refuses a closed, unpublished, finished or deleted shift by
+throwing, and every throw looked the same at the HTTP boundary. A 500 tells a
+bot to retry forever; the endpoint's own documented contract said 409.
+`src/lib/data/errors.ts` adds `DataRejection(status, message)`, thrown by BOTH
+backends at the same four points with the same messages, and the route maps it
+to its status. Anything that is not a DataRejection is still a 500 — a broken
+insert must not be dressed up as a polite refusal.
+
+Verified live against the running dev server, mock backend, on a shift that was
+`status: "open"` but already over:
+
+```
+before (try/catch removed)  HTTP 500, empty body
+after                       HTTP 409 {"error":"That event has already ended."}
+unknown id                  HTTP 404 {"error":"opportunity not found"}
+happy path                  HTTP 200 slot=confirmed position=1
+```
+
+`isDataRejection` duck-types on `name` + `status` rather than using
+`instanceof`, because Next builds server and client graphs separately and the
+test resolve hook loads a third copy — `instanceof` across two copies of one
+class is silently false, which would turn every refusal back into a 500. There
+is a test for exactly that.
+
+**2. `/admin/audit` showed raw emails in its Actor column.**
+The page now resolves actor emails to full names: one cached roster read covers
+every student, and the few actors it cannot know (admins, the Gatsby bot) get
+an individual `getAccount` lookup — deduped, and capped at 25 per page so the
+tail cannot fan out. An actor nobody can name still renders as its email rather
+than a guess. The email stays available as the cell's `title` and as its own
+CSV column, because an audit log is where precision matters.
+
+Screenshotted on localhost: "Joshua Hwang", "Mr. Pham" and "Winter Lane" where
+the emails used to be, with `gatsby@sthsasb.com` correctly left as-is.
+
+`humanizeAuditDetail`, described as inert in the section below, no longer
+exists anywhere in `src/` — it did not survive the rebase. Nothing references
+it; the dashboard's detail strings were already written with names.
 
 ## Gotchas
 
@@ -205,11 +249,10 @@ legitimate write, but rows deleted in step 3 are gone — which is why step 3 pr
 
 Not defects introduced here unless noted; recorded so they are not rediscovered.
 
-- `/admin/audit` shows raw emails in its **Actor** column. The dashboard's Recent
-  changes panel renders only **Detail**, which already contains full names — so the
-  dashboard is correct and the requested fix was satisfied literally, but the surface
-  that actually shows emails was outside this release's scope. The
-  `humanizeAuditDetail` helper on the dashboard is consequently inert.
+- ~~`/admin/audit` shows raw emails in its **Actor** column.~~ **FIXED** — see
+  "Fixed after the first handoff" above. (The dashboard's Recent changes panel
+  renders only **Detail**, which already contained full names, so it was always
+  correct; the audit table was the surface that actually showed emails.)
 - Event colour is stored on both the event and its shifts with no cascading write.
   Must be fixed in **both** backends together or not at all.
 - `updateOpportunityAction` cannot move a one-off shift's date or time — affects every
