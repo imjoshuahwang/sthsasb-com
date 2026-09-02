@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { isStudentEmail } from "@/lib/students";
 import { GradePicker } from "@/components/admin/grade-picker";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
+import { StudentStatusCard } from "@/components/admin/student-status-card";
 import { StudentHoursPanel } from "./student-hours-panel";
 
 export default async function AdminStudentDetailPage(props: PageProps<"/admin/students/[email]">) {
@@ -25,7 +26,10 @@ export default async function AdminStudentDetailPage(props: PageProps<"/admin/st
     // have their first hours or grade recorded from here.
     const account = await db.getAccount(email);
     if (!account) notFound();
-    student = { email: account.email, name: account.name, totalHours: 0, gradeLevel: null };
+    student = {
+      email: account.email, name: account.name, totalHours: 0, gradeLevel: null,
+      accountStatus: account.status,
+    };
   }
 
   return (
@@ -50,9 +54,14 @@ export default async function AdminStudentDetailPage(props: PageProps<"/admin/st
 
       <StudentHoursPanel email={student.email} name={student.name} entries={entries} />
 
-      {/* Super-admin only: resetPasswordAction refuses staff anyway, so
-          staff would only see a control that always errors. */}
-      {session?.isAdmin ? <PasswordResetCard email={student.email} /> : null}
+      {/* Super-admin only: both refuse staff server-side anyway, so staff
+          would only see controls that always error. */}
+      {session?.isAdmin ? (
+        <>
+          <StudentStatusCard email={student.email} status={student.accountStatus ?? "none"} />
+          <PasswordResetCard email={student.email} />
+        </>
+      ) : null}
     </div>
   );
 }

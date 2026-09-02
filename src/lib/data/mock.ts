@@ -5,7 +5,8 @@ import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, EventPlan, GradeLevel,
   HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries,
   OpportunityStatus, OpportunityWithCounts, PaperworkItem, ResolvedSignup, SafeClub, SchoolDate,
-  ShiftTemplate, Signup, Leaderboard, StudentProfile, StudentSummary, TriageCard,
+  ShiftTemplate, Signup, Leaderboard, StudentProfile, StudentSummary, TriageCard, TriageDecision,
+  TriageHistoryEntry,
 } from "../types";
 import { DEFAULT_SHIFT_LOCATION } from "../types";
 import type { DataAPI } from "./index";
@@ -109,6 +110,11 @@ interface Store {
    *  triageDecisions: once `until` passes, listTriageCards stops filtering
    *  it and the card (re-derived from live state, same id) reappears. */
   triageSnoozedUntil: Map<string, string>;
+  /** The day's resolved triage decisions, newest first — undo/history
+   *  timeline data. `revert` is deliberately not part of the shared
+   *  TriageHistoryEntry type: it's this backend's private note on exactly
+   *  what a revert of this specific row has to touch. */
+  triageHistory: TriageHistoryRow[];
   seq: number;
   /** Events and series mint from their OWN counter, deliberately not `seq`.
    *  Sharing one would have shifted every seeded opportunity/signup/hours id
@@ -116,6 +122,102 @@ interface Store {
    *  signups, audit rows and hours entries all reference those ids. A second
    *  counter keeps every pre-existing id byte-identical. */
   planSeq: number;
+}
+
+/** Exactly what each triage decision changed, so undo restores that instead
+ *  of guessing at "the opposite" — attendance's before-state is null, not
+ *  false, and a batch club decision has to name which clubs it touched so a
+ *  later revert doesn't stomp ones some other admin has since re-reviewed. */
+type TriageRevertData =
+  | { kind: "attendance"; signupId: string }
+  | { kind: "hours_request"; requestId: string; awardedHoursEntryId: string | null }
+  | { kind: "staffing"; cardId: string }
+  | { kind: "clubs_batch"; clubIds: string[] }
+  | { kind: "snooze"; cardId: string };
+
+interface TriageHistoryRow extends TriageHistoryEntry {
+  revert: TriageRevertData;
+}
+
+function triageKindFromCardId(cardId: string): TriageCard["kind"] {
+  if (cardId.startsWith("hoursreq:")) return "hours_request";
+  if (cardId.startsWith("att:")) return "attendance";
+  if (cardId.startsWith("staff:")) return "staffing";
+  return "club_review"; // only "clubs:pending" is left
+}
+
+function recordTriageHistory(
+  s: Store, sessionId: string, cardId: string, decision: TriageDecision,
+  summary: string, actor: string, revert: TriageRevertData,
+): string {
+  const entry: TriageHistoryRow = {
+    id: id(s, "th"), sessionId, cardId, kind: triageKindFromCardId(cardId), decision, summary, actor,
+    at: new Date().toISOString(), revertedAt: null, revertedBy: null, revertBlockedReason: null, revert,
+  };
+  s.triageHistory.unshift(entry);
+  return entry.id;
+}
+
+/** The inverse of exactly what resolveTriageCard did for this one entry —
+ *  restoring the pre-decision state, not just flipping the decision (an
+ *  attendance card's pre-decision state is `null`, not `false`). Refuses
+ *  rather than guesses when the underlying record has moved on since (some
+ *  other admin already changed it further) so undo can never silently stomp
+ *  a newer, unrelated change. */
+async function revertOneTriageEntry(
+  s: Store, entry: TriageHistoryRow, actor: string,
+): Promise<{ ok: boolean; message: string }> {
+  if (entry.revertedAt) return { ok: false, message: "Already undone." };
+  const r = entry.revert;
+
+  if (r.kind === "attendance") {
+    const su = s.signups.find((x) => x.id === r.signupId);
+    if (!su) return { ok: false, message: "That signup no longer exists." };
+    if (su.attended !== (entry.decision === "yes")) {
+      return { ok: false, message: "Attendance has changed since — undo it by hand instead." };
+    }
+    su.attended = null;
+    s.hours = s.hours.filter((h) => h.signupId !== r.signupId);
+    log(s, actor, "triage.undo", "signup", r.signupId, `Undid attendance decision for ${su.studentName}`);
+  } else if (r.kind === "hours_request") {
+    const req = s.hoursRequests.find((x) => x.id === r.requestId);
+    if (!req) return { ok: false, message: "That request no longer exists." };
+    const decidedStatus = entry.decision === "yes" ? "approved" : "denied";
+    if (req.status !== decidedStatus) {
+      return { ok: false, message: "That request has changed since — undo it by hand instead." };
+    }
+    req.status = "pending";
+    req.resolvedAt = null;
+    req.resolvedBy = null;
+    if (r.awardedHoursEntryId) s.hours = s.hours.filter((h) => h.id !== r.awardedHoursEntryId);
+    log(s, actor, "triage.undo", "hours_request", r.requestId,
+      `Undid ${decidedStatus} decision for ${req.studentName}'s ${req.hours}h request`);
+  } else if (r.kind === "staffing") {
+    if (!s.triageDecisions.has(r.cardId)) return { ok: false, message: "Already back in the queue." };
+    s.triageDecisions.delete(r.cardId);
+    log(s, actor, "triage.undo", "triage_card", r.cardId, "Undid staffing decision — back in the queue");
+  } else if (r.kind === "clubs_batch") {
+    const decidedStatus = entry.decision === "yes" ? "approved" : "deferred";
+    let reverted = 0;
+    for (const clubId of r.clubIds) {
+      const c = s.clubs.find((x) => x.id === clubId);
+      if (!c || c.reviewStatus !== decidedStatus) continue; // moved on since — don't stomp it
+      c.reviewStatus = "pending";
+      c.reviewedBy = null;
+      c.reviewedAt = null;
+      reverted += 1;
+    }
+    if (reverted === 0) return { ok: false, message: "Those club files have all changed since — nothing to undo." };
+    log(s, actor, "triage.undo", "club", "batch", `Undid batch club decision — ${reverted} file(s) back to pending`);
+  } else {
+    if (!s.triageSnoozedUntil.has(r.cardId)) return { ok: false, message: "Already back in the queue." };
+    s.triageSnoozedUntil.delete(r.cardId);
+    log(s, actor, "triage.undo", "triage_card", r.cardId, "Undid snooze — back in the queue");
+  }
+
+  entry.revertedAt = new Date().toISOString();
+  entry.revertedBy = actor;
+  return { ok: true, message: "Undone." };
 }
 
 function id(s: Store, prefix: string) {
@@ -169,7 +271,8 @@ function seed(): Store {
     opportunities: [], signups: [], hours: [], hoursRequests: [], clubs: [], audit: [],
     tasks: [], messages: [], paperwork: [],
     announcements: [], studentProfiles: new Map(), triageDecisions: new Map(),
-    triageSnoozedUntil: new Map(), importedPeople: new Map(), seq: 1000, planSeq: 2000,
+    triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
+    seq: 1000, planSeq: 2000,
   };
   // Dev-only: seed the two admin emails with a known password so localhost
   // needs zero setup. Mock backend only — never happens against Supabase.
@@ -180,14 +283,15 @@ function seed(): Store {
     const now = "2026-08-20T09:00:00Z";
     s.accounts.set(email, {
       email, name: email === "phamm@esuhsd.org" ? "Mr. Pham" : "Joshua Hwang",
-      passwordHash: devHash, role: "admin", sessionGeneration: 1, createdAt: now, updatedAt: now,
+      passwordHash: devHash, role: "admin", sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
     });
   }
   // One seeded non-admin staff login, so the staff-vs-admin split (admin shell
   // yes, super-admin panels no) is clickable on localhost without registering.
   s.accounts.set("advisor@esuhsd.org", {
     email: "advisor@esuhsd.org", name: "Dana Advisor", passwordHash: devHash,
-    role: "staff", sessionGeneration: 1, createdAt: "2026-08-20T09:00:00Z", updatedAt: "2026-08-20T09:00:00Z",
+    role: "staff", sessionGeneration: 1, status: "active",
+    createdAt: "2026-08-20T09:00:00Z", updatedAt: "2026-08-20T09:00:00Z",
   });
   // Each seeded shift is wrapped in its own single-shift parent event, with
   // bonusHours 0 and no series — the same one-to-one wrap (never a merge)
@@ -507,7 +611,9 @@ export const mockDb: DataAPI = {
     const normalized = email.trim().toLowerCase();
     if (s.accounts.has(normalized)) throw new Error("An account with that email already exists.");
     const now = new Date().toISOString();
-    const account: Account = { email: normalized, name, passwordHash, role, sessionGeneration: 1, createdAt: now, updatedAt: now };
+    const account: Account = {
+      email: normalized, name, passwordHash, role, sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
+    };
     s.accounts.set(normalized, account);
     log(s, normalized, "account.create", "account", normalized, `Account created: ${name}`);
     return account;
@@ -524,6 +630,16 @@ export const mockDb: DataAPI = {
       updatedAt: new Date().toISOString(),
     });
     log(s, actor, "account.password_reset", "account", normalized, `Password reset for ${existing.name}`);
+  },
+  async setAccountStatus({ email, status, actor }) {
+    const s = store();
+    const normalized = email.trim().toLowerCase();
+    const existing = s.accounts.get(normalized);
+    if (!existing) throw new Error("No account found for that email.");
+    if (existing.status === status) return; // no-op, nothing to log
+    s.accounts.set(normalized, { ...existing, status, updatedAt: new Date().toISOString() });
+    const verb = status === "active" ? "restored" : status === "deactivated" ? "deactivated" : "deleted";
+    log(s, actor, "account.status", "account", normalized, `${existing.name} ${verb} (was ${existing.status})`);
   },
 
   async listOpportunities(opts) {
@@ -1114,6 +1230,7 @@ export const mockDb: DataAPI = {
           asbPeriod: profile?.asbPeriod ?? null,
           officerScope: profile?.officerScope ?? "none",
           officerRole: profile?.officerRole ?? null,
+          accountStatus: (s.accounts.get(email)?.status ?? "none") as StudentSummary["accountStatus"],
         };
       })
       .sort((a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name));
@@ -1237,19 +1354,22 @@ export const mockDb: DataAPI = {
     // triage card) can't both pass the pending check and double-grant hours.
     const req = s.hoursRequests.find((r) => r.id === requestId);
     if (!req) throw new Error("Hours request not found.");
-    if (req.status !== "pending") return; // already resolved — no-op
+    if (req.status !== "pending") return { awardedHoursEntryId: null }; // already resolved — no-op
     req.status = decision;
     req.resolvedAt = new Date().toISOString();
     req.resolvedBy = actor;
+    let awardedHoursEntryId: string | null = null;
     if (decision === "approved") {
-      await mockDb.adjustHours({
+      const entry = await mockDb.adjustHours({
         studentEmail: req.studentEmail, studentName: req.studentName,
         hours: req.hours, note: req.justification, actor,
       });
+      awardedHoursEntryId = entry.id;
     }
     log(s, actor, decision === "approved" ? "hours_request.approve" : "hours_request.deny",
       "hours_request", req.id,
       `${decision === "approved" ? "Approved" : "Denied"} ${req.hours}h request from ${req.studentName}${req.voucherNote ? ` (voucher: ${req.voucherNote})` : ""}`);
+    return { awardedHoursEntryId };
   },
 
   async submitClubForm(input) {
@@ -1367,8 +1487,12 @@ export const mockDb: DataAPI = {
     });
   },
 
-  async resolveTriageCard({ cardId, decision, actor }) {
+  async resolveTriageCard({ cardId, decision, actor, sessionId }) {
     const s = store();
+    // A caller that never opens a "deck" (Gatsby's own actions, tests) gets a
+    // singleton session — undo-the-deck on a lone decision just undoes that
+    // one decision, which is the correct behavior for a session of one.
+    const session = sessionId ?? id(s, "sess");
 
     // Generic across every card kind — snoozes the card without touching
     // whatever it's asking about, so it just resurfaces later re-derived
@@ -1377,7 +1501,10 @@ export const mockDb: DataAPI = {
       const until = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
       s.triageSnoozedUntil.set(cardId, until);
       log(s, actor, "triage.snooze", "triage_card", cardId, `Snoozed until ${until}`);
-      return { ok: true, message: "Reminding you tomorrow" };
+      const historyId = recordTriageHistory(
+        s, session, cardId, decision, "Reminding you tomorrow", actor, { kind: "snooze", cardId },
+      );
+      return { ok: true, message: "Reminding you tomorrow", historyId };
     }
     // A fresh decision on a card that was previously snoozed should clear
     // the snooze — otherwise a stale entry lingers in the map forever
@@ -1390,11 +1517,15 @@ export const mockDb: DataAPI = {
       const requestId = cardId.slice("hoursreq:".length);
       const req = s.hoursRequests.find((r) => r.id === requestId);
       if (!req || req.status !== "pending") return { ok: false, message: "That request is gone." };
-      await mockDb.resolveHoursRequest({ requestId, decision: yes ? "approved" : "denied", actor });
-      return {
-        ok: true,
-        message: yes ? `+${req.hours}h approved for ${req.studentName}` : `Denied request from ${req.studentName}`,
-      };
+      const { awardedHoursEntryId } = await mockDb.resolveHoursRequest({
+        requestId, decision: yes ? "approved" : "denied", actor,
+      });
+      const message = yes
+        ? `+${req.hours}h approved for ${req.studentName}` : `Denied request from ${req.studentName}`;
+      const historyId = recordTriageHistory(
+        s, session, cardId, decision, message, actor, { kind: "hours_request", requestId, awardedHoursEntryId },
+      );
+      return { ok: true, message, historyId };
     }
 
     if (cardId.startsWith("att:")) {
@@ -1402,7 +1533,9 @@ export const mockDb: DataAPI = {
       const su = s.signups.find((x) => x.id === signupId);
       if (!su) return { ok: false, message: "That signup is gone." };
       await mockDb.setAttendance({ signupId, attended: yes, actor });
-      return { ok: true, message: `${su.studentName} ${yes ? "marked present" : "marked absent"}` };
+      const message = `${su.studentName} ${yes ? "marked present" : "marked absent"}`;
+      const historyId = recordTriageHistory(s, session, cardId, decision, message, actor, { kind: "attendance", signupId });
+      return { ok: true, message, historyId };
     }
 
     if (cardId.startsWith("staff:")) {
@@ -1412,13 +1545,16 @@ export const mockDb: DataAPI = {
       s.triageDecisions.set(cardId, decision);
       log(s, actor, yes ? "triage.delegate" : "triage.dismiss", "opportunity", oppId,
         yes ? `Delegated "${o.title}" for staffing` : `Left "${o.title}" unstaffed`);
-      return { ok: true, message: yes ? `${o.title} delegated` : `${o.title} left as is` };
+      const message = yes ? `${o.title} delegated` : `${o.title} left as is`;
+      const historyId = recordTriageHistory(s, session, cardId, decision, message, actor, { kind: "staffing", cardId });
+      return { ok: true, message, historyId };
     }
 
     if (cardId === "clubs:pending") {
       const pending = s.clubs.filter((c) => c.reviewStatus === "pending");
       if (pending.length === 0) return { ok: false, message: "Nothing pending." };
       const at = new Date().toISOString();
+      const clubIds = pending.map((c) => c.id);
       for (const c of pending) {
         c.reviewStatus = yes ? "approved" : "deferred";
         c.reviewedBy = actor;
@@ -1426,10 +1562,56 @@ export const mockDb: DataAPI = {
       }
       log(s, actor, yes ? "club.approve" : "club.defer", "club", "batch",
         `${pending.length} club ${pending.length === 1 ? "file" : "files"} ${yes ? "approved" : "deferred"}`);
-      return { ok: true, message: `${pending.length} ${yes ? "approved" : "deferred"}` };
+      const message = `${pending.length} ${yes ? "approved" : "deferred"}`;
+      const historyId = recordTriageHistory(s, session, cardId, decision, message, actor, { kind: "clubs_batch", clubIds });
+      return { ok: true, message, historyId };
     }
 
     return { ok: false, message: "Unknown card." };
+  },
+
+  async listTriageHistory() {
+    const s = store();
+    const today = schoolDateOf(new Date());
+    return s.triageHistory
+      .filter((e) => schoolDateOf(e.at) === today)
+      // Newest first, but a rewound-then-redone clock (rare, mock only) can't
+      // invert this — insertion order (unshift) is the tiebreak, not `at`.
+      .map((e): TriageHistoryEntry => ({
+        id: e.id, sessionId: e.sessionId, cardId: e.cardId, kind: e.kind, decision: e.decision,
+        summary: e.summary, actor: e.actor, at: e.at, revertedAt: e.revertedAt, revertedBy: e.revertedBy,
+      }));
+  },
+
+  async undoTriageDecision({ historyId, actor }) {
+    const s = store();
+    const entry = s.triageHistory.find((e) => e.id === historyId);
+    if (!entry) return { ok: false, message: "That decision is gone." };
+    return revertOneTriageEntry(s, entry, actor);
+  },
+
+  async undoTriageFrom({ historyId, actor }) {
+    const s = store();
+    const anchor = s.triageHistory.find((e) => e.id === historyId);
+    if (!anchor) return { ok: false, message: "That decision is gone.", revertedCount: 0 };
+    // triageHistory is newest-first, so "this entry and everything after it
+    // in time" is everything from the anchor's index to the end of the array.
+    const anchorIndex = s.triageHistory.indexOf(anchor);
+    const targets = s.triageHistory.slice(anchorIndex).filter((e) => !e.revertedAt);
+    let revertedCount = 0;
+    const skipped: string[] = [];
+    for (const entry of targets) {
+      const result = await revertOneTriageEntry(s, entry, actor);
+      if (result.ok) revertedCount += 1;
+      else skipped.push(entry.summary);
+    }
+    if (revertedCount === 0) {
+      return { ok: false, message: skipped.length ? `Couldn't undo any of it — ${skipped[0]}` : "Nothing to undo.", revertedCount };
+    }
+    const message = skipped.length
+      ? `Undid ${revertedCount}, skipped ${skipped.length} that changed since (${skipped[0]})`
+      : `Undid ${revertedCount} decision${revertedCount === 1 ? "" : "s"}`;
+    return { ok: true, message, revertedCount };
   },
 
   async listAudit(limit = 100) {

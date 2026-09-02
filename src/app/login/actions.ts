@@ -340,6 +340,14 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
     recordFailure("signin", email);
     return genericError;
   }
+  // Checked after the password, not before — the account already proved it
+  // owns the credentials, so a specific reason here isn't an enumeration
+  // risk. Not a lockout-tracked failure either: this isn't a bad password,
+  // and a since-reactivated staffer shouldn't be rate-limited by attempts
+  // made while still deactivated.
+  if (account.status !== "active") {
+    return { error: "This account has been deactivated. Contact ASB staff." };
+  }
   clearFailures("signin", email);
 
   await establishSession(account.email, account.name, next, accountSessionGeneration(account));

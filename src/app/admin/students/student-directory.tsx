@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { GRADE_LABELS, type GradeLevel } from "@/lib/types";
+import { GRADE_LABELS, type AccountStatus, type GradeLevel } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { DEMO_STUDENTS, useDemoMode } from "@/components/admin/admin-experience";
 
@@ -21,6 +21,7 @@ type DirectoryRow = {
   name: string;
   totalHours: number;
   gradeLevel: GradeLevel | null;
+  accountStatus?: AccountStatus | "none";
 };
 
 export function StudentDirectory({
@@ -87,13 +88,20 @@ export function StudentDirectory({
             {filtered.map((s) => (
               <TableRow key={s.email}>
                 <TableCell className="font-medium">
-                  {demoMode ? (
-                    <span>{s.name}</span>
-                  ) : (
-                    <Link href={`/admin/students/${encodeURIComponent(s.email)}`} className="hover:underline">
-                      {s.name}
-                    </Link>
-                  )}
+                  <span className="flex items-center gap-1.5">
+                    {demoMode ? (
+                      <span>{s.name}</span>
+                    ) : (
+                      <Link href={`/admin/students/${encodeURIComponent(s.email)}`} className="hover:underline">
+                        {s.name}
+                      </Link>
+                    )}
+                    {s.accountStatus && s.accountStatus !== "active" && s.accountStatus !== "none" ? (
+                      <Badge variant="destructive">
+                        {s.accountStatus === "deactivated" ? "Deactivated" : "Deleted"}
+                      </Badge>
+                    ) : null}
+                  </span>
                 </TableCell>
                 <TableCell className="text-muted-foreground">{s.email}</TableCell>
                 <TableCell>

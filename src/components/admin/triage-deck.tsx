@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { EASE_OUT_CSS } from "@/lib/ease";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { cn } from "@/lib/utils";
-import { resolveTriageCardAction } from "@/app/admin/actions";
+import { resolveTriageCardAction, undoTriageDecisionAction, undoTriageFromAction } from "@/app/admin/actions";
 import { DEMO_TRIAGE_CARDS, useDemoMode } from "@/components/admin/admin-experience";
 import { KIND_META, KIND_ORDER, TriageDeckGrid } from "@/components/admin/triage-deck-grid";
 import type { TriageCard, TriageKind } from "@/lib/types";
@@ -126,6 +126,42 @@ function TriageDeckContent({
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
 
+  // A "deck session" is one continuous visit to a kind's deck — every card
+  // decided in it shares this id, which is what "undo the deck I just did"
+  // reverts in one shot. Minted lazily inside an event handler (never during
+  // render — crypto.randomUUID() is impure) the first time it's needed, and
+  // cleared by openKind below whenever a new deck is entered so the next
+  // card decided mints a fresh one.
+  const sessionIdRef = useRef<string | null>(null);
+  function currentSessionId(): string {
+    if (!sessionIdRef.current) sessionIdRef.current = crypto.randomUUID();
+    return sessionIdRef.current;
+  }
+  const sessionFirstHistoryIdRef = useRef<string | null>(null);
+  // Mirrors "sessionFirstHistoryIdRef.current !== null" as real state — refs
+  // can't be read during render, so the "Undo this deck" button's visibility
+  // needs its own setState, always called from an event handler (never an
+  // effect) right alongside the ref mutation.
+  const [hasSessionHistory, setHasSessionHistory] = useState(false);
+
+  // Wraps setSelectedKind so opening a kind's deck always starts a fresh session.
+  function openKind(kind: TriageKind) {
+    sessionIdRef.current = null;
+    sessionFirstHistoryIdRef.current = null;
+    setHasSessionHistory(false);
+    setSelectedKind(kind);
+  }
+
+  // Resyncs from the server (e.g. a revert made in the history timeline)
+  // without clobbering a gesture the user is mid-way through.
+  const prevInitialCardsRef = useRef(initialCards);
+  useEffect(() => {
+    if (prevInitialCardsRef.current === initialCards) return;
+    prevInitialCardsRef.current = initialCards;
+    if (inFlight.current > 0 || leaving || busy.current) return;
+    setCards(initialCards);
+  }, [initialCards, leaving]);
+
   const counts = useMemo(() => {
     const c = Object.fromEntries(KIND_ORDER.map((k) => [k, 0])) as Record<TriageKind, number>;
     for (const card of cards) c[card.kind] += 1;
@@ -149,25 +185,65 @@ function TriageDeckContent({
     return () => clearTimeout(timer);
   }, [stackKind, selectedKind, top]);
 
+  // Re-see the single card just swiped — the toast's own Undo action, and
+  // also what "the last one" wires up to from anywhere else.
+  const undoOne = useCallback((historyId: string) => {
+    void undoTriageDecisionAction(historyId).then((result) => {
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setCards(result.data.cards);
+      toast.success("Card is back in the queue.");
+    });
+  }, []);
+
+  // Re-see the whole deck just swiped — every card decided in this visit to
+  // this kind's deck, reverted at once.
+  const undoDeck = useCallback(() => {
+    const anchor = sessionFirstHistoryIdRef.current;
+    if (!anchor) return;
+    void undoTriageFromAction(anchor).then((result) => {
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setCards(result.data.cards);
+      sessionFirstHistoryIdRef.current = null;
+      setHasSessionHistory(false);
+      toast.success(result.data.message);
+    });
+  }, []);
+
   // Fires the optimistic server call and reconciles the queue once it
   // lands. Removal of the decided card from `cards` is handled separately
   // by `commit`, timed to the exit animation rather than the network.
   const decide = useCallback((card: TriageCard, decision: "yes" | "no" | "remind_later") => {
     inFlight.current += 1;
+    const sessionId = currentSessionId();
 
-    void resolveTriageCardAction({ cardId: card.id, decision, kind: card.kind }).then((result) => {
+    void resolveTriageCardAction({ cardId: card.id, decision, kind: card.kind, sessionId }).then((result) => {
       inFlight.current -= 1;
       if (!result.ok) {
         toast.error(result.error);
         setCards((prev) => (prev.some((c) => c.id === card.id) ? prev : [card, ...prev]));
         return;
       }
-      toast.success(result.data.message);
+      const historyId = result.data.historyId;
+      if (historyId) {
+        if (!sessionFirstHistoryIdRef.current) {
+          sessionFirstHistoryIdRef.current = historyId;
+          setHasSessionHistory(true);
+        }
+        toast.success(result.data.message, { action: { label: "Undo", onClick: () => undoOne(historyId) } });
+      } else {
+        toast.success(result.data.message);
+      }
       // Reconcile with the server only once every gesture has landed —
       // otherwise a fast third swipe gets undone by the first response.
       if (inFlight.current === 0) setCards(result.data.cards);
     });
-  }, []);
+  }, [undoOne]);
 
   const commit = useCallback(
     (decision: Decision) => {
@@ -366,18 +442,29 @@ function TriageDeckContent({
           container-swap transition rather than the swipe gesture itself. */}
       {showGrid ? (
         <div key="grid" className="animate-in fade-in motion-reduce:duration-0 duration-300">
-          <TriageDeckGrid counts={counts} onSelect={setSelectedKind} />
+          <TriageDeckGrid counts={counts} onSelect={openKind} />
         </div>
       ) : (
         <div key="deck" className="animate-in fade-in motion-reduce:duration-0 flex flex-col gap-4 duration-300">
             {stackKind === "triage" && selectedKind ? (
-              <button
-                type="button"
-                onClick={() => setSelectedKind(null)}
-                className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-              >
-                <ArrowLeftIcon className="size-4" /> {KIND_META[selectedKind].label}
-              </button>
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setSelectedKind(null)}
+                  className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <ArrowLeftIcon className="size-4" /> {KIND_META[selectedKind].label}
+                </button>
+                {hasSessionHistory ? (
+                  <button
+                    type="button"
+                    onClick={undoDeck}
+                    className="text-sm text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+                  >
+                    Undo this deck
+                  </button>
+                ) : null}
+              </div>
             ) : null}
 
             {!top ? (

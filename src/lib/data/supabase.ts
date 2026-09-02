@@ -13,11 +13,12 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubReviewStatus, ClubSubmission,
-  EventPlan, HoursEntry, HoursRequest, Leaderboard, MessageChannel, OfficerRole, OfficerScope,
-  Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries, OpportunityStatus,
-  OpportunityWithCounts, PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub,
-  SchoolDate, ShiftTemplate, SignupState, StudentSummary, TaskStage, TriageCard,
+  Account, AccountStatus, Announcement, AsbMessage, AsbTask, AuditEvent, ClubReviewStatus,
+  ClubSubmission, EventPlan, HoursEntry, HoursRequest, Leaderboard, MessageChannel, OfficerRole,
+  OfficerScope, Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries,
+  OpportunityStatus, OpportunityWithCounts, PaperworkItem, PaperworkState, ResolvedSignup, Role,
+  SafeClub, SchoolDate, ShiftTemplate, SignupState, StudentSummary, TaskStage, TriageCard,
+  TriageDecision, TriageHistoryEntry,
 } from "../types";
 import type { DataAPI } from "./index";
 import { buildLeaderboard, buildTriageCards, earnedEntries, isEarned } from "./derive";
@@ -78,7 +79,7 @@ function client(): SupabaseClient {
 interface AccountRow {
   email: string; name: string; password_hash: string; role: Role | null;
   session_generation: number | null;
-  created_at: string; updated_at: string;
+  status: AccountStatus | null; created_at: string; updated_at: string;
 }
 
 interface StudentProfileRow {
@@ -96,6 +97,7 @@ function accountFromRow(r: AccountRow): Account {
     // Rows written before the column existed read back as null; treat them
     // as generation 1, matching the migration's `default 1` for new rows.
     sessionGeneration: r.session_generation ?? 1,
+    status: r.status ?? "active",
     createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
@@ -313,6 +315,118 @@ async function logAudit(
 ): Promise<void> {
   const { error } = await sb.from("audit_log").insert({ actor, action, entity, entity_id: entityId, detail });
   if (error) throw new Error(`audit_log insert failed: ${error.message}`);
+}
+
+// ---------------------------------------------------------------------------
+// Triage decision history — mirrors the shape in mock.ts exactly (see the
+// comment on TriageRevertData there for why this isn't "the opposite of the
+// decision" but an explicit snapshot of what to restore).
+// ---------------------------------------------------------------------------
+
+type TriageRevertData =
+  | { kind: "attendance"; signupId: string }
+  | { kind: "hours_request"; requestId: string; awardedHoursEntryId: string | null }
+  | { kind: "staffing"; cardId: string }
+  | { kind: "clubs_batch"; clubIds: string[] }
+  | { kind: "snooze"; cardId: string };
+
+interface TriageHistoryRow {
+  id: string; session_id: string; card_id: string; kind: TriageCard["kind"]; decision: TriageDecision;
+  summary: string; actor: string; at: string; reverted_at: string | null; reverted_by: string | null;
+  revert_data: TriageRevertData;
+}
+
+function triageHistoryEntryFromRow(r: TriageHistoryRow): TriageHistoryEntry {
+  return {
+    id: r.id, sessionId: r.session_id, cardId: r.card_id, kind: r.kind, decision: r.decision,
+    summary: r.summary, actor: r.actor, at: r.at, revertedAt: r.reverted_at, revertedBy: r.reverted_by,
+  };
+}
+
+function triageKindFromCardId(cardId: string): TriageCard["kind"] {
+  if (cardId.startsWith("hoursreq:")) return "hours_request";
+  if (cardId.startsWith("att:")) return "attendance";
+  if (cardId.startsWith("staff:")) return "staffing";
+  return "club_review"; // only "clubs:pending" is left
+}
+
+async function insertTriageHistory(
+  sb: SupabaseClient, sessionId: string, cardId: string, decision: TriageDecision,
+  summary: string, actor: string, revert: TriageRevertData,
+): Promise<string> {
+  const { data, error } = await sb.from("triage_history").insert({
+    session_id: sessionId, card_id: cardId, kind: triageKindFromCardId(cardId), decision,
+    summary, actor, revert_data: revert,
+  }).select("id").single();
+  if (error) throw new Error(`triage_history insert failed: ${error.message}`);
+  return (data as { id: string }).id;
+}
+
+/** The inverse of exactly what resolveTriageCard did for this one row —
+ *  restoring the pre-decision state, not just flipping the decision. Refuses
+ *  rather than guesses when the underlying record has moved on since, so
+ *  undo can never silently stomp a newer, unrelated change. */
+async function revertOneTriageEntry(
+  sb: SupabaseClient, row: TriageHistoryRow, actor: string,
+): Promise<{ ok: boolean; message: string }> {
+  if (row.reverted_at) return { ok: false, message: "Already undone." };
+  const r = row.revert_data;
+
+  if (r.kind === "attendance") {
+    const { data, error } = await sb.from("signups").select("student_name, attended").eq("id", r.signupId).maybeSingle();
+    if (error) throw new Error(`signups select failed: ${error.message}`);
+    if (!data) return { ok: false, message: "That signup no longer exists." };
+    const su = data as { student_name: string; attended: boolean | null };
+    if (su.attended !== (row.decision === "yes")) {
+      return { ok: false, message: "Attendance has changed since — undo it by hand instead." };
+    }
+    const { error: updateError } = await sb.from("signups").update({ attended: null }).eq("id", r.signupId);
+    if (updateError) throw new Error(`signups update failed: ${updateError.message}`);
+    await sb.from("hours_entries").delete().eq("signup_id", r.signupId);
+    await logAudit(sb, actor, "triage.undo", "signup", r.signupId, `Undid attendance decision for ${su.student_name}`);
+  } else if (r.kind === "hours_request") {
+    const { data, error } = await sb.from("hours_requests").select("*").eq("id", r.requestId).maybeSingle();
+    if (error) throw new Error(`hours_requests select failed: ${error.message}`);
+    if (!data) return { ok: false, message: "That request no longer exists." };
+    const req = hoursRequestFromRow(data as HoursRequestRow);
+    const decidedStatus = row.decision === "yes" ? "approved" : "denied";
+    if (req.status !== decidedStatus) {
+      return { ok: false, message: "That request has changed since — undo it by hand instead." };
+    }
+    const { error: updateError } = await sb.from("hours_requests")
+      .update({ status: "pending", resolved_at: null, resolved_by: null }).eq("id", r.requestId);
+    if (updateError) throw new Error(`hours_requests update failed: ${updateError.message}`);
+    if (r.awardedHoursEntryId) await sb.from("hours_entries").delete().eq("id", r.awardedHoursEntryId);
+    await logAudit(sb, actor, "triage.undo", "hours_request", r.requestId,
+      `Undid ${decidedStatus} decision for ${req.studentName}'s ${req.hours}h request`);
+  } else if (r.kind === "staffing") {
+    const { data, error } = await sb.from("triage_decisions").select("card_id").eq("card_id", r.cardId).maybeSingle();
+    if (error) throw new Error(`triage_decisions select failed: ${error.message}`);
+    if (!data) return { ok: false, message: "Already back in the queue." };
+    await sb.from("triage_decisions").delete().eq("card_id", r.cardId);
+    await logAudit(sb, actor, "triage.undo", "triage_card", r.cardId, "Undid staffing decision — back in the queue");
+  } else if (r.kind === "clubs_batch") {
+    const decidedStatus = row.decision === "yes" ? "approved" : "deferred";
+    const { data, error } = await sb.from("club_submissions")
+      .update({ review_status: "pending", reviewed_by: null, reviewed_at: null })
+      .in("id", r.clubIds).eq("review_status", decidedStatus)
+      .select("id");
+    if (error) throw new Error(`club_submissions revert failed: ${error.message}`);
+    const reverted = (data ?? []).length;
+    if (reverted === 0) return { ok: false, message: "Those club files have all changed since — nothing to undo." };
+    await logAudit(sb, actor, "triage.undo", "club", "batch", `Undid batch club decision — ${reverted} file(s) back to pending`);
+  } else {
+    const { data, error } = await sb.from("triage_snoozes").select("card_id").eq("card_id", r.cardId).maybeSingle();
+    if (error) throw new Error(`triage_snoozes select failed: ${error.message}`);
+    if (!data) return { ok: false, message: "Already back in the queue." };
+    await sb.from("triage_snoozes").delete().eq("card_id", r.cardId);
+    await logAudit(sb, actor, "triage.undo", "triage_card", r.cardId, "Undid snooze — back in the queue");
+  }
+
+  const { error: markError } = await sb.from("triage_history")
+    .update({ reverted_at: new Date().toISOString(), reverted_by: actor }).eq("id", row.id);
+  if (markError) throw new Error(`triage_history update failed: ${markError.message}`);
+  return { ok: true, message: "Undone." };
 }
 
 /** Mirrors mock.ts resolve(): active signups ordered by created_at, first
@@ -556,6 +670,23 @@ export const supabaseDb: DataAPI = {
       .eq("email", normalized);
     if (error) throw new Error(`accounts update failed: ${error.message}`);
     await logAudit(sb, actor, "account.password_reset", "account", normalized, `Password reset for ${(current as { name: string }).name}`);
+  },
+
+  async setAccountStatus({ email, status, actor }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const { data: before, error: readError } = await sb.from("accounts")
+      .select("name, status").eq("email", normalized).maybeSingle();
+    if (readError) throw new Error(`accounts select failed: ${readError.message}`);
+    if (!before) throw new Error("No account found for that email.");
+    const prevStatus = (before as { status: AccountStatus | null }).status ?? "active";
+    if (prevStatus === status) return; // no-op, nothing to log
+    const { error } = await sb.from("accounts")
+      .update({ status, updated_at: new Date().toISOString() }).eq("email", normalized);
+    if (error) throw new Error(`accounts update failed: ${error.message}`);
+    const verb = status === "active" ? "restored" : status === "deactivated" ? "deactivated" : "deleted";
+    await logAudit(sb, actor, "account.status", "account", normalized,
+      `${(before as { name: string }).name} ${verb} (was ${prevStatus})`);
   },
 
   async listOpportunities(opts) {
@@ -1432,14 +1563,18 @@ export const supabaseDb: DataAPI = {
 
   async listStudents(): Promise<StudentSummary[]> {
     const sb = client();
-    const [su, hr, st] = await Promise.all([
+    const [su, hr, st, ac] = await Promise.all([
       sb.from("signups").select("student_email, student_name"),
       sb.from("hours_entries").select("student_email, student_name, hours, created_at"),
       sb.from("students").select("email, name, grade_level, student_id, asb_period, officer_scope, officer_role"),
+      sb.from("accounts").select("email, status"),
     ]);
     if (su.error) throw new Error(`signups list failed: ${su.error.message}`);
     if (hr.error) throw new Error(`hours_entries list failed: ${hr.error.message}`);
     if (st.error) throw new Error(`students list failed: ${st.error.message}`);
+    if (ac.error) throw new Error(`accounts list failed: ${ac.error.message}`);
+    const statuses = new Map<string, AccountStatus>();
+    for (const r of ac.data ?? []) statuses.set(r.email, (r.status as AccountStatus | null) ?? "active");
     const known = new Map<string, string>();
     for (const r of su.data ?? []) known.set(r.student_email, r.student_name);
     for (const r of hr.data ?? []) known.set(r.student_email, r.student_name);
@@ -1474,6 +1609,7 @@ export const supabaseDb: DataAPI = {
           asbPeriod: row?.asb_period ?? null,
           officerScope: (row?.officer_scope as OfficerScope | undefined) ?? "none",
           officerRole: (row?.officer_role as OfficerRole | null | undefined) ?? null,
+          accountStatus: (statuses.get(email) ?? "none") as StudentSummary["accountStatus"],
         };
       })
       .sort((a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name));
@@ -1641,17 +1777,21 @@ export const supabaseDb: DataAPI = {
       .eq("id", requestId).eq("status", "pending")
       .select().maybeSingle();
     if (error) throw new Error(`hours_requests update failed: ${error.message}`);
-    if (!data) return; // already resolved (or missing) — no-op, matching mock's idempotence
+    // already resolved (or missing) — no-op, matching mock's idempotence
+    if (!data) return { awardedHoursEntryId: null };
     const req = hoursRequestFromRow(data as HoursRequestRow);
+    let awardedHoursEntryId: string | null = null;
     if (decision === "approved") {
-      await supabaseDb.adjustHours({
+      const entry = await supabaseDb.adjustHours({
         studentEmail: req.studentEmail, studentName: req.studentName,
         hours: req.hours, note: req.justification, actor,
       });
+      awardedHoursEntryId = entry.id;
     }
     await logAudit(sb, actor, decision === "approved" ? "hours_request.approve" : "hours_request.deny",
       "hours_request", req.id,
       `${decision === "approved" ? "Approved" : "Denied"} ${req.hours}h request from ${req.studentName}${req.voucherNote ? ` (voucher: ${req.voucherNote})` : ""}`);
+    return { awardedHoursEntryId };
   },
 
   async submitClubForm(input) {
@@ -1793,15 +1933,19 @@ export const supabaseDb: DataAPI = {
     return [...requestCards, ...cards].filter((c) => !snoozedIds.has(c.id));
   },
 
-  async resolveTriageCard({ cardId, decision, actor }) {
+  async resolveTriageCard({ cardId, decision, actor, sessionId }) {
     const sb = client();
+    const session = sessionId ?? crypto.randomUUID();
 
     if (decision === "remind_later") {
       const until = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
       const { error } = await sb.from("triage_snoozes").upsert({ card_id: cardId, until }, { onConflict: "card_id" });
       if (error) throw new Error(`triage_snoozes upsert failed: ${error.message}`);
       await logAudit(sb, actor, "triage.snooze", "triage_card", cardId, `Snoozed until ${until}`);
-      return { ok: true, message: "Reminding you tomorrow" };
+      const historyId = await insertTriageHistory(
+        sb, session, cardId, decision, "Reminding you tomorrow", actor, { kind: "snooze", cardId },
+      );
+      return { ok: true, message: "Reminding you tomorrow", historyId };
     }
     // A fresh decision on a previously-snoozed card clears the snooze so a
     // stale row doesn't linger (harmless — listTriageCards only reads
@@ -1817,11 +1961,15 @@ export const supabaseDb: DataAPI = {
         return { ok: false, message: "That request is gone." };
       }
       const req = hoursRequestFromRow(data as HoursRequestRow);
-      await supabaseDb.resolveHoursRequest({ requestId, decision: yes ? "approved" : "denied", actor });
-      return {
-        ok: true,
-        message: yes ? `+${req.hours}h approved for ${req.studentName}` : `Denied request from ${req.studentName}`,
-      };
+      const { awardedHoursEntryId } = await supabaseDb.resolveHoursRequest({
+        requestId, decision: yes ? "approved" : "denied", actor,
+      });
+      const message = yes
+        ? `+${req.hours}h approved for ${req.studentName}` : `Denied request from ${req.studentName}`;
+      const historyId = await insertTriageHistory(
+        sb, session, cardId, decision, message, actor, { kind: "hours_request", requestId, awardedHoursEntryId },
+      );
+      return { ok: true, message, historyId };
     }
 
     if (cardId.startsWith("att:")) {
@@ -1830,10 +1978,9 @@ export const supabaseDb: DataAPI = {
       if (error) throw new Error(`signups select failed: ${error.message}`);
       if (!data) return { ok: false, message: "That signup is gone." };
       await supabaseDb.setAttendance({ signupId, attended: yes, actor });
-      return {
-        ok: true,
-        message: `${(data as { student_name: string }).student_name} ${yes ? "marked present" : "marked absent"}`,
-      };
+      const message = `${(data as { student_name: string }).student_name} ${yes ? "marked present" : "marked absent"}`;
+      const historyId = await insertTriageHistory(sb, session, cardId, decision, message, actor, { kind: "attendance", signupId });
+      return { ok: true, message, historyId };
     }
 
     if (cardId.startsWith("staff:")) {
@@ -1845,7 +1992,9 @@ export const supabaseDb: DataAPI = {
       if (error) throw new Error(`triage_decisions upsert failed: ${error.message}`);
       await logAudit(sb, actor, yes ? "triage.delegate" : "triage.dismiss", "opportunity", oppId,
         yes ? `Delegated "${row.title}" for staffing` : `Left "${row.title}" unstaffed`);
-      return { ok: true, message: yes ? `${row.title} delegated` : `${row.title} left as is` };
+      const message = yes ? `${row.title} delegated` : `${row.title} left as is`;
+      const historyId = await insertTriageHistory(sb, session, cardId, decision, message, actor, { kind: "staffing", cardId });
+      return { ok: true, message, historyId };
     }
 
     if (cardId === "clubs:pending") {
@@ -1856,12 +2005,62 @@ export const supabaseDb: DataAPI = {
       if (error) throw new Error(`club_submissions review update failed: ${error.message}`);
       const n = (data ?? []).length;
       if (n === 0) return { ok: false, message: "Nothing pending." };
+      const clubIds = (data ?? []).map((r) => (r as { id: string }).id);
       await logAudit(sb, actor, yes ? "club.approve" : "club.defer", "club", "batch",
         `${n} club ${n === 1 ? "file" : "files"} ${yes ? "approved" : "deferred"}`);
-      return { ok: true, message: `${n} ${yes ? "approved" : "deferred"}` };
+      const message = `${n} ${yes ? "approved" : "deferred"}`;
+      const historyId = await insertTriageHistory(sb, session, cardId, decision, message, actor, { kind: "clubs_batch", clubIds });
+      return { ok: true, message, historyId };
     }
 
     return { ok: false, message: "Unknown card." };
+  },
+
+  async listTriageHistory() {
+    const sb = client();
+    const { data, error } = await sb.from("triage_history").select("*").order("at", { ascending: false });
+    if (error) throw new Error(`triage_history list failed: ${error.message}`);
+    const today = schoolDateOf(new Date());
+    return (data ?? [])
+      .filter((r) => schoolDateOf((r as TriageHistoryRow).at) === today)
+      .map((r) => triageHistoryEntryFromRow(r as TriageHistoryRow));
+  },
+
+  async undoTriageDecision({ historyId, actor }) {
+    const sb = client();
+    const { data, error } = await sb.from("triage_history").select("*").eq("id", historyId).maybeSingle();
+    if (error) throw new Error(`triage_history select failed: ${error.message}`);
+    if (!data) return { ok: false, message: "That decision is gone." };
+    return revertOneTriageEntry(sb, data as TriageHistoryRow, actor);
+  },
+
+  async undoTriageFrom({ historyId, actor }) {
+    const sb = client();
+    const { data: anchorRow, error: anchorError } = await sb.from("triage_history")
+      .select("at").eq("id", historyId).maybeSingle();
+    if (anchorError) throw new Error(`triage_history select failed: ${anchorError.message}`);
+    if (!anchorRow) return { ok: false, message: "That decision is gone.", revertedCount: 0 };
+    // Everything at or after the anchor's timestamp, newest first so a later
+    // dependent change (rare, but hours entries can chain) unwinds before
+    // whatever it depended on.
+    const { data, error } = await sb.from("triage_history")
+      .select("*").gte("at", (anchorRow as { at: string }).at).is("reverted_at", null)
+      .order("at", { ascending: false });
+    if (error) throw new Error(`triage_history list failed: ${error.message}`);
+    let revertedCount = 0;
+    const skipped: string[] = [];
+    for (const row of (data ?? []) as TriageHistoryRow[]) {
+      const result = await revertOneTriageEntry(sb, row, actor);
+      if (result.ok) revertedCount += 1;
+      else skipped.push(row.summary);
+    }
+    if (revertedCount === 0) {
+      return { ok: false, message: skipped.length ? `Couldn't undo any of it — ${skipped[0]}` : "Nothing to undo.", revertedCount };
+    }
+    const message = skipped.length
+      ? `Undid ${revertedCount}, skipped ${skipped.length} that changed since (${skipped[0]})`
+      : `Undid ${revertedCount} decision${revertedCount === 1 ? "" : "s"}`;
+    return { ok: true, message, revertedCount };
   },
 
   async listAudit(limit = 100) {

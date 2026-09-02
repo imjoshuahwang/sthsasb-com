@@ -98,7 +98,7 @@ export function EditShiftDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="-mr-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+        <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-2">
           {inSeries && (
             <fieldset className="flex flex-col gap-1.5">
               <legend className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
