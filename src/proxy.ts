@@ -74,12 +74,12 @@ export default async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Every (site) route except /login and /welcome themselves (both GET
+    // Every (site) route except /login, /logout, and /welcome themselves (both GET
     // page loads and the POST Server Function calls each defines), plus the
     // usual static/asset/admin/api exclusions. /admin/* is excluded too:
     // staff/admin never carry a StudentProfile, so it would always be a
     // no-op there, but excluding it keeps this Proxy scoped to the surface
     // it's actually meant for.
-    "/((?!admin|login|welcome|api|_next/static|_next/image|favicon.ico).*)",
+    "/((?!admin|login|logout|welcome|api|_next/static|_next/image|favicon.ico).*)",
   ],
 };

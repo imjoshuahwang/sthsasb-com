@@ -1,117 +1,175 @@
-# Pham login regression and readiness pass
+# Admin login production debug report
 
 ## Outcome
 
-The admin fallback now recognizes `phamma@esuhsd.org` everywhere it is used.
-Mr. Pham's mock account signed in locally and loaded the admin dashboard plus
-students, hours, and settings as an administrator. The stale-session escape
-from the global error page is now a hard page navigation, so it cannot reuse a
-client-side RSC payload after sign-out.
+PR #15 is merged and deployed to production, but it did not fix the screenshot's
+crash. The exact failing reference, `1994580779`, came from production Supabase
+missing the `accounts.status` column introduced by migration 0016. The code deploy
+and the database deploy were out of sync.
 
-The eight requested admin pages now stream a page-shaped loading state around
-their data-backed content: audit, calendar, clubs, Gatsby, opportunities,
-signups, a student detail, and settings.
+This patch keeps `/` and `/admin` available during that deploy-order window. It
+tries the new `accounts(email, status)` read first, then retries the older
+`accounts(email)` shape only for the exact missing-column errors. Every other
+database error still fails loudly. Accounts from the old schema are treated as
+active, matching behavior before account deactivation existed.
 
-One concrete student-flow bug was also fixed: the club form used to offer
-"File as an update" for a duplicate, but both databases reject that operation.
-It now truthfully offers editing the details or asking ASB staff to update the
-existing filing. The impossible write path was removed.
+Logout now uses a full POST/303 navigation and sends `Clear-Site-Data: "cache"`.
+That prevents Chromium's Back button from repainting a cached admin sidebar with
+Mr. Pham's name after the session cookie has been deleted.
 
-## Changes
+The existing session cookie lasts 30 days. HTTP cookies expire by time, not by a
+count of logins; while the cookie is valid there is no new login to count. I
+interpreted “about 10 logins” as “remain signed in across at least ten visits.”
+Twelve authenticated hard page visits passed and the cookie remained present.
 
-- Corrected the email in the admin fallback, example environment file, and
-  mock seed/name lookup.
-- Added Vitest and one focused regression test. Its configuration deliberately
-  runs only app tests, avoiding unrelated bundled tooling tests; a test-only
-  `server-only` shim lets the auth module load outside Next's compiler.
-- Changed the global-error escape from a Next client link to an ordinary
-  anchor, with an inline lint explanation.
-- Applied the existing dashboard Suspense pattern and matching skeletons to
-  the eight named admin routes.
-- Removed the misleading duplicate-club update submission from both UI and
-  action handling.
+## Production evidence
 
-## Browser evidence
-
-Local mock login used `phamma@esuhsd.org` with the mock password. The browser
-landed at `/admin`; its sidebar identified **Mr. Pham / phamma@esuhsd.org** and
-showed the full admin navigation. These pages all rendered with no console
-errors: `/admin/audit`, `/admin/calendar`, `/admin/clubs`, `/admin/gatsby`,
-`/admin/opportunities`, `/admin/signups`,
-`/admin/students/atran12%40students.esuhsd.org`, and `/admin/settings`.
-
-The duplicate-club walkthrough submitted the existing Aerospace and Rocketry
-Club and showed:
+PR #15 merge and deployment:
 
 ```text
-“Aerospace and Rocketry Club” already filed for 2026-27
-A new filing would create a duplicate. Edit the details and use a different
-club name, or ask ASB staff to update the existing filing.
-Edit details
+PR:      #15 Fix Pham admin access and streamline admin loading
+Merged:  2026-09-02T16:32:02Z
+SHA:     4f566ad6138b754c4295279cf6ccfd765c34cc38
+Vercel:  Deployment has completed
+Target:  Production
 ```
 
-Normal sign-out redirected to `/login`, whose visible content was only:
+`vercel inspect` showed the production deployment is ready and owns the live
+aliases:
 
 ```text
-Sign in / Create account / School email / Password / Sign in
+id      dpl_14SK5QqvUfroRt7Do219Y7ookt1f
+target  production
+status  Ready
+url     https://sthsasb-jowbq8x4t-imjoshuahwang-7950s-projects.vercel.app
+aliases https://sthsasb.com
+        https://www.sthsasb.com
 ```
 
-No global-error screen was deliberately manufactured in local QA, so the
-actual error-boundary click-through remains source-verified rather than
-browser-reproduced. Production confirmation still requires Mr. Pham to sign
-in with his real account after deployment. If that still reaches the error
-screen, stop and investigate it as a separate bug.
+The saved Comet cookie reproduced the supplied screenshot at
+`https://sthsasb.com/admin`. Browser output:
+
+```text
+@e1 [button] "Try again"
+@e2 [button] "Back to opportunities"
+console: Error: Minified React error #441
+```
+
+The matching Vercel runtime log is the root-cause receipt:
+
+```text
+λ GET /admin
+Error: accounts list failed: column accounts.status does not exist
+digest: '1994580779'
+```
+
+Production `/admin/settings` did load with the saved cookie and exposed the
+administrator-only password-reset form. That proves PR #15's `phamma@esuhsd.org`
+role fix is live; the remaining crash is the missing database column, not another
+email typo.
+
+## Root cause and patch
+
+- `src/lib/data/supabase.ts`: `listStudents()` selected `accounts.status`
+  unconditionally. Production has not applied
+  `supabase/migrations/0016_account_status_and_triage_history.sql`, so PostgREST
+  rejected the whole request. The new compatibility reader retries the legacy
+  email-only shape only for PostgreSQL `42703` or PostgREST `PGRST204` errors that
+  name both `accounts` and `status`.
+- `src/app/logout/route.ts`: adds a POST logout endpoint that deletes the session,
+  rejects cross-origin requests, redirects with HTTP 303, and clears the browser
+  document cache.
+- `src/components/student/sign-out-button.tsx`: submits the logout as a normal
+  form instead of a client-side Server Action transition.
+- `src/proxy.ts`: excludes `/logout` from the incomplete-profile redirect so a
+  student can always end their session.
+- `src/lib/auth/__tests__/deriveRole.test.ts`: covers the exact production error,
+  the email-only retry, the Pham admin role, and a remembered session of at least
+  ten days.
+- `src/app/logout/__tests__/route.test.ts`: covers cookie deletion, the 303/cache
+  response, cross-origin rejection, and the proxy exclusion.
+
+## Browser verification
+
+Before the logout patch, browser Back restored the private page after logout even
+though `asb_session` was gone:
+
+```text
+after logout: http://localhost:55090/login
+Back -> http://localhost:55090/admin/settings
+... Mr. Pham phamma@esuhsd.org ...
+cookies: no asb_session
+```
+
+After the patch:
+
+```text
+after logout: http://localhost:55090/login
+Back -> http://localhost:55090/login?next=/admin
+Sign in / Create account / School email / Password
+```
+
+The retained-login pass made twelve authenticated requests:
+
+```text
+visit 1:  /admin/settings (200)
+visit 2:  /admin/settings (200)
+...
+visit 10: /admin/settings (200)
+visit 11: /admin/settings (200)
+visit 12: /admin/settings (200)
+asb_session: present, HttpOnly, SameSite=Lax
+```
 
 ## Verification receipts
 
-```text
-npm test -- --reporter=verbose
-Test Files  1 passed (1)
-Tests  1 passed (1)
-```
+Focused regression test first failed before the compatibility helper existed:
 
 ```text
+FAIL legacy production schema > recognizes the missing accounts.status error
+TypeError: isMissingAccountsStatusColumn is not a function
+Test Files 1 failed
+Tests      1 failed | 2 passed
+```
+
+Final test and build output:
+
+```text
+npm test
+Test Files  2 passed (2)
+Tests       14 passed (14)
+
+node --test tests/*.test.mjs
+tests 58
+pass 57
+fail 0
+todo 1
+
+npx eslint src
+(no output; exit 0)
+
 npx tsc --noEmit
-npx eslint [all changed application/test files]
-exit 0
-```
+(no output; exit 0)
 
-```text
-DATA_BACKEND=mock AUTH_SECRET=... ADMIN_SETUP_CODE=devcode npm run build
+DATA_BACKEND=mock ... npm run build
 Compiled successfully
 Finished TypeScript
-Generating static pages using 9 workers (51/51)
+Generating static pages (52/52)
+/logout  dynamic route
 ```
 
-```text
-node --test tests/*.test.mjs
-tests 58; pass 57; fail 0; todo 1
-```
+The one `todo` is the repository's existing documented DST defect in
+`tests/recurrence-edges.test.mjs`; it is not a failure and is unrelated to auth.
 
-That final suite's one TODO is the pre-existing documented DST edge case:
-non-existent spring-forward wall-clock time resolves to 01:30 instead of the
-documented forward time. This work did not change it.
+## Remaining deployment requirement
 
-`git diff --check` is clean. The branch is still uncommitted:
-`check-prs-vercel-prod-sync`.
+Migration 0016 still needs to be applied through the project's normal Supabase
+migration process. This PR restores current pages against the old schema, but
+account deactivation and triage history cannot work fully until the database owns
+their column/table. The workspace is not linked to the Supabase project and has no
+database password, so no live schema mutation was attempted.
 
-## Rate-limiting decision report (no code changes)
+## Status
 
-The authenticated Gatsby signup/management writes and admin server actions
-have no shared rate control. The existing login and Gatsby-chat limiters are
-process-local memory maps, so they reset on cold start and do not coordinate
-across serverless instances.
-
-Options for a 200-student deployment:
-
-1. Shared Redis/KV limiter: correct per-user/per-route enforcement across
-   instances, but adds a vendor, credentials, request latency, and cost.
-2. Vercel edge/firewall limits: protects before compute, but is usually
-   IP-based and plan-dependent, so it is a coarse shield rather than a fair
-   per-student or per-staff limit.
-3. Supabase/Postgres atomic limiter: stays on the current data platform and
-   is auditable, but needs a migration/RPC plus cleanup of expired windows.
-
-Choose shared Redis/KV or an atomic Postgres limiter as the authoritative
-identity-aware control, with edge rules optionally in front. The full endpoint
-inventory and file-line evidence are in `.context/rate-limit-report.md`.
+DONE_WITH_CONCERNS: code patch and browser regressions pass; the production schema
+still requires migration 0016 after merge.

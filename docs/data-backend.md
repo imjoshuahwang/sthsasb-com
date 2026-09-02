@@ -12,9 +12,10 @@ or cares which one is active — they only ever call `db` from
 
 ## Files that make this work
 
-- `supabase/migrations/0001_init.sql` — the full schema: `students`,
+- `supabase/migrations/0001_init.sql` — the baseline schema: `students`,
   `opportunities`, `signups`, `hours_entries`, `audit_log`, `club_submissions`,
-  plus indexes and row-level security policies.
+  plus indexes and row-level security policies. Later numbered files in the
+  same directory extend that baseline and must also be applied in order.
 - `supabase/seed.sql` — the same demo data that's baked into the mock
   backend (fake student names on purpose — never real students), so a fresh
   Supabase project looks identical to what you see today.
@@ -51,9 +52,15 @@ requires touching code.
 ### 2. Run the schema
 
 1. In the Supabase dashboard, open **SQL Editor**.
-2. Paste the entire contents of `supabase/migrations/0001_init.sql` and
-   run it.
-3. If you want the demo data (recommended for testing before real students
+2. For a new project, run `supabase/migrations/0001_init.sql`, then every later
+   migration file in filename order. For an existing deployment, run only the
+   files that have not already been applied. Do not assume a Vercel code deploy
+   also updates Supabase; they are separate release steps.
+3. For the current admin account controls and triage history, confirm
+   `supabase/migrations/0016_account_status_and_triage_history.sql` has run.
+   The dashboards tolerate the older schema during rollout, but deactivation
+   and triage history are not complete until this migration is present.
+4. If you want the demo data (recommended for testing before real students
    use it): paste the contents of `supabase/seed.sql` and run it too. Skip
    this step for the real production launch — you don't want fake students
    showing up in the real leaderboard.
@@ -120,7 +127,7 @@ Requires Docker Desktop running.
 
 ```bash
 npx supabase start        # boots a local Postgres + Auth + API stack
-npx supabase db reset     # (re)applies migrations/0001_init.sql + seed.sql
+npx supabase db reset     # (re)applies all migrations + seed.sql
 ```
 
 `supabase start` prints local URLs and keys — copy them into `.env.local`

@@ -1,9 +1,7 @@
 "use client";
 
-import { useTransition } from "react";
 import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { signOut } from "@/app/login/actions";
 
 /**
  * Signing out is the one destructive thing in the profile menu, so it reads as
@@ -18,18 +16,17 @@ export function SignOutButton({
   className?: string;
   variant?: "ghost" | "destructive";
 }) {
-  const [pending, startTransition] = useTransition();
-
   return (
-    <Button
-      variant={variant}
-      size="sm"
-      disabled={pending}
-      onClick={() => startTransition(() => signOut())}
-      className={className}
-    >
-      <LogOut />
-      {pending ? "Signing out…" : "Sign out"}
-    </Button>
+    <form action="/logout" method="post">
+      <Button
+        type="submit"
+        variant={variant}
+        size="sm"
+        className={className}
+      >
+        <LogOut />
+        Sign out
+      </Button>
+    </form>
   );
 }
