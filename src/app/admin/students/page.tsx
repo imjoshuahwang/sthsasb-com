@@ -16,7 +16,10 @@ export default async function AdminStudentsPage(props: PageProps<"/admin/student
   const roster = await getCachedRoster();
   const students = roster
     .filter((s) => isStudentEmail(s.email))
-    .map((s) => ({ email: s.email, name: s.name, totalHours: s.totalHours, gradeLevel: s.gradeLevel }));
+    .map((s) => ({
+      email: s.email, name: s.name, totalHours: s.totalHours, gradeLevel: s.gradeLevel,
+      accountStatus: s.accountStatus ?? "none",
+    }));
 
   return (
     <div className="flex flex-col gap-4">

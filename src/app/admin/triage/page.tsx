@@ -2,6 +2,7 @@ import { db } from "@/lib/data";
 import { getCachedTriageCards } from "@/lib/data/admin-cache";
 import { TriageDeck } from "@/components/admin/triage-deck";
 import { TriageGestures } from "@/components/admin/triage-gestures";
+import { TriageHistoryPanel } from "@/components/admin/triage-history-panel";
 import { PageHeader } from "@/components/shell/page-header";
 import type { ClubSubmission } from "@/lib/types";
 
@@ -41,7 +42,9 @@ function findClubDuplicateHints(clubs: ClubSubmission[]): string[] {
 }
 
 export default async function AdminTriagePage() {
-  const [cards, clubs] = await Promise.all([getCachedTriageCards(), db.listClubForms()]);
+  const [cards, clubs, history] = await Promise.all([
+    getCachedTriageCards(), db.listClubForms(), db.listTriageHistory(),
+  ]);
   const clubDuplicateHints = findClubDuplicateHints(clubs);
   return (
     <div className="flex flex-col gap-6">
@@ -59,6 +62,8 @@ export default async function AdminTriagePage() {
       <TriageGestures>
         <TriageDeck initialCards={cards} clubDuplicateHints={clubDuplicateHints} />
       </TriageGestures>
+
+      <TriageHistoryPanel initialHistory={history} />
     </div>
   );
 }

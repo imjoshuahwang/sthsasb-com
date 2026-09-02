@@ -7,7 +7,9 @@ import { db } from "@/lib/data";
 import { revalidatePublicLeaderboard, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { revalidateAdminReads } from "@/lib/data/admin-cache";
 import { opportunityScheduleSchema, schoolDateSchema, timeOfDaySchema } from "@/lib/opportunities/schedule";
-import type { Announcement, EventPlan, Opportunity, OpportunityStatus, TriageCard } from "@/lib/types";
+import type {
+  Announcement, EventPlan, Opportunity, OpportunityStatus, TriageCard, TriageHistoryEntry,
+} from "@/lib/types";
 
 export type ActionResult<T = void> =
   | { ok: true; data: T }
@@ -151,6 +153,11 @@ const triageSchema = z.object({
   cardId: z.string().min(1),
   decision: z.enum(["yes", "no", "remind_later"]),
   kind: z.enum(["attendance", "staffing", "club_review", "hours_request"]),
+  // Minted client-side once per visit to a kind's deck — groups every card
+  // decided in that sitting so "undo the deck I just did" knows where it
+  // starts. Omitted calls (Gatsby's own actions, tests) each get their own
+  // singleton session in the data layer.
+  sessionId: z.string().min(1).optional(),
 });
 
 // Only these two kinds can move a student's hours total: attendance
@@ -164,17 +171,68 @@ const HOURS_AFFECTING_KINDS: ReadonlySet<TriageCard["kind"]> = new Set(["attenda
 /** One card, one answer. Returns the next deck so the client never refetches. */
 export async function resolveTriageCardAction(
   input: z.infer<typeof triageSchema>,
-): Promise<ActionResult<{ message: string; cards: TriageCard[] }>> {
+): Promise<ActionResult<{ message: string; cards: TriageCard[]; historyId?: string }>> {
   try {
     const session = await requireStaff();
-    const { cardId, decision, kind } = triageSchema.parse(input);
-    const result = await db.resolveTriageCard({ cardId, decision, actor: session.email });
+    const { cardId, decision, kind, sessionId } = triageSchema.parse(input);
+    const result = await db.resolveTriageCard({ cardId, decision, actor: session.email, sessionId });
     if (!result.ok) return { ok: false, error: result.message };
     revalidateAdmin();
     if (HOURS_AFFECTING_KINDS.has(kind)) revalidatePublicLeaderboard();
-    return { ok: true, data: { message: result.message, cards: await db.listTriageCards() } };
+    return {
+      ok: true,
+      data: { message: result.message, cards: await db.listTriageCards(), historyId: result.historyId },
+    };
   } catch (e) {
     return { ok: false, error: actionErrorMessage(e, "Couldn't record that decision.") };
+  }
+}
+
+/** Today's timeline — newest first, whether or not it's been undone (the
+ *  panel shows the whole day so an admin can see what already got reverted). */
+export async function listTriageHistoryAction(): Promise<ActionResult<TriageHistoryEntry[]>> {
+  try {
+    await requireStaff();
+    return { ok: true, data: await db.listTriageHistory() };
+  } catch (e) {
+    return { ok: false, error: actionErrorMessage(e, "Couldn't load today's decisions.") };
+  }
+}
+
+/** Undoes exactly one past decision — "re-see the card I just swiped",
+ *  generalized to any single entry in today's timeline. */
+export async function undoTriageDecisionAction(
+  historyId: string,
+): Promise<ActionResult<{ message: string; cards: TriageCard[]; history: TriageHistoryEntry[] }>> {
+  try {
+    const session = await requireStaff();
+    const result = await db.undoTriageDecision({ historyId, actor: session.email });
+    if (!result.ok) return { ok: false, error: result.message };
+    revalidateAdmin();
+    revalidatePublicLeaderboard();
+    const [cards, history] = await Promise.all([db.listTriageCards(), db.listTriageHistory()]);
+    return { ok: true, data: { message: result.message, cards, history } };
+  } catch (e) {
+    return { ok: false, error: actionErrorMessage(e, "Couldn't undo that decision.") };
+  }
+}
+
+/** Undoes one decision and everything not-yet-undone after it in today's
+ *  timeline — "undo the deck I just did" (pass that deck's first entry) and
+ *  "roll back to this point" (pass any entry) are the same operation. */
+export async function undoTriageFromAction(
+  historyId: string,
+): Promise<ActionResult<{ message: string; cards: TriageCard[]; history: TriageHistoryEntry[] }>> {
+  try {
+    const session = await requireStaff();
+    const result = await db.undoTriageFrom({ historyId, actor: session.email });
+    if (!result.ok) return { ok: false, error: result.message };
+    revalidateAdmin();
+    revalidatePublicLeaderboard();
+    const [cards, history] = await Promise.all([db.listTriageCards(), db.listTriageHistory()]);
+    return { ok: true, data: { message: result.message, cards, history } };
+  } catch (e) {
+    return { ok: false, error: actionErrorMessage(e, "Couldn't undo that.") };
   }
 }
 

@@ -373,6 +373,10 @@ export interface StudentSummary {
   asbPeriod?: string | null;
   officerScope?: OfficerScope;
   officerRole?: OfficerRole | null;
+  /** "none" means nobody has registered an account for this email yet — a
+   *  roster-import-only or hours-only row. Deactivate/delete only apply to
+   *  the other three states. */
+  accountStatus?: AccountStatus | "none";
 }
 
 export interface ClassStanding {
@@ -450,6 +454,31 @@ export interface TriageCard {
  *  reaches the server at all — it's a client-only reorder — so it isn't a
  *  member of this type. */
 export type TriageDecision = "yes" | "no" | "remind_later";
+
+/**
+ * One resolved triage decision, kept for the day's undo/history timeline.
+ * `sessionId` groups every card decided in one continuous visit to a kind's
+ * deck (minted client-side when the deck is opened) — that grouping is what
+ * "undo the deck I just did" reverts. Revert-only-what's-needed-to-reverse
+ * data (which signup, which hours entry, which club ids) lives server-side
+ * next to this row and is deliberately NOT part of this type — the client
+ * only ever needs the id to ask for a revert, never the mechanics of one.
+ */
+export interface TriageHistoryEntry {
+  id: string;
+  sessionId: string;
+  cardId: string;
+  kind: TriageKind;
+  decision: TriageDecision;
+  summary: string; // same message resolveTriageCard returned at decision time
+  actor: string;
+  at: string;
+  revertedAt: string | null;
+  revertedBy: string | null;
+  /** Why a revert was refused, if it was — e.g. the underlying record moved
+   *  on since. Null unless a revert attempt failed and left this un-reverted. */
+  revertBlockedReason?: string | null;
+}
 
 /**
  * A student's self-reported ask for hours ASB didn't track directly (e.g. an
@@ -536,6 +565,13 @@ export interface SessionUser {
   profileComplete: boolean | undefined;
 }
 
+/** "deactivated" blocks sign-in but keeps every signup/hours/audit row
+ *  intact and reversible. "deleted" behaves the same way to the outside
+ *  world (no login, gone from rosters) — it is a soft delete, not a row
+ *  purge, specifically so it can be undone. Never derive "kicked out" from
+ *  anything else; this field is the only source of truth. */
+export type AccountStatus = "active" | "deactivated" | "deleted";
+
 export interface Account {
   email: string;
   name: string;
@@ -547,6 +583,7 @@ export interface Account {
    *  so getSession() can reject cookies minted before the last password
    *  reset. See P0-4 in the red-team audit. */
   sessionGeneration: number;
+  status: AccountStatus;
   createdAt: string;
   updatedAt: string;
 }
