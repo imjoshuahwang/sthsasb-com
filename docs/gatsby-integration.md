@@ -371,8 +371,11 @@ position come from:
 }
 ```
 
-Errors: `400` missing/invalid fields, `404` opportunity not found, `409` opportunity
-isn't `status: "open"`. This is the same `db.signUp()` every web signup goes through — a
+Errors: `400` missing/invalid fields, `404` opportunity not found or deleted between
+the read and the write, `409` opportunity isn't `status: "open"` **or has already
+ended**. Those last two are refusals, not failures: a `500` from this endpoint always
+means something is genuinely broken, so a bot may retry a `5xx` and must not retry a
+`4xx`. ("Already ended" used to come back as a `500` — see `src/lib/data/errors.ts`.) This is the same `db.signUp()` every web signup goes through — a
 Gatsby-sourced signup is byte-for-byte the same `Signup` row a web one would produce
 (the source isn't tagged anywhere, by design: "signed up" doesn't need to remember
 which door someone walked through).

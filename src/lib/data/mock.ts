@@ -15,6 +15,7 @@ import {
   shiftTemplateSchema,
 } from "../opportunities";
 import { buildLeaderboard, buildTriageCards, earnedEntries } from "./derive";
+import { DataRejection } from "./errors";
 import { SEED_CLUBS } from "./seed/clubs";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
 import { randomBytes, scryptSync } from "crypto";
@@ -913,7 +914,7 @@ export const mockDb: DataAPI = {
     // The Supabase backend gets this for free from the signups foreign key;
     // the mock used to happily accept a signup for an id that never existed
     // and silently file it as waitlist #1 against a capacity of zero.
-    if (!opp) throw new Error("That opportunity no longer exists.");
+    if (!opp) throw new DataRejection(404, "That opportunity no longer exists.");
     // Signup eligibility is enforced HERE, not in the UI: SignupButton only
     // hides the control for `closed`, and the board's Archive still links past
     // events straight to /o/[id], so a past-but-still-`open` shift rendered a
@@ -921,14 +922,15 @@ export const mockDb: DataAPI = {
     // purpose; adding an `await` here would reopen the double-signup race the
     // comment above guards against.
     if (opp.status !== "open") {
-      throw new Error(
+      throw new DataRejection(
+        409,
         opp.status === "closed"
           ? "Signups are closed for this event."
           : "That event isn't open for signups yet.",
       );
     }
     if (new Date(opp.endsAt).getTime() <= Date.now()) {
-      throw new Error("That event has already ended.");
+      throw new DataRejection(409, "That event has already ended.");
     }
 
     const existing = s.signups.find(

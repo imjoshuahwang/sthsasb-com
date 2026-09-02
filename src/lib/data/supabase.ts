@@ -21,6 +21,7 @@ import type {
 } from "../types";
 import type { DataAPI } from "./index";
 import { buildLeaderboard, buildTriageCards, earnedEntries, isEarned } from "./derive";
+import { DataRejection } from "./errors";
 import {
   daysBetweenSchoolDates, expandSchedule, schoolDateOf, schoolTimeOf, schoolWallClockToInstant,
   shiftDateBy,
@@ -1135,17 +1136,18 @@ export const supabaseDb: DataAPI = {
     // check in SignupButton is bypassable by calling the action directly, so
     // the two backends have to agree here or the guard is decorative.
     const gateRow = await fetchOpportunityRow(sb, opportunityId);
-    if (!gateRow) throw new Error("That opportunity no longer exists.");
+    if (!gateRow) throw new DataRejection(404, "That opportunity no longer exists.");
     const gate = oppFromRow(gateRow);
     if (gate.status !== "open") {
-      throw new Error(
+      throw new DataRejection(
+        409,
         gate.status === "closed"
           ? "Signups are closed for this event."
           : "That event isn't open for signups yet.",
       );
     }
     if (new Date(gate.endsAt).getTime() <= Date.now()) {
-      throw new Error("That event has already ended.");
+      throw new DataRejection(409, "That event has already ended.");
     }
 
     await touchStudent(sb, studentEmail, studentName);
