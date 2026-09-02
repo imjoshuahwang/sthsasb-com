@@ -15,7 +15,20 @@ export type ActionResult<T = void> =
 
 /** Every admin surface reads the same rows, so they all refresh together. */
 function revalidateAdmin() {
-  for (const path of ["/", "/admin", "/admin/opportunities", "/admin/calendar", "/admin/triage", "/admin/signups", "/admin/hours", "/admin/clubs", "/admin/audit"]) {
+  for (const path of [
+    "/",
+    "/admin",
+    "/admin/opportunities",
+    "/admin/calendar",
+    "/admin/triage",
+    "/admin/signups",
+    "/admin/hours",
+    "/admin/clubs",
+    "/admin/audit",
+    "/admin/students",
+    "/admin/gatsby",
+    "/admin/settings",
+  ]) {
     revalidatePath(path);
   }
   // Same sweep at the tag level — the cached admin reads in
@@ -137,7 +150,16 @@ export async function deleteOpportunityAction(id: string): Promise<ActionResult>
 const triageSchema = z.object({
   cardId: z.string().min(1),
   decision: z.enum(["yes", "no", "remind_later"]),
+  kind: z.enum(["attendance", "staffing", "club_review", "hours_request"]),
 });
+
+// Only these two kinds can move a student's hours total: attendance
+// decisions flip a signup's attended flag (which feeds the hours calc), and
+// hours_request decisions directly grant/deny hours. Staffing delegation and
+// club review never touch a student's hours, so re-deriving the public
+// leaderboard for those is wasted work — and briefly serves a stale
+// re-render for everything else after every triage card, regardless of kind.
+const HOURS_AFFECTING_KINDS: ReadonlySet<TriageCard["kind"]> = new Set(["attendance", "hours_request"]);
 
 /** One card, one answer. Returns the next deck so the client never refetches. */
 export async function resolveTriageCardAction(
@@ -145,11 +167,11 @@ export async function resolveTriageCardAction(
 ): Promise<ActionResult<{ message: string; cards: TriageCard[] }>> {
   try {
     const session = await requireStaff();
-    const { cardId, decision } = triageSchema.parse(input);
+    const { cardId, decision, kind } = triageSchema.parse(input);
     const result = await db.resolveTriageCard({ cardId, decision, actor: session.email });
     if (!result.ok) return { ok: false, error: result.message };
     revalidateAdmin();
-    revalidatePublicLeaderboard();
+    if (HOURS_AFFECTING_KINDS.has(kind)) revalidatePublicLeaderboard();
     return { ok: true, data: { message: result.message, cards: await db.listTriageCards() } };
   } catch (e) {
     return { ok: false, error: actionErrorMessage(e, "Couldn't record that decision.") };

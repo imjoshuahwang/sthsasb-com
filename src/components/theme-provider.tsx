@@ -13,24 +13,20 @@ import { ThemeProvider as NextThemesProvider } from "next-themes";
  * next-themes from also watching prefers-color-scheme, which would let a
  * second signal (OS setting) override the toggle a person just clicked.
  *
- * `defaultTheme` comes from the `asb_theme` cookie, read server-side in
- * src/app/layout.tsx and used to set the initial `<html class>` too — so
- * the very first paint already has the right class and this provider is
- * just picking up a value that already matches the DOM, not deciding it
- * client-side after the fact (which is what causes the classic dark-mode
- * flash on reload).
+ * No `defaultTheme` prop wired to a server-read cookie anymore (see
+ * src/app/layout.tsx's comment — that cookie read forced every route in the
+ * app to render dynamically). next-themes' own no-flash mechanism doesn't
+ * need one: it stores the preference in localStorage and injects a blocking
+ * inline `<script>` before hydration that reads it and sets the `<html>`
+ * class before first paint, which `suppressHydrationWarning` on `<html>`
+ * (in layout.tsx) exists to allow. `defaultTheme="light"` here is only the
+ * fallback for a first-ever visit with nothing in localStorage yet.
  */
-export function ThemeProvider({
-  children,
-  defaultTheme,
-}: {
-  children: React.ReactNode;
-  defaultTheme: "light" | "dark";
-}) {
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
   return (
     <NextThemesProvider
       attribute="class"
-      defaultTheme={defaultTheme}
+      defaultTheme="light"
       enableSystem={false}
       disableTransitionOnChange
     >

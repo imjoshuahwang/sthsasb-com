@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/data";
 import { schoolContext } from "@/lib/gatsby/school-context";
-import { errorResponse, requireGatsbyAuth } from "../_lib/auth";
+import { errorResponse, internalErrorResponse, requireGatsbyAuth } from "../_lib/auth";
 import {
   ActionError,
   adjustHours, adjustHoursSchema,
@@ -97,6 +97,6 @@ export async function POST(req: NextRequest) {
     }
   } catch (error) {
     if (error instanceof ActionError) return errorResponse(error.status, error.message);
-    return errorResponse(500, error instanceof Error ? error.message : "management action failed");
+    return internalErrorResponse(`gatsby/manage:${input.action}`, error);
   }
 }

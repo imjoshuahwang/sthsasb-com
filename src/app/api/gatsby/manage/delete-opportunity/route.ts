@@ -4,7 +4,7 @@
 // the same module the legacy /api/gatsby/manage discriminated-union
 // endpoint uses, so the two surfaces cannot drift from each other.
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, requireGatsbyAuth } from "../../_lib/auth";
+import { errorResponse, internalErrorResponse, requireGatsbyAuth } from "../../_lib/auth";
 import { ActionError, deleteOpportunity, deleteOpportunitySchema } from "../_lib/actions";
 
 export async function POST(req: NextRequest) {
@@ -16,6 +16,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, ...(await deleteOpportunity(parsed.data)) });
   } catch (error) {
     if (error instanceof ActionError) return errorResponse(error.status, error.message);
-    return errorResponse(500, error instanceof Error ? error.message : "management action failed");
+    return internalErrorResponse("gatsby/manage/delete-opportunity", error);
   }
 }

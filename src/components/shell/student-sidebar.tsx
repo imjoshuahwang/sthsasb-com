@@ -39,7 +39,6 @@ export function StudentSidebar({
     <SidebarShell
       items={STUDENT_NAV_ITEMS}
       logoHref="/"
-      activeIndicatorId="student-sidebar-active"
       logo={<GatsbyWordmark className="h-14 w-auto" />}
       footer={
         session ? (

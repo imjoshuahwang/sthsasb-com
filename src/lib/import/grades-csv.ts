@@ -27,25 +27,126 @@ const EMAIL_HEADERS = new Set(["email", "e-mail", "student email", "student_emai
 const GRADE_HEADERS = new Set(["grade", "grade level", "grade_level", "year", "class"]);
 const NAME_HEADERS = new Set(["name", "student name", "student_name", "full name"]);
 
-/** Minimal CSV split — good enough for a plain, unquoted-comma export like
- *  the assumed format above. A real signup.com file may need a proper CSV
- *  parser (embedded commas, quoted fields); revisit once one exists. */
-function splitCsvLine(line: string): string[] {
-  return line.split(",").map((cell) => cell.trim().replace(/^"|"$/g, ""));
+// Generous but bounded caps so a malformed/huge paste can't hang the server.
+// A real roster export is a few hundred rows; a few thousand rows / a few MB
+// covers any realistic school roster with headroom to spare.
+const MAX_CSV_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_CSV_ROWS = 5000; // data rows, not counting the header
+
+/**
+ * RFC 4180-ish CSV parser (hand-written, no dependency):
+ *  - fields may be quoted with `"..."`
+ *  - a doubled quote `""` inside a quoted field is a literal `"`
+ *  - commas and newlines (CRLF or LF) inside quoted fields are literal
+ *  - unquoted fields are trimmed of surrounding whitespace
+ *
+ * Returns one array of cells per row. Trailing blank line (from a final
+ * newline in the file) is dropped by the caller before this ever sees it —
+ * this function only cares about characters, not pre-split lines.
+ */
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+  let i = 0;
+  const len = text.length;
+
+  const pushField = () => {
+    row.push(field);
+    field = "";
+  };
+  const pushRow = () => {
+    pushField();
+    rows.push(row);
+    row = [];
+  };
+
+  while (i < len) {
+    const ch = text[i];
+
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 2;
+          continue;
+        }
+        inQuotes = false;
+        i += 1;
+        continue;
+      }
+      field += ch;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+      i += 1;
+      continue;
+    }
+    if (ch === ",") {
+      pushField();
+      i += 1;
+      continue;
+    }
+    if (ch === "\r") {
+      // Swallow the \r; the following \n (if any) ends the row. A lone \r
+      // (old Mac style) also ends the row.
+      if (text[i + 1] === "\n") i += 1;
+      pushRow();
+      i += 1;
+      continue;
+    }
+    if (ch === "\n") {
+      pushRow();
+      i += 1;
+      continue;
+    }
+    field += ch;
+    i += 1;
+  }
+
+  // Final field/row, if the text didn't end on a newline.
+  if (field.length > 0 || row.length > 0) {
+    pushRow();
+  }
+
+  // Drop fully-empty trailing rows (e.g. a lone blank line at EOF) and
+  // fully-empty rows anywhere (a blank line in the middle of the file).
+  return rows.filter((r) => !(r.length === 1 && r[0].trim() === ""));
+}
+
+/** Strip a leading UTF-8 byte-order-mark, if present. */
+function stripBom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
 
 /**
  * Reads `email,grade` (plus an optional `name` column) and calls
  * db.setStudentGrade for each row. Bad rows (missing email, unrecognized
- * grade) are skipped and reported rather than thrown — one bad row in a
- * multi-hundred-row roster shouldn't kill the whole import.
+ * grade, duplicate email) are skipped and reported rather than thrown — one
+ * bad row in a multi-hundred-row roster shouldn't kill the whole import.
  */
 export async function importGradesFromCsv(csvText: string, actor: string): Promise<GradesImportResult> {
-  const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
-  const result: GradesImportResult = { updated: 0, skipped: [] };
-  if (lines.length === 0) return result;
+  const byteLength = Buffer.byteLength(csvText, "utf8");
+  if (byteLength > MAX_CSV_BYTES) {
+    throw new Error(
+      `CSV is too large (${(byteLength / (1024 * 1024)).toFixed(1)} MB; limit is ${MAX_CSV_BYTES / (1024 * 1024)} MB).`,
+    );
+  }
 
-  const header = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
+  const cleaned = stripBom(csvText);
+  const rows = parseCsv(cleaned).map((r) => r.map((cell) => cell.trim()));
+  const result: GradesImportResult = { updated: 0, skipped: [] };
+  if (rows.length === 0) return result;
+
+  if (rows.length - 1 > MAX_CSV_ROWS) {
+    throw new Error(`CSV has too many rows (${rows.length - 1}; limit is ${MAX_CSV_ROWS}).`);
+  }
+
+  const header = rows[0].map((h) => h.toLowerCase());
   const emailIdx = header.findIndex((h) => EMAIL_HEADERS.has(h));
   const gradeIdx = header.findIndex((h) => GRADE_HEADERS.has(h));
   const nameIdx = header.findIndex((h) => NAME_HEADERS.has(h));
@@ -53,9 +154,11 @@ export async function importGradesFromCsv(csvText: string, actor: string): Promi
     throw new Error(`CSV must have an email column and a grade column (got: ${header.join(", ") || "empty header"}).`);
   }
 
-  for (let i = 1; i < lines.length; i++) {
+  const seenEmails = new Map<string, number>(); // email -> first line number seen
+
+  for (let i = 1; i < rows.length; i++) {
     const lineNo = i + 1;
-    const cells = splitCsvLine(lines[i]);
+    const cells = rows[i];
     const email = cells[emailIdx]?.trim().toLowerCase();
     const gradeRaw = cells[gradeIdx]?.trim();
 
@@ -63,6 +166,14 @@ export async function importGradesFromCsv(csvText: string, actor: string): Promi
       result.skipped.push({ line: lineNo, reason: "missing or invalid email" });
       continue;
     }
+
+    const firstSeenLine = seenEmails.get(email);
+    if (firstSeenLine !== undefined) {
+      result.skipped.push({ line: lineNo, reason: `duplicate email "${email}" (first seen on line ${firstSeenLine})` });
+      continue;
+    }
+    seenEmails.set(email, lineNo);
+
     const gradeLevel = toGradeLevel(gradeRaw ? Number(gradeRaw) : null);
     if (!gradeLevel) {
       result.skipped.push({ line: lineNo, reason: `unrecognized grade "${gradeRaw ?? ""}"` });

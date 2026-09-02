@@ -34,6 +34,19 @@ export class ActionError extends Error {
   }
 }
 
+/** The data layer (src/lib/data/mock.ts, supabase.ts) throws its own
+ * `NotFoundError` when a write action's target row doesn't exist — each
+ * backend defines that class separately, so it can't be caught with
+ * `instanceof` here. Duck-type on `.name` instead and translate it into the
+ * `ActionError` both route catch blocks already know how to turn into a 404,
+ * so a bad id reaches the caller as 404 rather than a generic 500. */
+function toActionError(error: unknown): unknown {
+  if (error instanceof Error && error.name === "NotFoundError") {
+    return new ActionError(404, error.message);
+  }
+  return error;
+}
+
 const stageEnum = z.enum(["backlog", "in_progress", "review", "completed"]);
 const paperworkStateEnum = z.enum(["draft", "submitted", "under_review", "approved", "tabled", "rejected", "completed"]);
 
@@ -74,7 +87,11 @@ export async function assignTask(input: z.infer<typeof assignTaskSchema>) {
 
 export const moveTaskSchema = z.object({ id: z.string().min(1), stage: stageEnum });
 export async function moveTask(input: z.infer<typeof moveTaskSchema>) {
-  return { task: await db.updateTaskStage(input.id, input.stage, actor) };
+  try {
+    return { task: await db.updateTaskStage(input.id, input.stage, actor) };
+  } catch (error) {
+    throw toActionError(error);
+  }
 }
 
 export const sendMessageSchema = z.object({ channel: z.enum(["mr-pham", "homecoming", "rallies", "fundraisers"]), body: z.string().min(1).max(4000) });
@@ -89,7 +106,11 @@ export async function filePaperwork(input: z.infer<typeof filePaperworkSchema>) 
 
 export const movePaperworkSchema = z.object({ id: z.string().min(1), state: paperworkStateEnum });
 export async function movePaperwork(input: z.infer<typeof movePaperworkSchema>) {
-  return { paperwork: await db.updatePaperworkState(input.id, input.state, actor) };
+  try {
+    return { paperwork: await db.updatePaperworkState(input.id, input.state, actor) };
+  } catch (error) {
+    throw toActionError(error);
+  }
 }
 
 export const updateOpportunitySchema = z.object({
@@ -107,28 +128,44 @@ export async function updateOpportunity(input: z.infer<typeof updateOpportunityS
   if (input.hoursValue !== undefined) patch.hoursValue = input.hoursValue;
   if (input.status !== undefined) patch.status = input.status;
   if (input.color !== undefined) patch.color = input.color;
-  const opportunity = await db.updateOpportunity(input.id, patch, actor);
-  revalidatePublicOpportunities();
-  return { opportunity };
+  try {
+    const opportunity = await db.updateOpportunity(input.id, patch, actor);
+    revalidatePublicOpportunities();
+    return { opportunity };
+  } catch (error) {
+    throw toActionError(error);
+  }
 }
 
 export const deleteOpportunitySchema = z.object({ id: z.string().min(1) });
 export async function deleteOpportunity(input: z.infer<typeof deleteOpportunitySchema>) {
-  await db.deleteOpportunity(input.id, actor);
+  try {
+    await db.deleteOpportunity(input.id, actor);
+  } catch (error) {
+    throw toActionError(error);
+  }
   revalidatePublicOpportunities();
   return {};
 }
 
 export const cancelSignupSchema = z.object({ signupId: z.string().min(1), reason: z.string().max(500).optional() });
 export async function cancelSignup(input: z.infer<typeof cancelSignupSchema>) {
-  await db.cancelSignup({ signupId: input.signupId, actor, asAdmin: true, reason: input.reason });
+  try {
+    await db.cancelSignup({ signupId: input.signupId, actor, asAdmin: true, reason: input.reason });
+  } catch (error) {
+    throw toActionError(error);
+  }
   revalidatePublicOpportunities();
   return {};
 }
 
 export const setAttendanceSchema = z.object({ signupId: z.string().min(1), attended: z.boolean() });
 export async function setAttendance(input: z.infer<typeof setAttendanceSchema>) {
-  await db.setAttendance({ signupId: input.signupId, attended: input.attended, actor });
+  try {
+    await db.setAttendance({ signupId: input.signupId, attended: input.attended, actor });
+  } catch (error) {
+    throw toActionError(error);
+  }
   revalidatePublicLeaderboard();
   return {};
 }
@@ -172,7 +209,11 @@ export async function createAnnouncement(input: z.infer<typeof createAnnouncemen
 
 export const deleteAnnouncementSchema = z.object({ id: z.string().min(1) });
 export async function deleteAnnouncement(input: z.infer<typeof deleteAnnouncementSchema>) {
-  await db.deleteAnnouncement(input.id, actor);
+  try {
+    await db.deleteAnnouncement(input.id, actor);
+  } catch (error) {
+    throw toActionError(error);
+  }
   return {};
 }
 

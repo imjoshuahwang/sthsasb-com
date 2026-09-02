@@ -102,7 +102,7 @@ export function emptyDraft(today: SchoolDate = todaySchoolDate()): PlannerDraft 
     // Room 803 and two hours are what Mr. Pham actually schedules; every one
     // of these is still editable on the form.
     defaultLocation: DEFAULT_SHIFT_LOCATION,
-    color: OPPORTUNITY_COLORS[0],
+    color: OPPORTUNITY_COLORS[0].hex,
 
     kind: "dates",
     dates: [],

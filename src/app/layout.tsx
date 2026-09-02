@@ -1,9 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
-import { cookies } from "next/headers";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/components/theme-provider";
-import { THEME_COOKIE, parseThemeCookie } from "@/lib/theme";
 import "./globals.css";
 
 const inter = Inter({
@@ -21,22 +19,21 @@ export const viewport: Viewport = {
   themeColor: "#2c3e50",
 };
 
-export default async function RootLayout({ children }: LayoutProps<"/">) {
-  // Read before render (not in a client effect) so the very first HTML byte
-  // already carries the right class — see src/lib/theme.ts and
-  // src/components/theme-provider.tsx for why a cookie instead of the
-  // localStorage next-themes defaults to.
-  const jar = await cookies();
-  const theme = parseThemeCookie(jar.get(THEME_COOKIE)?.value);
-
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  // No server-side cookie read here on purpose (there used to be one, for
+  // picking the first-paint <html> class from a theme cookie) — reading a
+  // cookie is a Next.js "dynamic API" call, and using one in the ROOT
+  // layout forced every single route in the app to render dynamically, even
+  // pages with no per-user content at all (see the red-team audit's route-
+  // staticness finding). next-themes already solves the same flash-of-
+  // wrong-theme problem without any server involvement: ThemeProvider
+  // injects a blocking inline script that sets the class from localStorage
+  // before first paint, which is exactly what suppressHydrationWarning below
+  // is for. See theme-provider.tsx and theme-toggle.tsx.
   return (
-    <html
-      lang="en"
-      className={`${inter.variable} h-full antialiased ${theme === "dark" ? "dark" : ""}`}
-      suppressHydrationWarning
-    >
+    <html lang="en" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col">
-        <ThemeProvider defaultTheme={theme}>
+        <ThemeProvider>
           {children}
           <Toaster />
         </ThemeProvider>

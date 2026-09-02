@@ -1,13 +1,9 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/shell/container";
-import { ClubsTable } from "@/components/clubs/clubs-table";
-import { db } from "@/lib/data";
+import { PublicClubsTable } from "@/components/clubs/clubs-table";
+import { getCachedPublicClubs } from "@/lib/data/public-cache";
 import { CLUB_SCHOOL_YEAR } from "@/app/(site)/clubs/club-form-schema";
-
-// The mock DB is in-process state that changes at request time — always
-// re-render so a just-submitted club shows up immediately.
-export const dynamic = "force-dynamic";
 
 const PAPER_PACKET = [
   "Club Charter Application",
@@ -18,7 +14,7 @@ const PAPER_PACKET = [
 ];
 
 export default async function ClubsPage() {
-  const clubs = await db.listClubsPublic();
+  const clubs = await getCachedPublicClubs();
 
   return (
     <Container className="flex flex-col gap-6 py-8">
@@ -42,7 +38,7 @@ export default async function ClubsPage() {
 
       <div className="flex flex-col gap-3">
         <h2 className="text-sm font-medium text-foreground">Filed</h2>
-        <ClubsTable clubs={clubs} schoolYear={CLUB_SCHOOL_YEAR} />
+        <PublicClubsTable clubs={clubs} schoolYear={CLUB_SCHOOL_YEAR} />
       </div>
 
       <div>

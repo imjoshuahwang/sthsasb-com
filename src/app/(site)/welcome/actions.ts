@@ -16,6 +16,7 @@ import { z } from "zod";
 import { db } from "@/lib/data";
 import { getSession } from "@/lib/auth";
 import { roleHomePath } from "@/lib/auth/redirect";
+import { isValidStudentId } from "@/lib/students";
 import { mintSessionCookie, sessionCookieOptions, SESSION_COOKIE } from "@/lib/auth/session";
 import {
   CLASS_OFFICER_ROLES, EXEC_BOARD_ROLES, GRADE_LEVELS, OFFICER_ROLES,
@@ -64,8 +65,8 @@ export async function completeStudentProfile(
   const officerScope = raw.data.officerScope.trim();
   const officerRole = raw.data.officerRole.trim();
 
-  if (!studentId) {
-    return { error: "Enter your student ID." };
+  if (!isValidStudentId(studentId)) {
+    return { error: "Student ID must be 8 digits." };
   }
   if (!GRADE_LEVELS.includes(gradeLevelNum as GradeLevel)) {
     return { error: "Select your grade level." };
@@ -99,10 +100,18 @@ export async function completeStudentProfile(
   // Re-mint now that the profile actually exists, so the cookie stops
   // saying "incomplete" for the rest of its 30-day life — see the file-top
   // comment for why skipping this reintroduces an infinite /welcome loop.
+  // Carries the account's current sessionGeneration forward so this re-mint
+  // doesn't drop a v3 cookie back to v2 (see P0-4).
+  const account = await db.getAccount(session.email);
   const jar = await cookies();
   jar.set(
     SESSION_COOKIE,
-    mintSessionCookie({ email: session.email, name: session.name, profileComplete: true }),
+    mintSessionCookie({
+      email: session.email,
+      name: session.name,
+      profileComplete: true,
+      sessionGeneration: account?.sessionGeneration,
+    }),
     sessionCookieOptions,
   );
 

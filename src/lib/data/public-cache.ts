@@ -4,6 +4,7 @@ import type { OpportunityWithCounts } from "@/lib/types";
 
 export const PUBLIC_OPPORTUNITIES_TAG = "public-opportunities";
 export const PUBLIC_LEADERBOARD_TAG = "public-leaderboard";
+export const PUBLIC_CLUBS_TAG = "public-clubs";
 const PUBLIC_CACHE_SECONDS = 10;
 
 export const getCachedPublicOpportunities = unstable_cache(
@@ -68,12 +69,22 @@ export const getCachedPublicLeaderboard = unstable_cache(
   { tags: [PUBLIC_LEADERBOARD_TAG], revalidate: PUBLIC_CACHE_SECONDS },
 );
 
+export const getCachedPublicClubs = unstable_cache(
+  async () => db.listClubsPublic(),
+  ["public-clubs-v1"],
+  { tags: [PUBLIC_CLUBS_TAG], revalidate: PUBLIC_CACHE_SECONDS },
+);
+
 export function revalidatePublicOpportunities() {
   revalidateTag(PUBLIC_OPPORTUNITIES_TAG, { expire: 0 });
 }
 
 export function revalidatePublicLeaderboard() {
   revalidateTag(PUBLIC_LEADERBOARD_TAG, { expire: 0 });
+}
+
+export function revalidatePublicClubs() {
+  revalidateTag(PUBLIC_CLUBS_TAG, { expire: 0 });
 }
 
 export function revalidatePublicBoards() {

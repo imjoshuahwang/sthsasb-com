@@ -1,7 +1,5 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
-import { EASE_OUT } from "@/lib/ease";
 import { EmptyState } from "@/components/shell/empty-state";
 import { cn } from "@/lib/utils";
 import type { TriageKind } from "@/lib/types";
@@ -48,63 +46,45 @@ export function TriageDeckGrid({
   counts: Record<TriageKind, number>;
   onSelect: (kind: TriageKind) => void;
 }) {
-  // Kept as one child list (not an early `return` swap for the empty case)
-  // so AnimatePresence sees the last tile's removal and the empty-state
-  // message's arrival as one simultaneous transition — the tile gets to
-  // play its exit animation instead of being yanked out by a parent-level
-  // re-render.
   const visible = KIND_ORDER.filter((k) => counts[k] > 0);
 
   return (
     <div className={cn("grid gap-3", GRID_COLS[visible.length] ?? "grid-cols-1")}>
-      <AnimatePresence mode="popLayout">
-        {visible.length === 0 ? (
-          <motion.div
-            key="empty"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.22, ease: EASE_OUT }}
-            className="col-span-full"
-          >
-            {/* Sized to the populated grid, not h-64 — clearing the last card
-                used to make the page grow ~130px. */}
-            <EmptyState
-              title="Queue clear"
-              hint="Nothing is waiting on anyone. New attendance, staffing and club decisions show up here."
-              className="py-12"
-            />
-          </motion.div>
-        ) : (
-          visible.map((kind) => {
-            const meta = KIND_META[kind];
-            const count = counts[kind];
-            return (
-              <motion.button
-                key={kind}
-                layout
-                type="button"
-                initial={{ opacity: 0, scale: 0.94 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.22, ease: EASE_OUT } }}
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.98 }}
-                transition={{ duration: 0.24, ease: EASE_OUT }}
-                onClick={() => onSelect(kind)}
-                className="flex flex-col items-start gap-3 rounded-xl border border-border bg-card p-5 text-left shadow-xs transition-colors hover:border-foreground/20"
-              >
-                <div className="flex w-full items-start justify-between gap-2">
-                  <p className="text-base font-medium text-foreground">{meta.label}</p>
-                  <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
-                    {count}
-                  </span>
-                </div>
-                <p className="text-sm text-muted-foreground">{meta.description}</p>
-              </motion.button>
-            );
-          })
-        )}
-      </AnimatePresence>
+      {visible.length === 0 ? (
+        // Sized to the populated grid, not h-64 — clearing the last card
+        // used to make the page grow ~130px. Entrance-only fade (see
+        // triage-deck.tsx's cross-fade comment for why the AnimatePresence
+        // exit half of this — the removed tile fading out instead of just
+        // disappearing — was dropped along with framer-motion).
+        <div key="empty" className="animate-in fade-in motion-reduce:duration-0 col-span-full duration-200">
+          <EmptyState
+            title="Queue clear"
+            hint="Nothing is waiting on anyone. New attendance, staffing and club decisions show up here."
+            className="py-12"
+          />
+        </div>
+      ) : (
+        visible.map((kind) => {
+          const meta = KIND_META[kind];
+          const count = counts[kind];
+          return (
+            <button
+              key={kind}
+              type="button"
+              onClick={() => onSelect(kind)}
+              className="animate-in fade-in zoom-in-95 motion-reduce:duration-0 flex flex-col items-start gap-3 rounded-xl border border-border bg-card p-5 text-left shadow-xs transition-[color,background-color,border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-foreground/20 active:scale-[0.98] active:duration-75"
+            >
+              <div className="flex w-full items-start justify-between gap-2">
+                <p className="text-base font-medium text-foreground">{meta.label}</p>
+                <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
+                  {count}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground">{meta.description}</p>
+            </button>
+          );
+        })
+      )}
     </div>
   );
 }

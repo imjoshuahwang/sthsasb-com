@@ -14,6 +14,17 @@ export function errorResponse(status: number, error: string) {
   return NextResponse.json({ error }, { status });
 }
 
+/** For the unexpected-failure branch of a route's catch block only — never
+ * for an `ActionError`, whose message is deliberately written for the caller
+ * and must keep flowing through unchanged. An uncaught Supabase/PostgREST
+ * error can carry column names, constraint names, or query internals, so it
+ * is logged here (server-side, with `context` to say where it came from) and
+ * replaced with a generic message before it reaches the bearer-token client. */
+export function internalErrorResponse(context: string, error: unknown): NextResponse {
+  console.error(context, error);
+  return errorResponse(500, "Something went wrong processing that request.");
+}
+
 function safeEqual(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);

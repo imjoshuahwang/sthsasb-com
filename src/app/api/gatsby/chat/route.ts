@@ -29,6 +29,40 @@ const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MAX_MESSAGES = 40;
 const MAX_CHARS_PER_MESSAGE = 8000;
 
+// Per-staff-account rate limit on the one route here that bills real money
+// per request. This is gated by session cookie (see the staff check below),
+// not the Gatsby bridge's shared bearer secret, so — unlike the rest of
+// src/app/api/gatsby/** — a real per-user key (the signed-in staff email) is
+// available to key the limiter on, rather than having to share one bucket
+// across the whole bridge's caller pool.
+//
+// TODO(P0-audit): same caveat as the login lockout in src/app/login/actions.ts
+// — this `Map` lives in one server process's memory, resets on every cold
+// start, and is NOT shared across instances. On a multi-instance/serverless
+// deploy an attacker (or just an enthusiastic staff member) fanning requests
+// across instances effectively gets a higher limit than intended, and a
+// redeploy resets everyone's counter to zero. No Redis/KV or other shared
+// store is wired into this project (see wave 1B's audit — checked, none
+// exists), so durable cross-instance rate limiting is out of scope for this
+// pass. Follow-up: wire a durable/shared counter (Upstash Redis, or a
+// Supabase-backed window check) before relying on this for real cost control
+// in a multi-instance deploy.
+const CHAT_RATE_LIMIT_MAX = 20;
+const CHAT_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const chatRequestCounts = new Map<string, { count: number; resetAt: number }>();
+
+function isChatRateLimited(key: string): boolean {
+  const now = Date.now();
+  const entry = chatRequestCounts.get(key);
+  if (!entry || now > entry.resetAt) {
+    chatRequestCounts.set(key, { count: 1, resetAt: now + CHAT_RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+  if (entry.count >= CHAT_RATE_LIMIT_MAX) return true;
+  entry.count += 1;
+  return false;
+}
+
 interface IncomingMessage {
   role: "user" | "assistant";
   content: string;
@@ -45,6 +79,15 @@ export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session?.isStaff) {
     return NextResponse.json({ error: "Staff sign-in required." }, { status: 401 });
+  }
+
+  // 1b. Per-account rate limit, so one staff account looping this can't run
+  //     up an unbounded OpenRouter bill. See the caveats on the Map above.
+  if (isChatRateLimited(session.email)) {
+    return NextResponse.json(
+      { error: "Too many chat requests. Wait a minute and try again." },
+      { status: 429 },
+    );
   }
 
   // 2. Configuration gate, before any parsing — so an unconfigured deployment

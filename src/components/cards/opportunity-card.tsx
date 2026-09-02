@@ -1,13 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { SignupButton } from "@/components/cards/signup-button";
 import { formatOpportunityWhen, spotsLabel } from "@/components/cards/opportunity-format";
 import { BonusBadge } from "@/components/cards/bonus-badge";
-import { EASE_OUT } from "@/lib/ease";
 import type { OpportunityWithCounts, ResolvedSignup } from "@/lib/types";
 
 export interface OpportunityCardProps {
@@ -24,11 +22,10 @@ export interface OpportunityCardProps {
  */
 export function OpportunityCard({ opportunity, hasSession, existingSignup, returnTo }: OpportunityCardProps) {
   const [flipped, setFlipped] = useState(false);
-  const reduce = useReducedMotion();
 
   return (
     <div className="h-[210px] w-full [perspective:1400px]">
-      <motion.div
+      <div
         role="button"
         tabIndex={0}
         aria-pressed={flipped}
@@ -40,9 +37,8 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
             setFlipped((f) => !f);
           }
         }}
-        className="relative h-full w-full cursor-pointer [transform-style:preserve-3d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 rounded-xl"
-        animate={{ rotateY: flipped ? 180 : 0 }}
-        transition={{ duration: reduce ? 0 : 0.5, ease: EASE_OUT }}
+        className="relative h-full w-full cursor-pointer rounded-xl [transform-style:preserve-3d] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:duration-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        style={{ transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)" }}
       >
         {/* Front */}
         <div
@@ -119,7 +115,7 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
             />
           </div>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 }

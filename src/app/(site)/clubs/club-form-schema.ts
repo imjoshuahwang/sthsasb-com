@@ -11,24 +11,26 @@ const PHONE_RE = /^[0-9()+\-.\s]{7,20}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const clubFormSchema = z.object({
-  clubName: z.string().trim().min(2, "Enter the club's full name."),
-  advisor1: z.string().trim().min(2, "Enter the primary advisor's name."),
-  advisor2: z.string().trim(),
-  presidentName: z.string().trim().min(2, "Enter the president's full name."),
+  clubName: z.string().trim().min(2, "Enter the club's full name.").max(100, "Keep the club name under 100 characters."),
+  advisor1: z.string().trim().min(2, "Enter the primary advisor's name.").max(100, "Keep the name under 100 characters."),
+  advisor2: z.string().trim().max(100, "Keep the name under 100 characters."),
+  presidentName: z.string().trim().min(2, "Enter the president's full name.").max(100, "Keep the name under 100 characters."),
   presidentPhone: z
     .string()
     .trim()
     .min(1, "Enter a phone number.")
+    .max(20, "Keep the phone number under 20 characters.")
     .regex(PHONE_RE, "Use digits, dashes, spaces, or parentheses only."),
   presidentEmail: z
     .string()
     .trim()
     .min(1, "Enter the president's email.")
+    .max(254, "Keep the email under 254 characters.")
     .regex(EMAIL_RE, "Enter a valid email address."),
-  clubEmail: z.string().trim(),
-  socialHandle: z.string().trim(),
-  meetingSchedule: z.string().trim().min(2, "Enter meeting days & times."),
-  meetingLocation: z.string().trim().min(2, "Enter a meeting location."),
+  clubEmail: z.string().trim().max(254, "Keep the email under 254 characters."),
+  socialHandle: z.string().trim().max(100, "Keep the handle under 100 characters."),
+  meetingSchedule: z.string().trim().min(2, "Enter meeting days & times.").max(200, "Keep this under 200 characters."),
+  meetingLocation: z.string().trim().min(2, "Enter a meeting location.").max(100, "Keep this under 100 characters."),
 }).refine((data) => data.clubEmail === "" || EMAIL_RE.test(data.clubEmail), {
   message: "Enter a valid club email, or leave this blank.",
   path: ["clubEmail"],

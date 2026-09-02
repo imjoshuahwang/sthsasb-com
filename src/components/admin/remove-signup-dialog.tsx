@@ -39,6 +39,15 @@ export function RemoveSignupDialog({
   const [reason, setReason] = useState("no-show");
   const [pending, startTransition] = useTransition();
 
+  // Closing by any path — Cancel, backdrop/Escape (via Dialog's
+  // onOpenChange), or a successful submit — should drop the reason back to
+  // its default so the next time this dialog opens (for the same or a
+  // different student) it doesn't silently carry over the last selection.
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (!next) setReason("no-show");
+  }
+
   function confirm() {
     startTransition(async () => {
       const result = await removeSignupAction(signupId, reason);
@@ -47,12 +56,12 @@ export function RemoveSignupDialog({
         return;
       }
       toast.success(`Removed ${studentName}`);
-      setOpen(false);
+      handleOpenChange(false);
     });
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger render={<Button variant="ghost" size="sm" />}>
         Remove
       </DialogTrigger>
@@ -80,7 +89,7 @@ export function RemoveSignupDialog({
           </Select>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+          <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={pending}>
             Cancel
           </Button>
           <Button variant="destructive" onClick={confirm} disabled={pending}>

@@ -9,6 +9,7 @@
 
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { db } from "../data";
 import type { Role, SessionUser } from "../types";
 import { isAdminEmail } from "../students";
 import { SESSION_COOKIE, verifySessionCookie } from "./session";
@@ -98,17 +99,34 @@ export function sessionUserFor(
 }
 
 /**
- * Wrapped in React's cache() so the signature-verification work happens once
- * per request instead of once per caller. The admin layout, the page inside
- * it, and any server action it triggers all ask for the session on the same
- * request; before this, each one re-read and re-verified the cookie.
+ * P0-4 fix: a stolen session cookie must not survive a password reset for
+ * the rest of its 30-day life. `identity.sessionGeneration` (present only
+ * on a v3 cookie — see session.ts) is the counter that was current on the
+ * account at mint time; if the account's counter has since moved past it
+ * (bumped by `setAccountPassword()` on every password change), the cookie
+ * is stale and gets rejected here even though its signature and expiry both
+ * still check out. Cookies minted before this fix (v1/v2, no generation)
+ * skip the check entirely and keep working until they naturally expire.
  *
- * cache() is per-request, not cross-request — a new request always re-verifies,
- * so a signed-out or role-changed user is never served a stale session.
+ * Wrapped in React's `cache()` so the signature-verification work (and, for
+ * v3 cookies, the generation-check DB read) happens once per request instead
+ * of once per caller — the admin layout, the page inside it, and any server
+ * action it triggers all ask for the session on the same request. cache() is
+ * per-request, not cross-request — a new request always re-verifies, so a
+ * signed-out, role-changed, or password-reset user is never served a stale
+ * session.
  */
-export const getSession = cache(async (): Promise<SessionUser | null> => {
+export const getSession = cache(async function getSession(): Promise<SessionUser | null> {
   const jar = await cookies();
   const identity = verifySessionCookie(jar.get(SESSION_COOKIE)?.value);
   if (!identity) return null;
+
+  if (identity.sessionGeneration !== undefined) {
+    const account = await db.getAccount(identity.email);
+    if (account && account.sessionGeneration !== identity.sessionGeneration) {
+      return null;
+    }
+  }
+
   return sessionUserFor(identity);
 });

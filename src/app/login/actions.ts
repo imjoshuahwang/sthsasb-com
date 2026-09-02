@@ -21,6 +21,10 @@ import {
 
 export type AuthActionState = { error: string } | undefined;
 
+// P0-2: `72627` was committed to .env.example and is in git history — any
+// deploy still running it is running a code the whole internet can read.
+const KNOWN_LEAKED_SETUP_CODES = new Set(["72627"]);
+
 // In-memory per-email lockout. Resets on deploy/cold-start — acceptable for
 // an MVP with one server instance; distributed rate limiting is deferred.
 //
@@ -29,6 +33,19 @@ export type AuthActionState = { error: string } | undefined;
 // aimed at victim@students.esuhsd.org (no password needed — they all fail on
 // the uniqueness constraint) would trip the counter, and the victim's next
 // real sign-in would be told "too many attempts" for fifteen minutes.
+//
+// TODO(P0-audit): this `Map` lives in one server process's memory. It resets
+// on every cold start and is NOT shared across instances — on Vercel (or any
+// multi-instance/serverless deploy) an attacker who fans requests across
+// instances, or simply waits for a redeploy/cold start, sees the counter
+// reset to zero and the lockout never actually engages. It also only ever
+// protects a single-instance deploy, which happens to be what this app runs
+// today. No Redis/KV or other shared store is wired into this project (see
+// wave 1B's audit — checked, none exists), so standing up durable
+// cross-instance rate limiting is out of scope for this pass. Follow-up:
+// wire a durable/shared counter (e.g. Upstash Redis, or Supabase itself via
+// a `login_attempts` table with a DB-side window check) before relying on
+// this for real abuse resistance in a multi-instance deploy.
 type LockoutScope = "signin" | "register";
 const MAX_ATTEMPTS = 10;
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
@@ -68,7 +85,16 @@ function collapseWhitespace(s: string): string {
   return s.trim().replace(/\s+/g, " ");
 }
 
-async function establishSession(email: string, name: string, next: string | null) {
+// P0-4 (password reset session invalidation): reads the account's
+// session-generation counter so it can be signed into the cookie at mint
+// time. getSession() (src/lib/auth/index.ts) rejects a cookie whose signed
+// generation no longer matches the account's current value — i.e. whenever
+// setAccountPassword() has bumped it since this cookie was minted.
+function accountSessionGeneration(account: { sessionGeneration: number } | null | undefined): number | undefined {
+  return account?.sessionGeneration;
+}
+
+async function establishSession(email: string, name: string, next: string | null, sessionGeneration?: number) {
   const role = deriveRole(email);
   // Staff/admin never carry a StudentProfile, so they're trivially
   // "complete". This is the one DB lookup that actually has to happen here:
@@ -78,7 +104,11 @@ async function establishSession(email: string, name: string, next: string | null
   const profileComplete = role !== "student" || !!(await db.getStudentProfile(email));
 
   const jar = await cookies();
-  jar.set(SESSION_COOKIE, mintSessionCookie({ email, name, profileComplete }), sessionCookieOptions);
+  jar.set(
+    SESSION_COOKIE,
+    mintSessionCookie({ email, name, profileComplete, sessionGeneration }),
+    sessionCookieOptions,
+  );
 
   // A fresh registration always sets a StudentProfile in the same request
   // (see the `register` action below), so this only ever fires for a
@@ -166,6 +196,14 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
       recordFailure("register", email);
       return { error: "Staff registration is turned off — ask Mr. Pham to set the invite code." };
     }
+    // P0-2: the leaked sample code from .env.example's git history. If
+    // production is still running it, refuse outright rather than letting
+    // anyone who's read the public repo mint themselves a staff/admin
+    // account — this is a fail-safe on top of rotating it, not instead of.
+    if (process.env.NODE_ENV === "production" && KNOWN_LEAKED_SETUP_CODES.has(setupCode)) {
+      recordFailure("register", email);
+      return { error: "Staff registration is turned off — the invite code needs to be rotated first." };
+    }
     if (!inviteCode) {
       recordFailure("register", email);
       return { error: "Staff accounts need the invite code from Mr. Pham." };
@@ -242,8 +280,9 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   // a duplicate is the user's problem (go sign in), a profile-write failure
   // is ours (the account now exists; don't strand it).
   const passwordHash = await hashPassword(password);
+  let newAccount: Awaited<ReturnType<typeof db.createAccount>>;
   try {
-    await db.createAccount({ email, name, passwordHash, role });
+    newAccount = await db.createAccount({ email, name, passwordHash, role });
   } catch (e) {
     recordFailure("register", email);
     console.error("register: createAccount failed", e);
@@ -261,12 +300,12 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
       // /welcome, the route that exists precisely to collect it.
       console.error("register: setStudentProfile failed", e);
       clearFailures("register", email);
-      await establishSession(email, name, next);
+      await establishSession(email, name, next, accountSessionGeneration(newAccount));
     }
   }
 
   clearFailures("register", email);
-  await establishSession(email, name, next);
+  await establishSession(email, name, next, accountSessionGeneration(newAccount));
 }
 
 const signInSchema = z.object({
@@ -303,7 +342,7 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   }
   clearFailures("signin", email);
 
-  await establishSession(account.email, account.name, next);
+  await establishSession(account.email, account.name, next, accountSessionGeneration(account));
 }
 
 export async function signOut(): Promise<void> {

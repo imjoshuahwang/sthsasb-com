@@ -5,8 +5,20 @@
 export function toCsv(rows: Record<string, unknown>[]): string {
   if (!rows.length) return "";
   const headers = Object.keys(rows[0]);
+  // Formula injection guard: Excel/Sheets treat a cell whose first character
+  // is =, +, -, or @ as a formula, so a student who registers with a name
+  // like `=HYPERLINK(...)` can execute code in Mr. Pham's spreadsheet the
+  // moment he opens an exported CSV. Only string-typed values get the
+  // leading-quote prefix — numeric fields (e.g. a negative hours
+  // adjustment) legitimately start with `-` and must not be mangled into
+  // text.
+  const FORMULA_LEADING_CHAR = /^[=+\-@]/;
   const esc = (v: unknown) => {
-    const s = v === null || v === undefined ? "" : String(v);
+    const isString = typeof v === "string";
+    let s = v === null || v === undefined ? "" : String(v);
+    if (isString && FORMULA_LEADING_CHAR.test(s)) {
+      s = `'${s}`;
+    }
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [
