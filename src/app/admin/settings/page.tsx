@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { ADMIN_HOTKEYS } from "@/lib/nav";
@@ -7,6 +8,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
 import { RosterImportPanel } from "@/components/admin/roster-import-panel";
 import { DemoModeToggle } from "@/components/admin/admin-experience";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const SETTINGS_TABS = ["appearance", "demo", "security", "hotkeys", "roster"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
@@ -22,7 +24,15 @@ function isSettingsTab(value: string | undefined): value is SettingsTab {
  * backed by something real; see the "Not yet available" note at the bottom
  * for the three things this page deliberately does NOT pretend to control.
  */
-export default async function AdminSettingsPage(props: PageProps<"/admin/settings">) {
+export default function AdminSettingsPage(props: PageProps<"/admin/settings">) {
+  return (
+    <Suspense fallback={<SettingsFallback />}>
+      <SettingsContent {...props} />
+    </Suspense>
+  );
+}
+
+async function SettingsContent(props: PageProps<"/admin/settings">) {
   const session = await getSession();
   if (!session?.isStaff) redirect("/login?next=/admin/settings");
 
@@ -173,6 +183,16 @@ export default async function AdminSettingsPage(props: PageProps<"/admin/setting
           <li>AI spend / token usage — no LLM billing plumbing exists in this codebase.</li>
         </ul>
       </div>
+    </div>
+  );
+}
+
+function SettingsFallback() {
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2"><Skeleton className="h-7 w-24" /><Skeleton className="h-4 w-80" /></div>
+      <div className="grid gap-6 sm:grid-cols-[10rem_minmax(0,1fr)]"><div className="flex flex-col gap-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></div><Skeleton className="h-52 w-full rounded-xl" /></div>
+      <Skeleton className="h-28 w-full rounded-xl" />
     </div>
   );
 }

@@ -28,8 +28,6 @@ export async function submitClubForm(
   }
 
   const raw = readClubFormValues(formData);
-  const confirmUpdate = formData.get("confirmUpdate") === "true";
-
   const parsed = clubFormSchema.safeParse(raw);
   if (!parsed.success) {
     const errors: Partial<Record<ClubFormFields, string>> = {};
@@ -47,7 +45,7 @@ export async function submitClubForm(
       c.clubName.trim().toLowerCase() === parsed.data.clubName.trim().toLowerCase(),
   );
 
-  if (isDuplicate && !confirmUpdate) {
+  if (isDuplicate) {
     return { status: "duplicate", values: raw, duplicateClubName: parsed.data.clubName };
   }
 

@@ -1,8 +1,18 @@
+import { Suspense } from "react";
 import { db } from "@/lib/data";
 import { adminEmails, getSession } from "@/lib/auth";
 import { GatsbyManager } from "@/components/admin/gatsby-manager";
+import { Skeleton } from "@/components/ui/skeleton";
 
-export default async function GatsbyPage() {
+export default function GatsbyPage() {
+  return (
+    <Suspense fallback={<GatsbyFallback />}>
+      <GatsbyContent />
+    </Suspense>
+  );
+}
+
+async function GatsbyContent() {
   const [messages, session] = await Promise.all([
     db.listMessages(),
     getSession(),
@@ -25,5 +35,14 @@ export default async function GatsbyPage() {
       // so the chat can say "not configured" before someone types into it.
       chatConfigured={Boolean(process.env.OPENROUTER_API_KEY?.trim())}
     />
+  );
+}
+
+function GatsbyFallback() {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3"><Skeleton className="h-7 w-24" /><Skeleton className="h-9 w-28" /></div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]"><Skeleton className="h-96 w-full rounded-xl" /><Skeleton className="h-96 w-full rounded-xl" /></div>
+    </div>
   );
 }

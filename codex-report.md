@@ -1,155 +1,117 @@
-# Work-order ambiguity report
+# Pham login regression and readiness pass
 
 ## Outcome
 
-No product code or deployment action was taken. The supplied attachment is a
-large, multi-wave product plan rather than a bounded implementation work order,
-and it conflicts with the workspace's existing continuation handoff.
+The admin fallback now recognizes `phamma@esuhsd.org` everywhere it is used.
+Mr. Pham's mock account signed in locally and loaded the admin dashboard plus
+students, hours, and settings as an administrator. The stale-session escape
+from the global error page is now a hard page navigation, so it cannot reuse a
+client-side RSC payload after sign-out.
 
-## Evidence
+The eight requested admin pages now stream a page-shaped loading state around
+their data-backed content: audit, calendar, clubs, Gatsby, opportunities,
+signups, a student detail, and settings.
 
-Command run:
+One concrete student-flow bug was also fixed: the club form used to offer
+"File as an update" for a duplicate, but both databases reject that operation.
+It now truthfully offers editing the details or asking ASB staff to update the
+existing filing. The impossible write path was removed.
+
+## Changes
+
+- Corrected the email in the admin fallback, example environment file, and
+  mock seed/name lookup.
+- Added Vitest and one focused regression test. Its configuration deliberately
+  runs only app tests, avoiding unrelated bundled tooling tests; a test-only
+  `server-only` shim lets the auth module load outside Next's compiler.
+- Changed the global-error escape from a Next client link to an ordinary
+  anchor, with an inline lint explanation.
+- Applied the existing dashboard Suspense pattern and matching skeletons to
+  the eight named admin routes.
+- Removed the misleading duplicate-club update submission from both UI and
+  action handling.
+
+## Browser evidence
+
+Local mock login used `phamma@esuhsd.org` with the mock password. The browser
+landed at `/admin`; its sidebar identified **Mr. Pham / phamma@esuhsd.org** and
+showed the full admin navigation. These pages all rendered with no console
+errors: `/admin/audit`, `/admin/calendar`, `/admin/clubs`, `/admin/gatsby`,
+`/admin/opportunities`, `/admin/signups`,
+`/admin/students/atran12%40students.esuhsd.org`, and `/admin/settings`.
+
+The duplicate-club walkthrough submitted the existing Aerospace and Rocketry
+Club and showed:
 
 ```text
-git status --short --branch
+“Aerospace and Rocketry Club” already filed for 2026-27
+A new filing would create a duplicate. Edit the details and use a different
+club name, or ask ASB staff to update the existing filing.
+Edit details
 ```
 
-Output:
+Normal sign-out redirected to `/login`, whose visible content was only:
 
 ```text
-## signup-ui-and-gatsby-fixes
+Sign in / Create account / School email / Password / Sign in
 ```
 
-The workspace is clean and currently on `signup-ui-and-gatsby-fixes`.
+No global-error screen was deliberately manufactured in local QA, so the
+actual error-boundary click-through remains source-verified rather than
+browser-reproduced. Production confirmation still requires Mr. Pham to sign
+in with his real account after deployment. If that still reaches the error
+screen, stop and investigate it as a separate bug.
 
-`HANDOFF.md` explicitly directs the next session to continue **Wave 3B**:
-cache `listOpportunities()` and `leaderboard()` using `unstable_cache`, then
-work through its separate Waves 4--6. It also says those changes are committed
-to a differently named branch, `gatsby-cleanup-auth-fixes`.
+## Verification receipts
 
-The newly attached `plan.md` instead requests a new, much broader system:
-
-- Add event, series, recurrence, migration, and transactional Supabase models.
-- Replace the organizer and group student/admin views by parent event.
-- Add dashboard/login/Triage polish, a 200-user staging load harness, PR
-  review, database migration, deployment, and authenticated production checks.
-
-Neither document identifies which one supersedes the other, what bounded slice
-should be implemented now, or whether database migration/deployment authority
-is granted for this run. Starting either could make the branch diverge from the
-other plan or cause unrelated, high-risk changes.
-
-## Required direction
-
-Provide one explicit next slice, for example: (1) Wave 3B from `HANDOFF.md`,
-or (2) a named first vertical slice from the attached Gatsby planner plan such
-as the data model and mock parity only. State whether Supabase migration and
-production deployment are in scope for that slice.
-
----
-
-# 2026-09-01 — Gatsby Opportunities: parent events, recurring shifts, bonus hours
-
-Answers the "required direction" question above: the attached planner plan
-(`aespa.md`) was taken as authoritative and executed in full, except for the
-ship steps. `HANDOFF.md`'s Wave 3B/4A/4B items belonged to the superseded plan
-and were not attempted.
-
-## Outcome in plain language
-
-An event and a thing-you-sign-up-for used to be the same database row. That is
-why recurring events could not exist — repeating one meant duplicating the whole
-plan, and "edit the event" and "edit Tuesday" were the same write. They are now
-separate: an event owns an optional repeat rule, which generates dated shifts,
-and a student signs up for one shift.
-
-Mr. Pham can create, repeat, edit, copy and publish event shifts through a
-three-step planner. Students see dates grouped under their event and join one at
-a time. Bonus hours are additive and clearly labelled. The dashboard, login and
-triage polish landed.
-
-**Not done, and deliberately: nothing was pushed, merged, migrated or deployed.**
-Those need a human decision. `HANDOFF.md` carries the full runbook.
-
-## Status
-
-| | |
-|---|---|
-| Branch | `signup-ui-and-gatsby-fixes` (local only, not pushed) |
-| PR | none — not opened |
-| Migration | `0013` and `0014` written, **not applied** |
-| Production | untouched, not deployed, not verified |
-
-## Shipped
-
-Planner (Details → Shifts & dates → Review & publish, lazily loaded); recurrence
-engine supporting manual dates, daily, weekly and monthly with a required end
-date and one-school-year cap; copy-to-new-date; three series edit scopes; bonus
-hours; event-grouped student board with occurrence-level signup; dashboard,
-login and Gestures polish; additive Gatsby API extensions.
-
-## Deferred
-
-Invitations, reminder emails, themes, payments, reports and group pages — all
-out of scope by decision. "On the side of the dashboard" was never actionable
-and remains untouched. Known P2s are itemised in `HANDOFF.md`.
-
-## Receipts
-
-```
-node --test "tests/*.test.mjs"   44 tests, 43 pass, 0 fail, 1 todo
-npx tsc --noEmit                 clean
-npx eslint src/ scripts/ tests/  clean
-npm run build                    exit 0
-git diff --check                 clean
+```text
+npm test -- --reporter=verbose
+Test Files  1 passed (1)
+Tests  1 passed (1)
 ```
 
-The single `todo` is a documented low-severity defect (a shift scheduled inside
-the one hour that does not exist on spring-forward night resolves backward), not
-a flake.
+```text
+npx tsc --noEmit
+npx eslint [all changed application/test files]
+exit 0
+```
 
-Browser-verified end to end: a weekly Tue→Tue schedule previewed "This creates 5
-shifts" and saved exactly those five, with matching dates and credit. No
-horizontal overflow at 375px on any surface. No console errors.
+```text
+DATA_BACKEND=mock AUTH_SECRET=... ADMIN_SETUP_CODE=devcode npm run build
+Compiled successfully
+Finished TypeScript
+Generating static pages using 9 workers (51/51)
+```
 
-## Data preservation
+```text
+node --test tests/*.test.mjs
+tests 58; pass 57; fail 0; todo 1
+```
 
-Migration 0013 renames, retypes and drops nothing. Every existing opportunity id
-— the thing signups, hours entries, student links and audit rows all point at —
-is untouched. Each legacy opportunity becomes its own single-shift parent event,
-reusing its own id as the event id, which makes the backfill two independent
-statements with no lookup table and no way to mis-pair a row. The migration
-counts unparented rows and refuses to apply its NOT NULL constraint if any
-remain. Re-running it is a no-op.
+That final suite's one TODO is the pre-existing documented DST edge case:
+non-existent spring-forward wall-clock time resolves to 01:30 instead of the
+documented forward time. This work did not change it.
 
-Earned hours survive an event deletion: the cascade stops at `hours_entries`,
-where both foreign keys are `on delete set null`.
+`git diff --check` is clean. The branch is still uncommitted:
+`check-prs-vercel-prod-sync`.
 
-**No database was contacted at any point in this run.**
+## Rate-limiting decision report (no code changes)
 
-## Bugs caught that the lanes could not catch alone
+The authenticated Gatsby signup/management writes and admin server actions
+have no shared rate control. The existing login and Gatsby-chat limiters are
+process-local memory maps, so they reset on cold start and do not coordinate
+across serverless instances.
 
-- A weekly schedule silently dropped its first date whenever it started on a
-  selected weekday — "every Tuesday starting this Tuesday" lost the first
-  Tuesday. Preview and save shared the function, so they agreed while both were
-  wrong.
-- Copying an event stored a repeat rule that contradicted its own dates ("every
-  Tuesday" beside four Thursday shifts). A later "edit all" would have moved a
-  live event onto dates nobody signed up for.
-- Confirming attendance could double-award hours; the existing guard threw an
-  error on the exact duplicate case it existed to catch. Migration 0014 makes it
-  impossible at the database level.
-- Supabase could reopen a cancelled date with its roster attached, because it
-  closed the shift without detaching it from the rule.
+Options for a 200-student deployment:
 
-The first two and the fourth were found by comparing the two backends against
-each other, not by either backend's own tests.
+1. Shared Redis/KV limiter: correct per-user/per-route enforcement across
+   instances, but adds a vendor, credentials, request latency, and cost.
+2. Vercel edge/firewall limits: protects before compute, but is usually
+   IP-based and plan-dependent, so it is a coarse shield rather than a fair
+   per-student or per-staff limit.
+3. Supabase/Postgres atomic limiter: stays on the current data platform and
+   is auditable, but needs a migration/RPC plus cleanup of expired windows.
 
-## UNKNOWN
-
-- **No load-test evidence exists.** The harness is written but was not run: no
-  staging target, no credentials. The plan's 200-user acceptance criterion is
-  **unmet, not passed.** No latency numbers were estimated or invented.
-- The Supabase implementation is unexecuted code, verified only by static
-  reasoning and by parity against the mock.
-- `createEventPlan` on Supabase is compensation, not a transaction.
+Choose shared Redis/KV or an atomic Postgres limiter as the authoritative
+identity-aware control, with edge rules optionally in front. The full endpoint
+inventory and file-line evidence are in `.context/rate-limit-report.md`.

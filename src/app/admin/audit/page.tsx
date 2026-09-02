@@ -1,8 +1,10 @@
+import { Suspense } from "react";
 import { db } from "@/lib/data";
 import { getCachedRoster } from "@/lib/data/admin-cache";
 import { planActorNames } from "@/lib/audit-actors";
 import { properName } from "@/lib/students";
 import { AuditTable } from "@/components/admin/audit-table";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // An audit row stores its actor as an email, because at write time that is the
 // only identifier guaranteed to exist and stay stable. Reading it back, a
@@ -14,7 +16,15 @@ import { AuditTable } from "@/components/admin/audit-table";
 // single read the dashboard has usually warmed already, and the few actors it
 // cannot know (Mr. Pham and the other admins, the Gatsby bot) get their own
 // lookup. planActorNames() decides which are which, deduped and capped.
-export default async function AdminAuditPage() {
+export default function AdminAuditPage() {
+  return (
+    <Suspense fallback={<AuditFallback />}>
+      <AuditContent />
+    </Suspense>
+  );
+}
+
+async function AuditContent() {
   const [events, roster] = await Promise.all([db.listAudit(200), getCachedRoster()]);
   const { names, lookup } = planActorNames(events.map((e) => e.actor), roster);
 
@@ -27,4 +37,13 @@ export default async function AdminAuditPage() {
   }
 
   return <AuditTable events={events} actorNames={names} />;
+}
+
+function AuditFallback() {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-3"><Skeleton className="h-7 w-24" /><Skeleton className="h-9 w-40" /></div>
+      <div className="overflow-hidden rounded-xl border border-border">{Array.from({ length: 10 }).map((_, index) => <Skeleton key={index} className="h-12 w-full rounded-none" />)}</div>
+    </div>
+  );
 }
