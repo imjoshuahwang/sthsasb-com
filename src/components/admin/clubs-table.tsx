@@ -74,7 +74,7 @@ function isSharedClubInbox(c: ClubSubmission) {
   return email !== c.submittedBy?.trim().toLowerCase() && email !== c.presidentEmail?.trim().toLowerCase();
 }
 
-export function ClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
+export function AdminClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
   const [sortKey, setSortKey] = useState<SortKey>("clubName");
   const [asc, setAsc] = useState(true);
   const [query, setQuery] = useState("");

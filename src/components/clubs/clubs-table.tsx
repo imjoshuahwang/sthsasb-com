@@ -1,6 +1,6 @@
 import type { SafeClub } from "@/lib/types";
 
-export function ClubsTable({ clubs, schoolYear }: { clubs: SafeClub[]; schoolYear: string }) {
+export function PublicClubsTable({ clubs, schoolYear }: { clubs: SafeClub[]; schoolYear: string }) {
   // db.listClubsPublic() already returns the privacy-safe projection (no
   // phone, no personal or club email — see src/lib/types.ts SafeClub); this
   // component only filters to the school year it's rendering and sorts.

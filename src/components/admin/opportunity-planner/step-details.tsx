@@ -80,19 +80,20 @@ export function StepDetails({
         <Label>Colour</Label>
         <div className="flex flex-wrap gap-3">
           {OPPORTUNITY_COLORS.map((c) => {
-            const selected = draft.color === c;
+            const selected = draft.color === c.hex;
             return (
               <button
-                key={c}
+                key={c.hex}
                 type="button"
-                aria-label={`Colour ${c}`}
+                aria-label={c.name}
+                title={c.name}
                 aria-pressed={selected}
-                onClick={() => patch({ color: c })}
+                onClick={() => patch({ color: c.hex })}
                 className={cn(
                   "flex size-6 items-center justify-center rounded-full ring-offset-2 ring-offset-popover transition-shadow",
                   selected ? "ring-2 ring-primary" : "hover:ring-2 hover:ring-border",
                 )}
-                style={{ backgroundColor: c }}
+                style={{ backgroundColor: c.hex }}
               >
                 {selected && (
                   <CheckIcon className="size-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]" aria-hidden />

@@ -20,6 +20,40 @@ import { SEED_CLUBS } from "./seed/clubs";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
 import { randomBytes, scryptSync } from "crypto";
 
+/** Raised by a write action when its target row doesn't exist, so callers
+ *  can tell "nothing to do" (a real 404) apart from an unstructured 500.
+ *  Mirrors the shape of the Gatsby bridge's ActionError (src/app/api/gatsby/
+ *  manage/_lib/actions.ts: status + message) without importing it — that
+ *  file imports `db` from src/lib/data, so importing back from here would
+ *  be a circular, backwards-layering dependency. `status` matches
+ *  ActionError.status so a future caller can special-case it the same way;
+ *  anything that doesn't know about this class still sees a normal Error
+ *  with a clear message. */
+export class NotFoundError extends Error {
+  status = 404;
+  constructor(message: string) {
+    super(message);
+    this.name = "NotFoundError";
+  }
+}
+
+/** Today's calendar date in America/Los_Angeles, as "YYYY-MM-DD".
+ *  `new Date().toISOString().slice(0, 10)` reads the UTC calendar date, which
+ *  rolls over to tomorrow at 5pm/4pm Pacific (PDT/PST) — 7-8 hours before the
+ *  Pacific day actually ends. Announcement expiry/active-window comparisons
+ *  against that UTC date were expiring things a day early every evening.
+ *  Intl.DateTimeFormat (not hand-rolled UTC-offset math) keeps this correct
+ *  across the DST transition. Lives here rather than supabase.ts so the
+ *  Supabase backend can import it without mock.ts importing anything back —
+ *  supabase.ts pulls this one function in; see its listAnnouncements. */
+export function pacificToday(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(new Date());
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
 // Sync scrypt, matching password.ts's format exactly — used only to seed the
 // two dev admin accounts at module load, where an async hash would require
 // making store() itself async across every caller.
@@ -59,9 +93,14 @@ interface Store {
   /** Email -> full name for every real person loaded by the one-time
    *  db.importRoster() call (see /admin/import), independent of whether
    *  they've registered or ever earned hours. Merged into listStudents()
-   *  below studentProfiles/signups/hours, so a real staff member or student
-   *  with zero activity still shows up instead of being invisible until
-   *  their first shift — but any live data about them always wins. */
+   *  above signups/hours (a name snapshot on an old signup or hours row can
+   *  be stale — a historical import row's student_name has even been seen
+   *  holding an email address), so a real staff member or student with zero
+   *  activity still shows up instead of being invisible until their first
+   *  shift, and the roster's name wins over a stale one. Matches
+   *  supabase.ts's listStudents, where the `students` table is applied last
+   *  for the same reason. A live registered account's name still wins over
+   *  the roster import, since that's the freshest source of truth. */
   importedPeople: Map<string, string>;
   /** Triage card id -> the decision already taken, so it never re-asks. */
   triageDecisions: Map<string, "yes" | "no">;
@@ -141,14 +180,14 @@ function seed(): Store {
     const now = "2026-08-20T09:00:00Z";
     s.accounts.set(email, {
       email, name: email === "phamm@esuhsd.org" ? "Mr. Pham" : "Joshua Hwang",
-      passwordHash: devHash, role: "admin", createdAt: now, updatedAt: now,
+      passwordHash: devHash, role: "admin", sessionGeneration: 1, createdAt: now, updatedAt: now,
     });
   }
   // One seeded non-admin staff login, so the staff-vs-admin split (admin shell
   // yes, super-admin panels no) is clickable on localhost without registering.
   s.accounts.set("advisor@esuhsd.org", {
     email: "advisor@esuhsd.org", name: "Dana Advisor", passwordHash: devHash,
-    role: "staff", createdAt: "2026-08-20T09:00:00Z", updatedAt: "2026-08-20T09:00:00Z",
+    role: "staff", sessionGeneration: 1, createdAt: "2026-08-20T09:00:00Z", updatedAt: "2026-08-20T09:00:00Z",
   });
   // Each seeded shift is wrapped in its own single-shift parent event, with
   // bonusHours 0 and no series — the same one-to-one wrap (never a merge)
@@ -468,7 +507,7 @@ export const mockDb: DataAPI = {
     const normalized = email.trim().toLowerCase();
     if (s.accounts.has(normalized)) throw new Error("An account with that email already exists.");
     const now = new Date().toISOString();
-    const account: Account = { email: normalized, name, passwordHash, role, createdAt: now, updatedAt: now };
+    const account: Account = { email: normalized, name, passwordHash, role, sessionGeneration: 1, createdAt: now, updatedAt: now };
     s.accounts.set(normalized, account);
     log(s, normalized, "account.create", "account", normalized, `Account created: ${name}`);
     return account;
@@ -478,7 +517,12 @@ export const mockDb: DataAPI = {
     const normalized = email.trim().toLowerCase();
     const existing = s.accounts.get(normalized);
     if (!existing) throw new Error("No account found for that email.");
-    s.accounts.set(normalized, { ...existing, passwordHash, updatedAt: new Date().toISOString() });
+    s.accounts.set(normalized, {
+      ...existing,
+      passwordHash,
+      sessionGeneration: existing.sessionGeneration + 1,
+      updatedAt: new Date().toISOString(),
+    });
     log(s, actor, "account.password_reset", "account", normalized, `Password reset for ${existing.name}`);
   },
 
@@ -530,7 +574,7 @@ export const mockDb: DataAPI = {
   async deleteOpportunity(oid, actor) {
     const s = store();
     const o = s.opportunities.find((x) => x.id === oid);
-    if (!o) return;
+    if (!o) throw new NotFoundError(`opportunity ${oid} not found`);
     s.opportunities = s.opportunities.filter((x) => x.id !== oid);
     log(s, actor, "opportunity.delete", "opportunity", oid, `Deleted "${o.title}"`);
   },
@@ -951,7 +995,8 @@ export const mockDb: DataAPI = {
   async cancelSignup({ signupId, actor, asAdmin, reason }) {
     const s = store();
     const su = s.signups.find((x) => x.id === signupId);
-    if (!su || su.state !== "active") return;
+    if (!su) throw new NotFoundError(`signup ${signupId} not found`);
+    if (su.state !== "active") return; // already cancelled/removed — idempotent no-op
     // Ownership lives at the data layer, not in the action: signup ids are
     // sequential base36, so an id arriving from the browser is an enumerable
     // guess. Without this a student could cancel anyone's signup — and the
@@ -985,7 +1030,7 @@ export const mockDb: DataAPI = {
   async setAttendance({ signupId, attended, actor }) {
     const s = store();
     const su = s.signups.find((x) => x.id === signupId);
-    if (!su) throw new Error("signup not found");
+    if (!su) throw new NotFoundError(`signup ${signupId} not found`);
     // A waitlisted student never worked the shift, so awarding hours is always
     // a mistake. signups-view.tsx already disables the checkbox, but the action
     // is callable directly — the guard has to be here too. Un-ticking stays
@@ -1037,13 +1082,24 @@ export const mockDb: DataAPI = {
     // first shift, even though registration just collected their student ID
     // and officer seat.
     const known = new Map<string, string>();
-    // Lowest priority: a real person loaded by the roster import with no
-    // other activity on file yet. Anything below overrides this with a more
-    // current name/source once that person actually does something.
-    for (const [email, name] of s.importedPeople) known.set(email, name);
-    for (const email of s.studentProfiles.keys()) known.set(email, s.accounts.get(email)?.name ?? email);
+    // Lowest priority: name snapshots frozen on old signup/hours rows at the
+    // time they were written — they can go stale, and a historical-import
+    // hours row has even been seen holding an email address in student_name.
     for (const su of s.signups) known.set(su.studentEmail, su.studentName);
     for (const h of s.hours) known.set(h.studentEmail, h.studentName);
+    // The roster directory is the authoritative person record over those
+    // snapshots — matches supabase.ts's listStudents, where the `students`
+    // table (kept current by every touchStudent call, roster import
+    // included) is applied last for the same reason.
+    for (const [email, name] of s.importedPeople) {
+      known.set(email, name?.trim() || known.get(email) || email);
+    }
+    // Highest priority: a live registered account's own name is the
+    // freshest source of truth and wins even over the roster import.
+    for (const email of s.studentProfiles.keys()) {
+      const accountName = s.accounts.get(email)?.name;
+      known.set(email, accountName?.trim() || known.get(email) || email);
+    }
     return [...known.entries()]
       .map(([email, name]) => {
         const profile = s.studentProfiles.get(email);
@@ -1129,6 +1185,18 @@ export const mockDb: DataAPI = {
     return { students, windowTotal: students.reduce((t, st) => t + st.total, 0) };
   },
   async adjustHours({ studentEmail, studentName, hours, note, actor, source }) {
+    // A sane bound, independent of whatever the caller already checked
+    // (actions.ts/admin-hours only reject zero/NaN): Supabase's hours_entries
+    // .hours column is numeric(6,2), capped at 9999.99, and a typo like 50000
+    // (meant to be 5.0) would pass mock's old zero/NaN-only check, get
+    // written locally, then fail on Supabase with an opaque numeric overflow
+    // error — same input, two different outcomes. 999 is comfortably under
+    // that ceiling and far past any real volunteer-hours correction. Mirrored
+    // in supabase.ts's adjustHours and enforced again in Postgres itself via
+    // the CHECK constraint in migration 0015.
+    if (Math.abs(hours) > 999) {
+      throw new Error("Hours adjustment must be between -999 and 999.");
+    }
     const s = store();
     const h: HoursEntry = {
       id: id(s, "hr"), studentEmail, studentName, hours,
@@ -1218,7 +1286,11 @@ export const mockDb: DataAPI = {
     // Explicit allowlist, field by field — never spread ClubSubmission, so a
     // future field added there (another presidentSomething, say) doesn't
     // leak onto the public page by default.
+    //
+    // P0: an unmoderated ("pending") or deferred submission must never reach
+    // the public page — only what Mr. Pham has actually approved.
     return [...s.clubs]
+      .filter((c) => c.reviewStatus === "approved")
       .sort((a, b) => a.clubName.localeCompare(b.clubName))
       .map((c) => ({
         id: c.id,
@@ -1236,7 +1308,7 @@ export const mockDb: DataAPI = {
 
   async listAnnouncements(opts) {
     const s = store();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = pacificToday();
     return s.announcements
       .filter((a) => (opts?.activeOnly ? !a.activeUntil || a.activeUntil >= today : true))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -1254,7 +1326,7 @@ export const mockDb: DataAPI = {
   async deleteAnnouncement(annId, actor) {
     const s = store();
     const a = s.announcements.find((x) => x.id === annId);
-    if (!a) return;
+    if (!a) throw new NotFoundError(`announcement ${annId} not found`);
     s.announcements = s.announcements.filter((x) => x.id !== annId);
     log(s, actor, "announcement.delete", "announcement", annId, `Removed: ${a.body}`);
   },
@@ -1377,7 +1449,7 @@ export const mockDb: DataAPI = {
   async updateTaskStage(taskId, stage, actor) {
     const s = store();
     const task = s.tasks.find((item) => item.id === taskId);
-    if (!task) throw new Error("task not found");
+    if (!task) throw new NotFoundError(`task ${taskId} not found`);
     task.stage = stage;
     log(s, actor, "task.stage", "task", task.id, `Moved "${task.title}" to ${stage.replace("_", " ")}`);
     return task;
@@ -1406,7 +1478,7 @@ export const mockDb: DataAPI = {
   async updatePaperworkState(itemId, state, actor) {
     const s = store();
     const item = s.paperwork.find((entry) => entry.id === itemId);
-    if (!item) throw new Error("paperwork item not found");
+    if (!item) throw new NotFoundError(`paperwork item ${itemId} not found`);
     item.state = state;
     log(s, actor, "paperwork.state", "paperwork", item.id, `Moved "${item.title}" to ${state.replaceAll("_", " ")}`);
     return item;

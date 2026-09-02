@@ -543,6 +543,10 @@ export interface Account {
   /** Persisted at registration for audit only. getSession() never reads it;
    *  the live role is always re-derived from the email. */
   role: Role;
+  /** Bumped by setAccountPassword(); signed into the session cookie at login
+   *  so getSession() can reject cookies minted before the last password
+   *  reset. See P0-4 in the red-team audit. */
+  sessionGeneration: number;
   createdAt: string;
   updatedAt: string;
 }

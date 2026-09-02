@@ -5,7 +5,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/data";
-import { errorResponse, requireGatsbyAuth } from "../_lib/auth";
+import { errorResponse, internalErrorResponse, requireGatsbyAuth } from "../_lib/auth";
+import { ActionError } from "../manage/_lib/actions";
 
 export async function GET(req: NextRequest) {
   const authError = requireGatsbyAuth(req);
@@ -16,6 +17,11 @@ export async function GET(req: NextRequest) {
     return errorResponse(400, "query param `email` is required");
   }
 
-  const hours = await db.getHours(email);
-  return NextResponse.json(hours);
+  try {
+    const hours = await db.getHours(email);
+    return NextResponse.json(hours);
+  } catch (error) {
+    if (error instanceof ActionError) return errorResponse(error.status, error.message);
+    return internalErrorResponse("gatsby/hours", error);
+  }
 }

@@ -289,23 +289,24 @@ function EventColorPicker({ plan }: { plan: EventPlan }) {
       <PopoverContent className="w-auto p-2">
         <div className="flex flex-wrap gap-2.5">
           {OPPORTUNITY_COLORS.map((c) => {
-            const selected = plan.event.color === c;
+            const selected = plan.event.color === c.hex;
             return (
               <button
-                key={c}
+                key={c.hex}
                 type="button"
-                aria-label={c}
+                aria-label={c.name}
+                title={c.name}
                 aria-pressed={selected}
                 onClick={() => {
                   setOpen(false);
                   startTransition(async () => {
-                    const result = await updateEventAction(plan.event.id, { color: c });
+                    const result = await updateEventAction(plan.event.id, { color: c.hex });
                     if (!result.ok) {
                       toast.error(result.error);
                       return;
                     }
                     for (const shift of plan.shifts) {
-                      await updateOpportunityAction(shift.id, { color: c });
+                      await updateOpportunityAction(shift.id, { color: c.hex });
                     }
                     toast.success("Colour updated");
                   });
@@ -314,7 +315,7 @@ function EventColorPicker({ plan }: { plan: EventPlan }) {
                   "flex size-6 items-center justify-center rounded-full ring-offset-2 ring-offset-popover transition-shadow",
                   selected ? "ring-2 ring-primary" : "hover:ring-2 hover:ring-border",
                 )}
-                style={{ backgroundColor: c }}
+                style={{ backgroundColor: c.hex }}
               >
                 {selected && (
                   <CheckIcon className="size-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]" aria-hidden />

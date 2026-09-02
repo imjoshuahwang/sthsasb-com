@@ -5,21 +5,14 @@ import { useTheme } from "next-themes";
 import { Moon, Sun } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { THEME_COOKIE } from "@/lib/theme";
 
 /**
- * The dark-mode toggle. Flips two things on click, kept deliberately
- * duplicate rather than one deriving from the other:
- *  - next-themes' `setTheme`, which updates the `<html class>` immediately
- *    on this tab (and every other open tab, via next-themes' storage-event
- *    listener) — this is what actually repaints the page.
- *  - the `asb_theme` cookie, which is what src/app/layout.tsx reads on the
- *    *next* full page load (a hard refresh, or opening a new tab) to render
- *    the right class from the very first byte instead of flashing light
- *    and then flipping to dark once JS runs.
- * Neither alone is enough: next-themes-only would flash on reload (nothing
- * server-side would know), cookie-only would need a full navigation to see
- * the toggle take effect.
+ * The dark-mode toggle. `next-themes`' `setTheme` both updates the
+ * `<html class>` immediately on this tab and persists the choice to
+ * localStorage, which its own injected no-flash script (see
+ * theme-provider.tsx) reads on the next load — no separate cookie write
+ * needed (there used to be one; removed along with the server-side cookie
+ * read in src/app/layout.tsx that was forcing every route dynamic).
  */
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
@@ -41,9 +34,7 @@ export function ThemeToggle() {
   const isDark = mounted && resolvedTheme === "dark";
 
   function toggle(checked: boolean) {
-    const next = checked ? "dark" : "light";
-    setTheme(next);
-    document.cookie = `${THEME_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+    setTheme(checked ? "dark" : "light");
   }
 
   return (

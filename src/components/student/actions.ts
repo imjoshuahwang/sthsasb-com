@@ -26,7 +26,6 @@ export async function signUpForOpportunity(opportunityId: string): Promise<SignU
       studentEmail: session.email,
       studentName: session.name,
     });
-    revalidatePath("/");
     revalidatePath(`/o/${opportunityId}`);
     revalidatePath("/me");
     revalidatePublicOpportunities();
@@ -44,7 +43,6 @@ export async function cancelMySignup(signupId: string, opportunityId: string): P
 
   try {
     await db.cancelSignup({ signupId, actor: session.email, asAdmin: false });
-    revalidatePath("/");
     revalidatePath(`/o/${opportunityId}`);
     revalidatePath("/me");
     revalidatePublicOpportunities();

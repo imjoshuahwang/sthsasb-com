@@ -5,7 +5,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/data";
-import { errorResponse, requireGatsbyAuth } from "../_lib/auth";
+import { errorResponse, internalErrorResponse, requireGatsbyAuth } from "../_lib/auth";
+import { ActionError } from "../manage/_lib/actions";
 
 // `start`/`end` are ISO dates ("2026-08-01") or full ISO timestamps. A bare
 // date is widened to cover the whole day in UTC, so "start=2026-08-01"
@@ -37,6 +38,11 @@ export async function GET(req: NextRequest) {
     return errorResponse(400, "`start` must not be after `end`");
   }
 
-  const report = await db.getHoursReport({ start, end });
-  return NextResponse.json(report);
+  try {
+    const report = await db.getHoursReport({ start, end });
+    return NextResponse.json(report);
+  } catch (error) {
+    if (error instanceof ActionError) return errorResponse(error.status, error.message);
+    return internalErrorResponse("gatsby/hours-report", error);
+  }
 }

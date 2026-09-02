@@ -3,7 +3,7 @@ import { getSession } from "@/lib/auth";
 
 /**
  * Layout for every student-facing route (home, /me, /leaderboard, /clubs,
- * /o/[id], /telegram-demo) — NOT /login, which moved to its own top-level
+ * /o/[id]) — NOT /login, which moved to its own top-level
  * src/app/login/ so it can render minimal pre-auth chrome instead of this
  * shell (see src/app/login/layout.tsx).
  *

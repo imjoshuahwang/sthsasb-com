@@ -7,9 +7,9 @@
 // gating is not a security boundary.
 
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
+import { revalidatePublicClubs } from "@/lib/data/public-cache";
 import {
   clubFormSchema,
   readClubFormValues,
@@ -81,6 +81,6 @@ export async function submitClubForm(
     return { status: "duplicate", values: raw, duplicateClubName: parsed.data.clubName };
   }
 
-  revalidatePath("/clubs");
+  revalidatePublicClubs();
   redirect("/clubs/form/success");
 }

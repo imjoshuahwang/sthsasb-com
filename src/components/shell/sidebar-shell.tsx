@@ -8,36 +8,15 @@
 // NavItem list. Each passes its own.
 
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Menu } from "lucide-react";
 import { NAV_ICONS } from "@/components/shell/icons";
 import { cn } from "@/lib/utils";
 import type { NavItem } from "@/lib/nav";
+import { NavActiveIndicator, MobileDrawer } from "@/components/shell/sidebar-overlays";
 
 const EXPANDED_WIDTH = 224;
-
-// `motion/react` only ships to people who actually see the animation — see
-// src/components/shell/sidebar-motion.tsx. ssr:false because these are
-// client-only animations with nothing to prerender.
-const NavActiveIndicator = dynamic(
-  () => import("@/components/shell/sidebar-motion").then((mod) => mod.NavActiveIndicator),
-  { ssr: false },
-);
-// Unlike the two below, the desktop rail is always-visible (not decorative,
-// not conditionally mounted), so it keeps prerendering (ssr default: true) —
-// only the mobile drawer and active-indicator overlay skip SSR, since
-// neither has anything to show in the initial server HTML anyway (the
-// drawer starts closed; the indicator only appears once an item is active
-// after hydration reads the pathname).
-const DesktopRail = dynamic(
-  () => import("@/components/shell/sidebar-motion").then((mod) => mod.DesktopRail),
-);
-const MobileDrawer = dynamic(
-  () => import("@/components/shell/sidebar-motion").then((mod) => mod.MobileDrawer),
-  { ssr: false },
-);
 
 export interface SidebarShellProps {
   items: NavItem[];
@@ -45,9 +24,6 @@ export interface SidebarShellProps {
   logoHref: string;
   /** Full lockup shown in the fixed rail. */
   logo: React.ReactNode;
-  /** `motion.span layoutId` for the active-item indicator — must differ
-   *  between shells so two mounted sidebars never share a layout animation. */
-  activeIndicatorId: string;
   /** Footer block (profile popover, sign-in prompt, ...). */
   footer: React.ReactNode;
 }
@@ -56,23 +32,10 @@ export function SidebarShell({
   items,
   logoHref,
   logo,
-  activeIndicatorId,
   footer,
 }: SidebarShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  // A fixed drawer must own the scroll gesture. Otherwise a swipe on its
-  // scrim moves the page behind it and returns the person somewhere else when
-  // they close the navigation.
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [mobileOpen]);
 
   const railContent = (
     <div className="flex h-full flex-col gap-1 p-2">
@@ -101,7 +64,7 @@ export function SidebarShell({
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              {active && <NavActiveIndicator layoutId={activeIndicatorId} />}
+              {active && <NavActiveIndicator />}
               {Icon ? <Icon className="size-4 shrink-0" /> : null}
               <span className="truncate">{item.label}</span>
             </Link>
@@ -128,9 +91,12 @@ export function SidebarShell({
         <Menu className="size-4" />
       </button>
 
-      <DesktopRail collapsed={false} collapsedWidth={EXPANDED_WIDTH} expandedWidth={EXPANDED_WIDTH}>
+      <aside
+        style={{ width: EXPANDED_WIDTH }}
+        className="sticky top-0 hidden h-dvh shrink-0 border-r border-border bg-sidebar lg:block"
+      >
         {railContent}
-      </DesktopRail>
+      </aside>
 
       <MobileDrawer open={mobileOpen} onClose={() => setMobileOpen(false)}>
         {railContent}

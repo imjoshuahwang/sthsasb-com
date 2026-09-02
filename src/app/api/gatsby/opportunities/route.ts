@@ -16,7 +16,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/data";
 import type { OpportunityEvent } from "@/lib/types";
-import { requireGatsbyAuth } from "../_lib/auth";
+import { errorResponse, internalErrorResponse, requireGatsbyAuth } from "../_lib/auth";
+import { ActionError } from "../manage/_lib/actions";
 
 /**
  * Parent events for exactly the shifts we are about to return, and nothing
@@ -40,16 +41,21 @@ export async function GET(req: NextRequest) {
   const authError = requireGatsbyAuth(req);
   if (authError) return authError;
 
-  const all = await db.listOpportunities();
-  const open = all.filter((o) => o.status === "open");
-
-  let events = new Map<string, OpportunityEvent>();
   try {
-    events = await loadParentEvents([...new Set(open.map((o) => o.eventId).filter(Boolean))]);
-  } catch {
-    // Parent events are enrichment, not the answer. Fall through unenriched.
-  }
+    const all = await db.listOpportunities();
+    const open = all.filter((o) => o.status === "open");
 
-  const opportunities = open.map((o) => ({ ...o, event: events.get(o.eventId) ?? null }));
-  return NextResponse.json({ opportunities });
+    let events = new Map<string, OpportunityEvent>();
+    try {
+      events = await loadParentEvents([...new Set(open.map((o) => o.eventId).filter(Boolean))]);
+    } catch {
+      // Parent events are enrichment, not the answer. Fall through unenriched.
+    }
+
+    const opportunities = open.map((o) => ({ ...o, event: events.get(o.eventId) ?? null }));
+    return NextResponse.json({ opportunities });
+  } catch (error) {
+    if (error instanceof ActionError) return errorResponse(error.status, error.message);
+    return internalErrorResponse("gatsby/opportunities", error);
+  }
 }

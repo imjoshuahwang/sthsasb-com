@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeftIcon, CheckIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
-import { EASE_OUT } from "@/lib/ease";
+import { EASE_OUT_CSS } from "@/lib/ease";
+import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { cn } from "@/lib/utils";
 import { resolveTriageCardAction } from "@/app/admin/actions";
 import { DEMO_TRIAGE_CARDS, useDemoMode } from "@/components/admin/admin-experience";
@@ -98,6 +98,22 @@ function TriageDeckContent({
   const [cards, setCards] = useState(initialCards);
   const [dragX, setDragX] = useState(0);
   const [dragY, setDragY] = useState(0);
+  // Gates the CSS transition on the top card: off mid-drag (the card must
+  // track the pointer 1:1, with zero lag), on for everything else (the
+  // snap-back-to-origin after a drag that didn't clear the threshold, and
+  // the fly-off-and-fade once a decision commits). framer-motion's `drag`
+  // used to give both of these for free; plain pointer events give up the
+  // gesture recognition but the actual threshold/decision math below was
+  // already framer-motion-agnostic.
+  const [isDragging, setIsDragging] = useState(false);
+  const dragOrigin = useRef<{ x: number; y: number } | null>(null);
+  // The browser still synthesizes a `click` on pointerup even after a real
+  // drag (setPointerCapture makes the captured element the click target
+  // regardless of where the pointer physically ends up) — framer-motion
+  // suppressed that internally; this ref replicates it. Anything past a
+  // few px of movement counts as "this was a drag, not a tap" and the
+  // click handler skips committing.
+  const dragMoved = useRef(false);
   const [leaving, setLeaving] = useState<LeavingCard | null>(null);
   // The grid landing screen only applies to the real triage deck — the
   // gatsby-suggestion stack (a flat list of feature ideas, not kind-sorted
@@ -139,7 +155,7 @@ function TriageDeckContent({
   const decide = useCallback((card: TriageCard, decision: "yes" | "no" | "remind_later") => {
     inFlight.current += 1;
 
-    void resolveTriageCardAction({ cardId: card.id, decision }).then((result) => {
+    void resolveTriageCardAction({ cardId: card.id, decision, kind: card.kind }).then((result) => {
       inFlight.current -= 1;
       if (!result.ok) {
         toast.error(result.error);
@@ -227,8 +243,90 @@ function TriageDeckContent({
     [top, commit],
   );
 
+  // Pointer-based replacement for framer-motion's `drag`/`onDrag`/
+  // `onDragEnd` (no `dragConstraints` were ever set on the old
+  // `motion.div`, so `dragElastic={0.18}` was inert — free 1:1 tracking is
+  // the same behavior, not a simplification of it). `setPointerCapture`
+  // keeps the gesture tracking even if the pointer leaves the card's
+  // bounds mid-swipe, matching how the old drag gesture never "let go"
+  // early either.
+  const onCardPointerDown = useCallback(
+    (e: React.PointerEvent, interactive: boolean) => {
+      if (!interactive) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dragOrigin.current = { x: e.clientX, y: e.clientY };
+      dragMoved.current = false;
+      setIsDragging(true);
+    },
+    [],
+  );
+
+  const onCardPointerMove = useCallback(
+    (e: React.PointerEvent, interactive: boolean) => {
+      if (!interactive || !dragOrigin.current) return;
+      const x = e.clientX - dragOrigin.current.x;
+      const y = e.clientY - dragOrigin.current.y;
+      if (Math.abs(x) > 4 || Math.abs(y) > 4) dragMoved.current = true;
+      setDragX(x);
+      setDragY(y);
+    },
+    [],
+  );
+
+  const onCardPointerEnd = useCallback(
+    (e: React.PointerEvent, interactive: boolean) => {
+      if (!interactive || !dragOrigin.current) return;
+      e.currentTarget.releasePointerCapture(e.pointerId);
+      const x = e.clientX - dragOrigin.current.x;
+      const y = e.clientY - dragOrigin.current.y;
+      dragOrigin.current = null;
+      setIsDragging(false);
+      if (Math.abs(x) >= Math.abs(y)) {
+        if (x >= SWIPE_COMMIT_PX) commit("yes");
+        else if (x <= -SWIPE_COMMIT_PX) commit("no");
+        else {
+          setDragX(0);
+          setDragY(0);
+        }
+      } else {
+        if (y <= -SWIPE_COMMIT_PX) commit("remind_later");
+        else if (y >= SWIPE_COMMIT_PX) commit("defer");
+        else {
+          setDragX(0);
+          setDragY(0);
+        }
+      }
+    },
+    [commit],
+  );
+
+  // Click-to-confirm is only a "click" if the pointer never actually moved
+  // (see the dragMoved ref comment above) — a real drag already resolved
+  // its own outcome in onCardPointerEnd.
+  const onCardClick = useCallback(
+    (interactive: boolean) => {
+      if (!interactive || dragMoved.current) return;
+      commit("yes");
+    },
+    [commit],
+  );
+
   useEffect(() => {
+    // Mirrors src/components/shell/sidebar.tsx's hotkey guard: skip when a
+    // modifier is held (so Cmd/Ctrl+arrow browser/OS shortcuts pass through
+    // untouched) or when focus is inside a text input/textarea/select/
+    // contenteditable field — otherwise arrow keys typed into a reason/note
+    // field would fire irreversible attendance/hours triage decisions.
+    function isTypingTarget(target: EventTarget | null): boolean {
+      if (!(target instanceof HTMLElement)) return false;
+      return (
+        target.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+      );
+    }
+
     function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
       if (e.key === "ArrowRight") commit("yes");
       else if (e.key === "ArrowLeft") commit("no");
       else if (e.key === "ArrowUp") commit("remind_later");
@@ -260,26 +358,18 @@ function TriageDeckContent({
 
   return (
     <div style={{ perspective: 1600 }}>
-      <AnimatePresence mode="wait" initial={false}>
-        {showGrid ? (
-          <motion.div
-            key="grid"
-            initial={{ opacity: 0, rotateY: -10 }}
-            animate={{ opacity: 1, rotateY: 0 }}
-            exit={{ opacity: 0, rotateY: 10 }}
-            transition={{ duration: reduce ? 0 : 0.3, ease: EASE_OUT }}
-          >
-            <TriageDeckGrid counts={counts} onSelect={setSelectedKind} />
-          </motion.div>
-        ) : (
-          <motion.div
-            key="deck"
-            initial={{ opacity: 0, rotateY: 10 }}
-            animate={{ opacity: 1, rotateY: 0 }}
-            exit={{ opacity: 0, rotateY: -10 }}
-            transition={{ duration: reduce ? 0 : 0.3, ease: EASE_OUT }}
-            className="flex flex-col gap-4"
-          >
+      {/* Grid<->deck used to cross-fade via AnimatePresence mode="wait" (old
+          view exits, then new view enters). Plain remount + a fade-in on
+          mount (tw-animate-css, keyed off the two branches' distinct `key`s)
+          keeps the "something just changed" read; the exit half of the
+          cross-fade is the one piece of polish this swap gives up, on a
+          container-swap transition rather than the swipe gesture itself. */}
+      {showGrid ? (
+        <div key="grid" className="animate-in fade-in motion-reduce:duration-0 duration-300">
+          <TriageDeckGrid counts={counts} onSelect={setSelectedKind} />
+        </div>
+      ) : (
+        <div key="deck" className="animate-in fade-in motion-reduce:duration-0 flex flex-col gap-4 duration-300">
             {stackKind === "triage" && selectedKind ? (
               <button
                 type="button"
@@ -313,66 +403,50 @@ function TriageDeckContent({
                     const isTop = depth === 0;
                     const isLeaving = leaving?.id === card.id;
                     const interactive = isTop && !isLeaving;
+                    // Same numbers framer-motion's `animate` prop used to
+                    // compute — only the mechanism (an inline `transform`
+                    // string instead of a motion-value object) changed.
+                    const transform = isLeaving
+                      ? `translate3d(${leaving.axis === "x" ? leaving.direction * EXIT_TRAVEL_PX : 0}px, ${
+                          leaving.axis === "y" ? leaving.direction * EXIT_TRAVEL_PX : depth * STACK_Y_STEP
+                        }px, 0) scale(${1 - depth * STACK_SCALE_STEP}) rotate(${
+                          leaving.axis === "x" ? leaving.direction * EXIT_ROTATE_DEG : 0
+                        }deg)`
+                      : `translate3d(${isTop ? dragX : 0}px, ${
+                          depth * STACK_Y_STEP + (isTop ? dragY : 0)
+                        }px, 0) scale(${1 - depth * STACK_SCALE_STEP}) rotate(${
+                          isTop && !reduce ? dragX / 32 : 0
+                        }deg)`;
+                    const opacity = isLeaving ? 0 : stackOpacity(depth);
+                    // No transition while the top card is being actively
+                    // dragged — it must track the pointer with zero lag.
+                    // Every other case (snap-back, stack settle, fly-off)
+                    // gets the same eased tween framer-motion's `transition`
+                    // prop used to apply once a drag gesture ended.
+                    const transitionMs = reduce ? 0 : EXIT_MS;
+                    const cardTransition =
+                      isTop && isDragging
+                        ? "none"
+                        : `transform ${transitionMs}ms ${EASE_OUT_CSS}, opacity ${transitionMs}ms ${EASE_OUT_CSS}`;
                     return (
-                      <motion.div
+                      <div
                         key={card.id}
                         className={cn(
-                          "absolute inset-x-0 top-0 flex h-60 flex-col justify-between rounded-xl border border-border bg-card p-6 shadow-xs",
+                          "absolute inset-x-0 top-0 flex h-60 touch-none flex-col justify-between rounded-xl border border-border bg-card p-6 shadow-xs",
                           interactive && "cursor-pointer",
                         )}
                         style={{
                           zIndex: isLeaving ? 20 : 10 - depth,
                           pointerEvents: interactive ? "auto" : "none",
+                          transform,
+                          opacity,
+                          transition: cardTransition,
                         }}
-                        animate={
-                          isLeaving
-                            ? {
-                                x: leaving.axis === "x" ? leaving.direction * EXIT_TRAVEL_PX : 0,
-                                y:
-                                  leaving.axis === "y"
-                                    ? leaving.direction * EXIT_TRAVEL_PX
-                                    : depth * STACK_Y_STEP,
-                                scale: 1 - depth * STACK_SCALE_STEP,
-                                rotate: leaving.axis === "x" ? leaving.direction * EXIT_ROTATE_DEG : 0,
-                                opacity: 0,
-                              }
-                            : {
-                                x: isTop ? dragX : 0,
-                                y: depth * STACK_Y_STEP + (isTop ? dragY : 0),
-                                scale: 1 - depth * STACK_SCALE_STEP,
-                                rotate: isTop && !reduce ? dragX / 32 : 0,
-                                opacity: stackOpacity(depth),
-                              }
-                        }
-                        transition={{ duration: reduce ? 0 : EXIT_MS / 1000, ease: EASE_OUT }}
-                        drag={interactive}
-                        dragSnapToOrigin
-                        dragElastic={0.18}
-                        onDrag={(_, info) => {
-                          if (!interactive) return;
-                          setDragX(info.offset.x);
-                          setDragY(info.offset.y);
-                        }}
-                        onDragEnd={(_, info) => {
-                          if (!interactive) return;
-                          const { x, y } = info.offset;
-                          if (Math.abs(x) >= Math.abs(y)) {
-                            if (x >= SWIPE_COMMIT_PX) commit("yes");
-                            else if (x <= -SWIPE_COMMIT_PX) commit("no");
-                            else {
-                              setDragX(0);
-                              setDragY(0);
-                            }
-                          } else {
-                            if (y <= -SWIPE_COMMIT_PX) commit("remind_later");
-                            else if (y >= SWIPE_COMMIT_PX) commit("defer");
-                            else {
-                              setDragX(0);
-                              setDragY(0);
-                            }
-                          }
-                        }}
-                        onClick={() => interactive && commit("yes")}
+                        onPointerDown={(e) => onCardPointerDown(e, interactive)}
+                        onPointerMove={(e) => onCardPointerMove(e, interactive)}
+                        onPointerUp={(e) => onCardPointerEnd(e, interactive)}
+                        onPointerCancel={(e) => onCardPointerEnd(e, interactive)}
+                        onClick={() => onCardClick(interactive)}
                         onContextMenu={(e) => {
                           if (!interactive) return;
                           e.preventDefault();
@@ -405,7 +479,7 @@ function TriageDeckContent({
                             {card.yesLabel} <CheckIcon className="size-4" />
                           </span>
                         </div>
-                      </motion.div>
+                      </div>
                     );
                   })}
                 </div>
@@ -450,9 +524,8 @@ function TriageDeckContent({
                 </p>
               </>
             )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+      )}
     </div>
   );
 }

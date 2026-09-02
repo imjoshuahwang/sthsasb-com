@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Menu, Settings } from "lucide-react";
@@ -11,6 +10,7 @@ import { ADMIN_HOTKEYS, navForRole } from "@/lib/nav";
 import type { NavItem } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { SignOutButton } from "@/components/student/sign-out-button";
+import { NavActiveIndicator, MobileDrawer } from "@/components/shell/sidebar-overlays";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,18 +19,6 @@ import {
 import type { SessionUser } from "@/lib/types";
 
 const SIDEBAR_WIDTH = 224;
-
-// `motion/react` only ships to people who actually see the animation — see
-// src/components/shell/sidebar-motion.tsx. ssr:false because these are
-// client-only animations with nothing to prerender.
-const NavActiveIndicator = dynamic(
-  () => import("@/components/shell/sidebar-motion").then((mod) => mod.NavActiveIndicator),
-  { ssr: false },
-);
-const MobileDrawer = dynamic(
-  () => import("@/components/shell/sidebar-motion").then((mod) => mod.MobileDrawer),
-  { ssr: false },
-);
 
 export interface SidebarProps {
   session: SessionUser;
@@ -48,18 +36,6 @@ export function Sidebar({ session }: SidebarProps) {
   const parentsWithSubTabs = new Set(
     items.filter((i) => i.activeParam).map((i) => i.href.split("?")[0]),
   );
-
-  // A fixed drawer must own the scroll gesture. Otherwise a swipe on its
-  // scrim moves the page behind it and returns the person somewhere else when
-  // they close the navigation.
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [mobileOpen]);
 
   // "g" then a letter — see ADMIN_HOTKEYS in src/lib/nav.ts (also the source
   // for the list documented on /admin/settings). Mounted once here rather
@@ -137,7 +113,7 @@ export function Sidebar({ session }: SidebarProps) {
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              {active && <NavActiveIndicator layoutId="admin-sidebar-active" />}
+              {active && <NavActiveIndicator />}
               {Icon ? <Icon className={cn("shrink-0", item.indent ? "size-3.5" : "size-4")} /> : null}
               <span className="truncate">{item.label}</span>
             </Link>

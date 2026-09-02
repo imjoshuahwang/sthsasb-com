@@ -7,6 +7,16 @@
 
 import type { GradeLevel } from "./types";
 
+/** The district's student ID format: exactly eight digits. Shared so every
+ *  place that collects a student ID — registration (login/actions.ts) and
+ *  the post-signup profile wizard (welcome/actions.ts) — enforces the same
+ *  shape instead of drifting (one used to check "non-empty" only). */
+export const STUDENT_ID_REGEX = /^\d{8}$/;
+
+export function isValidStudentId(studentId: string): boolean {
+  return STUDENT_ID_REGEX.test(studentId);
+}
+
 /** Administrators are operators, not part of either ASB population. Keeping
  * this beside the population predicates lets rankings and operational totals
  * exclude them without importing the request-bound auth module. */

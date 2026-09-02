@@ -12,7 +12,7 @@ import { getSession } from "@/lib/auth";
 
 const requestSchema = z.object({
   hours: z.number().positive("Enter hours greater than zero.").max(200, "That's a lot of hours — check the number."),
-  justification: z.string().trim().min(1, "Tell us what the hours were for."),
+  justification: z.string().trim().min(1, "Tell us what the hours were for.").max(1000, "Keep the justification under 1000 characters."),
   voucherNote: z.string().trim().max(500).optional(),
 });
 

@@ -28,6 +28,28 @@ import {
 } from "../opportunities";
 import { toGradeLevel } from "../students";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
+// pacificToday lives in mock.ts (see its doc comment) purely because these
+// are the two files this fix was scoped to touch — it has no other
+// dependency on the mock backend and mock.ts has no top-level side effects,
+// so this import is safe even when DATA_BACKEND=supabase.
+import { pacificToday } from "./mock";
+
+/** Raised by a write action when its target row doesn't exist, so callers
+ *  can tell "nothing to do" (a real 404) apart from an unstructured 500.
+ *  Mirrors the shape of the Gatsby bridge's ActionError (src/app/api/gatsby/
+ *  manage/_lib/actions.ts: status + message) without importing it — that
+ *  file imports `db` from src/lib/data, so importing back from here would
+ *  be a circular, backwards-layering dependency. `status` matches
+ *  ActionError.status so a future caller can special-case it the same way;
+ *  anything that doesn't know about this class still sees a normal Error
+ *  with a clear message. */
+export class NotFoundError extends Error {
+  status = 404;
+  constructor(message: string) {
+    super(message);
+    this.name = "NotFoundError";
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Client (lazy singleton)
@@ -55,6 +77,7 @@ function client(): SupabaseClient {
 
 interface AccountRow {
   email: string; name: string; password_hash: string; role: Role | null;
+  session_generation: number | null;
   created_at: string; updated_at: string;
 }
 
@@ -70,6 +93,9 @@ function accountFromRow(r: AccountRow): Account {
     // live role is re-derived from the email anyway, so "student" is a safe
     // audit-trail placeholder rather than a grant of anything.
     role: r.role ?? "student",
+    // Rows written before the column existed read back as null; treat them
+    // as generation 1, matching the migration's `default 1` for new rows.
+    sessionGeneration: r.session_generation ?? 1,
     createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
@@ -480,6 +506,15 @@ async function touchStudent(sb: SupabaseClient, email: string, name: string): Pr
   }
 }
 
+/** Splits an array into fixed-size slices, preserving order. Used to turn a
+ *  big bulk write (e.g. importRoster's 1000+ rows) into a handful of batched
+ *  upserts instead of one round trip per row. */
+function chunk<T>(items: T[], size: number): T[][] {
+  const batches: T[][] = [];
+  for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
+  return batches;
+}
+
 // ---------------------------------------------------------------------------
 // DataAPI implementation
 // ---------------------------------------------------------------------------
@@ -511,12 +546,16 @@ export const supabaseDb: DataAPI = {
   async setAccountPassword({ email, passwordHash, actor }) {
     const sb = client();
     const normalized = email.trim().toLowerCase();
-    const { data, error } = await sb.from("accounts")
-      .update({ password_hash: passwordHash, updated_at: new Date().toISOString() })
-      .eq("email", normalized).select().maybeSingle();
+    const { data: current, error: selectError } = await sb.from("accounts")
+      .select("name, session_generation").eq("email", normalized).maybeSingle();
+    if (selectError) throw new Error(`accounts select failed: ${selectError.message}`);
+    if (!current) throw new Error("No account found for that email.");
+    const nextGeneration = ((current as { session_generation: number | null }).session_generation ?? 1) + 1;
+    const { error } = await sb.from("accounts")
+      .update({ password_hash: passwordHash, session_generation: nextGeneration, updated_at: new Date().toISOString() })
+      .eq("email", normalized);
     if (error) throw new Error(`accounts update failed: ${error.message}`);
-    if (!data) throw new Error("No account found for that email.");
-    await logAudit(sb, actor, "account.password_reset", "account", normalized, `Password reset for ${(data as AccountRow).name}`);
+    await logAudit(sb, actor, "account.password_reset", "account", normalized, `Password reset for ${(current as { name: string }).name}`);
   },
 
   async listOpportunities(opts) {
@@ -631,7 +670,7 @@ export const supabaseDb: DataAPI = {
   async deleteOpportunity(id, actor) {
     const sb = client();
     const row = await fetchOpportunityRow(sb, id);
-    if (!row) return;
+    if (!row) throw new NotFoundError(`opportunity ${id} not found`);
     const { error } = await sb.from("opportunities").delete().eq("id", id);
     if (error) throw new Error(`opportunities delete failed: ${error.message}`);
     await logAudit(sb, actor, "opportunity.delete", "opportunity", id, `Deleted "${row.title}"`);
@@ -1207,7 +1246,7 @@ export const supabaseDb: DataAPI = {
       const { data: owner, error: ownerErr } = await sb
         .from("signups").select("student_email").eq("id", signupId).maybeSingle();
       if (ownerErr) throw new Error(`signups lookup failed: ${ownerErr.message}`);
-      if (!owner) return; // unknown id — no-op, same as mock.ts
+      if (!owner) throw new NotFoundError(`signup ${signupId} not found`);
       ownerEmail = (owner as { student_email: string }).student_email;
       if ((ownerEmail ?? "").trim().toLowerCase() !== actor.trim().toLowerCase()) {
         throw new Error("That signup isn't yours to cancel.");
@@ -1224,7 +1263,20 @@ export const supabaseDb: DataAPI = {
     if (!asAdmin && ownerEmail) update = update.eq("student_email", ownerEmail);
     const { data, error } = await update.select().single();
     if (error) {
-      if (error.code === "PGRST116") return; // no active row matched — no-op, same as mock.ts
+      if (error.code === "PGRST116") {
+        // No active row matched the update. A non-admin caller already had
+        // its existence confirmed by the owner pre-read above, so this means
+        // "already cancelled/removed" — an idempotent no-op. An admin caller
+        // skipped that pre-read, so tell a genuinely unknown id (404) apart
+        // from an already-cancelled one (no-op) with a follow-up check.
+        if (asAdmin) {
+          const { data: exists, error: existsErr } = await sb
+            .from("signups").select("id").eq("id", signupId).maybeSingle();
+          if (existsErr) throw new Error(`signups lookup failed: ${existsErr.message}`);
+          if (!exists) throw new NotFoundError(`signup ${signupId} not found`);
+        }
+        return; // already cancelled/removed — idempotent no-op
+      }
       throw new Error(`signups cancel failed: ${error.message}`);
     }
     const su = data as SignupRow;
@@ -1285,7 +1337,7 @@ export const supabaseDb: DataAPI = {
     const sb = client();
     const { data: suData, error: suErr } = await sb.from("signups").select("*").eq("id", signupId).maybeSingle();
     if (suErr) throw new Error(`signups select failed: ${suErr.message}`);
-    if (!suData) throw new Error("signup not found");
+    if (!suData) throw new NotFoundError(`signup ${signupId} not found`);
     const su = suData as SignupRow;
 
     // Waitlist guard, mirroring mock.ts: a waitlisted student never worked the
@@ -1527,6 +1579,17 @@ export const supabaseDb: DataAPI = {
   },
 
   async adjustHours({ studentEmail, studentName, hours, note, actor, source }) {
+    // A sane bound, independent of whatever the caller already checked
+    // (actions.ts/admin-hours only reject zero/NaN): hours_entries.hours is
+    // numeric(6,2), capped at 9999.99, so a typo like 50000 (meant to be 5.0)
+    // would otherwise 500 here with an opaque numeric-overflow message. 999
+    // is comfortably under that ceiling and far past any real volunteer-hours
+    // correction. Mirrored in mock.ts's adjustHours and enforced again in
+    // Postgres itself via the CHECK constraint in migration 0015, so no other
+    // write path can hand the column a bad value either.
+    if (Math.abs(hours) > 999) {
+      throw new Error("Hours adjustment must be between -999 and 999.");
+    }
     const sb = client();
     await touchStudent(sb, studentEmail, studentName);
     const { data, error } = await sb.from("hours_entries").insert({
@@ -1627,9 +1690,12 @@ export const supabaseDb: DataAPI = {
 
   async listClubsPublic() {
     const sb = client();
+    // P0: an unmoderated ("pending") or deferred submission must never reach
+    // the public page — only what Mr. Pham has actually approved.
     const { data, error } = await sb
       .from("club_submissions")
       .select("id, club_name, category, advisor1, advisor2, president_name, social_handle, meeting_schedule, meeting_location, school_year")
+      .eq("review_status", "approved")
       .order("club_name", { ascending: true });
     if (error) throw new Error(`club_submissions public list failed: ${error.message}`);
     return (data ?? []).map((r) => safeClubFromRow(r as SafeClubRow));
@@ -1639,7 +1705,10 @@ export const supabaseDb: DataAPI = {
     const sb = client();
     let q = sb.from("announcements").select("*");
     if (opts?.activeOnly) {
-      q = q.or(`active_until.is.null,active_until.gte.${new Date().toISOString().slice(0, 10)}`);
+      // Pacific calendar date, not UTC — see pacificToday's doc comment in
+      // mock.ts. UTC rolls to tomorrow 7-8 hours before the Pacific day
+      // ends, which was expiring announcements a day early every evening.
+      q = q.or(`active_until.is.null,active_until.gte.${pacificToday()}`);
     }
     const { data, error } = await q.order("created_at", { ascending: false });
     if (error) throw new Error(`announcements list failed: ${error.message}`);
@@ -1661,7 +1730,7 @@ export const supabaseDb: DataAPI = {
     const sb = client();
     const { data, error } = await sb.from("announcements").delete().eq("id", id).select().maybeSingle();
     if (error) throw new Error(`announcements delete failed: ${error.message}`);
-    if (!data) return;
+    if (!data) throw new NotFoundError(`announcement ${id} not found`);
     await logAudit(sb, actor, "announcement.delete", "announcement", id,
       `Removed: ${(data as AnnouncementRow).body}`);
   },
@@ -1820,7 +1889,10 @@ export const supabaseDb: DataAPI = {
   async updateTaskStage(id, stage, actor) {
     const sb = client();
     const { data, error } = await sb.from("asb_tasks").update({ stage }).eq("id", id).select().single();
-    if (error) throw new Error(`asb_tasks update failed: ${error.message}`);
+    if (error) {
+      if (error.code === "PGRST116") throw new NotFoundError(`task ${id} not found`);
+      throw new Error(`asb_tasks update failed: ${error.message}`);
+    }
     const task = taskFromRow(data as TaskRow);
     await logAudit(sb, actor, "task.stage", "task", task.id, `Moved "${task.title}" to ${stage.replace("_", " ")}`);
     return task;
@@ -1860,7 +1932,10 @@ export const supabaseDb: DataAPI = {
   async updatePaperworkState(id, state, actor) {
     const sb = client();
     const { data, error } = await sb.from("paperwork_items").update({ state }).eq("id", id).select().single();
-    if (error) throw new Error(`paperwork_items update failed: ${error.message}`);
+    if (error) {
+      if (error.code === "PGRST116") throw new NotFoundError(`paperwork item ${id} not found`);
+      throw new Error(`paperwork_items update failed: ${error.message}`);
+    }
     const item = paperworkFromRow(data as PaperworkRow);
     await logAudit(sb, actor, "paperwork.state", "paperwork", item.id, `Moved "${item.title}" to ${state.replaceAll("_", " ")}`);
     return item;
@@ -1874,6 +1949,16 @@ export const supabaseDb: DataAPI = {
   // and SEED_STAFF is enough to make everyone show up without inventing
   // grade/studentId data. Historical hours upsert on historical_import_key
   // (migration 0010), so a second run of this same import updates nothing.
+  //
+  // Batched, not one row per round trip: SEED_STUDENTS + SEED_STAFF +
+  // SEED_HOURS together are ~1,180 rows, and the original version did one
+  // `.insert`/`.upsert` per row sequentially — 1,180 awaited round trips to
+  // run one import. PostgREST accepts an array in a single `.upsert()` call,
+  // so this chunks into batches of 300 instead (comfortably under any
+  // request-size/statement limit) and does a handful of round trips total.
+  // A batch failure throws and aborts the rest of the import, same fail-fast
+  // behavior as the original per-row loop (which also threw on the first
+  // error and stopped) — no partial-failure handling changed.
   // ---------------------------------------------------------------------
   async importRoster(actor) {
     const sb = client();
@@ -1887,31 +1972,48 @@ export const supabaseDb: DataAPI = {
     if (existingErr) throw new Error(`students select failed: ${existingErr.message}`);
     const alreadyKnown = new Set((existingRows ?? []).map((r) => (r as { email: string }).email));
 
-    for (const [rawEmail, name] of SEED_STUDENTS) {
-      const email = rawEmail.trim().toLowerCase();
-      if (alreadyKnown.has(email)) studentsSkipped++; else studentsImported++;
-      await touchStudent(sb, email, name);
+    for (const [rawEmail] of SEED_STUDENTS) {
+      if (alreadyKnown.has(rawEmail.trim().toLowerCase())) studentsSkipped++; else studentsImported++;
     }
-    for (const [rawEmail, name] of SEED_STAFF) {
-      const email = rawEmail.trim().toLowerCase();
-      if (alreadyKnown.has(email)) staffSkipped++; else staffImported++;
-      await touchStudent(sb, email, name);
+    for (const [rawEmail] of SEED_STAFF) {
+      if (alreadyKnown.has(rawEmail.trim().toLowerCase())) staffSkipped++; else staffImported++;
     }
 
-    for (let index = 0; index < SEED_HOURS.length; index++) {
-      const [rawEmail, name, hours, activityTitle, isoDate] = SEED_HOURS[index];
-      const email = rawEmail.trim().toLowerCase();
-      const historicalImportKey = `hist_${index.toString(36).padStart(4, "0")}`;
-      const { data, error } = await sb.from("hours_entries").upsert({
-        student_email: email, student_name: name, hours,
-        opportunity_title: activityTitle, source: "admin_manual", note: null,
-        created_by: actor, created_at: new Date(isoDate).toISOString(),
-        historical: true, historical_import_key: historicalImportKey,
-      }, { onConflict: "historical_import_key", ignoreDuplicates: true }).select();
+    // SEED_STUDENTS and SEED_STAFF have no overlapping or duplicate emails
+    // (verified against the current roster data), so a single upsert per
+    // batch never targets the same conflict key twice — Postgres rejects an
+    // upsert that would.
+    const directoryRows = [...SEED_STUDENTS, ...SEED_STAFF].map(([rawEmail, name]) => ({
+      email: rawEmail.trim().toLowerCase(), name,
+    }));
+    for (const batch of chunk(directoryRows, 300)) {
+      // Same best-effort contract as touchStudent above: a directory-sync
+      // hiccup must not block the historical-hours import below.
+      try {
+        const { error } = await sb.from("students").upsert(batch, { onConflict: "email" });
+        if (error) throw error;
+      } catch {
+        // non-critical
+      }
+    }
+
+    const hoursRows = SEED_HOURS.map(([rawEmail, name, hours, activityTitle, isoDate], index) => ({
+      student_email: rawEmail.trim().toLowerCase(), student_name: name, hours,
+      opportunity_title: activityTitle, source: "admin_manual" as const, note: null,
+      created_by: actor, created_at: new Date(isoDate).toISOString(),
+      historical: true, historical_import_key: `hist_${index.toString(36).padStart(4, "0")}`,
+    }));
+    for (const batch of chunk(hoursRows, 300)) {
+      const { data, error } = await sb.from("hours_entries")
+        .upsert(batch, { onConflict: "historical_import_key", ignoreDuplicates: true })
+        .select();
       if (error) throw new Error(`hours_entries historical upsert failed: ${error.message}`);
-      // ignoreDuplicates means a skipped row comes back as an empty array,
-      // not an error — that's the idempotency signal for the second run.
-      if (data && data.length > 0) hoursImported++; else hoursSkipped++;
+      // ignoreDuplicates means a skipped row is simply absent from the
+      // returned array, not an error — same idempotency signal as before,
+      // now counted per batch instead of per row.
+      const inserted = data?.length ?? 0;
+      hoursImported += inserted;
+      hoursSkipped += batch.length - inserted;
     }
 
     await logAudit(sb, actor, "roster.import", "roster", "district-export-2026-08",
