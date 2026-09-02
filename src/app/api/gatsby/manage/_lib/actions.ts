@@ -15,6 +15,10 @@
 import { z } from "zod";
 import { db } from "@/lib/data";
 import { revalidatePublicLeaderboard, revalidatePublicOpportunities } from "@/lib/data/public-cache";
+import { opportunityScheduleSchema, schoolDateSchema, shiftTemplateSchema } from "@/lib/opportunities";
+import {
+  DEFAULT_SHIFT_DURATION_MINUTES, DEFAULT_SHIFT_HOURS_VALUE, DEFAULT_SHIFT_LOCATION,
+} from "@/lib/types";
 import type { Opportunity } from "@/lib/types";
 
 export const actor = "gatsby@sthsasb.com";
@@ -172,6 +176,121 @@ export async function deleteAnnouncement(input: z.infer<typeof deleteAnnouncemen
   return {};
 }
 
+// --- Parent events, series, and recurrence ---------------------------------
+//
+// Everything below is ADDITIVE. `create_event` above is byte-for-byte the
+// action it always was: one dated shift, created through db.createOpportunity
+// with no eventId, which now means "wrap this shift in its own single-shift
+// parent event". Same request fields in, same `{ event }` response out, same
+// `event.id` to sign up against. Nothing here changes that path.
+//
+// The recurrence schemas are IMPORTED, never re-declared: opportunityScheduleSchema
+// and shiftTemplateSchema come from src/lib/opportunities — the same module the
+// admin planner preview and both data backends expand dates with — so a
+// schedule this API accepts is exactly a schedule the expander understands.
+
+const opportunityStatusEnum = z.enum(["draft", "scheduled", "open", "closed", "archived"]);
+const seriesEditScopeEnum = z.enum(["occurrence", "future", "series"]);
+
+/** The shared ShiftTemplate schema with school defaults filled in for the
+ *  fields a chat-driven caller shouldn't have to spell out. Built by .extend()
+ *  on the imported schema (never a fresh z.object) so the key set cannot drift
+ *  from src/lib/opportunities — only the defaults differ. */
+const gatsbyShiftTemplateSchema = shiftTemplateSchema.extend({
+  description: shiftTemplateSchema.shape.description.default(""),
+  location: shiftTemplateSchema.shape.location.default(DEFAULT_SHIFT_LOCATION),
+  durationMinutes: shiftTemplateSchema.shape.durationMinutes.default(DEFAULT_SHIFT_DURATION_MINUTES),
+  hoursValue: shiftTemplateSchema.shape.hoursValue.default(DEFAULT_SHIFT_HOURS_VALUE),
+  bonusHours: shiftTemplateSchema.shape.bonusHours.default(0),
+});
+
+// Event identity is flattened to the top level to match every other action in
+// this file (flat `{ action, ...fields }` bodies); the handler re-nests it into
+// the `event` object db.createEventPlan expects.
+export const createEventPlanSchema = z.object({
+  name: z.string().min(1).max(160),
+  welcomeMessage: z.string().max(4000).default(""),
+  category: z.string().max(120).default(""),
+  defaultLocation: z.string().min(1).max(160).default(DEFAULT_SHIFT_LOCATION),
+  color: z.string().min(1).max(32).default("#2c3e50"),
+  series: z.object({ template: gatsbyShiftTemplateSchema, schedule: opportunityScheduleSchema }).nullish(),
+  shifts: z.array(z.object({
+    startsAt: z.string().datetime(), endsAt: z.string().datetime(), template: gatsbyShiftTemplateSchema,
+  })).optional(),
+  status: opportunityStatusEnum.default("draft"),
+  publishAt: z.string().datetime().nullish(),
+  imageUrl: z.string().url().nullish(),
+});
+export async function createEventPlan(input: z.infer<typeof createEventPlanSchema>) {
+  const shifts = input.shifts ?? [];
+  if (!input.series && shifts.length === 0) {
+    throw new ActionError(400, "give the event a repeating series, at least one explicit shift, or both");
+  }
+  for (const shift of shifts) {
+    if (new Date(shift.endsAt) <= new Date(shift.startsAt)) {
+      throw new ActionError(400, "end time must be after start time");
+    }
+  }
+  const plan = await db.createEventPlan({
+    event: {
+      name: input.name, welcomeMessage: input.welcomeMessage, category: input.category,
+      defaultLocation: input.defaultLocation, color: input.color, createdBy: actor,
+    },
+    series: input.series ?? null,
+    shifts: shifts.map((shift) => ({
+      startsAt: new Date(shift.startsAt).toISOString(),
+      endsAt: new Date(shift.endsAt).toISOString(),
+      template: shift.template,
+    })),
+    status: input.status,
+    publishAt: input.publishAt ?? null,
+    imageUrl: input.imageUrl ?? null,
+    actor,
+  });
+  revalidatePublicOpportunities();
+  return { plan };
+}
+
+export const copyEventSchema = z.object({
+  eventId: z.string().min(1),
+  firstDate: schoolDateSchema,
+  name: z.string().min(1).max(160).optional(),
+  status: opportunityStatusEnum.optional(),
+});
+export async function copyEvent(input: z.infer<typeof copyEventSchema>) {
+  const plan = await db.copyEvent({
+    eventId: input.eventId, firstDate: input.firstDate, name: input.name, status: input.status, actor,
+  });
+  revalidatePublicOpportunities();
+  return { plan };
+}
+
+export const updateSeriesSchema = z.object({
+  seriesId: z.string().min(1),
+  opportunityId: z.string().min(1),
+  scope: seriesEditScopeEnum,
+  // .partial() of the shared template, not the defaulted variant: a patch must
+  // never inject a default the caller did not ask for.
+  template: shiftTemplateSchema.partial().optional(),
+  schedule: opportunityScheduleSchema.optional(),
+});
+export async function updateSeries(input: z.infer<typeof updateSeriesSchema>) {
+  if (!input.template && !input.schedule) {
+    throw new ActionError(400, "provide a template patch, a schedule, or both");
+  }
+  // Per the DataAPI contract: a schedule change is only meaningful at "future"
+  // or "series" scope — a single detached occurrence has no repeat rule left.
+  if (input.schedule && input.scope === "occurrence") {
+    throw new ActionError(400, "a schedule change needs scope \"future\" or \"series\"");
+  }
+  const plan = await db.updateSeries({
+    seriesId: input.seriesId, opportunityId: input.opportunityId, scope: input.scope,
+    template: input.template, schedule: input.schedule, actor,
+  });
+  revalidatePublicOpportunities();
+  return { plan };
+}
+
 // Registry keyed by action name — the discriminated-union route and the
 // OpenAPI spec generator both walk this so the two surfaces can't drift.
 export const actionRegistry = {
@@ -191,6 +310,9 @@ export const actionRegistry = {
   resolve_triage_card: { schema: resolveTriageCardSchema, handler: resolveTriageCard, summary: "Resolve a pending triage card with a decision." },
   create_announcement: { schema: createAnnouncementSchema, handler: createAnnouncement, summary: "Post a new site-wide announcement." },
   delete_announcement: { schema: deleteAnnouncementSchema, handler: deleteAnnouncement, summary: "Delete an announcement." },
+  create_event_plan: { schema: createEventPlanSchema, handler: createEventPlan, summary: "Create a parent event with an optional repeating schedule and/or explicit dated shifts, in one call." },
+  copy_event: { schema: copyEventSchema, handler: copyEvent, summary: "Duplicate an existing event onto a new first date, keeping its shift structure and relative timing. Never copies signups, attendance, or hours." },
+  update_series: { schema: updateSeriesSchema, handler: updateSeries, summary: "Edit a repeating event through one of its occurrences, at scope \"occurrence\", \"future\", or \"series\"." },
 } as const;
 
 export type ActionName = keyof typeof actionRegistry;

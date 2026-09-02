@@ -3,10 +3,11 @@
 // `db` export on process.env.DATA_BACKEND === "supabase". Do not change shapes.
 
 import type {
-  Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
-  HoursEntry, HoursRequest, Leaderboard, MessageChannel, Opportunity, OpportunityWithCounts,
-  PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub, Signup, StudentProfile,
-  StudentSummary, TaskStage, TriageCard, TriageDecision,
+  Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, EventPlan, GradeLevel,
+  HoursEntry, HoursRequest, Leaderboard, MessageChannel, Opportunity, OpportunityEvent,
+  OpportunitySchedule, OpportunitySeries, OpportunityStatus, OpportunityWithCounts,
+  PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub, SchoolDate, SeriesEditScope,
+  ShiftTemplate, Signup, StudentProfile, StudentSummary, TaskStage, TriageCard, TriageDecision,
 } from "../types";
 import { mockDb } from "./mock";
 import { supabaseDb } from "./supabase";
@@ -19,9 +20,118 @@ export interface DataAPI {
 
   listOpportunities(opts?: { includeHidden?: boolean }): Promise<OpportunityWithCounts[]>;
   getOpportunity(id: string): Promise<OpportunityWithCounts | null>;
-  createOpportunity(input: Omit<Opportunity, "id" | "createdAt">): Promise<Opportunity>;
+  /** Creates ONE dated shift. `eventId` is optional here and only here: the
+   *  legacy callers (admin quick-add, the Gatsby `create_event` action) know
+   *  nothing about parent events, so an omitted eventId means "wrap this shift
+   *  in its own single-shift event", exactly as migration 0013 did for the
+   *  rows that predate the model. Passing one attaches the shift to an
+   *  existing event instead. bonusHours defaults to 0. */
+  createOpportunity(
+    input: Omit<Opportunity, "id" | "createdAt" | "eventId" | "bonusHours">
+      & { eventId?: string; seriesId?: string | null; bonusHours?: number },
+  ): Promise<Opportunity>;
   updateOpportunity(id: string, patch: Partial<Opportunity>, actor: string): Promise<Opportunity>;
   deleteOpportunity(id: string, actor: string): Promise<void>;
+
+  // --- Parent events, series, and recurrence -------------------------------
+  // An Opportunity is one dated shift; an OpportunityEvent is the plan that
+  // owns it. Everything below operates on the plan. Nothing below changes the
+  // meaning of `opportunityId` anywhere else in this interface — it is still
+  // one dated occurrence, and still the signup target.
+
+  /** Every event with its series and its dated shifts. `includeHidden` matches
+   *  listOpportunities: false hides draft/scheduled/archived shifts from
+   *  students, and an event whose shifts are all hidden is omitted. */
+  listEventPlans(opts?: { includeHidden?: boolean }): Promise<EventPlan[]>;
+  getEventPlan(eventId: string): Promise<EventPlan | null>;
+  /** Just the named events, and nothing hanging off them. For callers that
+   *  need an event's name or colour beside a shift they already have — the
+   *  public board's grouping header, the Gatsby read routes — and would
+   *  otherwise call listEventPlans and throw away every series, every sibling
+   *  shift, and a bulk signup count to get at one string.
+   *
+   *  On this interface rather than only on the backend that needed it first:
+   *  a narrow read that exists on one implementation has to be discovered at
+   *  runtime by the caller, which means a rename silently degrades every
+   *  caller back to the slow path with nothing failing. Declared here, the
+   *  compiler enforces that both backends keep it. Unknown ids are skipped,
+   *  so the result may be shorter than the input; order is not guaranteed. */
+  getEventsByIds(ids: string[]): Promise<OpportunityEvent[]>;
+  /** The event that owns a given shift, for the "back to the event" links on
+   *  the occurrence page. Null only if the id is unknown. */
+  getEventPlanForOpportunity(opportunityId: string): Promise<EventPlan | null>;
+
+  /**
+   * Creates the event, its optional series, and every generated occurrence in
+   * ONE call. Atomic on purpose: a partial publish leaves students able to
+   * sign up for a Tuesday of an event that does not exist, and the recovery is
+   * manual. Implementations must expand the schedule through
+   * src/lib/opportunities (never their own date math) so the planner preview
+   * and the saved rows can never disagree, and must reject a schedule the Zod
+   * schema rejects rather than silently truncating it.
+   *
+   * `series` omitted (or its schedule omitted) means a one-off event whose
+   * shifts are exactly the `shifts` given. Explicit `shifts` are created in
+   * addition to the expanded series occurrences.
+   */
+  createEventPlan(input: {
+    event: Omit<OpportunityEvent, "id" | "createdAt">;
+    series?: { template: ShiftTemplate; schedule: OpportunitySchedule } | null;
+    shifts?: { startsAt: string; endsAt: string; template: ShiftTemplate }[];
+    status: OpportunityStatus;
+    publishAt?: string | null;
+    imageUrl?: string | null;
+    actor: string;
+  }): Promise<EventPlan>;
+
+  /**
+   * Duplicates an event onto a new first date. Structure and RELATIVE timing
+   * survive — every shift moves by the same whole-day delta between the
+   * source's earliest date and `firstDate`, keeping a three-day event three
+   * days long — and nothing else does: no signups, no attendance, no earned
+   * hours, ever. The copy is created as a draft unless `status` says
+   * otherwise, so nobody publishes a duplicate by accident.
+   */
+  copyEvent(input: {
+    eventId: string;
+    firstDate: SchoolDate;
+    name?: string;
+    status?: OpportunityStatus;
+    actor: string;
+  }): Promise<EventPlan>;
+
+  /**
+   * Edits a series through one of its occurrences, at the scope the organizer
+   * chose:
+   *   "occurrence" — only `opportunityId`; it is detached from the series
+   *                  (seriesId cleared) so a later "all" edit cannot undo the
+   *                  deliberate exception.
+   *   "future"     — that occurrence and every later one; the series is split,
+   *                  the earlier occurrences keep the old template.
+   *   "series"     — every occurrence of the series, past ones included.
+   * A schedule change (dates added or removed) is only meaningful at "future"
+   * or "series" scope. Occurrences that already have signups are never
+   * deleted silently: implementations cancel-and-report rather than dropping
+   * a roster, and the returned plan reflects what actually happened.
+   */
+  updateSeries(input: {
+    seriesId: string;
+    opportunityId: string;
+    scope: SeriesEditScope;
+    template?: Partial<ShiftTemplate>;
+    schedule?: OpportunitySchedule;
+    actor: string;
+  }): Promise<EventPlan>;
+
+  updateEvent(
+    eventId: string,
+    patch: Partial<Omit<OpportunityEvent, "id" | "createdAt" | "createdBy">>,
+    actor: string,
+  ): Promise<OpportunityEvent>;
+  /** Deletes the event, its series, and its shifts. Cascades to signups the
+   *  same way deleteOpportunity already does. */
+  deleteEvent(eventId: string, actor: string): Promise<void>;
+  listSeries(eventId: string): Promise<OpportunitySeries[]>;
 
   signUp(input: {
     opportunityId: string; studentEmail: string; studentName: string; wantsReminder?: boolean;

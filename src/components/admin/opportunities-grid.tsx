@@ -1,38 +1,45 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+// The opportunity board, grouped the way Mr. Pham thinks: one card per EVENT,
+// with its dated shifts listed underneath. A backfilled legacy event has
+// exactly one shift, which is the common case rather than the edge case — so a
+// one-shift card has to read as a single thing, not as a container with one
+// lonely row in it.
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useState, useTransition } from "react";
 import { format } from "date-fns";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, PencilIcon, RepeatIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/shell/empty-state";
 import { cn } from "@/lib/utils";
-import { CATEGORIES, type OpportunityStatus, type OpportunityWithCounts } from "@/lib/types";
-import { updateOpportunityAction } from "@/app/admin/actions";
+import type { EventPlan, OpportunityStatus, OpportunityWithCounts } from "@/lib/types";
+import { updateEventAction, updateOpportunityAction } from "@/app/admin/actions";
 import { OPPORTUNITY_COLORS } from "@/components/admin/opportunity-colors";
-import { NewOpportunityDialog } from "@/components/admin/new-opportunity-dialog";
 import { DeleteOpportunityDialog } from "@/components/admin/delete-opportunity-dialog";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
+import { NewEventButton } from "@/components/admin/opportunity-planner/planner-launcher";
 
-// A Select can't hold an empty-string value, so "no category" needs a token.
-const UNCATEGORISED = "None";
+// Every one of these is a click away, never on the critical path — so none of
+// them is in the first paint's JavaScript.
+const EditShiftDialog = dynamic(
+  () => import("@/components/admin/opportunity-planner/edit-shift-dialog").then((m) => m.EditShiftDialog),
+  { ssr: false },
+);
+const CopyEventDialog = dynamic(
+  () => import("@/components/admin/opportunity-planner/copy-event-dialog").then((m) => m.CopyEventDialog),
+  { ssr: false },
+);
+const DeleteEventDialog = dynamic(
+  () => import("@/components/admin/opportunity-planner/delete-event-dialog").then((m) => m.DeleteEventDialog),
+  { ssr: false },
+);
 
 const STATUS_OPTIONS: { value: OpportunityStatus; label: string }[] = [
   { value: "draft", label: "Draft" },
@@ -50,396 +57,239 @@ const STATUS_BADGE_VARIANT: Record<OpportunityStatus, "default" | "secondary" | 
   archived: "outline",
 };
 
-/** Editable cells share this look; only the card layout wants visible borders. */
-const CELL_INPUT = "h-7 border-transparent bg-transparent px-1.5 hover:border-input focus-visible:bg-background";
-
-type Patch = Partial<
-  Pick<
-    OpportunityWithCounts,
-    "title" | "location" | "category" | "capacity" | "hoursValue" | "status" | "color"
-  >
->;
-type Commit = (patch: Patch, opts?: { announce?: string }) => void;
-
-export function OpportunitiesGrid({
-  opportunities,
-}: {
-  opportunities: OpportunityWithCounts[];
-}) {
-  const csvRows = opportunities.map((o) => ({
-    title: o.title,
-    date: format(new Date(o.startsAt), "yyyy-MM-dd"),
-    startsAt: o.startsAt,
-    endsAt: o.endsAt,
-    location: o.location,
-    category: o.category,
-    capacity: o.capacity,
-    hoursValue: o.hoursValue,
-    status: o.status,
-    confirmed: o.confirmedCount,
-    waitlist: o.waitlistCount,
-    spotsLeft: o.spotsLeft,
-  }));
+export function OpportunitiesGrid({ plans }: { plans: EventPlan[] }) {
+  const csvRows = plans.flatMap((plan) =>
+    plan.shifts.map((o) => ({
+      event: plan.event.name,
+      title: o.title,
+      date: format(new Date(o.startsAt), "yyyy-MM-dd"),
+      startsAt: o.startsAt,
+      endsAt: o.endsAt,
+      location: o.location,
+      category: o.category,
+      capacity: o.capacity,
+      hoursValue: o.hoursValue,
+      bonusHours: o.bonusHours,
+      status: o.status,
+      confirmed: o.confirmedCount,
+      waitlist: o.waitlistCount,
+      spotsLeft: o.spotsLeft,
+    })),
+  );
+  const shiftTotal = csvRows.length;
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-medium text-foreground">Opportunities</h2>
+        <div className="min-w-0">
+          <h2 className="text-base font-medium text-foreground">Opportunities</h2>
+          <p className="text-sm text-muted-foreground">
+            {plans.length} {plans.length === 1 ? "event" : "events"} · {shiftTotal}{" "}
+            {shiftTotal === 1 ? "shift" : "shifts"}
+          </p>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
-          <ExportCsvButton
-            rows={csvRows}
-            filename={`asb-opportunities-${todayStamp()}.csv`}
-          />
-          <NewOpportunityDialog />
+          <ExportCsvButton rows={csvRows} filename={`asb-opportunities-${todayStamp()}.csv`} />
+          <NewEventButton />
         </div>
       </div>
 
-      {/* Twelve columns needed ~1335px inside a container that is never wider
-          than 1052px, so Status, the counts and Delete were clipped away with
-          no way to reach them. Nine columns now (date+time and
-          confirmed+waitlist are stacked pairs) fit the ~1008px the shell gives
-          at 1280; narrower than that, the same controls render as cards. */}
-      <div className="hidden overflow-hidden rounded-xl ring-1 ring-foreground/10 xl:block">
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/40">
-              <TableHead className="min-w-56">Title</TableHead>
-              <TableHead>When</TableHead>
-              <TableHead className="min-w-40">Location</TableHead>
-              <TableHead className="w-32">Category</TableHead>
-              <TableHead>Capacity</TableHead>
-              <TableHead>Hours</TableHead>
-              <TableHead className="w-28">Status</TableHead>
-              <TableHead>Signups</TableHead>
-              <TableHead className="w-16"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {opportunities.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={9} className="py-8 text-center text-muted-foreground">
-                  No opportunities yet.
-                </TableCell>
-              </TableRow>
-            )}
-            {opportunities.map((o) => (
-              <OpportunityRow key={rowKey(o)} opportunity={o} />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-
-      <div className="flex flex-col gap-3 xl:hidden">
-        {opportunities.length === 0 ? (
-          <p className="rounded-xl py-8 text-center text-muted-foreground ring-1 ring-foreground/10">
-            No opportunities yet.
-          </p>
-        ) : (
-          opportunities.map((o) => <OpportunityCard key={rowKey(o)} opportunity={o} />)
-        )}
-      </div>
+      {plans.length === 0 ? (
+        <EmptyState
+          title="No events yet"
+          hint="An event is the thing you plan once — Homecoming setup, Friday workroom — and the shifts are the dates students sign up for."
+        />
+      ) : (
+        <div className="flex flex-col gap-3">
+          {plans.map((plan) => (
+            <EventCard key={plan.event.id} plan={plan} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-// Remount the row when any edited field changes so uncontrolled inputs and
-// Selects pick up the server's value.
-const rowKey = (o: OpportunityWithCounts) =>
-  `${o.id}:${o.title}:${o.location}:${o.category}:${o.capacity}:${o.hoursValue}:${o.status}:${o.color}`;
+function EventCard({ plan }: { plan: EventPlan }) {
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const shifts = [...plan.shifts].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const first = shifts[0] ?? null;
+  const last = shifts[shifts.length - 1] ?? null;
+  const repeating = plan.series.length > 0 || shifts.length > 1;
+  const signupCount = shifts.reduce((n, s) => n + s.confirmedCount + s.waitlistCount, 0);
 
-function useCommit(opportunity: OpportunityWithCounts) {
+  const when =
+    !first ? "No dates yet"
+      : shifts.length === 1 ? format(new Date(first.startsAt), "EEE, MMM d, yyyy")
+      : `${format(new Date(first.startsAt), "MMM d")} – ${format(new Date(last.startsAt), "MMM d, yyyy")}`;
+
+  return (
+    <section className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border px-3 py-2.5">
+        <EventColorPicker plan={plan} />
+        <h3 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+          {plan.event.name}
+        </h3>
+        {plan.event.category ? (
+          <Badge variant="outline" className="shrink-0">{plan.event.category}</Badge>
+        ) : null}
+        <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+          {repeating ? <RepeatIcon className="size-3.5" aria-hidden /> : null}
+          {shifts.length} {shifts.length === 1 ? "shift" : "shifts"} · {when}
+        </span>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button size="icon-sm" variant="ghost" aria-label={`Copy ${plan.event.name}`} onClick={() => setCopyOpen(true)}>
+            <CopyIcon />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={`Delete ${plan.event.name}`}
+            className="text-muted-foreground hover:text-destructive"
+            onClick={() => setDeleteOpen(true)}
+          >
+            <Trash2Icon />
+          </Button>
+        </div>
+      </header>
+
+      {plan.event.welcomeMessage ? (
+        <p className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
+          {plan.event.welcomeMessage}
+        </p>
+      ) : null}
+
+      <ul className="flex flex-col divide-y divide-border">
+        {shifts.map((shift) => (
+          <ShiftRow key={shift.id} shift={shift} />
+        ))}
+      </ul>
+
+      {copyOpen ? (
+        <CopyEventDialog
+          eventId={plan.event.id}
+          eventName={plan.event.name}
+          firstDate={first ? format(new Date(first.startsAt), "yyyy-MM-dd") : null}
+          open={copyOpen}
+          onOpenChange={setCopyOpen}
+        />
+      ) : null}
+      {deleteOpen ? (
+        <DeleteEventDialog
+          eventId={plan.event.id}
+          eventName={plan.event.name}
+          shiftCount={shifts.length}
+          signupCount={signupCount}
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+function ShiftRow({ shift }: { shift: OpportunityWithCounts }) {
+  const [editOpen, setEditOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  const commit: Commit = (patch, opts) => {
-    startTransition(async () => {
-      const result = await updateOpportunityAction(opportunity.id, patch);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      if (opts?.announce) toast.success(opts.announce);
-    });
-  };
-
-  return { pending, commit };
-}
-
-function OpportunityRow({ opportunity }: { opportunity: OpportunityWithCounts }) {
-  const { pending, commit } = useCommit(opportunity);
-
   return (
-    <TableRow className={cn(pending && "opacity-60")}>
-      <TableCell>
-        <TitleField opportunity={opportunity} commit={commit} className={cn(CELL_INPUT, "truncate")} />
-      </TableCell>
-      <TableCell className="text-muted-foreground">
-        <span className="block">{format(new Date(opportunity.startsAt), "MMM d, yyyy")}</span>
-        <span className="block text-xs">
-          {format(new Date(opportunity.startsAt), "h:mm a")}–
-          {format(new Date(opportunity.endsAt), "h:mm a")}
+    <li className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5", pending && "opacity-60")}>
+      <div className="min-w-0 flex-1 basis-40">
+        <span className="block truncate text-sm text-foreground">
+          {format(new Date(shift.startsAt), "EEE, MMM d, yyyy")}
         </span>
-      </TableCell>
-      <TableCell>
-        <LocationField opportunity={opportunity} commit={commit} className={cn(CELL_INPUT, "truncate")} />
-      </TableCell>
-      <TableCell>
-        <CategoryField opportunity={opportunity} commit={commit} className="h-7 w-32" />
-      </TableCell>
-      <TableCell>
-        <CapacityField opportunity={opportunity} commit={commit} className={cn(CELL_INPUT, "w-16")} />
-      </TableCell>
-      <TableCell>
-        <HoursField opportunity={opportunity} commit={commit} className={cn(CELL_INPUT, "w-16")} />
-      </TableCell>
-      <TableCell>
-        <StatusField opportunity={opportunity} commit={commit} className="h-7 w-28" />
-      </TableCell>
-      <TableCell className="text-muted-foreground">
-        <span className="block">
-          {opportunity.confirmedCount}/{opportunity.capacity}
+        <span className="block truncate text-xs text-muted-foreground">
+          {format(new Date(shift.startsAt), "h:mm a")}–{format(new Date(shift.endsAt), "h:mm a")} ·{" "}
+          {shift.location}
         </span>
-        <span className="block text-xs">
-          {opportunity.waitlistCount > 0 ? `+${opportunity.waitlistCount} waiting` : "no waitlist"}
-        </span>
-      </TableCell>
-      <TableCell>
-        <RowActions opportunity={opportunity} commit={commit} />
-      </TableCell>
-    </TableRow>
-  );
-}
-
-/** Same controls as a table row, stacked, for widths a nine-column table can't serve. */
-function OpportunityCard({ opportunity }: { opportunity: OpportunityWithCounts }) {
-  const { pending, commit } = useCommit(opportunity);
-
-  return (
-    <div
-      className={cn(
-        "flex flex-col gap-3 rounded-xl p-3 ring-1 ring-foreground/10",
-        pending && "opacity-60",
-      )}
-    >
-      <div className="flex items-center gap-2">
-        <TitleField
-          opportunity={opportunity}
-          commit={commit}
-          className="h-8 min-w-0 flex-1 px-2"
-        />
-        <RowActions opportunity={opportunity} commit={commit} />
       </div>
-      <p className="text-sm text-muted-foreground">
-        {format(new Date(opportunity.startsAt), "MMM d, yyyy")} ·{" "}
-        {format(new Date(opportunity.startsAt), "h:mm a")}–
-        {format(new Date(opportunity.endsAt), "h:mm a")}
-      </p>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Location" className="col-span-2">
-          <LocationField opportunity={opportunity} commit={commit} className="h-8 w-full px-2" />
-        </Field>
-        <Field label="Category">
-          <CategoryField opportunity={opportunity} commit={commit} className="h-8 w-full" />
-        </Field>
-        <Field label="Status">
-          <StatusField opportunity={opportunity} commit={commit} className="h-8 w-full" />
-        </Field>
-        <Field label="Capacity">
-          <CapacityField opportunity={opportunity} commit={commit} className="h-8 w-full px-2" />
-        </Field>
-        <Field label="Hours">
-          <HoursField opportunity={opportunity} commit={commit} className="h-8 w-full px-2" />
-        </Field>
-        <Field label="Signups" className="col-span-2">
-          <p className="text-sm text-muted-foreground">
-            {opportunity.confirmedCount}/{opportunity.capacity} confirmed
-            {opportunity.waitlistCount > 0 && ` · ${opportunity.waitlistCount} waiting`}
-          </p>
-        </Field>
+
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Link
+          href={`/admin/signups?opportunityId=${shift.id}`}
+          className={cn(
+            "text-xs tabular-nums hover:underline",
+            shift.confirmedCount === 0 ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {shift.confirmedCount}/{shift.capacity}
+          {shift.waitlistCount > 0 ? ` +${shift.waitlistCount}` : ""}
+        </Link>
+        <span className="text-xs text-muted-foreground">
+          {shift.hoursValue}h
+        </span>
+        {shift.bonusHours > 0 ? (
+          <Badge variant="secondary" className="shrink-0">+{shift.bonusHours}h bonus</Badge>
+        ) : null}
       </div>
-    </div>
-  );
-}
 
-function Field({
-  label,
-  className,
-  children,
-}: {
-  label: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className={cn("flex flex-col gap-1", className)}>
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
-      {children}
-    </div>
-  );
-}
-
-type FieldProps = {
-  opportunity: OpportunityWithCounts;
-  commit: Commit;
-  className?: string;
-};
-
-function TitleField({ opportunity, commit, className }: FieldProps) {
-  return (
-    <Input
-      defaultValue={opportunity.title}
-      title={opportunity.title}
-      aria-label="Title"
-      className={className}
-      onBlur={(e) => {
-        const v = e.target.value.trim();
-        if (v && v !== opportunity.title) commit({ title: v });
-        else if (!v) e.target.value = opportunity.title;
-      }}
-    />
-  );
-}
-
-function LocationField({ opportunity, commit, className }: FieldProps) {
-  return (
-    <Input
-      defaultValue={opportunity.location}
-      title={opportunity.location}
-      aria-label="Location"
-      className={className}
-      onBlur={(e) => {
-        const v = e.target.value.trim();
-        if (v && v !== opportunity.location) commit({ location: v });
-        else if (!v) e.target.value = opportunity.location;
-      }}
-    />
-  );
-}
-
-function CategoryField({ opportunity, commit, className }: FieldProps) {
-  return (
-    <Select
-      value={opportunity.category || UNCATEGORISED}
-      onValueChange={(v) => commit({ category: v === UNCATEGORISED ? "" : ((v as string) ?? "") })}
-    >
-      <SelectTrigger size="sm" className={className} aria-label="Category">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={UNCATEGORISED}>{UNCATEGORISED}</SelectItem>
-        {CATEGORIES.map((c) => (
-          <SelectItem key={c} value={c}>{c}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function CapacityField({ opportunity, commit, className }: FieldProps) {
-  return (
-    <Input
-      type="number"
-      min={0}
-      defaultValue={opportunity.capacity}
-      aria-label="Capacity"
-      className={className}
-      onBlur={(e) => {
-        const v = Number(e.target.value);
-        if (Number.isFinite(v) && v >= 0 && v !== opportunity.capacity) {
-          commit({ capacity: v }, { announce: `Capacity set to ${v}` });
-        } else if (!Number.isFinite(v) || v < 0) {
-          e.target.value = String(opportunity.capacity);
-          toast.error("Capacity must be zero or more.");
+      <Select
+        value={shift.status}
+        onValueChange={(v) =>
+          startTransition(async () => {
+            const result = await updateOpportunityAction(shift.id, { status: v as OpportunityStatus });
+            if (!result.ok) toast.error(result.error);
+          })
         }
-      }}
-    />
+      >
+        <SelectTrigger size="sm" className="h-7 w-28 shrink-0" aria-label={`Status for ${format(new Date(shift.startsAt), "MMM d")}`}>
+          <SelectValue>
+            <Badge variant={STATUS_BADGE_VARIANT[shift.status]} className="capitalize">
+              {shift.status}
+            </Badge>
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {STATUS_OPTIONS.map((s) => (
+            <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      <div className="flex shrink-0 items-center gap-1">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={`Edit ${format(new Date(shift.startsAt), "MMM d")}`}
+          onClick={() => setEditOpen(true)}
+        >
+          <PencilIcon />
+        </Button>
+        <DeleteOpportunityDialog opportunityId={shift.id} title={shift.title} />
+      </div>
+
+      {editOpen ? (
+        <EditShiftDialog shift={shift} open={editOpen} onOpenChange={setEditOpen} />
+      ) : null}
+    </li>
   );
 }
 
-function HoursField({ opportunity, commit, className }: FieldProps) {
-  return (
-    <Input
-      type="number"
-      min={0}
-      step={0.5}
-      defaultValue={opportunity.hoursValue}
-      aria-label="Hours"
-      className={className}
-      onBlur={(e) => {
-        const v = Number(e.target.value);
-        if (Number.isFinite(v) && v >= 0 && v !== opportunity.hoursValue) {
-          commit({ hoursValue: v });
-        } else if (!Number.isFinite(v) || v < 0) {
-          e.target.value = String(opportunity.hoursValue);
-          toast.error("Hours value must be zero or more.");
-        }
-      }}
-    />
-  );
-}
-
-function StatusField({ opportunity, commit, className }: FieldProps) {
-  return (
-    <Select
-      defaultValue={opportunity.status}
-      onValueChange={(v) =>
-        commit({ status: v as OpportunityStatus }, { announce: `Status set to ${v}` })
-      }
-    >
-      <SelectTrigger size="sm" className={className} aria-label="Status">
-        <SelectValue>
-          <Badge variant={STATUS_BADGE_VARIANT[opportunity.status]} className="capitalize">
-            {opportunity.status}
-          </Badge>
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {STATUS_OPTIONS.map((s) => (
-          <SelectItem key={s.value} value={s.value}>
-            {s.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function RowActions({ opportunity, commit }: { opportunity: OpportunityWithCounts; commit: Commit }) {
-  return (
-    <div className="flex shrink-0 items-center gap-1">
-      <ColorPicker
-        value={opportunity.color}
-        onChange={(c) => commit({ color: c }, { announce: "Color updated" })}
-      />
-      <DeleteOpportunityDialog opportunityId={opportunity.id} title={opportunity.title} />
-    </div>
-  );
-}
-
-function ColorPicker({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (color: string) => void;
-}) {
+/** Colour lives on the event AND on every shift (shifts inherit it at
+ *  creation), so changing it here writes both — otherwise the card band and
+ *  the event disagree about what colour this is. */
+function EventColorPicker({ plan }: { plan: EventPlan }) {
   const [open, setOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
           <button
             type="button"
-            className="flex size-6 items-center justify-center rounded-md hover:bg-muted"
-            aria-label="Change color"
+            className={cn("flex size-5 shrink-0 items-center justify-center rounded-md hover:bg-muted", pending && "opacity-50")}
+            aria-label={`Colour for ${plan.event.name}`}
           />
         }
       >
-        <span className="size-3.5 rounded-full ring-1 ring-foreground/10" style={{ backgroundColor: value }} />
+        <span className="size-2.5 rounded-full ring-1 ring-foreground/10" style={{ backgroundColor: plan.event.color }} />
       </PopoverTrigger>
       <PopoverContent className="w-auto p-2">
         <div className="flex flex-wrap gap-2.5">
           {OPPORTUNITY_COLORS.map((c) => {
-            const selected = value === c;
+            const selected = plan.event.color === c;
             return (
               <button
                 key={c}
@@ -447,13 +297,21 @@ function ColorPicker({
                 aria-label={c}
                 aria-pressed={selected}
                 onClick={() => {
-                  onChange(c);
                   setOpen(false);
+                  startTransition(async () => {
+                    const result = await updateEventAction(plan.event.id, { color: c });
+                    if (!result.ok) {
+                      toast.error(result.error);
+                      return;
+                    }
+                    for (const shift of plan.shifts) {
+                      await updateOpportunityAction(shift.id, { color: c });
+                    }
+                    toast.success("Colour updated");
+                  });
                 }}
                 className={cn(
                   "flex size-6 items-center justify-center rounded-full ring-offset-2 ring-offset-popover transition-shadow",
-                  // See new-opportunity-dialog.tsx: ring-primary (not
-                  // ring-foreground) stays legible against dark swatches too.
                   selected ? "ring-2 ring-primary" : "hover:ring-2 hover:ring-border",
                 )}
                 style={{ backgroundColor: c }}

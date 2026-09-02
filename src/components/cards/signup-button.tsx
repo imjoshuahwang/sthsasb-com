@@ -4,9 +4,11 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
+import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PostSignupModal } from "@/components/telegram/post-signup-modal";
 import { cancelMySignup, signUpForOpportunity } from "@/components/student/actions";
+import { BonusNote, bonusMathLabel } from "@/components/cards/bonus-badge";
 import { cn } from "@/lib/utils";
 import type { OpportunityStatus, ResolvedSignup } from "@/lib/types";
 
@@ -15,6 +17,11 @@ export interface SignupButtonProps {
   opportunityTitle: string;
   status: OpportunityStatus;
   spotsLeft: number;
+  /** Base credit for THIS dated shift. */
+  hoursValue?: number;
+  /** ADDITIVE bonus on top of hoursValue for this one date. 0 (the legacy
+   *  value) renders nothing anywhere below. */
+  bonusHours?: number;
   /** Whether the viewer has a session at all — controls the "go sign in" path. */
   hasSession: boolean;
   /** The signed-in student's own signup for this opportunity, if any. Never another student's. */
@@ -29,6 +36,8 @@ export function SignupButton({
   opportunityTitle,
   status,
   spotsLeft,
+  hoursValue = 0,
+  bonusHours = 0,
   hasSession,
   existingSignup,
   returnTo,
@@ -44,6 +53,11 @@ export function SignupButton({
   // live inside an `if (existingSignup)` branch or it would never appear —
   // that branch would already be the one taken.
   const [successSignup, setSuccessSignup] = useState<ResolvedSignup | null>(null);
+
+  // One shift, one signup: everything below acts on this single opportunityId,
+  // and there is no control anywhere that submits more than one. The bonus
+  // note is per-date for the same reason.
+  const bonusNote = <BonusNote hoursValue={hoursValue} bonusHours={bonusHours} className="mt-2" />;
 
   const successDialog = successSignup ? (
     <PostSignupModal
@@ -77,6 +91,7 @@ export function SignupButton({
         >
           Sign Up
         </Button>
+        {bonusNote}
         {successDialog}
       </>
     );
@@ -103,6 +118,15 @@ export function SignupButton({
             {pending ? "Cancelling…" : "Cancel"}
           </Button>
         </div>
+        {bonusHours > 0 ? (
+          <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+            <Star aria-hidden="true" className="mt-px size-3.5 shrink-0 fill-amber-400 text-amber-500" />
+            <span className="min-w-0">
+              Bonus hours locked in for this date — {bonusMathLabel(hoursValue, bonusHours)} once your
+              attendance is confirmed.
+            </span>
+          </p>
+        ) : null}
         {successDialog}
       </>
     );
@@ -120,6 +144,12 @@ export function SignupButton({
             const res = await signUpForOpportunity(opportunityId);
             if (res.ok) {
               setSuccessSignup(res.signup);
+              // The confirmation modal is shared with the Telegram pitch and
+              // takes only a slot label, so the gold-star maths is said here.
+              // Only when there IS a bonus; a plain shift stays plain.
+              if (bonusHours > 0) {
+                toast.success(`Bonus hours: ${bonusMathLabel(hoursValue, bonusHours)}.`);
+              }
             } else if (res.reason === "unauthenticated") {
               router.push(`/login?next=${encodeURIComponent(returnTo)}`);
             } else {
@@ -130,6 +160,7 @@ export function SignupButton({
       >
         {pending ? "Signing up…" : label}
       </Button>
+      {bonusNote}
       {successDialog}
     </>
   );

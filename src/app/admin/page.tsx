@@ -3,8 +3,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { db } from "@/lib/data";
 import { getCachedAudit, getCachedRoster, getCachedTriageCards } from "@/lib/data/admin-cache";
-import { getCachedPublicLeaderboard } from "@/lib/data/public-cache";
-import { isStudentEmail } from "@/lib/students";
+import { isStudentEmail, properName } from "@/lib/students";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { AnnouncementsPanel } from "@/components/admin/announcements-panel";
 import { AuditBadge } from "@/components/admin/audit-badge";
@@ -47,7 +46,11 @@ export default function AdminDashboardPage() {
         <MetricTiles />
       </Suspense>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      {/* Two compact lists side by side; "Recent changes" gets the full width
+          below them because its detail strings are the only content here that
+          runs long — squeezed into a ~335px third column they had to wrap
+          under their own timestamp to fit. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel title="Top contributors">
           <Suspense fallback={<PanelFallback />}>
             <TopContributors />
@@ -59,13 +62,13 @@ export default function AdminDashboardPage() {
             <ComingUp />
           </Suspense>
         </Panel>
-
-        <Panel title="Recent changes">
-          <Suspense fallback={<PanelFallback />}>
-            <RecentChanges />
-          </Suspense>
-        </Panel>
       </div>
+
+      <Panel title="Recent changes">
+        <Suspense fallback={<PanelFallback />}>
+          <RecentChanges />
+        </Suspense>
+      </Panel>
 
       <Panel title="Announcements">
         <Suspense fallback={<PanelFallback />}>
@@ -137,18 +140,43 @@ async function MetricTiles() {
   );
 }
 
+/**
+ * Admin surfaces show canonical full names; the public board at /leaderboard
+ * shows initials on purpose and is untouched.
+ *
+ * Built from the roster rather than from db.leaderboard() because
+ * `Leaderboard.top` is `{ displayName, hours }` and carries no email, so an
+ * initialled name cannot be mapped back to a full one. This mirrors
+ * buildLeaderboard()/rank() in src/lib/data/derive.ts step for step:
+ *   1. students only          — `students()` above; isStudentEmail() itself
+ *      excludes admin addresses, which is derive.ts's first filter
+ *   2. earners only           — totalHours > 0
+ *   3. hours desc, name asc   — same tiebreak, so ties cannot reorder
+ *   4. top 5, rounded to cents — same slice, same rounding
+ * If this drifts from derive.ts, the admin and public boards disagree about
+ * who is in the top five, which is a worse bug than the one it fixes.
+ *
+ * Reads the same cached roster the header and metric tiles already asked for,
+ * so it costs a cache hit rather than another query.
+ */
 async function TopContributors() {
-  const leaderboard = await getCachedPublicLeaderboard();
-  if (leaderboard.top.length === 0) {
+  const roster = await students();
+  const top = roster
+    .filter((s) => s.totalHours > 0)
+    .sort((a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name))
+    .slice(0, 5)
+    .map((s) => ({ email: s.email, fullName: properName(s.name), hours: Math.round(s.totalHours * 100) / 100 }));
+
+  if (top.length === 0) {
     return <PanelEmpty title="No hours yet" hint="Approved hours land here as students log them." />;
   }
   return (
     <ol className="flex flex-1 flex-col divide-y divide-border">
-      {leaderboard.top.map((entry, i) => (
-        <li key={`${entry.displayName}-${i}`} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
+      {top.map((entry, i) => (
+        <li key={entry.email} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
           <span className="flex min-w-0 flex-1 items-baseline gap-2">
             <span className="w-4 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
-            <span className="truncate text-foreground">{entry.displayName}</span>
+            <span className="truncate text-foreground" title={entry.fullName}>{entry.fullName}</span>
           </span>
           <span className="shrink-0 text-muted-foreground">{entry.hours}h</span>
         </li>
@@ -197,18 +225,22 @@ async function RecentChanges() {
   }
   return (
     <ul className="flex flex-1 flex-col divide-y divide-border">
+      {/* Full width now, so the three parts get their own grid tracks and line
+          up down the list instead of each row sizing itself. The timestamp is
+          back on the same line: at this width it no longer has to steal room
+          from a detail string to fit. */}
       {audit.map((e) => (
-        <li key={e.id} className="flex flex-col gap-1 px-4 py-2.5 text-sm">
-          {/* Detail strings run long (the roster import writes a full sentence) and
-              the column is ~335px, so the timestamp sits under the text rather than
-              stealing width from it. */}
-          <span className="flex min-w-0 items-start gap-2">
-            <AuditBadge action={e.action} />
-            <span className="line-clamp-2 text-foreground" title={e.detail}>
-              {e.detail}
-            </span>
+        <li
+          key={e.id}
+          className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-4 py-2.5 text-sm sm:grid-cols-[7rem_minmax(0,1fr)_auto]"
+        >
+          <AuditBadge action={e.action} />
+          <span className="line-clamp-2 text-foreground" title={e.detail}>
+            {e.detail}
           </span>
-          <span className="text-xs text-muted-foreground">{format(new Date(e.at), "MMM d h:mm a")}</span>
+          <span className="col-start-2 text-xs text-muted-foreground sm:col-start-3 sm:whitespace-nowrap">
+            {format(new Date(e.at), "MMM d h:mm a")}
+          </span>
         </li>
       ))}
     </ul>

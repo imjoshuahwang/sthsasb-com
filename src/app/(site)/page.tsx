@@ -2,12 +2,13 @@ import { redirect } from "next/navigation";
 import { Container } from "@/components/shell/container";
 import { OpportunityBoard } from "@/components/cards/opportunity-board";
 import { db } from "@/lib/data";
-import { getCachedPublicOpportunities } from "@/lib/data/public-cache";
+import { getCachedPublicBoard } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 
 export default async function Home() {
-  const [opportunities, session] = await Promise.all([getCachedPublicOpportunities(), getSession()]);
+  const [board, session] = await Promise.all([getCachedPublicBoard(), getSession()]);
+  const { opportunities, eventNames } = board;
 
   // A returning student whose account predates register-wizard.tsx (see
   // src/proxy.ts for the full explanation): redirect here directly rather
@@ -39,7 +40,12 @@ export default async function Home() {
   return (
     <Container className="flex flex-col gap-5 py-8">
       <h1 className="text-2xl font-semibold tracking-tight text-foreground">Opportunities</h1>
-      <OpportunityBoard buckets={buckets} hasSession={!!session} mySignups={mine} />
+      <OpportunityBoard
+        buckets={buckets}
+        hasSession={!!session}
+        mySignups={mine}
+        eventNames={eventNames}
+      />
     </Container>
   );
 }

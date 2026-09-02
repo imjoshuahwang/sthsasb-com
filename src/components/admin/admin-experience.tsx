@@ -81,7 +81,7 @@ export const DEMO_STUDENTS: StudentSummary[] = DEMO_HOURS_STUDENTS
   .map(({ email, name, total, gradeLevel }) => ({ email, name, totalHours: total, gradeLevel }));
 
 export const DEMO_OPPORTUNITIES: OpportunityWithCounts[] = [{
-  id: "demo:opportunity:spirit-week", title: "Spirit Week poster crew", description: "Create and hang the Spirit Week posters.", location: "ASB room", category: "Events", startsAt: "2026-09-01T22:30:00.000Z", endsAt: "2026-09-02T00:30:00.000Z", capacity: 6, hoursValue: 2, color: "#3b82f6", status: "open", createdBy: "demo", createdAt: DEMO_TIME, confirmedCount: 3, waitlistCount: 1, spotsLeft: 3,
+  id: "demo:opportunity:spirit-week", eventId: "demo:event:spirit-week", bonusHours: 0, title: "Spirit Week poster crew", description: "Create and hang the Spirit Week posters.", location: "ASB room", category: "Events", startsAt: "2026-09-01T22:30:00.000Z", endsAt: "2026-09-02T00:30:00.000Z", capacity: 6, hoursValue: 2, color: "#3b82f6", status: "open", createdBy: "demo", createdAt: DEMO_TIME, confirmedCount: 3, waitlistCount: 1, spotsLeft: 3,
 }];
 
 export const DEMO_SIGNUPS: ResolvedSignup[] = [

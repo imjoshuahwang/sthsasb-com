@@ -6,7 +6,8 @@ import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
 import { revalidatePublicLeaderboard, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { revalidateAdminReads } from "@/lib/data/admin-cache";
-import type { Announcement, Opportunity, OpportunityStatus, TriageCard } from "@/lib/types";
+import { opportunityScheduleSchema, schoolDateSchema, timeOfDaySchema } from "@/lib/opportunities/schedule";
+import type { Announcement, EventPlan, Opportunity, OpportunityStatus, TriageCard } from "@/lib/types";
 
 export type ActionResult<T = void> =
   | { ok: true; data: T }
@@ -14,7 +15,7 @@ export type ActionResult<T = void> =
 
 /** Every admin surface reads the same rows, so they all refresh together. */
 function revalidateAdmin() {
-  for (const path of ["/", "/admin", "/admin/opportunities", "/admin/triage", "/admin/signups", "/admin/hours", "/admin/clubs", "/admin/audit"]) {
+  for (const path of ["/", "/admin", "/admin/opportunities", "/admin/calendar", "/admin/triage", "/admin/signups", "/admin/hours", "/admin/clubs", "/admin/audit"]) {
     revalidatePath(path);
   }
   // Same sweep at the tag level — the cached admin reads in
@@ -46,13 +47,14 @@ const patchSchema = z.object({
   // event to zero capacity, silently waitlisting everyone already signed up.
   capacity: z.number().int().min(1, "Capacity must be at least 1.").optional(),
   hoursValue: z.number().min(0).optional(),
+  bonusHours: z.number().min(0, "Bonus hours can't be negative.").optional(),
   status: z.enum(["draft", "scheduled", "open", "closed", "archived"]).optional(),
   color: z.string().min(1).optional(),
 });
 
 export async function updateOpportunityAction(
   id: string,
-  patch: Partial<Pick<Opportunity, "title" | "location" | "category" | "capacity" | "hoursValue" | "status" | "color">>,
+  patch: Partial<Pick<Opportunity, "title" | "location" | "category" | "capacity" | "hoursValue" | "bonusHours" | "status" | "color">>,
 ): Promise<ActionResult<Opportunity>> {
   try {
     const session = await requireStaff();
@@ -207,5 +209,167 @@ export async function setStudentGradeAction(
     return { ok: true, data: undefined };
   } catch (e) {
     return { ok: false, error: actionErrorMessage(e, "Couldn't set that grade.") };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Events, series, and recurrence — what the three-step planner writes
+//
+// Every schedule here is parsed by opportunityScheduleSchema (the same schema
+// src/lib/opportunities/schedule.ts hands the expander) BEFORE it reaches the
+// backend, so an over-long or malformed repeat is refused at the boundary with
+// the schema's own sentence rather than getting halfway into a publish.
+// ---------------------------------------------------------------------------
+
+const shiftTemplateActionSchema = z.object({
+  title: z.string().trim().min(1, "Give the shift a title."),
+  description: z.string().default(""),
+  location: z.string().trim().min(1, "Location is required."),
+  startTime: timeOfDaySchema,
+  durationMinutes: z.number().int().min(1, "A shift has to last at least a minute.").max(24 * 60),
+  capacity: z.number().int().min(1, "Capacity must be at least 1."),
+  hoursValue: z.number().min(0, "Base credit can't be negative."),
+  bonusHours: z.number().min(0, "Bonus hours can't be negative."),
+});
+
+const eventDetailsSchema = z.object({
+  name: z.string().trim().min(1, "Event name is required."),
+  welcomeMessage: z.string().default(""),
+  category: z.string().default(""),
+  defaultLocation: z.string().trim().min(1, "Default location is required."),
+  color: z.string().min(1),
+});
+
+const createEventPlanSchema = z.object({
+  event: eventDetailsSchema,
+  series: z
+    .object({ template: shiftTemplateActionSchema, schedule: opportunityScheduleSchema })
+    .nullable()
+    .optional(),
+  status: z.enum(["draft", "scheduled", "open"]),
+  publishAt: z.string().nullable().optional(),
+});
+
+export interface EventPlanSummary {
+  eventId: string;
+  name: string;
+  shiftCount: number;
+  /** School-local dates of every shift the save actually produced, so the
+   *  caller can diff them against the preview it showed. */
+  dates: string[];
+}
+
+function summarise(plan: EventPlan): EventPlanSummary {
+  return {
+    eventId: plan.event.id,
+    name: plan.event.name,
+    shiftCount: plan.shifts.length,
+    dates: plan.shifts.map((s) => s.startsAt).sort(),
+  };
+}
+
+/** Step 3 of the planner. One call creates the event, its repeat rule, and
+ *  every generated shift — the backend is atomic, so a rejected schedule
+ *  leaves nothing behind. */
+export async function createEventPlanAction(
+  input: z.input<typeof createEventPlanSchema>,
+): Promise<ActionResult<EventPlanSummary>> {
+  try {
+    const session = await requireStaff();
+    const parsed = createEventPlanSchema.parse(input);
+    const plan = await db.createEventPlan({
+      event: { ...parsed.event, createdBy: session.email },
+      series: parsed.series ?? null,
+      status: parsed.status as OpportunityStatus,
+      publishAt:
+        parsed.status === "scheduled" && parsed.publishAt
+          ? new Date(parsed.publishAt).toISOString()
+          : null,
+      actor: session.email,
+    });
+    revalidateAdmin();
+    revalidatePublicOpportunities();
+    return { ok: true, data: summarise(plan) };
+  } catch (e) {
+    return { ok: false, error: actionErrorMessage(e, "Couldn't create that event.") };
+  }
+}
+
+const copyEventSchema = z.object({
+  eventId: z.string().min(1),
+  firstDate: schoolDateSchema,
+  name: z.string().trim().min(1, "Give the copy a name.").optional(),
+  status: z.enum(["draft", "scheduled", "open", "closed", "archived"]).optional(),
+});
+
+/** Duplicate an event onto a new first date. Structure and relative spacing
+ *  survive; signups, attendance and hours never do. Draft by default. */
+export async function copyEventAction(
+  input: z.input<typeof copyEventSchema>,
+): Promise<ActionResult<EventPlanSummary>> {
+  try {
+    const session = await requireStaff();
+    const parsed = copyEventSchema.parse(input);
+    const plan = await db.copyEvent({ ...parsed, actor: session.email });
+    revalidateAdmin();
+    revalidatePublicOpportunities();
+    return { ok: true, data: summarise(plan) };
+  } catch (e) {
+    return { ok: false, error: actionErrorMessage(e, "Couldn't copy that event.") };
+  }
+}
+
+const updateSeriesSchema = z.object({
+  seriesId: z.string().min(1),
+  opportunityId: z.string().min(1),
+  // No default, here or in the UI. "series" is the destructive answer and it
+  // has to be typed out by whoever meant it.
+  scope: z.enum(["occurrence", "future", "series"]),
+  template: shiftTemplateActionSchema.partial().optional(),
+  schedule: opportunityScheduleSchema.optional(),
+});
+
+export async function updateSeriesAction(
+  input: z.input<typeof updateSeriesSchema>,
+): Promise<ActionResult<EventPlanSummary>> {
+  try {
+    const session = await requireStaff();
+    const parsed = updateSeriesSchema.parse(input);
+    const plan = await db.updateSeries({ ...parsed, actor: session.email });
+    revalidateAdmin();
+    revalidatePublicOpportunities();
+    return { ok: true, data: summarise(plan) };
+  } catch (e) {
+    return { ok: false, error: actionErrorMessage(e, "Couldn't apply that edit.") };
+  }
+}
+
+const eventPatchSchema = eventDetailsSchema.partial();
+
+export async function updateEventAction(
+  eventId: string,
+  patch: z.input<typeof eventPatchSchema>,
+): Promise<ActionResult<{ eventId: string; name: string }>> {
+  try {
+    const session = await requireStaff();
+    const parsed = eventPatchSchema.parse(patch);
+    const updated = await db.updateEvent(eventId, parsed, session.email);
+    revalidateAdmin();
+    revalidatePublicOpportunities();
+    return { ok: true, data: { eventId: updated.id, name: updated.name } };
+  } catch (e) {
+    return { ok: false, error: actionErrorMessage(e, "Couldn't update that event.") };
+  }
+}
+
+export async function deleteEventAction(eventId: string): Promise<ActionResult> {
+  try {
+    const session = await requireStaff();
+    await db.deleteEvent(eventId, session.email);
+    revalidateAdmin();
+    revalidatePublicOpportunities();
+    return { ok: true, data: undefined };
+  } catch (e) {
+    return { ok: false, error: actionErrorMessage(e, "Couldn't delete that event.") };
   }
 }

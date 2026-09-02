@@ -2,12 +2,20 @@
 // This is what every page runs on until DATA_BACKEND=supabase exists.
 
 import type {
-  Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel,
-  HoursEntry, HoursRequest, Opportunity, OpportunityWithCounts, PaperworkItem, ResolvedSignup,
-  SafeClub, Signup, Leaderboard, StudentProfile, StudentSummary, TriageCard,
+  Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, EventPlan, GradeLevel,
+  HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries,
+  OpportunityStatus, OpportunityWithCounts, PaperworkItem, ResolvedSignup, SafeClub, SchoolDate,
+  ShiftTemplate, Signup, Leaderboard, StudentProfile, StudentSummary, TriageCard,
 } from "../types";
+import { DEFAULT_SHIFT_LOCATION } from "../types";
 import type { DataAPI } from "./index";
+import {
+  daysBetweenSchoolDates, expandSchedule, expandScheduleDates, opportunityScheduleSchema,
+  schoolDateOf, schoolDateSchema, schoolTimeOf, schoolWallClockToInstant, shiftDateBy,
+  shiftTemplateSchema,
+} from "../opportunities";
 import { buildLeaderboard, buildTriageCards, earnedEntries } from "./derive";
+import { DataRejection } from "./errors";
 import { SEED_CLUBS } from "./seed/clubs";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
 import { randomBytes, scryptSync } from "crypto";
@@ -24,6 +32,17 @@ function seedPasswordHash(password: string): string {
 
 interface Store {
   accounts: Map<string, Account>;
+  /** The plan Mr. Pham thinks of ("Homecoming setup"). Mirrors
+   *  `public.opportunity_events` from migration 0013. Every Opportunity points
+   *  at exactly one of these; the seed below wraps each of its shifts in its
+   *  own single-shift event, which is precisely what the migration's backfill
+   *  does for every row that predates the model. */
+  events: OpportunityEvent[];
+  /** The repeat rule plus the template it stamps out. Mirrors
+   *  `public.opportunity_series`. Deleting one never deletes the occurrences
+   *  it produced (`series_id` is `on delete set null` in the migration), so
+   *  the mock clears `seriesId` rather than dropping shifts. */
+  series: OpportunitySeries[];
   opportunities: Opportunity[];
   signups: Signup[];
   hours: HoursEntry[];
@@ -52,6 +71,12 @@ interface Store {
    *  it and the card (re-derived from live state, same id) reappears. */
   triageSnoozedUntil: Map<string, string>;
   seq: number;
+  /** Events and series mint from their OWN counter, deliberately not `seq`.
+   *  Sharing one would have shifted every seeded opportunity/signup/hours id
+   *  by however many parent events the seed now creates — and the seeded
+   *  signups, audit rows and hours entries all reference those ids. A second
+   *  counter keeps every pre-existing id byte-identical. */
+  planSeq: number;
 }
 
 function id(s: Store, prefix: string) {
@@ -59,15 +84,53 @@ function id(s: Store, prefix: string) {
   return `${prefix}_${s.seq.toString(36).padStart(4, "0")}`;
 }
 
+/** Id for a parent event ("ev") or a series ("sr") — see Store.planSeq. */
+function planId(s: Store, prefix: "ev" | "sr") {
+  s.planSeq += 1;
+  return `${prefix}_${s.planSeq.toString(36).padStart(4, "0")}`;
+}
+
+/**
+ * The single-shift parent event that migration 0013 backfills for a shift
+ * which arrived without one. Field for field the same projection the SQL
+ * does: title -> name, description -> welcome_message, category and color
+ * carried over, and an empty location falling back to Room 803.
+ *
+ * The migration reuses the opportunity's own uuid as the event id because
+ * that made the SQL backfill a two-statement no-mapping-table operation. The
+ * mock has no historical rows to backfill (it reseeds from scratch on every
+ * cold start), so it mints a distinct `ev_` id instead — that way an
+ * opportunity id can never be mistaken for an event id by a caller that mixes
+ * the two up. The SHAPE is identical, which is what has to agree.
+ */
+function wrapEvent(
+  s: Store,
+  o: Pick<Opportunity, "title" | "description" | "category" | "location" | "color" | "createdBy" | "createdAt">,
+): OpportunityEvent {
+  const ev: OpportunityEvent = {
+    id: planId(s, "ev"),
+    name: o.title,
+    welcomeMessage: o.description,
+    category: o.category,
+    defaultLocation: o.location.trim() === "" ? DEFAULT_SHIFT_LOCATION : o.location,
+    color: o.color,
+    createdBy: o.createdBy,
+    createdAt: o.createdAt,
+  };
+  s.events.push(ev);
+  return ev;
+}
+
 const ADMIN = "phamm@esuhsd.org";
 
 function seed(): Store {
   const s: Store = {
     accounts: new Map(),
+    events: [], series: [],
     opportunities: [], signups: [], hours: [], hoursRequests: [], clubs: [], audit: [],
     tasks: [], messages: [], paperwork: [],
     announcements: [], studentProfiles: new Map(), triageDecisions: new Map(),
-    triageSnoozedUntil: new Map(), importedPeople: new Map(), seq: 1000,
+    triageSnoozedUntil: new Map(), importedPeople: new Map(), seq: 1000, planSeq: 2000,
   };
   // Dev-only: seed the two admin emails with a known password so localhost
   // needs zero setup. Mock backend only — never happens against Supabase.
@@ -87,8 +150,21 @@ function seed(): Store {
     email: "advisor@esuhsd.org", name: "Dana Advisor", passwordHash: devHash,
     role: "staff", createdAt: "2026-08-20T09:00:00Z", updatedAt: "2026-08-20T09:00:00Z",
   });
-  const op = (o: Omit<Opportunity, "id" | "createdAt" | "createdBy">): Opportunity => {
-    const full: Opportunity = { ...o, id: id(s, "op"), createdBy: ADMIN, createdAt: "2026-08-20T09:00:00Z" };
+  // Each seeded shift is wrapped in its own single-shift parent event, with
+  // bonusHours 0 and no series — the same one-to-one wrap (never a merge)
+  // that migration 0013 performs on the real table. `id(s, "op")` still runs
+  // first-and-only from the shared `seq`, so every seeded opportunity id is
+  // exactly what it was before parent events existed and the signups below
+  // still point at the right shifts.
+  const op = (
+    o: Omit<Opportunity, "id" | "createdAt" | "createdBy" | "eventId" | "seriesId" | "bonusHours">,
+  ): Opportunity => {
+    const createdAt = "2026-08-20T09:00:00Z";
+    const parent = wrapEvent(s, { ...o, createdBy: ADMIN, createdAt });
+    const full: Opportunity = {
+      ...o, id: id(s, "op"), createdBy: ADMIN, createdAt,
+      eventId: parent.id, seriesId: null, bonusHours: 0,
+    };
     s.opportunities.push(full);
     return full;
   };
@@ -275,6 +351,114 @@ function withCounts(s: Store, o: Opportunity): OpportunityWithCounts {
   return { ...o, confirmedCount: confirmed, waitlistCount: waitlist, spotsLeft: Math.max(0, o.capacity - confirmed) };
 }
 
+// ---------------------------------------------------------------------------
+// Parent events, series, and recurrence
+//
+// Every date calculation below goes through src/lib/opportunities. There is
+// deliberately no date arithmetic in this file: the planner's preview and the
+// rows that get saved have to come from the same expander or they can disagree,
+// and "the preview showed me four Tuesdays and it made five" is exactly the
+// bug the shared module exists to make impossible.
+// ---------------------------------------------------------------------------
+
+/** An event plus its series and its dated shifts, counts included. */
+function planFor(s: Store, ev: OpportunityEvent, includeHidden = true): EventPlan {
+  return {
+    event: ev,
+    series: s.series
+      .filter((x) => x.eventId === ev.id)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    shifts: s.opportunities
+      .filter((o) => o.eventId === ev.id)
+      // Same visibility rule as listOpportunities, so a student can never see
+      // a shift through the event page that the board would have hidden.
+      .filter((o) => (includeHidden ? true : o.status === "open" || o.status === "closed"))
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+      .map((o) => withCounts(s, o)),
+  };
+}
+
+/** A brand-new shift record. Builds only — the caller decides when (and
+ *  whether) it reaches the store, which is what makes createEventPlan atomic. */
+function buildShift(
+  s: Store,
+  input: {
+    eventId: string; seriesId: string | null; template: ShiftTemplate;
+    startsAt: string; endsAt: string; status: OpportunityStatus;
+    publishAt: string | null; imageUrl: string | null;
+    color: string; category: string; createdBy: string; createdAt: string;
+  },
+): Opportunity {
+  return {
+    id: id(s, "op"),
+    title: input.template.title,
+    description: input.template.description,
+    location: input.template.location,
+    category: input.category,
+    startsAt: input.startsAt,
+    endsAt: input.endsAt,
+    capacity: input.template.capacity,
+    hoursValue: input.template.hoursValue,
+    color: input.color,
+    imageUrl: input.imageUrl,
+    status: input.status,
+    publishAt: input.publishAt,
+    createdBy: input.createdBy,
+    createdAt: input.createdAt,
+    eventId: input.eventId,
+    seriesId: input.seriesId,
+    bonusHours: input.template.bonusHours,
+  };
+}
+
+/** The template an existing shift represents. `durationMinutes` is ELAPSED
+ *  time, matching expandSchedule: a two-hour shift is two real hours even on
+ *  the weekend the clocks move. */
+function templateOf(o: Opportunity): ShiftTemplate {
+  const elapsed = new Date(o.endsAt).getTime() - new Date(o.startsAt).getTime();
+  return {
+    title: o.title,
+    description: o.description,
+    location: o.location,
+    startTime: schoolTimeOf(o.startsAt),
+    durationMinutes: Math.max(1, Math.round(elapsed / 60_000)),
+    capacity: o.capacity,
+    hoursValue: o.hoursValue,
+    bonusHours: o.bonusHours,
+  };
+}
+
+/** Applies a partial template to a shift IN PLACE. A start-time or duration
+ *  change keeps the shift on its own date and re-resolves the wall clock, so
+ *  "move it to 4pm" moves every occurrence to 4pm local rather than shifting
+ *  them all by a fixed number of milliseconds across a DST boundary. */
+function applyTemplate(o: Opportunity, patch: Partial<ShiftTemplate>) {
+  if (patch.title !== undefined) o.title = patch.title;
+  if (patch.description !== undefined) o.description = patch.description;
+  if (patch.location !== undefined) o.location = patch.location;
+  if (patch.capacity !== undefined) o.capacity = patch.capacity;
+  if (patch.hoursValue !== undefined) o.hoursValue = patch.hoursValue;
+  if (patch.bonusHours !== undefined) o.bonusHours = patch.bonusHours;
+  if (patch.startTime === undefined && patch.durationMinutes === undefined) return;
+  const current = templateOf(o); // read the old date/time BEFORE overwriting
+  const startsAt = schoolWallClockToInstant(
+    schoolDateOf(o.startsAt), patch.startTime ?? current.startTime,
+  );
+  const minutes = patch.durationMinutes ?? current.durationMinutes;
+  o.startsAt = startsAt.toISOString();
+  o.endsAt = new Date(startsAt.getTime() + minutes * 60_000).toISOString();
+}
+
+/** The same schedule, every date moved by the same whole-day delta. Used by
+ *  copyEvent so the copy's repeat rule describes the copy's dates rather than
+ *  the original's. Written as an exhaustive switch rather than one spread so
+ *  each branch produces a single concrete schedule type. */
+
+/** The earliest date any of these rules lands on, or null if there are none. */
+function earliestScheduleDate(list: OpportunitySeries[]): SchoolDate | null {
+  return list.flatMap((sr) => expandScheduleDates(sr.schedule)).sort()[0] ?? null;
+}
+
 export const mockDb: DataAPI = {
   async getAccount(email) {
     return store().accounts.get(email.trim().toLowerCase()) ?? null;
@@ -312,7 +496,23 @@ export const mockDb: DataAPI = {
   },
   async createOpportunity(input) {
     const s = store();
-    const o: Opportunity = { ...input, id: id(s, "op"), createdAt: new Date().toISOString() };
+    const { eventId, seriesId, bonusHours, ...rest } = input;
+    const createdAt = new Date().toISOString();
+    // An omitted eventId is the LEGACY path — the admin quick-add form and the
+    // Gatsby `create_event` action know nothing about parent events. Wrapping
+    // the shift in its own single-shift event here is the running-app twin of
+    // what migration 0013 does to the rows that predate the model, and it is
+    // why both of those call sites keep working with no change at all.
+    // A supplied-but-unknown eventId is a caller bug, not something to paper
+    // over by minting a second event: the shift would end up orphaned from the
+    // plan the caller meant to attach it to.
+    const existing = eventId ? s.events.find((e) => e.id === eventId) : null;
+    if (eventId && !existing) throw new Error("That event no longer exists.");
+    const parent = existing ?? wrapEvent(s, { ...rest, createdAt });
+    const o: Opportunity = {
+      ...rest, id: id(s, "op"), createdAt,
+      eventId: parent.id, seriesId: seriesId ?? null, bonusHours: bonusHours ?? 0,
+    };
     s.opportunities.push(o);
     log(s, input.createdBy, "opportunity.create", "opportunity", o.id, `Created "${o.title}" (${o.capacity} spots)`);
     return o;
@@ -335,6 +535,374 @@ export const mockDb: DataAPI = {
     log(s, actor, "opportunity.delete", "opportunity", oid, `Deleted "${o.title}"`);
   },
 
+  // -------------------------------------------------------------------------
+  // Parent events, series, and recurrence
+  // -------------------------------------------------------------------------
+
+  async getEventsByIds(ids) {
+    const s = store();
+    // Same contract as the Supabase side: deduplicate, skip unknown ids rather
+    // than returning holes, and make no promise about order. Callers build a
+    // map from the result, so order never mattered — saying so keeps the two
+    // backends honestly interchangeable instead of one accidentally depending
+    // on insertion order the database would not reproduce.
+    const wanted = new Set(ids.filter(Boolean));
+    if (wanted.size === 0) return [];
+    return s.events.filter((ev) => wanted.has(ev.id));
+  },
+
+  async listEventPlans(opts) {
+    const s = store();
+    const includeHidden = opts?.includeHidden ?? false;
+    return s.events
+      .map((ev) => planFor(s, ev, includeHidden))
+      // An event whose every shift is hidden is itself hidden — otherwise the
+      // student board would grow empty cards for drafts they can't open.
+      .filter((plan) => includeHidden || plan.shifts.length > 0)
+      .sort((a, b) => {
+        const anchor = (p: EventPlan) => p.shifts[0]?.startsAt ?? p.event.createdAt;
+        return anchor(a).localeCompare(anchor(b));
+      });
+  },
+  async getEventPlan(eventId) {
+    const s = store();
+    const ev = s.events.find((e) => e.id === eventId);
+    // No includeHidden here on purpose: this is the planner's read, and an
+    // organizer looking at their own event must see their own drafts.
+    return ev ? planFor(s, ev, true) : null;
+  },
+  async getEventPlanForOpportunity(opportunityId) {
+    const s = store();
+    const o = s.opportunities.find((x) => x.id === opportunityId);
+    if (!o) return null;
+    const ev = s.events.find((e) => e.id === o.eventId);
+    return ev ? planFor(s, ev, true) : null;
+  },
+
+  async createEventPlan({ event, series, shifts, status, publishAt, imageUrl, actor }) {
+    const s = store();
+    const seqBefore = s.seq;
+    const planSeqBefore = s.planSeq;
+    const now = new Date().toISOString();
+    try {
+      // ---- BUILD. Nothing in this block touches the store. Every validation
+      // failure (a bad schedule, an impossible template, a schedule longer
+      // than a school year) throws from here, with the store untouched, so a
+      // rejected plan cannot leave a half-published event behind.
+      const ev: OpportunityEvent = { ...event, id: planId(s, "ev"), createdAt: now };
+      const newSeries: OpportunitySeries[] = [];
+      const newShifts: Opportunity[] = [];
+      const common = {
+        eventId: ev.id, status, publishAt: publishAt ?? null, imageUrl: imageUrl ?? null,
+        color: ev.color, category: ev.category, createdBy: actor, createdAt: now,
+      };
+      if (series?.schedule) {
+        const template = shiftTemplateSchema.parse(series.template);
+        const schedule = opportunityScheduleSchema.parse(series.schedule);
+        const sr: OpportunitySeries = {
+          id: planId(s, "sr"), eventId: ev.id, template, schedule,
+          createdBy: actor, createdAt: now,
+        };
+        newSeries.push(sr);
+        // The shared expander, never local date math — see the module comment.
+        for (const occ of expandSchedule(schedule, template)) {
+          newShifts.push(buildShift(s, {
+            ...common, seriesId: sr.id, template, startsAt: occ.startsAt, endsAt: occ.endsAt,
+          }));
+        }
+      }
+      // Explicit shifts are IN ADDITION to the expanded ones, and belong to no
+      // series — they are one-offs the organizer added by hand.
+      for (const shift of shifts ?? []) {
+        const template = shiftTemplateSchema.parse(shift.template);
+        newShifts.push(buildShift(s, {
+          ...common, seriesId: null, template, startsAt: shift.startsAt, endsAt: shift.endsAt,
+        }));
+      }
+
+      // ---- COMMIT. One synchronous splice per collection, no await, nothing
+      // that can throw. Never append-as-you-go: a throw halfway through the
+      // expansion above would otherwise leave real shifts hanging off an event
+      // the caller believes was never created.
+      s.events.push(ev);
+      s.series.push(...newSeries);
+      s.opportunities.push(...newShifts);
+      log(s, actor, "event.create", "event", ev.id,
+        `Created "${ev.name}" — ${newShifts.length} ${newShifts.length === 1 ? "shift" : "shifts"}`
+        + `${newSeries.length ? ` from a repeating ${newSeries[0].schedule.kind} rule` : ""}`);
+      return planFor(s, ev, true);
+    } catch (err) {
+      // The id counters are the only store state the build phase touched.
+      s.seq = seqBefore;
+      s.planSeq = planSeqBefore;
+      throw err;
+    }
+  },
+
+  async copyEvent({ eventId, firstDate, name, status, actor }) {
+    const s = store();
+    const source = s.events.find((e) => e.id === eventId);
+    if (!source) throw new Error("event not found");
+    const seqBefore = s.seq;
+    const planSeqBefore = s.planSeq;
+    const now = new Date().toISOString();
+    const sourceShifts = s.opportunities
+      .filter((o) => o.eventId === eventId)
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    const sourceSeries = s.series.filter((x) => x.eventId === eventId);
+    try {
+      // ---- BUILD (same discipline as createEventPlan).
+      const target = schoolDateSchema.parse(firstDate);
+      const anchor = sourceShifts.length
+        ? schoolDateOf(sourceShifts[0].startsAt)
+        : earliestScheduleDate(sourceSeries);
+      if (!anchor) throw new Error("That event has no shifts or schedule to copy.");
+      // ONE delta for every shift. A three-day event stays three days long
+      // and Saturday's shift stays three days after Wednesday's, because each
+      // shift moves by the same whole number of days rather than being
+      // re-anchored individually.
+      const delta = daysBetweenSchoolDates(anchor, target);
+      const ev: OpportunityEvent = {
+        ...source, id: planId(s, "ev"), name: name ?? `${source.name} (copy)`,
+        createdBy: actor, createdAt: now,
+      };
+      // Draft unless told otherwise, so nobody publishes a duplicate by
+      // accident. publishAt is dropped: a copy's publish time is never the
+      // original's.
+      const copyStatus: OpportunityStatus = status ?? "draft";
+      const seriesIdMap = new Map<string, string>();
+      const newSeries = sourceSeries.map((sr) => {
+        // The copied rule is written as the explicit shifted DATES the source
+        // series actually landed on, never as a shifted version of the rule
+        // itself. Sliding a rule's start/end without touching its weekday or
+        // day-of-month fields produces a rule that disagrees with the shifts
+        // beside it: copying "every Tuesday, Oct 6-27" to start Thursday Oct
+        // 15 moves every shift by 9 days onto Thursdays, while the slid rule
+        // still says weekdays:[Tuesday] and re-expands to a different set of
+        // dates entirely (three Tuesdays where four Thursday shifts exist).
+        // A later "edit all occurrences" re-expands the rule, so that
+        // disagreement would silently move a roster onto dates nobody signed
+        // up for. Materialising the dates keeps rule and shifts identical by
+        // construction, and matches the Supabase backend exactly.
+        //
+        // Shifting "the 2nd Tuesday of every month" by 9 days has no correct
+        // rule-shaped answer anyway; shifting the dates it landed on does.
+        const ownDates = sourceShifts
+          .filter((o) => o.seriesId === sr.id)
+          .map((o) => shiftDateBy(schoolDateOf(o.startsAt), delta));
+        const copy: OpportunitySeries = {
+          id: planId(s, "sr"), eventId: ev.id, template: { ...sr.template },
+          // Fall back to the rule's own expansion only when the series somehow
+          // owns no shifts, so a copy never stores an empty date list.
+          schedule: {
+            kind: "dates",
+            dates: ownDates.length
+              ? ownDates
+              : expandScheduleDates(sr.schedule).map((d) => shiftDateBy(d, delta)),
+          },
+          createdBy: actor, createdAt: now,
+        };
+        seriesIdMap.set(sr.id, copy.id);
+        return copy;
+      });
+      const newShifts = sourceShifts.map((o) => {
+        // Wall clock is preserved (3pm stays 3pm) and elapsed length is
+        // preserved, exactly as expandSchedule does it.
+        const startsAt = schoolWallClockToInstant(
+          shiftDateBy(schoolDateOf(o.startsAt), delta), schoolTimeOf(o.startsAt),
+        );
+        const elapsed = new Date(o.endsAt).getTime() - new Date(o.startsAt).getTime();
+        return buildShift(s, {
+          eventId: ev.id,
+          seriesId: o.seriesId ? seriesIdMap.get(o.seriesId) ?? null : null,
+          template: templateOf(o),
+          startsAt: startsAt.toISOString(),
+          endsAt: new Date(startsAt.getTime() + elapsed).toISOString(),
+          status: copyStatus, publishAt: null, imageUrl: o.imageUrl ?? null,
+          color: ev.color, category: ev.category, createdBy: actor, createdAt: now,
+        });
+      });
+
+      // ---- COMMIT. Structure only. No signup, no attendance flag and no
+      // hours entry is read here, let alone copied: a duplicated event starts
+      // with an empty roster, always.
+      s.events.push(ev);
+      s.series.push(...newSeries);
+      s.opportunities.push(...newShifts);
+      log(s, actor, "event.copy", "event", ev.id,
+        `Copied "${source.name}" to ${target} as "${ev.name}" — `
+        + `${newShifts.length} shift(s) moved ${delta} day(s), no signups carried over (${copyStatus})`);
+      return planFor(s, ev, true);
+    } catch (err) {
+      s.seq = seqBefore;
+      s.planSeq = planSeqBefore;
+      throw err;
+    }
+  },
+
+  async updateSeries({ seriesId, opportunityId, scope, template, schedule, actor }) {
+    const s = store();
+    const sr = s.series.find((x) => x.id === seriesId);
+    if (!sr) throw new Error("series not found");
+    const pivot = s.opportunities.find((o) => o.id === opportunityId);
+    if (!pivot) throw new Error("opportunity not found");
+    if (pivot.eventId !== sr.eventId) throw new Error("That shift does not belong to this event.");
+    const ev = s.events.find((e) => e.id === sr.eventId);
+    if (!ev) throw new Error("event not found");
+    const now = new Date().toISOString();
+
+    // "occurrence" — the deliberate exception. Detaching FIRST is the whole
+    // point: once seriesId is null, a later "change all occurrences" edit
+    // walks past this shift instead of silently undoing the exception the
+    // organizer just made.
+    if (scope === "occurrence") {
+      if (schedule) {
+        throw new Error('A schedule change only means something at "future" or "series" scope.');
+      }
+      pivot.seriesId = null;
+      if (template) applyTemplate(pivot, template);
+      log(s, actor, "series.update", "series", sr.id,
+        `"${ev.name}" — ${schoolDateOf(pivot.startsAt)} edited on its own and detached from the repeat`);
+      return planFor(s, ev, true);
+    }
+
+    if (pivot.seriesId !== sr.id) throw new Error("That shift is no longer part of this series.");
+    const members = s.opportunities
+      .filter((o) => o.seriesId === sr.id)
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    const earlier = members.filter((o) => o.startsAt < pivot.startsAt);
+
+    let target = sr;
+    let scoped = members;
+    let split = false;
+    // "future" — split the series in two. The old rule keeps the occurrences
+    // before the pivot and its OLD template; a new rule owns the pivot and
+    // everything after it. "Future" with nothing earlier is just "series":
+    // splitting there would leave behind a rule that generates nothing.
+    if (scope === "future" && earlier.length > 0) {
+      const future = members.filter((o) => o.startsAt >= pivot.startsAt);
+      const next: OpportunitySeries = {
+        id: planId(s, "sr"), eventId: sr.eventId, template: { ...sr.template },
+        schedule: { kind: "dates", dates: future.map((o) => schoolDateOf(o.startsAt)) },
+        createdBy: actor, createdAt: now,
+      };
+      s.series.push(next);
+      for (const o of future) o.seriesId = next.id;
+      // The old rule is narrowed to the dates it still owns, so re-expanding
+      // it can never regenerate the dates that now belong to the split.
+      sr.schedule = { kind: "dates", dates: earlier.map((o) => schoolDateOf(o.startsAt)) };
+      target = next;
+      scoped = future;
+      split = true;
+    }
+    if (template) target.template = { ...target.template, ...template };
+
+    const closed: Opportunity[] = [];
+    let removed = 0;
+    let added = 0;
+    if (schedule) {
+      target.schedule = opportunityScheduleSchema.parse(schedule);
+      const pivotDate = schoolDateOf(pivot.startsAt);
+      // At "future" scope the new rule only governs the pivot forward; dates
+      // it produces before the pivot belong to the other half of the split.
+      const occurrences = expandSchedule(target.schedule, target.template)
+        .filter((occ) => scope === "series" || occ.date >= pivotDate);
+      const wanted = new Set(occurrences.map((occ) => occ.date));
+
+      for (const o of scoped) {
+        if (wanted.has(schoolDateOf(o.startsAt))) continue;
+        const hasRoster = s.signups.some((x) => x.opportunityId === o.id && x.state === "active");
+        if (hasRoster) {
+          // Cancel and report, never delete. Students are on this date; the
+          // shift is closed to further signups and detached from the rule, but
+          // the roster (and any hours already earned against it) survives and
+          // it stays in the returned plan so the caller can see what happened.
+          o.status = "closed";
+          o.seriesId = null;
+          closed.push(o);
+        } else {
+          s.opportunities = s.opportunities.filter((x) => x.id !== o.id);
+          removed += 1;
+        }
+      }
+
+      const covered = new Set(
+        s.opportunities.filter((o) => o.seriesId === target.id).map((o) => schoolDateOf(o.startsAt)),
+      );
+      for (const occ of occurrences) {
+        if (covered.has(occ.date)) continue;
+        // New dates inherit the pivot's publication state rather than
+        // appearing as drafts on a live event (or as live shifts on a draft).
+        s.opportunities.push(buildShift(s, {
+          eventId: ev.id, seriesId: target.id, template: target.template,
+          startsAt: occ.startsAt, endsAt: occ.endsAt,
+          status: pivot.status, publishAt: pivot.publishAt ?? null, imageUrl: pivot.imageUrl ?? null,
+          color: ev.color, category: ev.category, createdBy: actor, createdAt: now,
+        }));
+        added += 1;
+      }
+    }
+
+    if (template) {
+      // Survivors and freshly-created dates alike; the detached ones above are
+      // excluded by construction, which is what "detached" is for.
+      for (const o of s.opportunities.filter((x) => x.seriesId === target.id)) {
+        applyTemplate(o, template);
+      }
+    }
+
+    const notes = [
+      split ? "series split at this occurrence" : null,
+      template ? "template updated" : null,
+      schedule ? `schedule updated (+${added} new, -${removed} empty date(s))` : null,
+      closed.length
+        ? `kept and closed rather than deleted (students signed up): ${closed.map((o) => schoolDateOf(o.startsAt)).join(", ")}`
+        : null,
+    ].filter(Boolean);
+    log(s, actor, "series.update", "series", target.id,
+      `"${ev.name}" — ${scope} scope: ${notes.join("; ") || "no-op"}`);
+    return planFor(s, ev, true);
+  },
+
+  async updateEvent(eventId, patch, actor) {
+    const s = store();
+    const ev = s.events.find((e) => e.id === eventId);
+    if (!ev) throw new Error("event not found");
+    const before = { ...ev };
+    Object.assign(ev, patch, { id: ev.id, createdAt: ev.createdAt, createdBy: ev.createdBy });
+    const changed = Object.keys(patch).filter(
+      (k) => (before as unknown as Record<string, unknown>)[k] !== (ev as unknown as Record<string, unknown>)[k],
+    );
+    log(s, actor, "event.update", "event", ev.id, `Edited "${ev.name}": ${changed.join(", ") || "no-op"}`);
+    return ev;
+  },
+  async deleteEvent(eventId, actor) {
+    const s = store();
+    const ev = s.events.find((e) => e.id === eventId);
+    if (!ev) return;
+    // Exactly migration 0013's foreign keys: opportunities cascade from the
+    // event, signups cascade from the opportunities, and hours_entries are
+    // `on delete set null` — credit a student already earned is never deleted
+    // along with the event, it just loses its link (opportunityTitle keeps the
+    // entry readable on /me).
+    const shiftIds = new Set(s.opportunities.filter((o) => o.eventId === eventId).map((o) => o.id));
+    const signupCount = s.signups.filter((x) => shiftIds.has(x.opportunityId)).length;
+    s.opportunities = s.opportunities.filter((o) => o.eventId !== eventId);
+    s.series = s.series.filter((x) => x.eventId !== eventId);
+    s.signups = s.signups.filter((x) => !shiftIds.has(x.opportunityId));
+    for (const h of s.hours) {
+      if (h.opportunityId && shiftIds.has(h.opportunityId)) h.opportunityId = null;
+    }
+    s.events = s.events.filter((e) => e.id !== eventId);
+    log(s, actor, "event.delete", "event", eventId,
+      `Deleted "${ev.name}" — ${shiftIds.size} shift(s) and ${signupCount} signup(s) removed with it`);
+  },
+  async listSeries(eventId) {
+    return store().series
+      .filter((x) => x.eventId === eventId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  },
+
   async signUp({ opportunityId, studentEmail, studentName, wantsReminder }) {
     const s = store();
     // Everything from here to the final `return` is deliberately synchronous:
@@ -346,7 +914,7 @@ export const mockDb: DataAPI = {
     // The Supabase backend gets this for free from the signups foreign key;
     // the mock used to happily accept a signup for an id that never existed
     // and silently file it as waitlist #1 against a capacity of zero.
-    if (!opp) throw new Error("That opportunity no longer exists.");
+    if (!opp) throw new DataRejection(404, "That opportunity no longer exists.");
     // Signup eligibility is enforced HERE, not in the UI: SignupButton only
     // hides the control for `closed`, and the board's Archive still links past
     // events straight to /o/[id], so a past-but-still-`open` shift rendered a
@@ -354,14 +922,15 @@ export const mockDb: DataAPI = {
     // purpose; adding an `await` here would reopen the double-signup race the
     // comment above guards against.
     if (opp.status !== "open") {
-      throw new Error(
+      throw new DataRejection(
+        409,
         opp.status === "closed"
           ? "Signups are closed for this event."
           : "That event isn't open for signups yet.",
       );
     }
     if (new Date(opp.endsAt).getTime() <= Date.now()) {
-      throw new Error("That event has already ended.");
+      throw new DataRejection(409, "That event has already ended.");
     }
 
     const existing = s.signups.find(
@@ -426,19 +995,39 @@ export const mockDb: DataAPI = {
     }
     su.attended = attended;
     const opp = s.opportunities.find((o) => o.id === su.opportunityId);
+    // bonusHours is ADDITIVE, never a replacement rate: the gold-star pitch on
+    // the card is on top of the base credit, and the audit line below records
+    // both halves so a later "why did she get 5 hours for a 2-hour shift?"
+    // has an answer that doesn't require reading the opportunity row.
+    const base = opp?.hoursValue ?? 0;
+    const bonus = opp?.bonusHours ?? 0;
+    const total = base + bonus;
+    // THE IDEMPOTENCE GUARD (pre-existing, deliberately kept as-is and now
+    // load-bearing for bonus hours too). One hours entry per signup id, so:
+    // confirm twice and the second confirm finds `existing` and writes
+    // nothing; confirm -> un-confirm -> confirm removes the entry and writes
+    // exactly one new one. Either way the student is credited once. Do not
+    // "simplify" this into an unconditional push, and do not add an `await`
+    // between the find and the push — the whole block is synchronous for the
+    // same reason signUp's is.
     const existing = s.hours.find((h) => h.signupId === signupId);
     if (attended && !existing && opp) {
       s.hours.push({
         id: id(s, "hr"), studentEmail: su.studentEmail, studentName: su.studentName,
         signupId, opportunityId: opp.id, opportunityTitle: opp.title,
-        hours: opp.hoursValue, source: "attendance", createdBy: actor,
+        hours: total, source: "attendance", createdBy: actor,
+        // The note carries the split onto /me as well, but only when there is
+        // a bonus to explain — a plain shift stays visually plain.
+        note: bonus > 0 ? `${base}h base + ${bonus}h bonus` : null,
         createdAt: new Date().toISOString(),
       });
     } else if (!attended && existing) {
       s.hours = s.hours.filter((h) => h.signupId !== signupId);
     }
     log(s, actor, "signup.attendance", "signup", signupId,
-      `${su.studentName}: ${attended ? `attended (+${opp?.hoursValue ?? 0}h)` : "marked not attended"}`);
+      `${su.studentName}: ${attended
+        ? `attended (+${total}h — ${base}h base + ${bonus}h bonus)`
+        : "marked not attended"}`);
   },
 
   async listStudents(): Promise<StudentSummary[]> {

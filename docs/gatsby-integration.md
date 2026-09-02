@@ -49,7 +49,14 @@ Gatsby's authenticated ASB manager endpoint. `GET` returns the current event,
 Kanban, message-channel, and paperwork state alongside the STHS operating context. `POST`
 executes one explicit action and records it in the audit log. Supported actions
 are `create_event`, `log_hours`, `adjust_hours`, `assign_task`, `move_task`,
-`send_message`, `file_paperwork`, and `move_paperwork`.
+`send_message`, `file_paperwork`, `move_paperwork`, and — new, see "Events that
+happen on more than one date" below — `create_event_plan`, `copy_event`, and
+`update_series`.
+
+Every action also has its own narrow route (`POST /api/gatsby/manage/<action-in-kebab-case>`,
+e.g. `/api/gatsby/manage/create-event-plan`) with the same body minus the
+`action` field, for OpenAPI tool callers. Both surfaces share one module, so
+they cannot drift.
 
 `adjust_hours` is the correction path: an authenticated way to amend an hours
 total. It wraps the same `DataAPI.adjustHours` as `log_hours` (same
@@ -95,6 +102,178 @@ invent it.
 Paperwork rows hold workflow status only. Source files, signatures, phone
 numbers, and other student-sensitive content are outside this application.
 
+### Events that happen on more than one date
+
+An **event** is the plan Mr. Pham has in his head ("Homecoming setup"). A
+**shift** is one dated occurrence of it, and a shift is the only thing a
+student ever signs up for. Those used to be the same record, which is why
+"edit the event" and "edit Tuesday" were the same action.
+
+The vocabulary, because the two ids are easy to swap:
+
+| id | what it identifies | signup target? |
+| --- | --- | --- |
+| `opportunityId` (`Opportunity.id`) | one dated shift | **yes** — this is what `POST /api/gatsby/signup` wants |
+| `eventId` | the parent plan that owns the shift | no |
+| `seriesId` | the repeat rule that generated the shift; `null` on a one-off | no |
+
+**Nothing about `opportunityId` changed.** `create_event` still does exactly
+what it always did — one dated shift, one roster, one signup target — and its
+request and response shapes are unchanged. The only difference is invisible
+from the outside: that shift now also gets its own single-shift parent event.
+Existing payloads keep working; existing ids keep working.
+
+#### `create_event_plan`
+
+One atomic call that creates the event, its optional repeat rule, and every
+occurrence. Use it whenever the answer to "how many dates?" is more than one —
+`create_event` sixteen times in a row is the thing this replaces.
+
+```bash
+curl -s -X POST http://localhost:3204/api/gatsby/manage \
+  -H "Authorization: Bearer $GATSBY_SHARED_SECRET" -H "Content-Type: application/json" \
+  -d '{
+    "action": "create_event_plan",
+    "name": "After-School Help — Mr. Pham",
+    "welcomeMessage": "Room 803, every Tuesday and Thursday. Bring a pen.",
+    "category": "Workroom",
+    "status": "open",
+    "series": {
+      "template": { "title": "After-School Help", "startTime": "15:00", "capacity": 8, "hoursValue": 2, "bonusHours": 0 },
+      "schedule": { "kind": "weekly", "interval": 1, "weekdays": [2, 4], "startsOn": "2026-09-08", "endsOn": "2026-12-17" }
+    }
+  }'
+```
+
+Fields:
+
+- `name` (required) — the event as a human names it.
+- `welcomeMessage`, `category`, `defaultLocation`, `color` — event-level
+  presentation. `defaultLocation` defaults to `Room 803`.
+- `series` — `{ template, schedule }`, or omitted/`null` for a one-off. The
+  template's `description`, `location`, `durationMinutes` (120), `hoursValue`
+  (2), and `bonusHours` (0) all have school defaults, so `title`, `startTime`,
+  and `capacity` are the minimum.
+- `shifts` — explicit `{ startsAt, endsAt, template }` dates, created **in
+  addition to** the series occurrences. Use for the one Saturday that doesn't
+  fit the pattern.
+- `status` (default `draft`), `publishAt`, `imageUrl`.
+
+At least one of `series` or `shifts` must be present, or the call is a `400`.
+
+The `schedule` is validated by the same schema the site's own planner preview
+uses, so what the API accepts and what the planner draws can never disagree.
+Five shapes:
+
+| `kind` | fields | means |
+| --- | --- | --- |
+| `dates` | `dates: ["2026-09-08", ...]` | exactly these days |
+| `daily` | `interval`, `startsOn`, `endsOn` | every N days |
+| `weekly` | `interval`, `weekdays: [0..6]`, `startsOn`, `endsOn` | every N weeks on those weekdays (0 = Sunday) |
+| `monthly` + `mode: "day_of_month"` | `interval`, `dayOfMonth`, `startsOn`, `endsOn` | "the 14th of every month" |
+| `monthly` + `mode: "weekday_of_month"` | `interval`, `ordinal` (1–4 or -1 for last), `weekday`, `startsOn`, `endsOn` | "the second Tuesday" |
+
+Two rules the schema enforces rather than trusts: **the end date is required**,
+and the whole run must fit inside one school year (365 days). A months-without-
+that-day case is *skipped*, never rolled forward — someone who says "the 31st"
+means the 31st, and quietly putting the shift on March 3rd because February is
+short is a wrong answer that looks like a right one.
+
+Response `200` is `{ "ok": true, "plan": { "event": {...}, "series": [...], "shifts": [...] } }`,
+where each entry in `shifts` is a full opportunity record (including
+`confirmedCount` / `waitlistCount` / `spotsLeft`) whose `id` is the signup
+target for that date.
+
+#### `copy_event`
+
+Duplicates an event onto a new first date. Structure and *relative* timing
+survive — every shift moves by the same whole-day delta, so a three-day event
+stays three days long — and nothing else does: **no signups, no attendance, no
+earned hours, ever.** The copy lands as a `draft` unless `status` says
+otherwise, so nobody publishes a duplicate by accident.
+
+```bash
+curl -s -X POST http://localhost:3204/api/gatsby/manage \
+  -H "Authorization: Bearer $GATSBY_SHARED_SECRET" -H "Content-Type: application/json" \
+  -d '{"action":"copy_event","eventId":"ev_1002","firstDate":"2027-09-14","name":"Homecoming setup 2027"}'
+```
+
+`eventId` is the **parent event's** id, not an `opportunityId`. Response is the
+same `{ "ok": true, "plan": {...} }` shape as `create_event_plan`.
+
+#### `update_series`
+
+Edits a repeating event *through one of its occurrences*, at the scope the
+organizer chose. The scope is the whole point, and the wrong default is the
+failure people remember ("I moved one Tuesday and it moved all of them"), so
+**confirm the scope out loud before calling**:
+
+| `scope` | touches | side effect |
+| --- | --- | --- |
+| `occurrence` | only that one date | that date is detached from the series (`seriesId` cleared), so a later `series` edit can't undo the deliberate exception |
+| `future` | that date and every later one | the series splits; earlier dates keep the old template |
+| `series` | every date, past ones included | — |
+
+```bash
+curl -s -X POST http://localhost:3204/api/gatsby/manage \
+  -H "Authorization: Bearer $GATSBY_SHARED_SECRET" -H "Content-Type: application/json" \
+  -d '{"action":"update_series","seriesId":"se_1001","opportunityId":"op_1042","scope":"future",
+       "template":{"location":"Library","capacity":12}}'
+```
+
+`template` is a partial patch — only the fields you send change. `schedule`
+replaces the repeat rule and is only accepted at `future` or `series` scope
+(`occurrence` scope has no repeat rule left to change, and returns a `400`
+saying so). Send at least one of the two.
+
+Occurrences that already have signups are never dropped silently: they are
+cancelled and reported, and the returned plan reflects what actually happened
+rather than what was asked for.
+
+### `GET /api/gatsby/events`
+
+The parent-event view of the same data `/api/gatsby/opportunities` serves —
+every event with its repeat rules and its dated shifts. This is where an
+`eventId` for `copy_event`, or a `seriesId` for `update_series`, comes from.
+
+```bash
+curl -s https://sthsasb.com/api/gatsby/events \
+  -H "Authorization: Bearer $GATSBY_SHARED_SECRET"
+```
+
+Response `200`:
+
+```json
+{
+  "events": [
+    {
+      "event": {
+        "id": "ev_1004",
+        "name": "After-School Help — Mr. Pham",
+        "welcomeMessage": "Room 803, every Tuesday and Thursday.",
+        "category": "Workroom",
+        "defaultLocation": "Room 803",
+        "color": "#2c3e50",
+        "createdBy": "gatsby@sthsasb.com",
+        "createdAt": "2026-09-01T17:02:11.004Z"
+      },
+      "series": [
+        {
+          "id": "se_1001",
+          "eventId": "ev_1004",
+          "template": { "title": "After-School Help", "description": "", "location": "Room 803", "startTime": "15:00", "durationMinutes": 120, "capacity": 8, "hoursValue": 2, "bonusHours": 0 },
+          "schedule": { "kind": "weekly", "interval": 1, "weekdays": [2, 4], "startsOn": "2026-09-08", "endsOn": "2026-12-17" }
+        }
+      ],
+      "shifts": [ { "id": "op_1042", "eventId": "ev_1004", "seriesId": "se_1001", "…": "full opportunity record" } ]
+    }
+  ]
+}
+```
+
+Add `?includeHidden=true` to also get draft/scheduled/archived shifts, for
+planning questions. The default is the students-eye view.
+
 ### `GET /api/gatsby/opportunities`
 
 Open shifts/events, with live counts. This is what answers "what's available" before a
@@ -125,7 +304,20 @@ Response `200`:
       "status": "open",
       "confirmedCount": 0,
       "waitlistCount": 0,
-      "spotsLeft": 12
+      "spotsLeft": 12,
+      "eventId": "ev_1003",
+      "seriesId": null,
+      "bonusHours": 0,
+      "event": {
+        "id": "ev_1003",
+        "name": "Club Rush Setup",
+        "welcomeMessage": "",
+        "category": "Events",
+        "defaultLocation": "Quad",
+        "color": "#e8590c",
+        "createdBy": "gatsby@sthsasb.com",
+        "createdAt": "2026-08-20T15:00:00.000Z"
+      }
     }
   ]
 }
@@ -133,6 +325,19 @@ Response `200`:
 
 Only `status: "open"` opportunities are returned — draft/scheduled/closed/archived ones
 are hidden, same as the public signup page.
+
+Four fields are new here, and all four are **additive** — every field that was
+in this response before still has the same name and the same meaning, and `id`
+is still the dated occurrence and still what `POST /api/gatsby/signup` wants:
+
+- `eventId` — the parent event that owns this shift. Every shift has one.
+- `seriesId` — the repeat rule that generated it, or `null` for a one-off.
+- `bonusHours` — an *additive* incentive on top of `hoursValue`, never a
+  replacement for it. Attendance awards `hoursValue + bonusHours`. `0` on
+  everything that predates the field, so old arithmetic still comes out right.
+- `event` — the parent event inlined, so "this is the Wednesday shift of
+  Homecoming setup" needs no second round trip. Best-effort: if the lookup
+  fails the list still comes back, just without it.
 
 ### `POST /api/gatsby/signup`
 
@@ -166,8 +371,11 @@ position come from:
 }
 ```
 
-Errors: `400` missing/invalid fields, `404` opportunity not found, `409` opportunity
-isn't `status: "open"`. This is the same `db.signUp()` every web signup goes through — a
+Errors: `400` missing/invalid fields, `404` opportunity not found or deleted between
+the read and the write, `409` opportunity isn't `status: "open"` **or has already
+ended**. Those last two are refusals, not failures: a `500` from this endpoint always
+means something is genuinely broken, so a bot may retry a `5xx` and must not retry a
+`4xx`. ("Already ended" used to come back as a `500` — see `src/lib/data/errors.ts`.) This is the same `db.signUp()` every web signup goes through — a
 Gatsby-sourced signup is byte-for-byte the same `Signup` row a web one would produce
 (the source isn't tagged anywhere, by design: "signed up" doesn't need to remember
 which door someone walked through).

@@ -14,12 +14,18 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubReviewStatus, ClubSubmission,
-  HoursEntry, HoursRequest, Leaderboard, MessageChannel, OfficerRole, OfficerScope,
-  Opportunity, OpportunityStatus, OpportunityWithCounts, PaperworkItem, PaperworkState,
-  ResolvedSignup, Role, SafeClub, SignupState, StudentSummary, TaskStage, TriageCard,
+  EventPlan, HoursEntry, HoursRequest, Leaderboard, MessageChannel, OfficerRole, OfficerScope,
+  Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries, OpportunityStatus,
+  OpportunityWithCounts, PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub,
+  SchoolDate, ShiftTemplate, SignupState, StudentSummary, TaskStage, TriageCard,
 } from "../types";
 import type { DataAPI } from "./index";
 import { buildLeaderboard, buildTriageCards, earnedEntries, isEarned } from "./derive";
+import { DataRejection } from "./errors";
+import {
+  daysBetweenSchoolDates, expandSchedule, schoolDateOf, schoolTimeOf, schoolWallClockToInstant,
+  shiftDateBy,
+} from "../opportunities";
 import { toGradeLevel } from "../students";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
 
@@ -73,6 +79,28 @@ interface OpportunityRow {
   starts_at: string; ends_at: string; capacity: number; hours_value: string | number;
   color: string; image_url: string | null; status: OpportunityStatus;
   publish_at: string | null; created_by: string; created_at: string;
+  // Added by 0013, which deliberately leaves event_id NULLABLE so that
+  // migration can be applied in any order relative to this deploy. The NOT NULL
+  // constraint arrives separately in 0015, run after the code is live.
+  //
+  // So null is genuinely reachable here: between 0013 and the deploy, the older
+  // code can insert rows without an event_id. The mapper falls back to the row's
+  // own id, which is exactly what the backfill assigns anyway (a wrapper event
+  // reuses the opportunity's uuid), so such a row still resolves to a real
+  // parent event once 0015's adoption pass has run.
+  event_id: string | null; series_id: string | null; bonus_hours: string | number | null;
+}
+
+interface OpportunityEventRow {
+  id: string; name: string; welcome_message: string; category: string | null;
+  default_location: string; color: string; created_by: string; created_at: string;
+}
+
+interface OpportunitySeriesRow {
+  id: string; event_id: string; title: string; description: string; location: string;
+  start_time: string; duration_minutes: number; capacity: number;
+  hours_value: string | number; bonus_hours: string | number;
+  schedule: OpportunitySchedule; created_by: string; created_at: string;
 }
 
 interface SignupRow {
@@ -146,6 +174,33 @@ function oppFromRow(r: OpportunityRow): Opportunity {
     category: r.category ?? "",
     startsAt: r.starts_at, endsAt: r.ends_at, capacity: r.capacity, hoursValue: num(r.hours_value),
     color: r.color, imageUrl: r.image_url, status: r.status, publishAt: r.publish_at,
+    createdBy: r.created_by, createdAt: r.created_at,
+    eventId: r.event_id ?? r.id,
+    seriesId: r.series_id ?? null,
+    bonusHours: r.bonus_hours == null ? 0 : num(r.bonus_hours),
+  };
+}
+
+function eventFromRow(r: OpportunityEventRow): OpportunityEvent {
+  return {
+    id: r.id, name: r.name, welcomeMessage: r.welcome_message, category: r.category ?? "",
+    defaultLocation: r.default_location, color: r.color,
+    createdBy: r.created_by, createdAt: r.created_at,
+  };
+}
+
+function seriesFromRow(r: OpportunitySeriesRow): OpportunitySeries {
+  return {
+    id: r.id, eventId: r.event_id,
+    template: {
+      title: r.title, description: r.description, location: r.location,
+      startTime: r.start_time, durationMinutes: r.duration_minutes, capacity: r.capacity,
+      hoursValue: num(r.hours_value), bonusHours: num(r.bonus_hours),
+    },
+    // jsonb comes back already parsed by PostgREST. Its shape is guaranteed
+    // coarsely by opportunity_series_schedule_shape_check and precisely by the
+    // Zod schema every writer here runs it through before it is stored.
+    schedule: r.schedule,
     createdBy: r.created_by, createdAt: r.created_at,
   };
 }
@@ -276,6 +331,146 @@ async function withCounts(sb: SupabaseClient, o: Opportunity): Promise<Opportuni
   return { ...o, confirmedCount, waitlistCount: active - confirmedCount, spotsLeft: Math.max(0, o.capacity - confirmedCount) };
 }
 
+// --- Parent events, series, and recurrence ---------------------------------
+
+/** What a student is allowed to see on the board — the same filter
+ *  listOpportunities applies when `includeHidden` is false. */
+const VISIBLE_SHIFT_STATUSES: OpportunityStatus[] = ["open", "closed"];
+
+/** One `in (...)` query for the active-signup counts of ANY number of
+ *  opportunities. Every plan read goes through this rather than a per-shift
+ *  `count: exact` head request — a 40-date series would otherwise be 40 round
+ *  trips just to render "spots left". */
+async function bulkActiveCounts(sb: SupabaseClient, ids: string[]): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  if (ids.length === 0) return counts;
+  const { data, error } = await sb
+    .from("signups").select("opportunity_id").in("opportunity_id", ids).eq("state", "active");
+  if (error) throw new Error(`signups count failed: ${error.message}`);
+  for (const r of (data ?? []) as { opportunity_id: string }[]) {
+    counts.set(r.opportunity_id, (counts.get(r.opportunity_id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function attachCounts(o: Opportunity, active: number): OpportunityWithCounts {
+  const confirmedCount = Math.min(active, o.capacity);
+  return {
+    ...o,
+    confirmedCount,
+    waitlistCount: active - confirmedCount,
+    spotsLeft: Math.max(0, o.capacity - confirmedCount),
+  };
+}
+
+/** The `opportunities` insert payload for one dated shift of a template. The
+ *  single place shift columns are named, so createEventPlan, copyEvent and a
+ *  series schedule change cannot drift apart. */
+function shiftInsert(input: {
+  eventId: string; seriesId: string | null; template: ShiftTemplate;
+  startsAt: string; endsAt: string; status: OpportunityStatus;
+  publishAt: string | null; imageUrl: string | null; color: string; category: string;
+  createdBy: string;
+}): Record<string, unknown> {
+  return {
+    event_id: input.eventId,
+    series_id: input.seriesId,
+    title: input.template.title,
+    description: input.template.description,
+    location: input.template.location,
+    category: input.category,
+    starts_at: input.startsAt,
+    ends_at: input.endsAt,
+    capacity: input.template.capacity,
+    hours_value: input.template.hoursValue,
+    bonus_hours: input.template.bonusHours,
+    color: input.color,
+    image_url: input.imageUrl,
+    status: input.status,
+    publish_at: input.publishAt,
+    created_by: input.createdBy,
+  };
+}
+
+/** The template a stored shift row represents, recovered from its columns.
+ *  Used by copyEvent and by the scoped series edits, which both need to
+ *  re-stamp an existing occurrence onto a different date. */
+function templateOfRow(r: OpportunityRow): ShiftTemplate {
+  return {
+    title: r.title, description: r.description, location: r.location,
+    startTime: schoolTimeOf(r.starts_at),
+    durationMinutes: Math.max(
+      1, Math.round((new Date(r.ends_at).getTime() - new Date(r.starts_at).getTime()) / 60_000),
+    ),
+    capacity: r.capacity,
+    hoursValue: num(r.hours_value),
+    bonusHours: r.bonus_hours == null ? 0 : num(r.bonus_hours),
+  };
+}
+
+/**
+ * Every requested event with its series and its dated shifts, in a FIXED four
+ * queries no matter how many events, series or shifts come back: events,
+ * then series and shifts in parallel, then one bulk signup count. Nothing in
+ * here loops over a round trip.
+ *
+ * `eventIds` omitted means "every event". `includeHidden` false hides
+ * draft/scheduled/archived shifts and then omits any event left with none,
+ * matching listOpportunities' visibility rule.
+ */
+async function loadPlans(
+  sb: SupabaseClient, opts: { eventIds?: string[]; includeHidden?: boolean },
+): Promise<EventPlan[]> {
+  let eventQuery = sb.from("opportunity_events").select("*");
+  if (opts.eventIds) {
+    if (opts.eventIds.length === 0) return [];
+    eventQuery = eventQuery.in("id", opts.eventIds);
+  }
+  const { data: eventData, error: eventErr } = await eventQuery
+    .order("created_at", { ascending: false });
+  if (eventErr) throw new Error(`opportunity_events select failed: ${eventErr.message}`);
+  const eventRows = (eventData ?? []) as OpportunityEventRow[];
+  if (eventRows.length === 0) return [];
+  const ids = eventRows.map((e) => e.id);
+
+  let shiftQuery = sb.from("opportunities").select("*").in("event_id", ids);
+  if (!opts.includeHidden) shiftQuery = shiftQuery.in("status", VISIBLE_SHIFT_STATUSES);
+  const [seriesRes, shiftRes] = await Promise.all([
+    sb.from("opportunity_series").select("*").in("event_id", ids)
+      .order("created_at", { ascending: true }),
+    shiftQuery.order("starts_at", { ascending: true }),
+  ]);
+  if (seriesRes.error) throw new Error(`opportunity_series select failed: ${seriesRes.error.message}`);
+  if (shiftRes.error) throw new Error(`opportunities select failed: ${shiftRes.error.message}`);
+
+  const shiftRows = (shiftRes.data ?? []) as OpportunityRow[];
+  const counts = await bulkActiveCounts(sb, shiftRows.map((r) => r.id));
+
+  const seriesByEvent = new Map<string, OpportunitySeries[]>();
+  for (const r of (seriesRes.data ?? []) as OpportunitySeriesRow[]) {
+    const list = seriesByEvent.get(r.event_id) ?? [];
+    list.push(seriesFromRow(r));
+    seriesByEvent.set(r.event_id, list);
+  }
+  const shiftsByEvent = new Map<string, OpportunityWithCounts[]>();
+  for (const r of shiftRows) {
+    const opp = oppFromRow(r);
+    const list = shiftsByEvent.get(opp.eventId) ?? [];
+    list.push(attachCounts(opp, counts.get(opp.id) ?? 0));
+    shiftsByEvent.set(opp.eventId, list);
+  }
+
+  const plans: EventPlan[] = [];
+  for (const row of eventRows) {
+    const shifts = shiftsByEvent.get(row.id) ?? [];
+    // An event whose shifts are all hidden is not an event a student has any
+    // way to act on, so it is omitted rather than rendered empty.
+    if (!opts.includeHidden && shifts.length === 0) continue;
+    plans.push({ event: eventFromRow(row), series: seriesByEvent.get(row.id) ?? [], shifts });
+  }
+  return plans;
+}
+
 /** Best-effort directory sync — never blocks the primary write it's attached to. */
 async function touchStudent(sb: SupabaseClient, email: string, name: string): Promise<void> {
   try {
@@ -363,13 +558,36 @@ export const supabaseDb: DataAPI = {
 
   async createOpportunity(input) {
     const sb = client();
+
+    // An omitted eventId means the caller predates parent events (admin
+    // quick-add, the Gatsby create_event action). Wrap the shift in its own
+    // single-shift event, field for field the way 0013's backfill wrapped
+    // every legacy row — same title, same description as the welcome message,
+    // same category/color, and 'Room 803' for an empty location.
+    let eventId = input.eventId;
+    if (!eventId) {
+      const { data: evData, error: evErr } = await sb.from("opportunity_events").insert({
+        name: input.title, welcome_message: input.description, category: input.category ?? "",
+        default_location: input.location || "Room 803", color: input.color,
+        created_by: input.createdBy,
+      }).select().single();
+      if (evErr) throw new Error(`opportunity_events insert failed: ${evErr.message}`);
+      eventId = (evData as OpportunityEventRow).id;
+    }
+
     const { data, error } = await sb.from("opportunities").insert({
       title: input.title, description: input.description, location: input.location,
       category: input.category ?? "", starts_at: input.startsAt, ends_at: input.endsAt, capacity: input.capacity,
       hours_value: input.hoursValue, color: input.color, image_url: input.imageUrl ?? null,
       status: input.status, publish_at: input.publishAt ?? null, created_by: input.createdBy,
+      event_id: eventId, series_id: input.seriesId ?? null, bonus_hours: input.bonusHours ?? 0,
     }).select().single();
-    if (error) throw new Error(`opportunities insert failed: ${error.message}`);
+    if (error) {
+      // Compensate the wrapper event we just minted; without this a failed
+      // shift insert leaves a childless event on the planner screen.
+      if (!input.eventId && eventId) await sb.from("opportunity_events").delete().eq("id", eventId);
+      throw new Error(`opportunities insert failed: ${error.message}`);
+    }
     const o = oppFromRow(data as OpportunityRow);
     await logAudit(sb, input.createdBy, "opportunity.create", "opportunity", o.id, `Created "${o.title}" (${o.capacity} spots)`);
     return o;
@@ -395,6 +613,9 @@ export const supabaseDb: DataAPI = {
     if ("status" in patch) dbPatch.status = patch.status;
     if ("publishAt" in patch) dbPatch.publish_at = patch.publishAt;
     if ("createdBy" in patch) dbPatch.created_by = patch.createdBy;
+    if ("eventId" in patch) dbPatch.event_id = patch.eventId;
+    if ("seriesId" in patch) dbPatch.series_id = patch.seriesId;
+    if ("bonusHours" in patch) dbPatch.bonus_hours = patch.bonusHours;
 
     const { data, error } = await sb.from("opportunities").update(dbPatch).eq("id", id).select().single();
     if (error) throw new Error(`opportunities update failed: ${error.message}`);
@@ -416,6 +637,497 @@ export const supabaseDb: DataAPI = {
     await logAudit(sb, actor, "opportunity.delete", "opportunity", id, `Deleted "${row.title}"`);
   },
 
+  // --- Parent events, series, and recurrence -------------------------------
+
+  async listEventPlans(opts) {
+    return loadPlans(client(), { includeHidden: opts?.includeHidden });
+  },
+
+  // ONE `in (...)` select over opportunity_events, constant in the number of
+  // ids. Callers that need an event's name beside a shift they already have
+  // would otherwise pay for a full listEventPlans() — every event, every
+  // series, every shift, plus a bulk signup count — to read one string.
+  async getEventsByIds(ids) {
+    const unique = [...new Set(ids.filter(Boolean))];
+    if (unique.length === 0) return [];
+    const { data, error } = await client()
+      .from("opportunity_events").select("*").in("id", unique);
+    if (error) throw new Error(`opportunity_events select failed: ${error.message}`);
+    return ((data ?? []) as OpportunityEventRow[]).map(eventFromRow);
+  },
+
+  async getEventPlan(eventId) {
+    const plans = await loadPlans(client(), { eventIds: [eventId], includeHidden: true });
+    return plans[0] ?? null;
+  },
+
+  async getEventPlanForOpportunity(opportunityId) {
+    const sb = client();
+    const row = await fetchOpportunityRow(sb, opportunityId);
+    if (!row) return null;
+    const plans = await loadPlans(sb, { eventIds: [row.event_id ?? row.id], includeHidden: true });
+    return plans[0] ?? null;
+  },
+
+  /**
+   * Atomicity, stated honestly: this is an ORDERED INSERT WITH COMPENSATION,
+   * not a transaction. The Supabase JS client speaks PostgREST, which has no
+   * multi-statement transaction, so the only real transaction available would
+   * be a `plpgsql` function called through `rpc` — and adding one means a new
+   * migration, which this wave may not write. See the report: a follow-up
+   * migration adding `create_event_plan(...)` is recommended, and this method
+   * should become a one-line `sb.rpc(...)` when it lands.
+   *
+   * What is guaranteed today:
+   *   - The schedule is expanded and validated BEFORE the first write, so the
+   *     common failure (a bad recurrence rule) never touches the database.
+   *   - Every occurrence is ONE `insert` of an array. PostgREST runs that as a
+   *     single statement in its own implicit transaction, so a student can
+   *     never see half a series: either all the dates exist or none do.
+   *   - Any failure after the event row exists deletes that event, which
+   *     cascades to opportunity_series and opportunities per 0013's foreign
+   *     keys, so no orphan survives a normal error.
+   *
+   * The failure window: between the event insert succeeding and the shift
+   * insert finishing (one to two round trips), a concurrent reader can see an
+   * event with no shifts. If the process dies in that window — or the
+   * compensating delete itself fails — a childless, shiftless event row is
+   * left behind. It has no shifts, so nobody can sign up for anything, and the
+   * planner shows an empty event to delete. That is the whole blast radius,
+   * and it is why the ordering is event -> series -> shifts and never the
+   * reverse.
+   */
+  async createEventPlan({ event, series, shifts, status, publishAt, imageUrl, actor }) {
+    const sb = client();
+
+    // Expanded first, on purpose — see the doc comment above. expandSchedule
+    // runs the payload through opportunityScheduleSchema, so an over-long or
+    // malformed rule throws a ZodError with nothing written, and the dates it
+    // returns are exactly the ones the planner preview drew.
+    const occurrences = series?.schedule ? expandSchedule(series.schedule, series.template) : [];
+
+    const { data: evData, error: evErr } = await sb.from("opportunity_events").insert({
+      name: event.name, welcome_message: event.welcomeMessage, category: event.category ?? "",
+      default_location: event.defaultLocation || "Room 803", color: event.color,
+      created_by: event.createdBy || actor,
+    }).select().single();
+    if (evErr) throw new Error(`opportunity_events insert failed: ${evErr.message}`);
+    const eventRow = evData as OpportunityEventRow;
+
+    try {
+      let seriesId: string | null = null;
+      if (series?.schedule) {
+        const t = series.template;
+        const { data: serData, error: serErr } = await sb.from("opportunity_series").insert({
+          event_id: eventRow.id, title: t.title, description: t.description, location: t.location,
+          start_time: t.startTime, duration_minutes: t.durationMinutes, capacity: t.capacity,
+          hours_value: t.hoursValue, bonus_hours: t.bonusHours, schedule: series.schedule,
+          created_by: actor,
+        }).select().single();
+        if (serErr) throw new Error(`opportunity_series insert failed: ${serErr.message}`);
+        seriesId = (serData as OpportunitySeriesRow).id;
+      }
+
+      const common = {
+        eventId: eventRow.id, status, publishAt: publishAt ?? null, imageUrl: imageUrl ?? null,
+        color: event.color, category: event.category ?? "", createdBy: actor,
+      };
+      const rows = [
+        ...occurrences.map((o) => shiftInsert({
+          ...common, seriesId, template: series!.template, startsAt: o.startsAt, endsAt: o.endsAt,
+        })),
+        // Explicit shifts are IN ADDITION to the expanded ones and are never
+        // attached to the series: they were not generated by the rule, so a
+        // later "change all occurrences" must not silently claim them.
+        ...(shifts ?? []).map((s) => shiftInsert({
+          ...common, seriesId: null, template: s.template, startsAt: s.startsAt, endsAt: s.endsAt,
+        })),
+      ];
+      // One statement for every date. A 40-date series is one insert, not 40.
+      if (rows.length > 0) {
+        const { error: shiftErr } = await sb.from("opportunities").insert(rows);
+        if (shiftErr) throw new Error(`opportunities bulk insert failed: ${shiftErr.message}`);
+      }
+    } catch (err) {
+      // Compensation. `on delete cascade` from opportunity_events carries the
+      // series and the shifts (and signups already cascade from shifts), so
+      // one delete undoes everything this method wrote.
+      await sb.from("opportunity_events").delete().eq("id", eventRow.id);
+      throw err;
+    }
+
+    await logAudit(sb, actor, "event.create", "event", eventRow.id,
+      `Created event "${event.name}" with ${occurrences.length + (shifts?.length ?? 0)} shift(s)` +
+      `${series?.schedule ? ` from a ${series.schedule.kind} schedule` : ""}`);
+
+    const plans = await loadPlans(sb, { eventIds: [eventRow.id], includeHidden: true });
+    if (!plans[0]) throw new Error("event plan vanished immediately after creation");
+    return plans[0];
+  },
+
+  async copyEvent({ eventId, firstDate, name, status, actor }) {
+    const sb = client();
+    const [evRes, serRes, shiftRes] = await Promise.all([
+      sb.from("opportunity_events").select("*").eq("id", eventId).maybeSingle(),
+      sb.from("opportunity_series").select("*").eq("event_id", eventId)
+        .order("created_at", { ascending: true }),
+      sb.from("opportunities").select("*").eq("event_id", eventId)
+        .order("starts_at", { ascending: true }),
+    ]);
+    if (evRes.error) throw new Error(`opportunity_events select failed: ${evRes.error.message}`);
+    if (serRes.error) throw new Error(`opportunity_series select failed: ${serRes.error.message}`);
+    if (shiftRes.error) throw new Error(`opportunities select failed: ${shiftRes.error.message}`);
+    const sourceEvent = evRes.data as OpportunityEventRow | null;
+    if (!sourceEvent) throw new Error("event not found");
+    const sourceShifts = (shiftRes.data ?? []) as OpportunityRow[];
+    const sourceSeries = (serRes.data ?? []) as OpportunitySeriesRow[];
+
+    // ONE delta for the whole event, measured from its earliest date, so a
+    // three-day event stays three days long instead of collapsing onto one.
+    const delta = sourceShifts.length > 0
+      ? daysBetweenSchoolDates(schoolDateOf(sourceShifts[0].starts_at), firstDate)
+      : 0;
+    const copyStatus: OpportunityStatus = status ?? "draft";
+
+    const { data: newEvData, error: newEvErr } = await sb.from("opportunity_events").insert({
+      name: name ?? `${sourceEvent.name} (copy)`,
+      welcome_message: sourceEvent.welcome_message, category: sourceEvent.category ?? "",
+      default_location: sourceEvent.default_location, color: sourceEvent.color, created_by: actor,
+    }).select().single();
+    if (newEvErr) throw new Error(`opportunity_events insert failed: ${newEvErr.message}`);
+    const newEvent = newEvData as OpportunityEventRow;
+
+    try {
+      // The copy's repeat rules become explicit `dates` schedules holding the
+      // SHIFTED dates the source actually produced. Shifting "the 2nd Tuesday
+      // of every month" by 9 days has no correct answer — shifting the dates
+      // it landed on does — and this keeps the copied occurrences editable as
+      // a series instead of silently degrading them to one-offs. Ids are
+      // minted client-side so old-series -> new-series stays a pure in-memory
+      // mapping rather than depending on insert-return ordering.
+      const datesBySeries = new Map<string, SchoolDate[]>();
+      for (const r of sourceShifts) {
+        if (!r.series_id) continue;
+        const list = datesBySeries.get(r.series_id) ?? [];
+        list.push(shiftDateBy(schoolDateOf(r.starts_at), delta));
+        datesBySeries.set(r.series_id, list);
+      }
+      const seriesIdMap = new Map<string, string>();
+      const seriesRows: Record<string, unknown>[] = [];
+      for (const s of sourceSeries) {
+        const dates = [...new Set(datesBySeries.get(s.id) ?? [])].sort();
+        // A `dates` schedule must be non-empty (0013's shape check). A series
+        // that produced nothing has nothing to copy.
+        if (dates.length === 0) continue;
+        const newId = crypto.randomUUID();
+        seriesIdMap.set(s.id, newId);
+        seriesRows.push({
+          id: newId, event_id: newEvent.id, title: s.title, description: s.description,
+          location: s.location, start_time: s.start_time, duration_minutes: s.duration_minutes,
+          capacity: s.capacity, hours_value: s.hours_value, bonus_hours: s.bonus_hours,
+          schedule: { kind: "dates", dates }, created_by: actor,
+        });
+      }
+      if (seriesRows.length > 0) {
+        const { error } = await sb.from("opportunity_series").insert(seriesRows);
+        if (error) throw new Error(`opportunity_series bulk insert failed: ${error.message}`);
+      }
+
+      // Structure only. Nothing about signups, attendance or hours is read
+      // here, let alone written — a copy starts with an empty roster by
+      // construction, not by remembering to clear one.
+      const shiftRows = sourceShifts.map((r) => {
+        const template = templateOfRow(r);
+        const date = shiftDateBy(schoolDateOf(r.starts_at), delta);
+        const startsAt = schoolWallClockToInstant(date, template.startTime);
+        return shiftInsert({
+          eventId: newEvent.id,
+          seriesId: r.series_id ? seriesIdMap.get(r.series_id) ?? null : null,
+          template,
+          startsAt: startsAt.toISOString(),
+          endsAt: new Date(startsAt.getTime() + template.durationMinutes * 60_000).toISOString(),
+          status: copyStatus,
+          publishAt: copyStatus === "scheduled" ? r.publish_at : null,
+          imageUrl: r.image_url, color: r.color, category: r.category ?? "", createdBy: actor,
+        });
+      });
+      if (shiftRows.length > 0) {
+        const { error } = await sb.from("opportunities").insert(shiftRows);
+        if (error) throw new Error(`opportunities bulk insert failed: ${error.message}`);
+      }
+    } catch (err) {
+      await sb.from("opportunity_events").delete().eq("id", newEvent.id);
+      throw err;
+    }
+
+    await logAudit(sb, actor, "event.copy", "event", newEvent.id,
+      `Copied "${sourceEvent.name}" to ${firstDate} (${sourceShifts.length} shift(s), ` +
+      `${delta >= 0 ? "+" : ""}${delta} day(s), status ${copyStatus}, no signups carried over)`);
+
+    const plans = await loadPlans(sb, { eventIds: [newEvent.id], includeHidden: true });
+    if (!plans[0]) throw new Error("event plan vanished immediately after copy");
+    return plans[0];
+  },
+
+  async updateSeries({ seriesId, opportunityId, scope, template, schedule, actor }) {
+    const sb = client();
+    const [serRes, pivot] = await Promise.all([
+      sb.from("opportunity_series").select("*").eq("id", seriesId).maybeSingle(),
+      fetchOpportunityRow(sb, opportunityId),
+    ]);
+    if (serRes.error) throw new Error(`opportunity_series select failed: ${serRes.error.message}`);
+    const seriesRow = serRes.data as OpportunitySeriesRow | null;
+    if (!seriesRow) throw new Error("series not found");
+    if (!pivot) throw new Error("opportunity not found");
+    const series = seriesFromRow(seriesRow);
+    // The pivot has to actually belong to this series' event. Without this,
+    // a mismatched (seriesId, opportunityId) pair is accepted and the edit
+    // proceeds using a STRANGER'S occurrence as the presentation source and
+    // the split point — stamping one event's colour, status and publish time
+    // across another event's shifts. mock.ts:736 already rejects it, so the
+    // same call was failing loudly in dev and succeeding destructively in
+    // production. Same message as the mock so both backends read alike.
+    if (pivot.event_id && pivot.event_id !== series.eventId) {
+      throw new Error("That shift does not belong to this event.");
+    }
+    const pivotDate = schoolDateOf(pivot.starts_at);
+    // Presentation is inherited from the occurrence being edited rather than
+    // re-fetched from the event — one fewer round trip, and identical values.
+    const presentation = {
+      color: pivot.color, category: pivot.category ?? "",
+      imageUrl: pivot.image_url, status: pivot.status, publishAt: pivot.publish_at,
+    };
+
+    // --- "occurrence": one date becomes a deliberate exception -------------
+    if (scope === "occurrence") {
+      const merged: ShiftTemplate = { ...templateOfRow(pivot), ...template };
+      const startsAt = schoolWallClockToInstant(pivotDate, merged.startTime);
+      const { error } = await sb.from("opportunities").update({
+        title: merged.title, description: merged.description, location: merged.location,
+        capacity: merged.capacity, hours_value: merged.hoursValue, bonus_hours: merged.bonusHours,
+        starts_at: startsAt.toISOString(),
+        ends_at: new Date(startsAt.getTime() + merged.durationMinutes * 60_000).toISOString(),
+        // Detached: a later "change all occurrences" must not undo a
+        // deliberate exception, and the only way to guarantee that is for the
+        // row to stop being a member of the series.
+        series_id: null,
+      }).eq("id", opportunityId);
+      if (error) throw new Error(`opportunities update failed: ${error.message}`);
+      await logAudit(sb, actor, "series.update", "opportunity", opportunityId,
+        `Edited only the ${pivotDate} occurrence of "${series.template.title}" — detached from the series`
+        + (schedule ? " (schedule change ignored at occurrence scope)" : ""));
+      const plans = await loadPlans(sb, { eventIds: [series.eventId], includeHidden: true });
+      if (!plans[0]) throw new Error("event plan not found after series edit");
+      return plans[0];
+    }
+
+    // --- "future" / "series": one query for every occurrence of the rule ---
+    const { data: memberData, error: memberErr } = await sb
+      .from("opportunities").select("*").eq("series_id", seriesId)
+      .order("starts_at", { ascending: true });
+    if (memberErr) throw new Error(`opportunities select failed: ${memberErr.message}`);
+    const members = (memberData ?? []) as OpportunityRow[];
+    const isFuture = scope === "future";
+    const pivotTime = new Date(pivot.starts_at).getTime();
+    const targets = isFuture
+      ? members.filter((r) => new Date(r.starts_at).getTime() >= pivotTime)
+      : members;
+    const earlier = isFuture ? members.filter((r) => new Date(r.starts_at).getTime() < pivotTime) : [];
+
+    const mergedTemplate: ShiftTemplate = { ...series.template, ...template };
+    // At "future" scope a new rule may only claim dates from the pivot onward;
+    // otherwise a "this and future" edit would resurrect past dates.
+    const rawDates = schedule
+      ? expandSchedule(schedule, mergedTemplate).filter((o) => !isFuture || o.date >= pivotDate)
+      : null;
+
+    // The series row the targets end up on. "future" SPLITS: a new series
+    // carries the new template forward and the earlier occurrences keep the
+    // old one, which is the only way both halves stay independently editable.
+    let targetSeriesId = seriesId;
+    if (isFuture) {
+      const forwardSchedule: OpportunitySchedule = schedule
+        ?? { kind: "dates", dates: targets.map((r) => schoolDateOf(r.starts_at)) };
+      const { data: newSer, error: newSerErr } = await sb.from("opportunity_series").insert({
+        event_id: series.eventId, title: mergedTemplate.title,
+        description: mergedTemplate.description, location: mergedTemplate.location,
+        start_time: mergedTemplate.startTime, duration_minutes: mergedTemplate.durationMinutes,
+        capacity: mergedTemplate.capacity, hours_value: mergedTemplate.hoursValue,
+        bonus_hours: mergedTemplate.bonusHours,
+        // A `dates` schedule must be non-empty; fall back to the pivot's own
+        // date so a split whose forward half is empty still stores a legal rule.
+        schedule: forwardSchedule.kind === "dates" && forwardSchedule.dates.length === 0
+          ? { kind: "dates", dates: [pivotDate] }
+          : forwardSchedule,
+        created_by: actor,
+      }).select().single();
+      if (newSerErr) throw new Error(`opportunity_series insert failed: ${newSerErr.message}`);
+      targetSeriesId = (newSer as OpportunitySeriesRow).id;
+
+      // The old rule keeps only the dates it still owns. Rewriting it as an
+      // explicit `dates` list is well-defined for all four schedule kinds,
+      // unlike trying to truncate a monthly-by-weekday rule in place.
+      if (earlier.length > 0) {
+        const { error } = await sb.from("opportunity_series")
+          .update({ schedule: { kind: "dates", dates: earlier.map((r) => schoolDateOf(r.starts_at)) } })
+          .eq("id", seriesId);
+        if (error) throw new Error(`opportunity_series update failed: ${error.message}`);
+      } else {
+        // Nothing earlier survives, so the old rule describes nothing. Its FK
+        // is `on delete set null`, and it has no remaining occurrences anyway.
+        const { error } = await sb.from("opportunity_series").delete().eq("id", seriesId);
+        if (error) throw new Error(`opportunity_series delete failed: ${error.message}`);
+      }
+    } else {
+      const { error } = await sb.from("opportunity_series").update({
+        title: mergedTemplate.title, description: mergedTemplate.description,
+        location: mergedTemplate.location, start_time: mergedTemplate.startTime,
+        duration_minutes: mergedTemplate.durationMinutes, capacity: mergedTemplate.capacity,
+        hours_value: mergedTemplate.hoursValue, bonus_hours: mergedTemplate.bonusHours,
+        ...(schedule ? { schedule } : {}),
+      }).eq("id", seriesId);
+      if (error) throw new Error(`opportunity_series update failed: ${error.message}`);
+    }
+
+    const shiftCommon = {
+      eventId: series.eventId, seriesId: targetSeriesId, template: mergedTemplate,
+      status: presentation.status, publishAt: presentation.publishAt,
+      imageUrl: presentation.imageUrl, color: presentation.color,
+      category: presentation.category, createdBy: actor,
+    };
+    const stamp = (date: SchoolDate, id?: string) => {
+      const startsAt = schoolWallClockToInstant(date, mergedTemplate.startTime);
+      const row = shiftInsert({
+        ...shiftCommon, startsAt: startsAt.toISOString(),
+        endsAt: new Date(startsAt.getTime() + mergedTemplate.durationMinutes * 60_000).toISOString(),
+      });
+      return id ? { ...row, id } : row;
+    };
+
+    const kept: SchoolDate[] = [];
+    const cancelled: string[] = [];
+    let addedCount = 0;
+    let deletedCount = 0;
+
+    if (!rawDates) {
+      // Template-only edit: every target keeps its own date and is re-stamped
+      // in ONE upsert, whatever the occurrence count.
+      if (targets.length > 0) {
+        const rows = targets.map((r) => stamp(schoolDateOf(r.starts_at), r.id));
+        const { error } = await sb.from("opportunities").upsert(rows);
+        if (error) throw new Error(`opportunities upsert failed: ${error.message}`);
+        kept.push(...targets.map((r) => schoolDateOf(r.starts_at)));
+      }
+    } else {
+      const wanted = new Set(rawDates.map((o) => o.date));
+      const byDate = new Map<SchoolDate, OpportunityRow>();
+      for (const r of targets) byDate.set(schoolDateOf(r.starts_at), r);
+
+      const survivors = targets.filter((r) => wanted.has(schoolDateOf(r.starts_at)));
+      const doomed = targets.filter((r) => !wanted.has(schoolDateOf(r.starts_at)));
+      // One `in (...)` for the whole removal set — a roster check must never
+      // be one query per date.
+      const doomedCounts = await bulkActiveCounts(sb, doomed.map((r) => r.id));
+      const droppable = doomed.filter((r) => (doomedCounts.get(r.id) ?? 0) === 0);
+      const staffed = doomed.filter((r) => (doomedCounts.get(r.id) ?? 0) > 0);
+
+      if (survivors.length > 0) {
+        const rows = survivors.map((r) => stamp(schoolDateOf(r.starts_at), r.id));
+        const { error } = await sb.from("opportunities").upsert(rows);
+        if (error) throw new Error(`opportunities upsert failed: ${error.message}`);
+        kept.push(...survivors.map((r) => schoolDateOf(r.starts_at)));
+      }
+      const newDates = [...wanted].filter((d) => !byDate.has(d)).sort();
+      if (newDates.length > 0) {
+        const { error } = await sb.from("opportunities").insert(newDates.map((d) => stamp(d)));
+        if (error) throw new Error(`opportunities bulk insert failed: ${error.message}`);
+        addedCount = newDates.length;
+      }
+      if (droppable.length > 0) {
+        const { error } = await sb.from("opportunities").delete()
+          .in("id", droppable.map((r) => r.id));
+        if (error) throw new Error(`opportunities delete failed: ${error.message}`);
+        deletedCount = droppable.length;
+      }
+      if (staffed.length > 0) {
+        // Cancel-and-report, never a silent drop: a date with a live roster is
+        // closed (visible, no new signups, the roster and any earned hours
+        // intact) and named in the audit trail, so an adult can tell those
+        // students in person instead of the shift disappearing under them.
+        // series_id is cleared as well as the status, and that detach is the
+        // load-bearing half. A cancelled date that stays attached to the rule
+        // is still picked up as a target by the NEXT "all occurrences" edit,
+        // which re-stamps every target with the pivot's presentation — status
+        // included. That would silently REOPEN a date an adult had already
+        // cancelled, with its original roster still attached to it. Detaching
+        // makes the cancellation permanent: the shift keeps its event_id so it
+        // still appears in the plan and its roster and earned hours survive,
+        // but no later edit of the rule can claim it back.
+        //
+        // mock.ts does the same thing at the equivalent point (`o.status =
+        // "closed"; o.seriesId = null;`). These two must not drift: each
+        // backend is self-consistent on its own, so a divergence here is
+        // invisible to every test that exercises only one of them.
+        const { error } = await sb.from("opportunities")
+          .update({ status: "closed", series_id: null }).in("id", staffed.map((r) => r.id));
+        if (error) throw new Error(`opportunities update failed: ${error.message}`);
+        cancelled.push(...staffed.map((r) => schoolDateOf(r.starts_at)));
+      }
+    }
+
+    await logAudit(sb, actor, "series.update", "series", targetSeriesId,
+      `Edited "${mergedTemplate.title}" at ${scope} scope: ${kept.length} updated` +
+      `${addedCount ? `, ${addedCount} added` : ""}${deletedCount ? `, ${deletedCount} removed` : ""}` +
+      `${cancelled.length ? `, ${cancelled.length} kept as CLOSED because students had already signed up (${cancelled.sort().join(", ")})` : ""}`);
+
+    const plans = await loadPlans(sb, { eventIds: [series.eventId], includeHidden: true });
+    if (!plans[0]) throw new Error("event plan not found after series edit");
+    return plans[0];
+  },
+
+  async updateEvent(eventId, patch, actor) {
+    const sb = client();
+    const dbPatch: Record<string, unknown> = {};
+    if ("name" in patch) dbPatch.name = patch.name;
+    if ("welcomeMessage" in patch) dbPatch.welcome_message = patch.welcomeMessage;
+    if ("category" in patch) dbPatch.category = patch.category;
+    if ("defaultLocation" in patch) dbPatch.default_location = patch.defaultLocation;
+    if ("color" in patch) dbPatch.color = patch.color;
+
+    const { data, error } = await sb.from("opportunity_events")
+      .update(dbPatch).eq("id", eventId).select().maybeSingle();
+    if (error) throw new Error(`opportunity_events update failed: ${error.message}`);
+    if (!data) throw new Error("event not found");
+    const after = eventFromRow(data as OpportunityEventRow);
+    await logAudit(sb, actor, "event.update", "event", eventId,
+      `Edited event "${after.name}": ${Object.keys(patch).join(", ") || "no-op"}`);
+    return after;
+  },
+
+  async deleteEvent(eventId, actor) {
+    const sb = client();
+    const { data, error: readErr } = await sb.from("opportunity_events")
+      .select("name").eq("id", eventId).maybeSingle();
+    if (readErr) throw new Error(`opportunity_events select failed: ${readErr.message}`);
+    if (!data) return;
+    // 0013's cascades do the rest: event -> series and shifts, shifts ->
+    // signups (0001). hours_entries.opportunity_id is `on delete set null`, so
+    // hours already earned survive as unattached credit, exactly as
+    // deleteOpportunity already behaves.
+    const { error } = await sb.from("opportunity_events").delete().eq("id", eventId);
+    if (error) throw new Error(`opportunity_events delete failed: ${error.message}`);
+    await logAudit(sb, actor, "event.delete", "event", eventId,
+      `Deleted event "${(data as { name: string }).name}" and every shift under it`);
+  },
+
+  async listSeries(eventId) {
+    const sb = client();
+    const { data, error } = await sb.from("opportunity_series").select("*")
+      .eq("event_id", eventId).order("created_at", { ascending: true });
+    if (error) throw new Error(`opportunity_series select failed: ${error.message}`);
+    return ((data ?? []) as OpportunitySeriesRow[]).map(seriesFromRow);
+  },
+
   async signUp({ opportunityId, studentEmail, studentName, wantsReminder }) {
     const sb = client();
 
@@ -424,17 +1136,18 @@ export const supabaseDb: DataAPI = {
     // check in SignupButton is bypassable by calling the action directly, so
     // the two backends have to agree here or the guard is decorative.
     const gateRow = await fetchOpportunityRow(sb, opportunityId);
-    if (!gateRow) throw new Error("That opportunity no longer exists.");
+    if (!gateRow) throw new DataRejection(404, "That opportunity no longer exists.");
     const gate = oppFromRow(gateRow);
     if (gate.status !== "open") {
-      throw new Error(
+      throw new DataRejection(
+        409,
         gate.status === "closed"
           ? "Signups are closed for this event."
           : "That event isn't open for signups yet.",
       );
     }
     if (new Date(gate.endsAt).getTime() <= Date.now()) {
-      throw new Error("That event has already ended.");
+      throw new DataRejection(409, "That event has already ended.");
     }
 
     await touchStudent(sb, studentEmail, studentName);
@@ -592,24 +1305,77 @@ export const supabaseDb: DataAPI = {
     const oppRow = su.opportunity_id ? await fetchOpportunityRow(sb, su.opportunity_id) : null;
     const opportunity = oppRow ? oppFromRow(oppRow) : null;
 
-    const { data: existingHours, error: hoursErr } = await sb
-      .from("hours_entries").select("id").eq("signup_id", signupId).maybeSingle();
+    // Double-award guard. The signup_id lookup is the existing guard and is
+    // kept exactly as it was; two things are added around it.
+    //
+    // (1) `.maybeSingle()` used to be the read, which THROWS the moment two
+    //     rows already exist for one signup — so the one situation the guard
+    //     is for was also the one it could not report. It is now a plain
+    //     select, and "any row exists" is the check.
+    // (2) Read-then-insert is not atomic on its own: two admins ticking the
+    //     same box at once can both see zero rows. Migration 0014 closes that
+    //     for good with a partial unique index on signup_id, and the insert
+    //     below treats its unique violation as success. The re-read/dedupe
+    //     after the insert is the fallback for a database that has this code
+    //     but not yet 0014 — migrations here are applied by hand, so that
+    //     combination genuinely occurs during a deploy.
+    const { data: existingRows, error: hoursErr } = await sb
+      .from("hours_entries").select("id, created_at").eq("signup_id", signupId)
+      .order("created_at", { ascending: true });
     if (hoursErr) throw new Error(`hours_entries lookup failed: ${hoursErr.message}`);
+    const existingHours = (existingRows ?? []) as { id: string; created_at: string }[];
 
-    if (attended && !existingHours && opportunity) {
+    // hoursValue is the base credit and bonusHours is ADDITIVE on top of it —
+    // never a replacement rate. The entry stores the total; the audit row
+    // below is what records which half came from where.
+    const base = opportunity?.hoursValue ?? 0;
+    const bonus = opportunity?.bonusHours ?? 0;
+    const total = base + bonus;
+
+    if (attended && existingHours.length === 0 && opportunity) {
       const { error: insErr } = await sb.from("hours_entries").insert({
         student_email: su.student_email, student_name: su.student_name,
         signup_id: signupId, opportunity_id: opportunity.id, opportunity_title: opportunity.title,
-        hours: opportunity.hoursValue, source: "attendance", created_by: actor,
+        hours: total, source: "attendance", created_by: actor,
+        note: bonus > 0 ? `${base}h base + ${bonus}h bonus` : null,
       });
-      if (insErr) throw new Error(`hours_entries insert failed: ${insErr.message}`);
-    } else if (!attended && existingHours) {
+      // 23505 is Postgres' unique_violation. Once migration 0014's partial
+      // unique index on signup_id is applied, that is exactly what the LOSING
+      // side of a concurrent double-confirm gets — and it means the database
+      // did its job: one award exists. Reporting it as a failure would show
+      // Mr. Pham an error for an operation that ended in the correct state, and
+      // would tempt him to click again. So it is success, not an error.
+      if (insErr && (insErr as { code?: string }).code !== "23505") {
+        throw new Error(`hours_entries insert failed: ${insErr.message}`);
+      }
+
+      // Race repair, per (2) above. Still here on purpose even though 0014
+      // makes it unreachable: this project applies migrations BY HAND through
+      // the Supabase SQL editor (docs/data-backend.md), so there is a real
+      // window where this code is deployed and 0014 is not yet applied. Until
+      // it is, this is the only thing keeping a lost race from double-awarding.
+      // Keep the earliest entry, drop anything else.
+      const { data: afterRows, error: afterErr } = await sb
+        .from("hours_entries").select("id, created_at").eq("signup_id", signupId)
+        .order("created_at", { ascending: true });
+      if (afterErr) throw new Error(`hours_entries lookup failed: ${afterErr.message}`);
+      const all = (afterRows ?? []) as { id: string; created_at: string }[];
+      if (all.length > 1) {
+        const extras = all.slice(1).map((r) => r.id);
+        const { error: dedupeErr } = await sb.from("hours_entries").delete().in("id", extras);
+        if (dedupeErr) throw new Error(`hours_entries dedupe failed: ${dedupeErr.message}`);
+        await logAudit(sb, actor, "hours.dedupe", "signup", signupId,
+          `Removed ${extras.length} duplicate attendance award(s) for ${su.student_name}`);
+      }
+    } else if (!attended && existingHours.length > 0) {
       const { error: delErr } = await sb.from("hours_entries").delete().eq("signup_id", signupId);
       if (delErr) throw new Error(`hours_entries delete failed: ${delErr.message}`);
     }
 
     await logAudit(sb, actor, "signup.attendance", "signup", signupId,
-      `${su.student_name}: ${attended ? `attended (+${opportunity?.hoursValue ?? 0}h)` : "marked not attended"}`);
+      `${su.student_name}: ${attended
+        ? `attended (+${total}h = ${base}h base + ${bonus}h bonus)`
+        : "marked not attended"}`);
   },
 
   async listStudents(): Promise<StudentSummary[]> {

@@ -4,7 +4,7 @@ import { AlertTriangleIcon, ClockIcon } from "lucide-react";
 import { db } from "@/lib/data";
 import { CalendarQrDialog } from "@/components/admin/calendar-qr-dialog";
 import { MonthCalendar, type CalendarEntry } from "@/components/admin/month-calendar";
-import { NewOpportunityDialog } from "@/components/admin/new-opportunity-dialog";
+import { NewEventButton } from "@/components/admin/opportunity-planner/planner-launcher";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { cn } from "@/lib/utils";
 import type { OpportunityWithCounts } from "@/lib/types";
@@ -61,7 +61,7 @@ export default async function AdminCalendarPage(props: PageProps<"/admin/calenda
         <h2 className="text-base font-medium text-foreground">Calendar</h2>
         <div className="flex items-center gap-2">
           <CalendarQrDialog />
-          <NewOpportunityDialog />
+          <NewEventButton />
         </div>
       </div>
       <MonthCalendar entries={entries} initialMonth={monthParam ?? null} selectedDate={selectedDate ?? null} />

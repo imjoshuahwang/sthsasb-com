@@ -27,8 +27,19 @@ function entityTypeOf(action: string) {
 // showing, so we surface it rather than let it look like a complete history.
 const AUDIT_FETCH_CAP = 200;
 
-export function AuditTable({ events }: { events: AuditEvent[] }) {
+/** Email -> full name, for the actors on THIS page only (see the audit page:
+ *  it resolves them server-side). An actor missing from the map falls back to
+ *  its email — a name we do not have is not a name to invent. */
+export function AuditTable({
+  events,
+  actorNames = {},
+}: {
+  events: AuditEvent[];
+  actorNames?: Record<string, string>;
+}) {
   const [filter, setFilter] = useState<string>("all");
+
+  const actorLabel = (actor: string) => actorNames[actor.trim().toLowerCase()] ?? actor;
 
   const entityTypes = useMemo(() => {
     const types = new Set<string>();
@@ -41,9 +52,13 @@ export function AuditTable({ events }: { events: AuditEvent[] }) {
     [events, filter],
   );
 
+  // The export keeps the raw email as `actor` and adds the name beside it. A
+  // CSV of an audit log is the copy someone reaches for when they need to know
+  // exactly who did something, and two people can share a display name.
   const csvRows = filtered.map((e) => ({
     time: e.at,
     actor: e.actor,
+    actorName: actorLabel(e.actor),
     action: e.action,
     entity: e.entity,
     detail: e.detail,
@@ -120,7 +135,11 @@ export function AuditTable({ events }: { events: AuditEvent[] }) {
                 <TableCell className="text-muted-foreground">
                   {format(new Date(e.at), "MMM d, yyyy h:mm:ss a")}
                 </TableCell>
-                <TableCell className="text-muted-foreground">{e.actor}</TableCell>
+                {/* Name on screen, email on hover: readable by default, still
+                    precise when precision is what you came here for. */}
+                <TableCell className="text-muted-foreground" title={e.actor}>
+                  {actorLabel(e.actor)}
+                </TableCell>
                 <TableCell>
                   <AuditBadge action={e.action} />
                 </TableCell>
