@@ -56,10 +56,12 @@ requires touching code.
    migration file in filename order. For an existing deployment, run only the
    files that have not already been applied. Do not assume a Vercel code deploy
    also updates Supabase; they are separate release steps.
-3. For the current admin account controls and triage history, confirm
-   `supabase/migrations/0016_account_status_and_triage_history.sql` has run.
-   The dashboards tolerate the older schema during rollout, but deactivation
-   and triage history are not complete until this migration is present.
+3. For the current Admin opportunities and triage pages, confirm both
+   `supabase/migrations/0013_opportunity_events_and_series.sql` and
+   `supabase/migrations/0016_account_status_and_triage_history.sql` have run.
+   Those pages cannot load if their tables are missing. Compare the production
+   migration ledger with the repository before applying files because some
+   local migration numbers are repeated.
 4. If you want the demo data (recommended for testing before real students
    use it): paste the contents of `supabase/seed.sql` and run it too. Skip
    this step for the real production launch — you don't want fake students
@@ -92,7 +94,7 @@ handled entirely by `src/app/login/actions.ts` against the `accounts` table.
 ```
 AUTH_SECRET=...            # openssl rand -base64 32 — signs the session cookie
 ADMIN_SETUP_CODE=...       # openssl rand -base64 32 — invite code for staff self-registration
-ADMIN_EMAILS=phamma@esuhsd.org,imjoshuahwang@gmail.com   # comma-separated, whoever should have admin access
+ADMIN_EMAILS=imjoshuahwang@gmail.com   # comma-separated additional admins; Mr. Pham is always an admin
 ALLOWED_STUDENT_DOMAIN=students.esuhsd.org               # any registration outside this domain (and not an admin) is rejected
 ```
 
