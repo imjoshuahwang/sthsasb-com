@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/data";
@@ -7,12 +8,21 @@ import { GradePicker } from "@/components/admin/grade-picker";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
 import { StudentStatusCard } from "@/components/admin/student-status-card";
 import { StudentHoursPanel } from "./student-hours-panel";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default async function AdminStudentDetailPage(props: PageProps<"/admin/students/[email]">) {
   const { email: rawEmail } = await props.params;
   const email = decodeURIComponent(rawEmail).trim().toLowerCase();
   if (!isStudentEmail(email)) notFound();
 
+  return (
+    <Suspense fallback={<StudentDetailFallback />}>
+      <StudentDetailContent email={email} />
+    </Suspense>
+  );
+}
+
+async function StudentDetailContent({ email }: { email: string }) {
   const [session, roster, { entries, total }] = await Promise.all([
     getSession(),
     db.listStudents(),
@@ -62,6 +72,16 @@ export default async function AdminStudentDetailPage(props: PageProps<"/admin/st
           <PasswordResetCard email={student.email} />
         </>
       ) : null}
+    </div>
+  );
+}
+
+function StudentDetailFallback() {
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2"><Skeleton className="h-4 w-20" /><Skeleton className="h-7 w-44" /><Skeleton className="h-4 w-56" /></div>
+      <Skeleton className="h-9 w-60" />
+      <Skeleton className="h-64 w-full rounded-xl" />
     </div>
   );
 }

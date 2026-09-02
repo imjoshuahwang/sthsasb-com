@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { format } from "date-fns";
 import { AlertTriangleIcon, ClockIcon } from "lucide-react";
 import { db } from "@/lib/data";
@@ -8,6 +9,7 @@ import { NewEventButton } from "@/components/admin/opportunity-planner/planner-l
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { cn } from "@/lib/utils";
 import type { OpportunityWithCounts } from "@/lib/types";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /**
  * One month view of shifts — opportunities plotted by start date, with their
@@ -39,6 +41,23 @@ export default async function AdminCalendarPage(props: PageProps<"/admin/calenda
   const rawDate = searchParams.date;
   const selectedDate = typeof rawDate === "string" ? rawDate : Array.isArray(rawDate) ? rawDate[0] : null;
 
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-base font-medium text-foreground">Calendar</h2>
+        <div className="flex items-center gap-2">
+          <CalendarQrDialog />
+          <NewEventButton />
+        </div>
+      </div>
+      <Suspense fallback={<CalendarFallback />}>
+        <CalendarContent monthParam={monthParam} selectedDate={selectedDate} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function CalendarContent({ monthParam, selectedDate }: { monthParam: string | null; selectedDate: string | null }) {
   const opportunities = await db.listOpportunities({ includeHidden: true });
   const entries = opportunities.map(toCalendarEntry);
   const dayEntries = selectedDate ? entries.filter((e) => e.date === selectedDate) : [];
@@ -56,14 +75,7 @@ export default async function AdminCalendarPage(props: PageProps<"/admin/calenda
     .slice(0, 6);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-base font-medium text-foreground">Calendar</h2>
-        <div className="flex items-center gap-2">
-          <CalendarQrDialog />
-          <NewEventButton />
-        </div>
-      </div>
+    <>
       <MonthCalendar entries={entries} initialMonth={monthParam ?? null} selectedDate={selectedDate ?? null} />
       {selectedDate ? (
         <section className="flex flex-col gap-1.5 rounded-xl bg-card p-4 ring-1 ring-border">
@@ -152,6 +164,15 @@ export default async function AdminCalendarPage(props: PageProps<"/admin/calenda
           )}
         </section>
       </div>
-    </div>
+    </>
+  );
+}
+
+function CalendarFallback() {
+  return (
+    <>
+      <Skeleton className="h-96 w-full rounded-xl" />
+      <div className="grid gap-4 lg:grid-cols-2"><Skeleton className="h-40 w-full rounded-xl" /><Skeleton className="h-40 w-full rounded-xl" /></div>
+    </>
   );
 }

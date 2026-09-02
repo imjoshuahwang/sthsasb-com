@@ -59,18 +59,15 @@ export function ClubForm() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <form action={formAction} className="flex flex-wrap gap-3">
-            {FIELDS.map((field) => (
-              <input key={field.name} type="hidden" name={field.name} value={values[field.name]} />
-            ))}
-            <input type="hidden" name="confirmUpdate" value="true" />
-            <Button type="submit" disabled={pending}>
-              {pending ? "Filing…" : "File as an update"}
-            </Button>
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm text-muted-foreground">
+              A new filing would create a duplicate. Edit the details and use a different club name,
+              or ask ASB staff to update the existing filing.
+            </p>
             <Button type="button" variant="outline" onClick={() => setEditingDuplicate(true)}>
-              Edit
+              Edit details
             </Button>
-          </form>
+          </div>
         </CardContent>
       </Card>
     );
@@ -78,7 +75,6 @@ export function ClubForm() {
 
   return (
     <form action={formAction} className="flex flex-col gap-6">
-      <input type="hidden" name="confirmUpdate" value="false" />
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         {FIELDS.map((field) => {
           const error = state.status === "error" ? state.errors?.[field.name] : undefined;

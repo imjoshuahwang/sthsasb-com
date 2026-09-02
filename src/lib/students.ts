@@ -1,6 +1,6 @@
 // Who counts as a student, and who counts as staff. The leaderboard, class
 // standings, and every public ranking run through here — staff accounts
-// (phamm@esuhsd.org, the admin logins, anyone hand-granted hours) are split
+// (phamma@esuhsd.org, the admin logins, anyone hand-granted hours) are split
 // off by domain, not by a list of names that would go stale the moment a
 // teacher changes. The two predicates below are mirrors of each other on
 // purpose: every account belongs to at most one population, never both.
@@ -21,7 +21,7 @@ export function isValidStudentId(studentId: string): boolean {
  * this beside the population predicates lets rankings and operational totals
  * exclude them without importing the request-bound auth module. */
 export function adminEmails(): string[] {
-  return (process.env.ADMIN_EMAILS ?? "phamm@esuhsd.org,imjoshuahwang@gmail.com")
+  return (process.env.ADMIN_EMAILS ?? "phamma@esuhsd.org,imjoshuahwang@gmail.com")
     .split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
 }
 

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect } from "react";
 import { Container } from "@/components/shell/container";
 import { Button } from "@/components/ui/button";
@@ -53,7 +52,8 @@ export default function ErrorBoundary({
         <Button size="sm" onClick={() => retry()}>
           Try again
         </Button>
-        <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/" />}>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a hard navigation clears stale RSC identity after sign-out */}
+        <Button size="sm" variant="outline" nativeButton={false} render={<a href="/" />}>
           Back to opportunities
         </Button>
       </div>
