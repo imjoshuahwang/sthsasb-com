@@ -89,7 +89,7 @@ export function Sidebar({ session }: SidebarProps) {
     <div className="flex h-full flex-col gap-1 p-2">
       <div className="-mx-2 -mt-2 flex flex-col gap-1 px-3 pt-3 pb-3">
         <Link href="/admin" className="flex justify-center">
-          <GatsbyWordmark priority />
+          <GatsbyWordmark priority className="h-14 w-auto" />
         </Link>
       </div>
 

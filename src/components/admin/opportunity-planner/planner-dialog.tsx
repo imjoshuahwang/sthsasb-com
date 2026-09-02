@@ -115,7 +115,7 @@ export function PlannerDialog({
           ))}
         </ol>
 
-        <div className="-mr-1 flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pr-1">
+        <div className="-mr-2 flex min-h-0 flex-1 flex-col overflow-x-visible overflow-y-auto pr-2">
           {step === 0 && <StepDetails draft={draft} patch={patch} />}
           {step === 1 && <StepShifts draft={draft} patch={patch} preview={preview} />}
           {step === 2 && <StepReview draft={draft} preview={preview} />}

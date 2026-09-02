@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { StudentIdInput } from "@/components/ui/student-id-input";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -90,8 +91,8 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
             </Select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="wiz-student-id">Student ID</Label>
-            <Input id="wiz-student-id" value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="84012345" />
+            <Label htmlFor="wiz-student-id-0">Student ID</Label>
+            <StudentIdInput id="wiz-student-id" value={studentId} onChange={setStudentId} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wiz-email">School email</Label>
@@ -124,7 +125,6 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="Period 4">Period 4</SelectItem>
                 <SelectItem value="Period 5">Period 5</SelectItem>
                 <SelectItem value="Period 6">Period 6</SelectItem>
               </SelectContent>
