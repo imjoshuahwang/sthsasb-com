@@ -13,6 +13,11 @@ import type { GradeLevel } from "./types";
  *  shape instead of drifting (one used to check "non-empty" only). */
 export const STUDENT_ID_REGEX = /^\d{8}$/;
 
+// This is a product ownership invariant, not an environment default. A set
+// ADMIN_EMAILS value replaces a `??` fallback entirely, so keeping Mr. Pham
+// only in the fallback let a stale production allowlist silently demote him.
+const REQUIRED_ADMIN_EMAILS = ["phamma@esuhsd.org"];
+
 export function isValidStudentId(studentId: string): boolean {
   return STUDENT_ID_REGEX.test(studentId);
 }
@@ -21,8 +26,14 @@ export function isValidStudentId(studentId: string): boolean {
  * this beside the population predicates lets rankings and operational totals
  * exclude them without importing the request-bound auth module. */
 export function adminEmails(): string[] {
-  return (process.env.ADMIN_EMAILS ?? "phamma@esuhsd.org,imjoshuahwang@gmail.com")
-    .split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
+  const configured = process.env.ADMIN_EMAILS?.trim()
+    ? process.env.ADMIN_EMAILS
+    : "imjoshuahwang@gmail.com";
+
+  return [...new Set([
+    ...REQUIRED_ADMIN_EMAILS,
+    ...configured.split(",").map((email) => email.trim().toLowerCase()).filter(Boolean),
+  ])];
 }
 
 export function isAdminEmail(email: string): boolean {

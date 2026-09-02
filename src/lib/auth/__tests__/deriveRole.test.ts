@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { deriveRole, isAdminEmail } from "../index";
+import { adminEmails, deriveRole, isAdminEmail } from "../index";
 import { sessionCookieOptions } from "../session";
 import { isMissingAccountsStatusColumn, loadAccountStatusRows } from "../../data/supabase";
 
@@ -13,6 +13,35 @@ describe("admin role fallback", () => {
 
     expect(isAdminEmail("phamma@esuhsd.org")).toBe(true);
     expect(deriveRole("phamma@esuhsd.org")).toBe("admin");
+  });
+
+  it("keeps Mr. Pham as an administrator when production has a stale allowlist", () => {
+    vi.stubEnv("ADMIN_EMAILS", "imjoshuahwang@gmail.com");
+
+    expect(isAdminEmail("phamma@esuhsd.org")).toBe(true);
+    expect(deriveRole("phamma@esuhsd.org")).toBe("admin");
+  });
+
+  it("uses the safe defaults when the configured allowlist is blank", () => {
+    vi.stubEnv("ADMIN_EMAILS", "   ");
+
+    expect(adminEmails()).toEqual([
+      "phamma@esuhsd.org",
+      "imjoshuahwang@gmail.com",
+    ]);
+  });
+
+  it("normalizes and de-duplicates configured administrators", () => {
+    vi.stubEnv(
+      "ADMIN_EMAILS",
+      " OTHER.ADMIN@example.com, other.admin@example.com ",
+    );
+
+    expect(adminEmails()).toEqual([
+      "phamma@esuhsd.org",
+      "other.admin@example.com",
+    ]);
+    expect(isAdminEmail(" Other.Admin@example.com ")).toBe(true);
   });
 });
 

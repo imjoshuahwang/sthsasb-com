@@ -1,5 +1,6 @@
 import { StudentShell } from "@/components/shell/app-shell";
 import { getSession } from "@/lib/auth";
+import { redirect } from "next/navigation";
 
 /**
  * Layout for every student-facing route (home, /me, /leaderboard, /clubs,
@@ -18,6 +19,11 @@ import { getSession } from "@/lib/auth";
  */
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
+
+  // Staff identities belong in the operational shell. Without this guard,
+  // visiting `/` (including via an old bookmark or a fallback link) rendered
+  // Mr. Pham's real name/email inside the student navigation.
+  if (session?.isStaff) redirect("/admin");
 
   return (
     <StudentShell session={session}>
