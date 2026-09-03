@@ -20,7 +20,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { gatsbyModel } from "@/lib/gatsby/model";
+import { createOpenRouterTextStream } from "@/lib/gatsby/openrouter-stream";
 import { gatsbySystemPrompt } from "@/lib/gatsby/prompt";
+import { readBoundedJson, RequestBodyTooLargeError } from "@/lib/gatsby/request-body";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
@@ -28,6 +30,10 @@ const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
  *  the failure mode worth bounding; these are generous for a chat turn. */
 const MAX_MESSAGES = 40;
 const MAX_CHARS_PER_MESSAGE = 8000;
+const MAX_TOTAL_MESSAGE_CHARS = 48_000;
+const MAX_REQUEST_BYTES = 128 * 1024;
+const MAX_OUTPUT_TOKENS = 1200;
+const OPENROUTER_TIMEOUT_MS = 60_000;
 
 // Per-staff-account rate limit on the one route here that bills real money
 // per request. This is gated by session cookie (see the staff check below),
@@ -81,15 +87,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Staff sign-in required." }, { status: 401 });
   }
 
-  // 1b. Per-account rate limit, so one staff account looping this can't run
-  //     up an unbounded OpenRouter bill. See the caveats on the Map above.
-  if (isChatRateLimited(session.email)) {
-    return NextResponse.json(
-      { error: "Too many chat requests. Wait a minute and try again." },
-      { status: 429 },
-    );
-  }
-
   // 2. Configuration gate, before any parsing — so an unconfigured deployment
   //    gives the same clear answer no matter what was posted.
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
@@ -105,8 +102,11 @@ export async function POST(req: NextRequest) {
 
   let body: unknown;
   try {
-    body = await req.json();
-  } catch {
+    body = await readBoundedJson(req, MAX_REQUEST_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Chat request is too large." }, { status: 413 });
+    }
     return badRequest("Body must be JSON.");
   }
 
@@ -119,6 +119,7 @@ export async function POST(req: NextRequest) {
   }
 
   const messages: IncomingMessage[] = [];
+  let totalChars = 0;
   for (const entry of raw) {
     const role = (entry as IncomingMessage)?.role;
     const content = (entry as IncomingMessage)?.content;
@@ -131,7 +132,23 @@ export async function POST(req: NextRequest) {
     if (typeof content !== "string" || !content.trim()) {
       return badRequest("Each message needs non-empty string content.");
     }
-    messages.push({ role, content: content.slice(0, MAX_CHARS_PER_MESSAGE) });
+    if (content.length > MAX_CHARS_PER_MESSAGE) {
+      return badRequest(`Each message is limited to ${MAX_CHARS_PER_MESSAGE} characters.`);
+    }
+    totalChars += content.length;
+    if (totalChars > MAX_TOTAL_MESSAGE_CHARS) {
+      return badRequest(`Conversation is limited to ${MAX_TOTAL_MESSAGE_CHARS} characters.`);
+    }
+    messages.push({ role, content });
+  }
+
+  // Invalid requests do not consume the paid-call allowance. From this point
+  // on, a successful request can reach OpenRouter and incur model cost.
+  if (isChatRateLimited(session.email)) {
+    return NextResponse.json(
+      { error: "Too many chat requests. Wait a minute and try again." },
+      { status: 429 },
+    );
   }
 
   const [model, system] = await Promise.all([gatsbyModel(), gatsbySystemPrompt()]);
@@ -151,9 +168,10 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         model,
         stream: true,
+        max_tokens: MAX_OUTPUT_TOKENS,
         messages: [{ role: "system", content: system }, ...messages],
       }),
-      signal: req.signal,
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(OPENROUTER_TIMEOUT_MS)]),
     });
   } catch (error) {
     return NextResponse.json(
@@ -182,61 +200,12 @@ export async function POST(req: NextRequest) {
   // 3. Re-stream as plain UTF-8 text, not SSE. The client only ever wants the
   //    assistant's tokens, so unwrapping the envelope here keeps the browser
   //    side to `for await (chunk of reader)` with no parser at all.
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
-  let buffer = "";
-
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      const reader = upstream.body!.getReader();
-      try {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-
-          // SSE events are separated by a blank line, but OpenRouter also
-          // emits `: OPENROUTER PROCESSING` keepalive comments. Splitting on
-          // newline and skipping anything that isn't a `data:` line handles
-          // both without a state machine.
-          const lines = buffer.split("\n");
-          // The last element may be a partial line; keep it for the next chunk.
-          buffer = lines.pop() ?? "";
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith("data:")) continue;
-            const payload = trimmed.slice(5).trim();
-            if (payload === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(payload) as {
-                choices?: { delta?: { content?: string } }[];
-              };
-              const token = parsed.choices?.[0]?.delta?.content;
-              if (token) controller.enqueue(encoder.encode(token));
-            } catch {
-              // A malformed frame mid-stream shouldn't kill a reply that is
-              // otherwise arriving fine. Skip it.
-            }
-          }
-        }
-      } catch (error) {
-        // The client aborting (navigating away, hitting stop) lands here as an
-        // AbortError. That is normal, not an error worth logging or surfacing.
-        if ((error as Error).name !== "AbortError") {
-          console.error("gatsby/chat: stream failed", error);
-          controller.enqueue(encoder.encode("\n\n[stream interrupted]"));
-        }
-      } finally {
-        controller.close();
-        reader.releaseLock();
-      }
-    },
-  });
+  const stream = createOpenRouterTextStream(upstream.body);
 
   return new Response(stream, {
     headers: {
       "content-type": "text/plain; charset=utf-8",
+      "x-content-type-options": "nosniff",
       "cache-control": "no-store",
       // Tells any intermediary proxy not to buffer the response, which would
       // turn a streaming reply into one long pause and then a wall of text.
