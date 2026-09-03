@@ -58,13 +58,18 @@ function configureTables(
       return { select: () => ({ gt: () => Promise.resolve(snoozedResult) }) };
     }
     if (table === "signups") {
-      return {
-        select: () => ({
-          in: (_column: string, ids: string[]) => ({
-            eq: () => Promise.resolve({ ...signupResult, ids }),
-          }),
-        }),
+      let ids: string[] = [];
+      const query = {
+        select: () => query,
+        eq: () => query,
+        in: (_column: string, values: string[]) => {
+          ids = values;
+          return query;
+        },
+        order: () => query,
+        range: () => Promise.resolve({ ...signupResult, ids }),
       };
+      return query;
     }
     throw new Error(`Unexpected table: ${table}`);
   });
@@ -196,7 +201,7 @@ describe("triage data loading", () => {
     vi.spyOn(supabaseDb, "listOpportunities").mockResolvedValue([opportunity("one")]);
 
     await expect(supabaseDb.listTriageCards()).rejects.toThrow(
-      "signups list failed: connection reset",
+      "signups select failed: connection reset",
     );
     expect(started.slice(0, 5)).toEqual([
       "clubs",

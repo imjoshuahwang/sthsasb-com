@@ -2052,19 +2052,15 @@ export const supabaseDb: DataAPI = {
 
   async listTriageCards(): Promise<TriageCard[]> {
     const sb = client();
-    // Start every independent remote read together. Triage needs full signup
-    // rows, not listOpportunities()' aggregate counts, so reading the two core
-    // tables directly avoids a redundant count query and lets signup loading
-    // paginate past PostgREST's 1,000-row response cap.
+    // Start every independent supporting read while the opportunity list is
+    // loading. Signups wait for those opportunity ids so an empty queue skips
+    // the table entirely and a populated queue never over-fetches unrelated
+    // rows; the scoped read still paginates past PostgREST's 1,000-row cap.
     const independentReads = startTriageIndependentReads(sb);
-    const [opportunitiesResult, signupRows] = await Promise.all([
-      sb.from("opportunities").select("*").order("starts_at", { ascending: true }),
-      fetchActiveSignupRows(sb),
-    ]);
-    if (opportunitiesResult.error) {
-      throw new Error(`opportunities list failed: ${opportunitiesResult.error.message}`);
-    }
-    const opportunities = (opportunitiesResult.data ?? []).map((r) => oppFromRow(r as OpportunityRow));
+    const opportunities = (await supabaseDb.listOpportunities({ includeHidden: true })) as Opportunity[];
+    const signupRows = opportunities.length > 0
+      ? await fetchActiveSignupRows(sb, opportunities.map((opportunity) => opportunity.id))
+      : [];
     const signupsByOpportunity = new Map<string, ResolvedSignup[]>();
     if (opportunities.length > 0) {
       const grouped = new Map<string, SignupRow[]>();
