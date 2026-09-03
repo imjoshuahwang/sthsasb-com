@@ -41,6 +41,12 @@ export function MonthCalendar({
     return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
   });
   const [kinds, setKinds] = useState<Set<CalendarEntry["kind"]>>(new Set(["shift", "task", "meeting"]));
+  const [direction, setDirection] = useState<"next" | "previous">("next");
+
+  function changeMonth(next: Date) {
+    setDirection(next.getTime() >= cursor.getTime() ? "next" : "previous");
+    setCursor(next);
+  }
 
   const days = useMemo(() => {
     const from = startOfWeek(startOfMonth(cursor));
@@ -67,7 +73,7 @@ export function MonthCalendar({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setCursor((c) => subMonths(c, 1))}
+            onClick={() => changeMonth(subMonths(cursor, 1))}
             aria-label="Previous month"
             className="flex size-7 items-center justify-center rounded-md text-muted-foreground ring-1 ring-border hover:bg-muted hover:text-foreground"
           >
@@ -78,7 +84,7 @@ export function MonthCalendar({
           </span>
           <button
             type="button"
-            onClick={() => setCursor((c) => addMonths(c, 1))}
+            onClick={() => changeMonth(addMonths(cursor, 1))}
             aria-label="Next month"
             className="flex size-7 items-center justify-center rounded-md text-muted-foreground ring-1 ring-border hover:bg-muted hover:text-foreground"
           >
@@ -86,7 +92,7 @@ export function MonthCalendar({
           </button>
           <button
             type="button"
-            onClick={() => setCursor(new Date())}
+            onClick={() => changeMonth(new Date())}
             className="ml-1 rounded-md px-2 py-1 text-xs text-muted-foreground ring-1 ring-border hover:bg-muted hover:text-foreground"
           >
             Today
@@ -126,7 +132,7 @@ export function MonthCalendar({
             </div>
           ))}
         </div>
-        <div className="grid grid-cols-7">
+        <div key={format(cursor, "yyyy-MM")} data-dir={direction} className="t-calendar-grid grid grid-cols-7">
           {days.map((day) => {
             const key = format(day, "yyyy-MM-dd");
             const list = byDate.get(key) ?? [];
@@ -139,7 +145,7 @@ export function MonthCalendar({
                   router.push(list.length === 1 ? list[0].href : `/admin/calendar?date=${key}`)
                 }
                 className={cn(
-                  "flex min-h-[92px] flex-col gap-1 border-b border-r border-border p-1.5 text-left transition-colors last:border-r-0 hover:bg-muted/40",
+                  "flex min-h-[92px] flex-col gap-1 border-b border-r border-border p-1.5 text-left transition-colors duration-150 last:border-r-0 hover:bg-muted/40",
                   outside && "bg-muted/20",
                   selectedDate === key && "bg-foreground/[0.05]",
                 )}

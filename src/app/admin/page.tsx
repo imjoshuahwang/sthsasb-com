@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatTile } from "@/components/shell/stat-tile";
 import { EmptyState } from "@/components/shell/empty-state";
+import { AnnouncementsPanel } from "@/components/admin/announcements-panel";
 import { cn } from "@/lib/utils";
 
 // Zero-value metrics are dropped, so the surviving tiles have to expand to
@@ -69,6 +70,12 @@ export default function AdminDashboardPage() {
         </Suspense>
       </Panel>
 
+      <Panel title="Announcements">
+        <Suspense fallback={<PanelFallback />}>
+          <Announcements />
+        </Suspense>
+      </Panel>
+
     </div>
   );
 }
@@ -82,6 +89,7 @@ async function DashboardHeader() {
   const [cards, people] = await Promise.all([getCachedTriageCards(), students()]);
   return (
     <PageHeader
+      className="t-content-reveal"
       title="Dashboard"
       subtitle={
         cards.length > 0
@@ -126,7 +134,7 @@ async function MetricTiles() {
   }
 
   return (
-    <div className={cn("grid gap-3", METRIC_COLS[metrics.length] ?? "grid-cols-2 lg:grid-cols-4")}>
+    <div className={cn("t-content-reveal grid gap-3", METRIC_COLS[metrics.length] ?? "grid-cols-2 lg:grid-cols-4")}>
       {metrics.map((m) => (
         <StatTile key={m.label} label={m.label} value={m.value} href={m.href} tone="warn" />
       ))}
@@ -165,9 +173,9 @@ async function TopContributors() {
     return <PanelEmpty title="No hours yet" hint="Approved hours land here as students log them." />;
   }
   return (
-    <ol className="flex flex-1 flex-col divide-y divide-border">
+    <ol className="t-content-reveal flex flex-1 flex-col divide-y divide-border">
       {top.map((entry, i) => (
-        <li key={entry.email} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
+        <li key={entry.email} className="flex justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-muted/40">
           <span className="flex min-w-0 flex-1 items-baseline gap-2">
             <span className="w-4 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
             <span className="truncate text-foreground" title={entry.fullName}>{entry.fullName}</span>
@@ -194,9 +202,9 @@ async function ComingUp() {
   if (comingUp.length === 0) return <PanelEmpty title="Nothing scheduled" />;
 
   return (
-    <ul className="flex flex-1 flex-col divide-y divide-border">
+    <ul className="t-content-reveal flex flex-1 flex-col divide-y divide-border">
       {comingUp.map((o) => (
-        <li key={o.id} className="flex justify-between gap-3 px-4 py-2.5 text-sm">
+        <li key={o.id} className="flex justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-muted/40 focus-within:bg-muted/40">
           <Link
             href={`/admin/signups?opportunityId=${o.id}`}
             className="min-w-0 flex-1 truncate text-foreground hover:underline"
@@ -218,7 +226,7 @@ async function RecentChanges() {
     return <PanelEmpty title="No activity" hint="Every edit anyone makes gets logged here." />;
   }
   return (
-    <ul className="flex flex-1 flex-col divide-y divide-border">
+    <ul className="t-content-reveal flex flex-1 flex-col divide-y divide-border">
       {/* Full width now, so the three parts get their own grid tracks and line
           up down the list instead of each row sizing itself. The timestamp is
           back on the same line: at this width it no longer has to steal room
@@ -226,7 +234,7 @@ async function RecentChanges() {
       {audit.map((e) => (
         <li
           key={e.id}
-          className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-4 py-2.5 text-sm sm:grid-cols-[7rem_minmax(0,1fr)_auto]"
+          className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-4 py-2.5 text-sm transition-colors hover:bg-muted/40 sm:grid-cols-[7rem_minmax(0,1fr)_auto]"
         >
           <AuditBadge action={e.action} />
           <span className="line-clamp-2 text-foreground" title={e.detail}>
@@ -239,6 +247,11 @@ async function RecentChanges() {
       ))}
     </ul>
   );
+}
+
+async function Announcements() {
+  const announcements = await db.listAnnouncements();
+  return <AnnouncementsPanel announcements={announcements} />;
 }
 
 /**

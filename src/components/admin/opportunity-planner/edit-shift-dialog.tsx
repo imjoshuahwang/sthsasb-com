@@ -198,7 +198,7 @@ export function EditShiftDialog({
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={pending || (inSeries && scope === null)} onClick={submit}>
+          <Button disabled={inSeries && scope === null} loading={pending} onClick={submit}>
             {pending ? "Saving…" : inSeries && scope === null ? "Pick a scope first" : "Save"}
           </Button>
         </DialogFooter>

@@ -108,7 +108,7 @@ export function RemoveSignupDialog({
           <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={pending}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={confirm} disabled={pending}>
+          <Button variant="destructive" onClick={confirm} loading={pending}>
             {pending ? "Removing…" : "Remove"}
           </Button>
         </DialogFooter>

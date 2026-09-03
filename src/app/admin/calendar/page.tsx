@@ -78,7 +78,7 @@ async function CalendarContent({ monthParam, selectedDate }: { monthParam: strin
     <>
       <MonthCalendar entries={entries} initialMonth={monthParam ?? null} selectedDate={selectedDate ?? null} />
       {selectedDate ? (
-        <section className="flex flex-col gap-1.5 rounded-xl bg-card p-4 ring-1 ring-border">
+        <section className="t-calendar-day-detail flex flex-col gap-1.5 rounded-xl bg-card p-4 ring-1 ring-border">
           <h3 className="text-sm font-medium tracking-tight text-foreground">
             {format(new Date(`${selectedDate}T12:00:00`), "EEEE, MMMM d")}
           </h3>

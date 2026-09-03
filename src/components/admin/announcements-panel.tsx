@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -37,10 +38,16 @@ function KindBadge({ kind }: { kind: AnnouncementKind }) {
 
 /** The lines that land on the daily deck. Add one, remove one — that's it. */
 export function AnnouncementsPanel({ announcements }: { announcements: Announcement[] }) {
+  const router = useRouter();
   const [body, setBody] = useState("");
   const [kind, setKind] = useState<AnnouncementKind>("info");
   const [activeUntil, setActiveUntil] = useState("");
+  const [newlyPostedBody, setNewlyPostedBody] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const newlyPostedId = newlyPostedBody === null
+    ? null
+    : announcements.find((announcement) => announcement.body === newlyPostedBody)?.id ?? null;
 
   function add() {
     const text = body.trim();
@@ -51,16 +58,24 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
         toast.error(result.error);
         return;
       }
+      setNewlyPostedBody(text);
       setBody("");
       setActiveUntil("");
       setKind("info");
+      router.refresh();
     });
   }
 
   function remove(id: string) {
+    setRemovingId(id);
     startTransition(async () => {
       const result = await deleteAnnouncementAction(id);
-      if (!result.ok) toast.error(result.error);
+      if (!result.ok) {
+        setRemovingId(null);
+        toast.error(result.error);
+        return;
+      }
+      router.refresh();
     });
   }
 
@@ -96,7 +111,7 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
           aria-label="Expires on (optional)"
           className="h-8 sm:w-[9.5rem]"
         />
-        <Button size="sm" onClick={add} disabled={pending || !body.trim()}>
+        <Button size="sm" onClick={add} disabled={!body.trim()} loading={pending}>
           Post
         </Button>
       </div>
@@ -109,7 +124,14 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
       ) : (
         <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border">
           {announcements.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+            <li
+              key={a.id}
+              className={cn(
+                "t-announcement-row flex items-center justify-between gap-2 px-3 py-2 text-sm",
+                a.id === newlyPostedId && "t-announcement-enter",
+                a.id === removingId && "t-announcement-exiting",
+              )}
+            >
               <span className="flex min-w-0 items-center gap-2">
                 <KindBadge kind={a.kind} />
                 <span className="truncate text-foreground">{a.body}</span>

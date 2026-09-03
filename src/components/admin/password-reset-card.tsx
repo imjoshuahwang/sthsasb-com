@@ -85,7 +85,7 @@ export function PasswordResetCard({ email: fixedEmail }: { email?: string }) {
             className="h-8 w-48"
           />
         </div>
-        <Button size="sm" onClick={submit} disabled={pending}>
+        <Button size="sm" onClick={submit} loading={pending}>
           {pending ? "Resetting…" : "Reset password"}
         </Button>
       </div>

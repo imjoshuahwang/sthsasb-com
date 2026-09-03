@@ -67,7 +67,7 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
             </p>
             <p className="text-xs text-muted-foreground">{opportunity.location}</p>
             <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
-              <Badge variant={opportunity.spotsLeft > 0 ? "outline" : "secondary"}>
+              <Badge className="t-number-in" variant={opportunity.spotsLeft > 0 ? "outline" : "secondary"}>
                 {spotsLabel(opportunity)}
               </Badge>
               <Badge variant="ghost" className="ml-auto">

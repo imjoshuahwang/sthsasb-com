@@ -12,6 +12,7 @@ import {
   AskOfficerStep, GRADE_OPTIONS, OfficerTypeStep, RolePickerStep, type OfficerStep,
 } from "@/components/student/officer-flow";
 import type { GradeLevel, OfficerRole, OfficerScope } from "@/lib/types";
+import { useShake } from "@/lib/use-shake";
 import { register } from "./actions";
 import { useErrorToast } from "./login-card";
 
@@ -21,11 +22,18 @@ import { useErrorToast } from "./login-card";
 // asked for: a plain student must never see a role picker at all.
 type Step = "basics" | OfficerStep;
 
+// Left-to-right order the four steps can appear in — what tells goToStep()
+// whether the incoming step is a "Next" or a "Back", so the slide direction
+// (see .t-step in globals.css) always matches the button the student hit.
+const STEP_ORDER: Step[] = ["basics", "ask_officer", "officer_type", "role_picker"];
+
 export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffClick: () => void }) {
   const [state, action, pending] = useActionState(register, undefined);
-  useErrorToast(state);
+  const { ref: shakeRef, shake } = useShake<HTMLDivElement>();
+  useErrorToast(state, shake);
 
   const [step, setStep] = useState<Step>("basics");
+  const [stepDir, setStepDir] = useState<"fwd" | "back">("fwd");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,7 +43,12 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
   const [asbPeriod, setAsbPeriod] = useState("");
   const [officerScope, setOfficerScope] = useState<OfficerScope>("none");
   const [officerRole, setOfficerRole] = useState<OfficerRole | "">("");
-  const [basicsError, setBasicsError] = useState<string | null>(null);
+  const [basicsError, setBasicsErrorState] = useState<string | null>(null);
+
+  function goToStep(next: Step) {
+    setStepDir(STEP_ORDER.indexOf(next) >= STEP_ORDER.indexOf(step) ? "fwd" : "back");
+    setStep(next);
+  }
 
   function submit(overrides: { officerScope: OfficerScope; officerRole: OfficerRole | null }) {
     const formData = new FormData();
@@ -64,13 +77,20 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
     if (password !== confirmPassword) return setBasicsError("Passwords don't match.");
     if (!asbPeriod) return setBasicsError("Select your ASB period.");
     setBasicsError(null);
-    setStep("ask_officer");
+    goToStep("ask_officer");
+  }
+
+  /** setBasicsError, plus the shake — every early-return above is a
+   *  validation failure, so give each one the percussive hint. */
+  function setBasicsError(message: string | null) {
+    setBasicsErrorState(message);
+    if (message) shake();
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={shakeRef} className="flex flex-col gap-3">
       {step === "basics" && (
-        <>
+        <div key="basics" className="t-step flex flex-col gap-3" data-dir={stepDir}>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wiz-name">Full name</Label>
             <Input id="wiz-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Alex Tran" />
@@ -140,37 +160,43 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
           <Button type="button" variant="outline" onClick={onStaffClick} className="w-full">
             Click here if you&apos;re staff
           </Button>
-        </>
+        </div>
       )}
 
       {step === "ask_officer" && (
-        <AskOfficerStep
-          pending={pending}
-          pendingLabel="Creating account…"
-          onNo={() => submit({ officerScope: "none", officerRole: null })}
-          onYes={() => setStep("officer_type")}
-          onBack={() => setStep("basics")}
-        />
+        <div key="ask_officer" className="t-step flex flex-col gap-3" data-dir={stepDir}>
+          <AskOfficerStep
+            pending={pending}
+            pendingLabel="Creating account…"
+            onNo={() => submit({ officerScope: "none", officerRole: null })}
+            onYes={() => goToStep("officer_type")}
+            onBack={() => goToStep("basics")}
+          />
+        </div>
       )}
 
       {step === "officer_type" && (
-        <OfficerTypeStep
-          onPick={(scope) => { setOfficerScope(scope); setOfficerRole(""); setStep("role_picker"); }}
-          onBack={() => setStep("ask_officer")}
-        />
+        <div key="officer_type" className="t-step flex flex-col gap-3" data-dir={stepDir}>
+          <OfficerTypeStep
+            onPick={(scope) => { setOfficerScope(scope); setOfficerRole(""); goToStep("role_picker"); }}
+            onBack={() => goToStep("ask_officer")}
+          />
+        </div>
       )}
 
       {step === "role_picker" && (
-        <RolePickerStep
-          officerScope={officerScope}
-          officerRole={officerRole}
-          setOfficerRole={setOfficerRole}
-          pending={pending}
-          submitLabel="Create account"
-          pendingLabel="Creating account…"
-          onSubmit={() => submit({ officerScope, officerRole: officerRole || null })}
-          onBack={() => setStep("officer_type")}
-        />
+        <div key="role_picker" className="t-step flex flex-col gap-3" data-dir={stepDir}>
+          <RolePickerStep
+            officerScope={officerScope}
+            officerRole={officerRole}
+            setOfficerRole={setOfficerRole}
+            pending={pending}
+            submitLabel="Create account"
+            pendingLabel="Creating account…"
+            onSubmit={() => submit({ officerScope, officerRole: officerRole || null })}
+            onBack={() => goToStep("officer_type")}
+          />
+        </div>
       )}
     </div>
   );

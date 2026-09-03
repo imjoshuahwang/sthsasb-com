@@ -85,7 +85,7 @@ export function RequestHoursForm() {
         />
       </div>
       <div>
-        <Button size="sm" onClick={submit} disabled={pending}>
+        <Button size="sm" onClick={submit} loading={pending}>
           {pending ? "Sending…" : "Submit request"}
         </Button>
       </div>

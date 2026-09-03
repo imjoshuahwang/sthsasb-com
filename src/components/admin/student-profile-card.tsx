@@ -61,7 +61,7 @@ export function StudentProfileCard({
           </SelectContent></Select>
         </div>}
       </div>
-      <div><Button size="sm" onClick={save} disabled={pending}>{pending ? "Saving…" : "Save settings"}</Button></div>
+      <div><Button size="sm" onClick={save} loading={pending}>{pending ? "Saving…" : "Save settings"}</Button></div>
     </section>
   );
 }

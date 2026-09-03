@@ -83,10 +83,10 @@ export function CopyEventDialog({
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="outline" disabled={pending || !date} onClick={() => submit(false)}>
+          <Button variant="outline" disabled={!date} loading={pending} onClick={() => submit(false)}>
             Copy as draft
           </Button>
-          <Button disabled={pending || !date} onClick={() => submit(true)}>
+          <Button disabled={!date} loading={pending} onClick={() => submit(true)}>
             {pending ? "Copying…" : "Copy and publish"}
           </Button>
         </DialogFooter>

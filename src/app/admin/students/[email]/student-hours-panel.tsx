@@ -105,7 +105,7 @@ export function StudentHoursPanel({
           onChange={(e) => setNote(e.target.value)}
           className="h-8 min-w-40 flex-1"
         />
-        <Button size="sm" onClick={submit} disabled={pending} className="shrink-0">
+        <Button size="sm" onClick={submit} loading={pending} className="shrink-0">
           {pending ? "Saving…" : "Add hours"}
         </Button>
       </div>

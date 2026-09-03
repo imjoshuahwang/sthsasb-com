@@ -130,7 +130,12 @@ export function StudentSettingsDialog({
             <Label htmlFor="settings-name">Name</Label>
             <div className="flex gap-2">
               <Input id="settings-name" value={nameValue} onChange={(e) => setNameValue(e.target.value)} className="h-9" />
-              <Button size="sm" onClick={saveName} disabled={pending || !nameValue.trim() || nameValue.trim() === name}>
+              <Button
+                size="sm"
+                onClick={saveName}
+                disabled={!nameValue.trim() || nameValue.trim() === name}
+                loading={pending}
+              >
                 Save
               </Button>
             </div>
@@ -201,7 +206,8 @@ export function StudentSettingsDialog({
                 <Button
                   variant="destructive"
                   size="sm"
-                  disabled={!canDelete || pending}
+                  disabled={!canDelete}
+                  loading={pending}
                   onClick={deleteAccount}
                   className="self-start"
                 >

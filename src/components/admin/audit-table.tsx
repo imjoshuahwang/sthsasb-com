@@ -39,6 +39,10 @@ export function AuditTable({
 }) {
   const [filter, setFilter] = useState<string>("all");
 
+  function changeFilter(next: string) {
+    if (next !== filter) setFilter(next);
+  }
+
   const actorLabel = (actor: string) => actorNames[actor.trim().toLowerCase()] ?? actor;
 
   const entityTypes = useMemo(() => {
@@ -74,7 +78,7 @@ export function AuditTable({
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
-          onClick={() => setFilter("all")}
+          onClick={() => changeFilter("all")}
           className={cn(
             "rounded-full px-2.5 py-1 text-xs font-medium capitalize transition-colors",
             filter === "all"
@@ -88,7 +92,7 @@ export function AuditTable({
           <button
             key={type}
             type="button"
-            onClick={() => setFilter(type)}
+              onClick={() => changeFilter(type)}
             className={cn(
               "rounded-full px-2.5 py-1 text-xs font-medium capitalize transition-colors",
               filter === type
@@ -101,18 +105,19 @@ export function AuditTable({
         ))}
       </div>
 
-      <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span>
-          {filtered.length} {filtered.length === 1 ? "event" : "events"}
-          {filter !== "all" ? ` (of ${events.length} total)` : ""}
-        </span>
-        {events.length >= AUDIT_FETCH_CAP && (
-          <span>Showing the most recent {AUDIT_FETCH_CAP} events.</span>
-        )}
-      </div>
+      <div key={filter} className="t-audit-swap flex flex-col gap-4">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <span>
+            {filtered.length} {filtered.length === 1 ? "event" : "events"}
+            {filter !== "all" ? ` (of ${events.length} total)` : ""}
+          </span>
+          {events.length >= AUDIT_FETCH_CAP && (
+            <span>Showing the most recent {AUDIT_FETCH_CAP} events.</span>
+          )}
+        </div>
 
-      <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
-        <Table>
+        <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
+          <Table>
           <TableHeader>
             <TableRow className="bg-muted/40">
               <TableHead className="min-w-40">Time</TableHead>
@@ -148,7 +153,8 @@ export function AuditTable({
               </TableRow>
             ))}
           </TableBody>
-        </Table>
+          </Table>
+        </div>
       </div>
     </div>
   );

@@ -51,17 +51,19 @@ function slotCopy(slotLabel: string) {
       headline: `You're on the waitlist for ${title}`,
       description: "We'll text you the second a spot opens up.",
       Icon: Clock3,
+      celebrate: false,
     };
   }
   return {
     headline: `You're in for ${slotLabel}`,
     description: "See you there.",
     Icon: CheckCircle2,
+    celebrate: true,
   };
 }
 
 export function PostSignupModal({ open, onClose, studentName, slotLabel }: PostSignupModalProps) {
-  const { headline, description, Icon } = slotCopy(slotLabel);
+  const { headline, description, Icon, celebrate } = slotCopy(slotLabel);
 
   return (
     <Dialog
@@ -73,7 +75,9 @@ export function PostSignupModal({ open, onClose, studentName, slotLabel }: PostS
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <Icon className="size-5" />
+            {/* Confirmed spots get the fade/rotate/bob celebration; the
+                waitlist clock icon stays still — it isn't good news yet. */}
+            <Icon className={celebrate ? "t-success-check size-5" : "size-5"} data-state={celebrate ? "in" : undefined} />
           </div>
           <DialogTitle className="text-lg">{headline}</DialogTitle>
           <DialogDescription>

@@ -118,29 +118,30 @@ export function SignupsView({
         />
       </div>
 
-      {visibleSelectedOpportunity && (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          <span>
-            {visibleSelectedOpportunity.confirmedCount}/{visibleSelectedOpportunity.capacity} confirmed
-          </span>
-          {visibleSelectedOpportunity.waitlistCount > 0 && (
-            <span>· {visibleSelectedOpportunity.waitlistCount} waitlisted</span>
-          )}
-          <span>· {visibleSelectedOpportunity.location}</span>
-        </div>
-      )}
+      <div key={visibleSelectedOpportunity?.id ?? "none"} className="t-signups-swap flex flex-col gap-4">
+        {visibleSelectedOpportunity && (
+          <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+            <span>
+              {visibleSelectedOpportunity.confirmedCount}/{visibleSelectedOpportunity.capacity} confirmed
+            </span>
+            {visibleSelectedOpportunity.waitlistCount > 0 && (
+              <span>· {visibleSelectedOpportunity.waitlistCount} waitlisted</span>
+            )}
+            <span>· {visibleSelectedOpportunity.location}</span>
+          </div>
+        )}
 
-      {visibleSelectedOpportunity && (
-        <RosterTabs
-          active={activeTab}
-          onChange={setTab}
-          confirmedCount={confirmed.length}
-          waitlistCount={waitlisted.length}
-        />
-      )}
+        {visibleSelectedOpportunity && (
+          <RosterTabs
+            active={activeTab}
+            onChange={setTab}
+            confirmedCount={confirmed.length}
+            waitlistCount={waitlisted.length}
+          />
+        )}
 
-      <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
-        <Table>
+        <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
+          <Table>
           <TableHeader>
             <TableRow className="bg-muted/40">
               <TableHead>Name</TableHead>
@@ -176,7 +177,8 @@ export function SignupsView({
               />
             ))}
           </TableBody>
-        </Table>
+          </Table>
+        </div>
       </div>
     </div>
   );
@@ -205,7 +207,12 @@ function RosterTabs({
 
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-border">
-      <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label="Roster">
+      <nav className="relative -mb-px grid grid-cols-2 overflow-x-auto" aria-label="Roster">
+        <span
+          aria-hidden="true"
+          className="t-roster-tab-indicator"
+          style={{ transform: `translateX(${active === "confirmed" ? 0 : 100}%)` }}
+        />
         {tabs.map((t) => {
           // An empty Waitlist tab stays visible so the advisor can see it is
           // empty, but there is nothing to switch to.
@@ -219,10 +226,10 @@ function RosterTabs({
               disabled={disabled}
               aria-current={selected ? "page" : undefined}
               className={cn(
-                "flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+                "relative z-[1] flex items-center justify-center gap-2 whitespace-nowrap px-3 py-2 text-sm font-medium transition-colors",
                 selected
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground",
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
                 disabled && "cursor-not-allowed opacity-50 hover:text-muted-foreground",
               )}
             >
@@ -250,6 +257,7 @@ function SignupRow({
   demoMode: boolean;
 }) {
   const [pending, startTransition] = useTransition();
+  const [attendanceUpdated, setAttendanceUpdated] = useState(false);
   const isWaitlisted = signup.slot === "waitlist";
 
   function toggleAttendance(checked: boolean) {
@@ -259,6 +267,8 @@ function SignupRow({
         toast.error(result.error);
         return;
       }
+      setAttendanceUpdated(true);
+      window.setTimeout(() => setAttendanceUpdated(false), 500);
       toast.success(
         checked
           ? `${signup.studentName} attended — +${hoursValue}h awarded`
@@ -268,7 +278,7 @@ function SignupRow({
   }
 
   return (
-    <TableRow className={cn(pending && "opacity-60")}>
+    <TableRow className={cn("transition-colors duration-150", pending && "opacity-60", attendanceUpdated && "bg-emerald-500/10")}>
       <TableCell className="font-medium">{signup.studentName}</TableCell>
       <TableCell className="text-muted-foreground">{signup.studentEmail}</TableCell>
       {showPosition && (
