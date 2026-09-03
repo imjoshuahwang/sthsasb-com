@@ -10,7 +10,11 @@ import { SESSION_COOKIE } from "@/lib/auth/session";
  */
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) {
+  const requestUrl = new URL(request.url);
+  const hostOrigin = request.headers.get("host")
+    ? `${requestUrl.protocol}//${request.headers.get("host")}`
+    : null;
+  if (origin && origin !== requestUrl.origin && origin !== hostOrigin) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
