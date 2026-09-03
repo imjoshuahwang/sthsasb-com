@@ -73,9 +73,9 @@ The deferred registration flow was also opened in the production build. Its full
 ```text
 $ npm test
 
-Test Files  8 passed (8)
-Tests       43 passed (43)
-Duration    1.67s
+Test Files  10 passed (10)
+Tests       47 passed (47)
+Duration    1.52s
 exit 0
 ```
 
@@ -104,9 +104,9 @@ exit 0
 ```text
 $ DATA_BACKEND=mock npm run build
 ▲ Next.js 16.3.2 (Turbopack)
-✓ Compiled successfully in 1389ms
-Finished TypeScript in 1601ms
-✓ Generating static pages using 9 workers (51/51) in 187ms
+✓ Compiled successfully in 1269ms
+Finished TypeScript in 1573ms
+✓ Generating static pages using 9 workers (51/51) in 312ms
 exit 0
 ```
 
@@ -158,6 +158,19 @@ There are 20 modified tracked source files and seven new source/test files. `cod
 - Two bounded test-generation passes added 20 behavior-level tests for route scheduling, triage success and error paths, date formatting, event grouping, and message timestamps.
 - The final audit covers 22 of 30 identified performance paths (73%), above the 60% release minimum and below the 80% target.
 - The eight remaining gaps require browser interaction checks: deferred directory and club search, board filtering, lazy image loading, deferred registration and signup QR chunks, the calendar QR lifecycle, and shared table/transition behavior.
+
+## Browser gap closure
+
+All eight remaining interaction paths were checked in a production-mode browser against the mock backend:
+
+- Student and club searches kept the typed value immediate, then settled from 8 to 1 and 46 to 1 matching rows respectively.
+- Board category switching retained the expected event without console errors.
+- Registration loaded the full form only after selecting Create account; a successful real mock signup loaded its Telegram confirmation only after the server accepted the signup.
+- Calendar QR opened correctly on the first visit, closed, reopened with its canvas and local origin URL, and accepted its download and print actions without errors.
+- Mobile table fades changed from right-only, to both edges, to left-only as the table moved across its scroll range. Computed Button and Tabs transitions listed only explicit properties.
+- Because the mock opportunities have no image URL, a rendered-component contract now proves the fixed image region and exact browser attributes `loading="lazy"` and `decoding="async"`. It also guards Button and Badge against `transition-all` regressions.
+
+The browser pass also exposed one adjacent local-production problem: logout returned 403 when the browser used `127.0.0.1` but Next reconstructed the route URL as `localhost`. The CSRF check now also accepts the exact request Host origin while still rejecting a different Origin. The rebuilt browser flow redirects to login, clears the session cookie, and reports no console errors.
 
 ## Concerns and boundaries
 
