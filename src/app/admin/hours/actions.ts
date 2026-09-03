@@ -53,6 +53,59 @@ export async function adjustHoursAction(
   }
 }
 
+export interface BulkAdjustSummary {
+  successCount: number;
+  failed: { email: string; error: string }[];
+}
+
+/** Same rule as a single adjustment, applied to a batch. Each student is
+ *  written independently so one bad row (e.g. a stale email) can't sink the
+ *  rest of the selection — the caller gets back who succeeded and who didn't
+ *  instead of an all-or-nothing failure. */
+export async function bulkAdjustHoursAction(
+  students: { email: string; name: string }[],
+  hours: number,
+  note: string,
+): Promise<ActionResult<BulkAdjustSummary>> {
+  try {
+    const session = await requireStaff();
+    if (!Number.isFinite(hours) || hours === 0) {
+      return { ok: false, error: "Enter a non-zero number of hours." };
+    }
+    if (students.length === 0) {
+      return { ok: false, error: "Select at least one student." };
+    }
+    if (students.length > 500) {
+      return { ok: false, error: "Select 500 students or fewer at a time." };
+    }
+    const trimmedNote = note.trim() || undefined;
+    const failed: BulkAdjustSummary["failed"] = [];
+    let successCount = 0;
+    for (const student of students) {
+      try {
+        await db.adjustHours({
+          studentEmail: student.email,
+          studentName: student.name,
+          hours,
+          note: trimmedNote,
+          actor: session.email,
+        });
+        successCount++;
+      } catch (e) {
+        failed.push({ email: student.email, error: e instanceof Error ? e.message : "Failed." });
+      }
+    }
+    revalidatePath("/admin/hours");
+    revalidatePath("/admin/audit");
+    revalidateAdminRoster();
+    revalidateAdminAudit();
+    revalidatePublicLeaderboard();
+    return { ok: true, data: { successCount, failed } };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed to adjust hours." };
+  }
+}
+
 // Pham's no-email-infra mitigation: there's no self-serve password reset
 // yet (see the deferred list), so a locked-out student has an admin set a
 // new password by hand and relay it to them directly.
