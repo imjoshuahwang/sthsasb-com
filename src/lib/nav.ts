@@ -49,7 +49,9 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     activeParam: { key: "tab", value: "students", isDefault: true } },
   { href: "/admin/hours?tab=staff", label: "Staff", icon: "Briefcase", indent: true,
     activeParam: { key: "tab", value: "staff" } },
-  { href: "/admin/clubs", label: "Clubs", icon: "Users" },
+  // No Clubs entry: clubs aren't needed yet, so the admin-facing club
+  // directory is hidden from the sidebar. /admin/clubs still renders for
+  // anyone who types the URL — this is a nav decision, not access control.
   { href: "/admin/calendar", label: "Calendar", icon: "CalendarRange" },
   { href: "/admin/audit", label: "Audit", icon: "ScrollText" },
   { href: "/admin/settings", label: "Settings", icon: "Settings" },

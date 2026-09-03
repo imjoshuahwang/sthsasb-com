@@ -19,7 +19,7 @@ export async function AdminShell({
   children: React.ReactNode;
 }) {
   return (
-    <AdminExperience email={session.email} isAdmin={session.isAdmin}>
+    <AdminExperience>
       <div className="flex min-h-dvh">
         <Sidebar session={session} />
       {/* pt-14 clears the fixed mobile nav trigger (size-9 at top-3, so its

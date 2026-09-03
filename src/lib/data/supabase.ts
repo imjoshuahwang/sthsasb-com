@@ -735,6 +735,56 @@ export const supabaseDb: DataAPI = {
       `${(before as { name: string }).name} ${verb} (was ${prevStatus})`);
   },
 
+  async setAccountName({ email, name, actor }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const trimmed = name.trim();
+    // Works even for a roster-only person with no login account yet — this
+    // is also the fix for a typo'd import, not just a registered account.
+    const { data: before, error: readError } = await sb.from("accounts")
+      .select("name").eq("email", normalized).maybeSingle();
+    if (readError) throw new Error(`accounts select failed: ${readError.message}`);
+    if (before) {
+      const { error } = await sb.from("accounts")
+        .update({ name: trimmed, updated_at: new Date().toISOString() }).eq("email", normalized);
+      if (error) throw new Error(`accounts update failed: ${error.message}`);
+    }
+    await touchStudent(sb, normalized, trimmed);
+    await logAudit(sb, actor, "account.rename", "account", normalized,
+      `Renamed to ${trimmed}${before ? ` (was ${(before as { name: string }).name})` : ""}`);
+  },
+
+  async renameStudentEmail({ oldEmail, newEmail, actor }) {
+    const sb = client();
+    const from = oldEmail.trim().toLowerCase();
+    const to = newEmail.trim().toLowerCase();
+    if (from === to) return;
+    const { data: existing, error: existingError } = await sb.from("accounts")
+      .select("email").eq("email", from).maybeSingle();
+    if (existingError) throw new Error(`accounts select failed: ${existingError.message}`);
+    if (!existing) throw new Error("No account found for that email.");
+    const { data: taken, error: takenError } = await sb.from("accounts")
+      .select("email").eq("email", to).maybeSingle();
+    if (takenError) throw new Error(`accounts select failed: ${takenError.message}`);
+    if (taken) throw new Error("An account with that email already exists.");
+
+    const { error: accountsError } = await sb.from("accounts")
+      .update({ email: to, updated_at: new Date().toISOString() }).eq("email", from);
+    if (accountsError) throw new Error(`accounts update failed: ${accountsError.message}`);
+    const { error: studentsError } = await sb.from("students").update({ email: to }).eq("email", from);
+    if (studentsError) throw new Error(`students update failed: ${studentsError.message}`);
+    const { error: signupsError } = await sb.from("signups").update({ student_email: to }).eq("student_email", from);
+    if (signupsError) throw new Error(`signups update failed: ${signupsError.message}`);
+    const { error: hoursError } = await sb.from("hours_entries").update({ student_email: to }).eq("student_email", from);
+    if (hoursError) throw new Error(`hours_entries update failed: ${hoursError.message}`);
+    const { error: requestsError } = await sb.from("hours_requests").update({ student_email: to }).eq("student_email", from);
+    if (requestsError) throw new Error(`hours_requests update failed: ${requestsError.message}`);
+    const { error: messagesError } = await sb.from("student_messages").update({ student_email: to }).eq("student_email", from);
+    if (messagesError) throw new Error(`student_messages update failed: ${messagesError.message}`);
+
+    await logAudit(sb, actor, "account.email_change", "account", to, `Email changed from ${from} to ${to}`);
+  },
+
   async listOpportunities(opts) {
     const sb = client();
     let q = sb.from("opportunities").select("*");

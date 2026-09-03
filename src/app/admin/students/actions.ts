@@ -55,23 +55,7 @@ export async function deactivateStudentAction(email: string): Promise<ActionResu
   }
 }
 
-/** A soft delete, not a row purge — same reason as deactivate, just a
- *  stronger word for the same mechanism, so "undo" (restoreStudentAction)
- *  can always bring it back. Requires the acting admin's own password. */
-export async function deleteStudentAction(email: string, password: string): Promise<ActionResult> {
-  try {
-    const session = await requireStaff();
-    await confirmOwnPassword(session.email, password);
-    const normalized = email.trim().toLowerCase();
-    await db.setAccountStatus({ email: normalized, status: "deleted", actor: session.email });
-    revalidateStudentSurfaces(normalized);
-    return { ok: true, data: undefined };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to delete account." };
-  }
-}
-
-/** Undoes either deactivateStudentAction or deleteStudentAction. Always
+/** Undoes deactivateStudentAction or quickDeleteStudentAction. Always
  *  password-gated — letting a removed account back in is exactly as
  *  sensitive as removing it was, arguably more so. */
 export async function restoreStudentAction(email: string, password: string): Promise<ActionResult> {
@@ -84,6 +68,53 @@ export async function restoreStudentAction(email: string, password: string): Pro
     return { ok: true, data: undefined };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Failed to restore account." };
+  }
+}
+
+/** Quick delete for the student settings dialog — gated by typing the
+ *  student's name in the UI rather than the acting admin's password. Still
+ *  a soft delete (setAccountStatus), so it stays reversible from the
+ *  Account status card's password-gated Restore. */
+export async function quickDeleteStudentAction(email: string): Promise<ActionResult> {
+  try {
+    const session = await requireStaff();
+    const normalized = email.trim().toLowerCase();
+    await db.setAccountStatus({ email: normalized, status: "deleted", actor: session.email });
+    revalidateStudentSurfaces(normalized);
+    return { ok: true, data: undefined };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed to delete account." };
+  }
+}
+
+export async function renameStudentAction(email: string, name: string): Promise<ActionResult> {
+  try {
+    const session = await requireStaff();
+    const trimmed = name.trim();
+    if (!trimmed) return { ok: false, error: "Enter a name." };
+    const normalized = email.trim().toLowerCase();
+    await db.setAccountName({ email: normalized, name: trimmed, actor: session.email });
+    revalidateStudentSurfaces(normalized);
+    return { ok: true, data: undefined };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed to rename student." };
+  }
+}
+
+/** Returns the new, normalized email on success so the caller can navigate
+ *  the browser to the student's new URL — the old one 404s once this runs. */
+export async function changeStudentEmailAction(oldEmail: string, newEmail: string): Promise<ActionResult<{ email: string }>> {
+  try {
+    const session = await requireStaff();
+    const to = newEmail.trim().toLowerCase();
+    if (!to.includes("@")) return { ok: false, error: "Enter a valid email." };
+    const from = oldEmail.trim().toLowerCase();
+    await db.renameStudentEmail({ oldEmail: from, newEmail: to, actor: session.email });
+    revalidateStudentSurfaces(from);
+    revalidateStudentSurfaces(to);
+    return { ok: true, data: { email: to } };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed to change email." };
   }
 }
 

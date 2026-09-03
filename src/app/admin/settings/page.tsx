@@ -6,10 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
-import { RosterImportPanel } from "@/components/admin/roster-import-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const SETTINGS_TABS = ["appearance", "security", "hotkeys", "roster"] as const;
+const SETTINGS_TABS = ["appearance", "security", "hotkeys"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 function isSettingsTab(value: string | undefined): value is SettingsTab {
@@ -20,8 +19,7 @@ function isSettingsTab(value: string | undefined): value is SettingsTab {
  * Sectioned settings page, modeled loosely on Claude desktop's settings
  * window: a vertical list of sections on the left, one panel of content on
  * the right — not one long scrolling form. Every control here has to be
- * backed by something real; see the "Not yet available" note at the bottom
- * for the three things this page deliberately does NOT pretend to control.
+ * backed by something real.
  */
 export default function AdminSettingsPage(props: PageProps<"/admin/settings">) {
   return (
@@ -37,8 +35,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
 
   // Only used for the tab's *initial* value — Tabs below stays an
   // uncontrolled component (defaultValue), so this just needs to be right
-  // the moment the page renders, e.g. immediately after the
-  // /admin/import -> /admin/settings?tab=roster redirect.
+  // the moment the page renders.
   const searchParams = await props.searchParams;
   const rawTab = searchParams.tab;
   const requestedTab = typeof rawTab === "string" ? rawTab : Array.isArray(rawTab) ? rawTab[0] : undefined;
@@ -56,7 +53,6 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
           <TabsTrigger value="appearance">Appearance</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
           <TabsTrigger value="hotkeys">Hotkeys</TabsTrigger>
-          <TabsTrigger value="roster">Roster</TabsTrigger>
         </TabsList>
 
         <div className="min-w-0 flex-1">
@@ -125,50 +121,8 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
               </CardContent>
             </Card>
           </TabsContent>
-
-          <TabsContent value="roster">
-            <Card>
-              <CardHeader>
-                <CardTitle>Roster</CardTitle>
-                <CardDescription>
-                  {session.isAdmin
-                    ? "One-time (but safely repeatable) load of the real 26-27 ASB roster and its historical hours into whichever backend is running. Running this again only adds anything new; nothing already on file gets duplicated."
-                    : "Admin-only. Sign in as an admin to import the roster."}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {session.isAdmin ? (
-                  <RosterImportPanel />
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    You&apos;re signed in as staff, not admin, so this control isn&apos;t shown —
-                    it would only error if it were.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
         </div>
       </Tabs>
-
-      <div className="rounded-xl border border-dashed border-border p-4">
-        <h3 className="text-sm font-medium text-muted-foreground">Not yet available</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          These need a real data source that doesn&apos;t exist in this app yet, so there&apos;s
-          no control for them here rather than one that would just be decorative:
-        </p>
-        <ul className="mt-2 list-inside list-disc text-xs text-muted-foreground">
-          {/* Was: "Gatsby is an embedded Open WebUI iframe we don't control."
-              No longer true — the chat is native and this app owns the system
-              prompt. The honest reason is now simply that nobody has built the
-              control; tone lives in glm.md at the repo root, which is a file
-              edit rather than a setting. */}
-          <li>AI reply length and tone — Gatsby&apos;s persona lives in <code className="font-mono">glm.md</code> at
-            the repo root, edited as prose. There is no per-user override here yet.</li>
-          <li>Dashboard structure customization — no drag/drop or layout-config system exists.</li>
-          <li>AI spend / token usage — no LLM billing plumbing exists in this codebase.</li>
-        </ul>
-      </div>
     </div>
   );
 }
