@@ -2,6 +2,17 @@
 
 All notable changes to the STHS ASB portal are documented here.
 
+## [0.2.0.0] - 2026-09-02
+
+### Added
+
+- Let staff correct a student’s registration settings, remove an incorrect signup with an explanation, and send a private note to that student.
+- Show students an expandable Opportunities notification for staff notes, signup changes, and active general announcements.
+
+### Removed
+
+- Remove the Dashboard announcements input and the Settings Demo mode controls.
+
 ## [0.1.2.0] - 2026-09-02
 
 ### Fixed
