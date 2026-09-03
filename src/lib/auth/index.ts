@@ -123,7 +123,7 @@ export const getSession = cache(async function getSession(): Promise<SessionUser
 
   if (identity.sessionGeneration !== undefined) {
     const account = await db.getAccount(identity.email);
-    if (account && account.sessionGeneration !== identity.sessionGeneration) {
+    if (!account || account.sessionGeneration !== identity.sessionGeneration) {
       return null;
     }
   }

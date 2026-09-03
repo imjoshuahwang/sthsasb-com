@@ -16,15 +16,14 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { renameStudentAction, changeStudentEmailAction, quickDeleteStudentAction } from "@/app/admin/students/actions";
+import { renameStudentAction, changeStudentEmailAction, permanentlyDeleteStudentAction } from "@/app/admin/students/actions";
 import { resetPasswordAction } from "@/app/admin/hours/actions";
 
 /** One consolidated place for the handful of destructive/identity-changing
  *  student actions (rename, change email, reset password, delete) that used
  *  to be spread across separate always-visible cards on the student detail
- *  page. Delete is gated by typing the student's current name rather than
- *  the acting admin's password — it's still reversible afterward from the
- *  Account status card's password-gated Restore.
+ *  page. Permanent deletion is gated by typing the student's current name;
+ *  the server verifies that same confirmation before removing their records.
  *
  *  Email/password/delete only make sense once a login account exists —
  *  `hasAccount` is false for a roster/import-only person who hasn't
@@ -98,12 +97,12 @@ export function StudentSettingsDialog({
   function deleteAccount() {
     if (!canDelete) return;
     startTransition(async () => {
-      const result = await quickDeleteStudentAction(email);
+      const result = await permanentlyDeleteStudentAction(email, confirmName);
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
-      toast.success(`${name} deleted.`);
+      toast.success(`${name} permanently deleted.`);
       setOpen(false);
       router.push("/admin/students");
     });
@@ -185,12 +184,12 @@ export function StudentSettingsDialog({
           </div>
 
           <div className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-            <p className="text-sm font-medium text-destructive">Delete account</p>
+            <p className="text-sm font-medium text-destructive">Permanently delete student</p>
             {hasAccount ? (
               <>
                 <p className="text-xs text-muted-foreground">
-                  Type <strong className="text-foreground">{name}</strong> below to confirm. Blocks sign-in and drops
-                  them off the roster — reversible afterward from Account status.
+                  Type <strong className="text-foreground">{name}</strong> below to confirm. This permanently removes
+                  their account, signups, hours, requests, profile, and private notes. It cannot be undone.
                 </p>
                 <Input
                   value={confirmName}
@@ -206,7 +205,7 @@ export function StudentSettingsDialog({
                   onClick={deleteAccount}
                   className="self-start"
                 >
-                  {pending ? "Deleting…" : "Delete Account"}
+                  {pending ? "Deleting…" : "Permanently Delete Student"}
                 </Button>
               </>
             ) : (
