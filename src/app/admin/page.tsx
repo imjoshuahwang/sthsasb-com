@@ -1,10 +1,11 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { db } from "@/lib/data";
 import { getCachedAudit, getCachedRoster, getCachedTriageCards } from "@/lib/data/admin-cache";
 import { isStudentEmail, properName } from "@/lib/students";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
+import { schoolDateOf } from "@/lib/opportunities/schedule";
 import { AuditBadge } from "@/components/admin/audit-badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
@@ -81,12 +82,13 @@ export default function AdminDashboardPage() {
 }
 
 /** The roster includes staff, so every student-facing count filters it. */
-async function students() {
+const students = cache(async function students() {
   return (await getCachedRoster()).filter((p) => isStudentEmail(p.email));
-}
+});
+const triageCards = cache(getCachedTriageCards);
 
 async function DashboardHeader() {
-  const [cards, people] = await Promise.all([getCachedTriageCards(), students()]);
+  const [cards, people] = await Promise.all([triageCards(), students()]);
   return (
     <PageHeader
       className="t-content-reveal"
@@ -108,7 +110,7 @@ async function DashboardHeader() {
 }
 
 async function MetricTiles() {
-  const [cards, people] = await Promise.all([getCachedTriageCards(), students()]);
+  const [cards, people] = await Promise.all([triageCards(), students()]);
 
   // Every metric is a count of work waiting. A zero here means nothing to do,
   // so the card is not rendered at all rather than shown as a proud "0".
@@ -212,7 +214,7 @@ async function ComingUp() {
             {o.title}
           </Link>
           <span className={cn("shrink-0 text-muted-foreground", o.confirmedCount === 0 && "text-destructive")}>
-            {format(new Date(o.startsAt), "MMM d")} · {o.confirmedCount}/{o.capacity}
+            {format(new Date(`${schoolDateOf(o.startsAt)}T12:00:00`), "MMM d")} · {o.confirmedCount}/{o.capacity}
           </span>
         </li>
       ))}
