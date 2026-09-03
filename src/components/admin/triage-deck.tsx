@@ -61,6 +61,21 @@ function stackOpacity(depth: number) {
   return 0.55;
 }
 
+/** Keep client-only deferrals intact when a later Server Action response
+ * reconciles the rest of the queue with authoritative data. */
+function applyDeferredOrder(cards: TriageCard[], deferredIds: string[]): TriageCard[] {
+  if (deferredIds.length === 0) return cards;
+  const deferred = new Map(cards.map((card) => [card.id, card]));
+  const deferredSet = new Set(deferredIds);
+  return [
+    ...cards.filter((card) => !deferredSet.has(card.id)),
+    ...deferredIds.flatMap((id) => {
+      const card = deferred.get(id);
+      return card ? [card] : [];
+    }),
+  ];
+}
+
 export function TriageDeck({
   initialCards,
   stackKind = "triage",
@@ -124,7 +139,46 @@ function TriageDeckContent({
   const inFlight = useRef(0);
   const wheelAcc = useRef(0);
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
+  const mounted = useRef(true);
+  const pendingCards = useRef<TriageCard[] | null>(null);
+  const failedCards = useRef(new Map<string, TriageCard>());
+  const deferredCardIds = useRef<string[]>([]);
+
+  const flushReconciliation = useCallback(() => {
+    if (inFlight.current > 0 || busy.current) return;
+    const authoritative = pendingCards.current;
+    const failed = [...failedCards.current.values()];
+    if (!authoritative && failed.length === 0) return;
+
+    pendingCards.current = null;
+    failedCards.current.clear();
+    setCards((current) => {
+      const next = authoritative ? [...authoritative] : [...current];
+      for (const card of failed) {
+        if (!next.some((candidate) => candidate.id === card.id)) next.unshift(card);
+      }
+      return applyDeferredOrder(next, deferredCardIds.current);
+    });
+  }, []);
+
+  const reconcileCards = useCallback(
+    (next: TriageCard[]) => {
+      pendingCards.current = next;
+      flushReconciliation();
+    },
+    [flushReconciliation],
+  );
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (wheelTimer.current) clearTimeout(wheelTimer.current);
+      if (exitTimer.current) clearTimeout(exitTimer.current);
+    };
+  }, []);
 
   // A "deck session" is one continuous visit to a kind's deck — every card
   // decided in it shares this id, which is what "undo the deck I just did"
@@ -158,9 +212,8 @@ function TriageDeckContent({
   useEffect(() => {
     if (prevInitialCardsRef.current === initialCards) return;
     prevInitialCardsRef.current = initialCards;
-    if (inFlight.current > 0 || leaving || busy.current) return;
-    setCards(initialCards);
-  }, [initialCards, leaving]);
+    reconcileCards(initialCards);
+  }, [initialCards, reconcileCards]);
 
   const counts = useMemo(() => {
     const c = Object.fromEntries(KIND_ORDER.map((k) => [k, 0])) as Record<TriageKind, number>;
@@ -188,32 +241,44 @@ function TriageDeckContent({
   // Re-see the single card just swiped — the toast's own Undo action, and
   // also what "the last one" wires up to from anywhere else.
   const undoOne = useCallback((historyId: string) => {
-    void undoTriageDecisionAction(historyId).then((result) => {
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      setCards(result.data.cards);
-      toast.success("Card is back in the queue.");
-    });
-  }, []);
+    void undoTriageDecisionAction(historyId)
+      .then((result) => {
+        if (!mounted.current) return;
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
+        }
+        reconcileCards(result.data.cards);
+        toast.success("Card is back in the queue.");
+      })
+      .catch(() => {
+        if (mounted.current) toast.error("Couldn't undo that decision.");
+      });
+  }, [reconcileCards]);
 
   // Re-see the whole deck just swiped — every card decided in this visit to
   // this kind's deck, reverted at once.
   const undoDeck = useCallback(() => {
     const anchor = sessionFirstHistoryIdRef.current;
     if (!anchor) return;
-    void undoTriageFromAction(anchor).then((result) => {
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      setCards(result.data.cards);
-      sessionFirstHistoryIdRef.current = null;
-      setHasSessionHistory(false);
-      toast.success(result.data.message);
-    });
-  }, []);
+    void undoTriageFromAction(anchor)
+      .then((result) => {
+        if (!mounted.current) return;
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
+        }
+        reconcileCards(result.data.cards);
+        if (sessionFirstHistoryIdRef.current === anchor) {
+          sessionFirstHistoryIdRef.current = null;
+          setHasSessionHistory(false);
+        }
+        toast.success(result.data.message);
+      })
+      .catch(() => {
+        if (mounted.current) toast.error("Couldn't undo that deck.");
+      });
+  }, [reconcileCards]);
 
   // Fires the optimistic server call and reconciles the queue once it
   // lands. Removal of the decided card from `cards` is handled separately
@@ -222,28 +287,41 @@ function TriageDeckContent({
     inFlight.current += 1;
     const sessionId = currentSessionId();
 
-    void resolveTriageCardAction({ cardId: card.id, decision, kind: card.kind, sessionId }).then((result) => {
-      inFlight.current -= 1;
-      if (!result.ok) {
-        toast.error(result.error);
-        setCards((prev) => (prev.some((c) => c.id === card.id) ? prev : [card, ...prev]));
-        return;
-      }
-      const historyId = result.data.historyId;
-      if (historyId) {
-        if (!sessionFirstHistoryIdRef.current) {
-          sessionFirstHistoryIdRef.current = historyId;
-          setHasSessionHistory(true);
+    void resolveTriageCardAction({ cardId: card.id, decision, kind: card.kind, sessionId })
+      .then((result) => {
+        inFlight.current -= 1;
+        if (!mounted.current) return;
+        if (!result.ok) {
+          failedCards.current.set(card.id, card);
+          toast.error(result.error);
+          flushReconciliation();
+          return;
         }
-        toast.success(result.data.message, { action: { label: "Undo", onClick: () => undoOne(historyId) } });
-      } else {
-        toast.success(result.data.message);
-      }
-      // Reconcile with the server only once every gesture has landed —
-      // otherwise a fast third swipe gets undone by the first response.
-      if (inFlight.current === 0) setCards(result.data.cards);
-    });
-  }, [undoOne]);
+        pendingCards.current = result.data.cards;
+        const historyId = result.data.historyId;
+        if (historyId) {
+          // A response from a deck the user already left must not wire that
+          // old deck's anchor into the newly opened deck's Undo button.
+          if (sessionIdRef.current === sessionId && !sessionFirstHistoryIdRef.current) {
+            sessionFirstHistoryIdRef.current = historyId;
+            setHasSessionHistory(true);
+          }
+          toast.success(result.data.message, { action: { label: "Undo", onClick: () => undoOne(historyId) } });
+        } else {
+          toast.success(result.data.message);
+        }
+        // Reconcile only once every queued action and the current exit
+        // animation have landed. Earlier action snapshots are incomplete.
+        flushReconciliation();
+      })
+      .catch(() => {
+        inFlight.current -= 1;
+        if (!mounted.current) return;
+        failedCards.current.set(card.id, card);
+        toast.error("Couldn't record that decision.");
+        flushReconciliation();
+      });
+  }, [flushReconciliation, undoOne]);
 
   const commit = useCallback(
     (decision: Decision) => {
@@ -254,6 +332,15 @@ function TriageDeckContent({
       const direction: ExitDirection =
         decision === "yes" ? 1 : decision === "no" ? -1 : decision === "remind_later" ? -1 : 1;
       busy.current = true;
+
+      if (decision === "defer") {
+        deferredCardIds.current = [
+          ...deferredCardIds.current.filter((id) => id !== card.id),
+          card.id,
+        ];
+      } else {
+        deferredCardIds.current = deferredCardIds.current.filter((id) => id !== card.id);
+      }
 
       if (reduce) {
         // No forced motion: remove/reorder instantly, same as before.
@@ -274,7 +361,8 @@ function TriageDeckContent({
         // current x/y mid-drag or not) sticks around for the animation
         // instead of vanishing.
         setLeaving({ id: card.id, axis, direction, decision });
-        setTimeout(() => {
+        exitTimer.current = setTimeout(() => {
+          exitTimer.current = null;
           setCards((prev) => {
             const rest = prev.filter((c) => c.id !== card.id);
             return decision === "defer" ? [...rest, card] : rest;
@@ -283,17 +371,21 @@ function TriageDeckContent({
           setDragY(0);
           setLeaving(null);
           busy.current = false;
+          flushReconciliation();
         }, EXIT_MS);
       }
 
       if (isDemoDeck) {
         toast.success("Demo decision recorded locally.");
+        flushReconciliation();
       } else if (decision === "yes" || decision === "no" || decision === "remind_later") {
         decide(card, decision);
+      } else {
+        flushReconciliation();
       }
       // "defer" never reaches the server — it's a same-session reorder only.
     },
-    [top, decide, reduce, isDemoDeck],
+    [top, decide, reduce, isDemoDeck, flushReconciliation],
   );
 
   // Trackpad: horizontal wheel travel past the threshold commits. Damped so
@@ -313,6 +405,10 @@ function TriageDeckContent({
       if (Math.abs(wheelAcc.current) >= SWIPE_COMMIT_PX) {
         const decision: Decision = wheelAcc.current > 0 ? "yes" : "no";
         wheelAcc.current = 0;
+        if (wheelTimer.current) {
+          clearTimeout(wheelTimer.current);
+          wheelTimer.current = null;
+        }
         commit(decision);
       }
     },
@@ -328,7 +424,7 @@ function TriageDeckContent({
   // early either.
   const onCardPointerDown = useCallback(
     (e: React.PointerEvent, interactive: boolean) => {
-      if (!interactive) return;
+      if (!interactive || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       dragOrigin.current = { x: e.clientX, y: e.clientY };
       dragMoved.current = false;
@@ -352,7 +448,7 @@ function TriageDeckContent({
   const onCardPointerEnd = useCallback(
     (e: React.PointerEvent, interactive: boolean) => {
       if (!interactive || !dragOrigin.current) return;
-      e.currentTarget.releasePointerCapture(e.pointerId);
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
       const x = e.clientX - dragOrigin.current.x;
       const y = e.clientY - dragOrigin.current.y;
       dragOrigin.current = null;
@@ -375,6 +471,16 @@ function TriageDeckContent({
     },
     [commit],
   );
+
+  const onCardPointerCancel = useCallback((e: React.PointerEvent, interactive: boolean) => {
+    if (!interactive || !dragOrigin.current) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    dragOrigin.current = null;
+    dragMoved.current = true;
+    setIsDragging(false);
+    setDragX(0);
+    setDragY(0);
+  }, []);
 
   // Click-to-confirm is only a "click" if the pointer never actually moved
   // (see the dragMoved ref comment above) — a real drag already resolved
@@ -532,7 +638,7 @@ function TriageDeckContent({
                         onPointerDown={(e) => onCardPointerDown(e, interactive)}
                         onPointerMove={(e) => onCardPointerMove(e, interactive)}
                         onPointerUp={(e) => onCardPointerEnd(e, interactive)}
-                        onPointerCancel={(e) => onCardPointerEnd(e, interactive)}
+                        onPointerCancel={(e) => onCardPointerCancel(e, interactive)}
                         onClick={() => onCardClick(interactive)}
                         onContextMenu={(e) => {
                           if (!interactive) return;

@@ -8,7 +8,7 @@
 // literally the same function call.
 
 import { ZodError } from "zod";
-import { expandSchedule, expandScheduleDates, schoolDateOf } from "@/lib/opportunities/schedule";
+import { expandSchedule, schoolDateOf } from "@/lib/opportunities/schedule";
 import {
   CATEGORIES,
   DEFAULT_SHIFT_DURATION_MINUTES,
@@ -181,9 +181,9 @@ export interface SchedulePreview {
 }
 
 /**
- * The dates this draft will produce. `expandScheduleDates` answers "which
- * days", `expandSchedule` puts the times on them; both come from the shared
- * module, so nothing here can drift from what the save writes.
+ * The dates this draft will produce. `expandSchedule` is the shared save-path
+ * engine and each occurrence carries its civil date, so previewing requires
+ * only one expansion and cannot drift from what the save writes.
  */
 export function previewSchedule(d: PlannerDraft): SchedulePreview {
   const empty: SchedulePreview = { dates: [], occurrences: [], error: null };
@@ -198,11 +198,11 @@ export function previewSchedule(d: PlannerDraft): SchedulePreview {
   }
   try {
     const schedule = buildSchedule(d);
-    const dates = expandScheduleDates(schedule);
-    if (dates.length === 0) {
+    const occurrences = expandSchedule(schedule, buildTemplate(d));
+    if (occurrences.length === 0) {
       return { ...empty, error: "That rule doesn't land on any date in this range. Try a later end date." };
     }
-    return { dates, occurrences: expandSchedule(schedule, buildTemplate(d)), error: null };
+    return { dates: occurrences.map((occurrence) => occurrence.date), occurrences, error: null };
   } catch (e) {
     return { ...empty, error: friendlyScheduleError(e) };
   }

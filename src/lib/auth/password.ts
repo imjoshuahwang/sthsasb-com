@@ -15,6 +15,7 @@ const r = 8;
 const p = 1;
 const KEY_LENGTH = 64;
 const SALT_LENGTH = 16;
+const MAX_SCRYPT_MEMORY = 256 * 1024 * 1024;
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(SALT_LENGTH);
@@ -29,14 +30,26 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const costN = Number(nStr);
   const costR = Number(rStr);
   const costP = Number(pStr);
-  if (!Number.isFinite(costN) || !Number.isFinite(costR) || !Number.isFinite(costP)) return false;
+  const memoryCost = 128 * costN * costR;
+  if (
+    !Number.isSafeInteger(costN) || costN < 2 || (costN & (costN - 1)) !== 0 ||
+    !Number.isSafeInteger(costR) || costR < 1 ||
+    !Number.isSafeInteger(costP) || costP < 1 || costP > 8 ||
+    !Number.isSafeInteger(memoryCost) || memoryCost > MAX_SCRYPT_MEMORY ||
+    !new RegExp(`^[0-9a-f]{${SALT_LENGTH * 2}}$`, "i").test(saltHex) ||
+    !new RegExp(`^[0-9a-f]{${KEY_LENGTH * 2}}$`, "i").test(hashHex)
+  ) return false;
 
   const salt = Buffer.from(saltHex, "hex");
   const expected = Buffer.from(hashHex, "hex");
-  const actual = await scryptAsync(password, salt, expected.length, {
-    N: costN, r: costR, p: costP, maxmem: 128 * costN * costR * 2,
-  });
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  try {
+    const actual = await scryptAsync(password, salt, expected.length, {
+      N: costN, r: costR, p: costP, maxmem: memoryCost * 2,
+    });
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
 }
 
 /** A fixed, never-matching hash — used so a sign-in against a missing

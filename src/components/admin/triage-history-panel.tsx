@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useId, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ChevronDownIcon, RotateCcwIcon } from "lucide-react";
@@ -25,6 +25,8 @@ export function TriageHistoryPanel({ initialHistory }: { initialHistory: TriageH
   const [pending, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [recentlyRevertedId, setRecentlyRevertedId] = useState<string | null>(null);
+  const busy = useRef(false);
+  const contentId = useId();
 
   const sessions = useMemo(() => {
     const bySession = new Map<string, TriageHistoryEntry[]>();
@@ -39,32 +41,48 @@ export function TriageHistoryPanel({ initialHistory }: { initialHistory: TriageH
   if (initialHistory.length === 0) return null;
 
   function revertOne(historyId: string) {
+    if (busy.current) return;
+    busy.current = true;
     setBusyId(historyId);
     startTransition(async () => {
-      const result = await undoTriageDecisionAction(historyId);
-      setBusyId(null);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
+      try {
+        const result = await undoTriageDecisionAction(historyId);
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
+        }
+        setRecentlyRevertedId(historyId);
+        toast.success(result.data.message);
+        router.refresh();
+      } catch {
+        toast.error("Couldn't revert that decision.");
+      } finally {
+        busy.current = false;
+        setBusyId(null);
       }
-      setRecentlyRevertedId(historyId);
-      toast.success(result.data.message);
-      router.refresh();
     });
   }
 
   function revertFrom(historyId: string) {
+    if (busy.current) return;
+    busy.current = true;
     setBusyId(historyId);
     startTransition(async () => {
-      const result = await undoTriageFromAction(historyId);
-      setBusyId(null);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
+      try {
+        const result = await undoTriageFromAction(historyId);
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
+        }
+        setRecentlyRevertedId(historyId);
+        toast.success(result.data.message);
+        router.refresh();
+      } catch {
+        toast.error("Couldn't revert those decisions.");
+      } finally {
+        busy.current = false;
+        setBusyId(null);
       }
-      setRecentlyRevertedId(historyId);
-      toast.success(result.data.message);
-      router.refresh();
     });
   }
 
@@ -88,13 +106,16 @@ export function TriageHistoryPanel({ initialHistory }: { initialHistory: TriageH
       <button
         type="button"
         onClick={toggleHistory}
+        aria-expanded={open}
+        aria-controls={contentId}
         className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-foreground"
       >
         <span>Today&apos;s decisions ({initialHistory.length})</span>
-        <ChevronDownIcon className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
+        <ChevronDownIcon aria-hidden className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
       {historyMounted ? (
         <div
+          id={contentId}
           data-state={open ? "open" : "closed"}
           onTransitionEnd={(event) => {
             if (event.target === event.currentTarget && !open && event.propertyName === "opacity") setHistoryMounted(false);
@@ -126,15 +147,19 @@ export function TriageHistoryPanel({ initialHistory }: { initialHistory: TriageH
                       <Button
                         size="xs"
                         variant="outline"
+                        disabled={pending}
                         loading={pending && busyId === entry.id}
+                        aria-busy={pending && busyId === entry.id}
                         onClick={() => revertOne(entry.id)}
                       >
-                        {!(pending && busyId === entry.id) && <RotateCcwIcon className="size-3" />} Revert
+                        {!(pending && busyId === entry.id) && <RotateCcwIcon aria-hidden className="size-3" />} Revert
                       </Button>
                       <Button
                         size="xs"
                         variant="ghost"
+                        disabled={pending}
                         loading={pending && busyId === entry.id}
+                        aria-busy={pending && busyId === entry.id}
                         onClick={() => revertFrom(entry.id)}
                       >
                         Revert from here

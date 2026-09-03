@@ -38,8 +38,8 @@ export function requireGatsbyAuth(req: NextRequest): NextResponse | null {
     return errorResponse(503, "bridge not configured");
   }
   const header = req.headers.get("authorization") ?? "";
-  const [scheme, token] = header.split(" ");
-  if (scheme !== "Bearer" || !token || !safeEqual(token, secret)) {
+  const match = /^Bearer ([^\s]+)$/.exec(header);
+  if (!match || !safeEqual(match[1], secret)) {
     return errorResponse(401, "unauthorized");
   }
   return null;

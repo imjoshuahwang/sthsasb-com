@@ -12,6 +12,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 const GLM_PATH = path.join(process.cwd(), "glm.md");
+const MAX_IDENTITY_CHARS = 64_000;
 
 /** Used when glm.md is missing or unreadable. Deliberately keeps the one rule
  *  that must survive any file-system problem: assist-only, never autonomous. */
@@ -31,6 +32,9 @@ async function loadIdentity(): Promise<string> {
   try {
     const text = await readFile(GLM_PATH, "utf8");
     if (!text.trim()) throw new Error("glm.md is empty");
+    if (text.length > MAX_IDENTITY_CHARS) {
+      throw new Error(`glm.md exceeds ${MAX_IDENTITY_CHARS} characters`);
+    }
     return text;
   } catch (error) {
     console.warn(

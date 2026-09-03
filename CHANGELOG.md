@@ -2,6 +2,23 @@
 
 All notable changes to the STHS ASB portal are documented here.
 
+## [0.2.2.0] - 2026-09-03
+
+### Changed
+
+- Stream independent Admin page data sooner and reuse request-local dashboard projections instead of waiting on avoidable server waterfalls.
+- Page complete Supabase signup and hours reads so reports, leaderboards, and triage stay correct beyond the service's 1,000-row response cap.
+- Bound Gatsby chat input, output, duration, and stream buffers while forwarding browser cancellation to the provider.
+- Raise direct behavioral coverage of the changed application paths to 92% with auth, API, data, planner, and server-page regressions.
+
+### Fixed
+
+- Keep calendars, recurrence previews, and daylight-saving transitions pinned to the school's timezone, including nonexistent spring-forward times.
+- Prevent stale or malformed sessions, invalid password hashes, and account deactivation from bypassing authentication checks.
+- Preserve triage cards through fast, failed, cancelled, overlapping, and out-of-order client interactions.
+- Stop triage undo from recording success after a Supabase cleanup failure, and redact unexpected Gatsby management errors.
+- Update the vulnerable transitive `qs` package to its patched release.
+
 ## [0.2.1.0] - 2026-09-03
 
 ### Changed

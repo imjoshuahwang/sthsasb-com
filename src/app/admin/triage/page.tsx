@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { db } from "@/lib/data";
 import { getCachedTriageCards } from "@/lib/data/admin-cache";
 import { TriageDeck } from "@/components/admin/triage-deck";
@@ -5,6 +6,7 @@ import { TriageGestures } from "@/components/admin/triage-gestures";
 import { TriageHistoryPanel } from "@/components/admin/triage-history-panel";
 import { PageHeader } from "@/components/shell/page-header";
 import type { ClubSubmission } from "@/lib/types";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // Freshmen flood similarly-named clubs most years ("Key Club" / "Key Club
 // International", "Book Club" / "STHS Book Club") — this is a deliberately
@@ -41,29 +43,69 @@ function findClubDuplicateHints(clubs: ClubSubmission[]): string[] {
   return hints;
 }
 
-export default async function AdminTriagePage() {
-  const [cards, clubs, history] = await Promise.all([
-    getCachedTriageCards(), db.listClubForms(), db.listTriageHistory(),
-  ]);
-  const clubDuplicateHints = findClubDuplicateHints(clubs);
+export default function AdminTriagePage() {
+  const cardsPromise = getCachedTriageCards();
+  const clubsPromise = db.listClubForms();
+  const historyPromise = db.listTriageHistory();
+
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Triage"
-        subtitle={
-          cards.length > 0
-            ? `${cards.length} ${cards.length === 1 ? "decision" : "decisions"} waiting. One card at a time.`
-            : "Queue clear — nothing needs a decision right now."
-        }
-      />
+      <Suspense fallback={<TriageHeaderFallback />}>
+        <TriageHeader cardsPromise={cardsPromise} />
+      </Suspense>
 
       {/* The gestures legend is dismissible and remembers that choice, so it
           owns the row layout: with it hidden the deck gets the full width. */}
       <TriageGestures>
-        <TriageDeck initialCards={cards} clubDuplicateHints={clubDuplicateHints} />
+        <Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
+          <TriageContent cardsPromise={cardsPromise} clubsPromise={clubsPromise} />
+        </Suspense>
       </TriageGestures>
 
-      <TriageHistoryPanel initialHistory={history} />
+      <Suspense fallback={<Skeleton className="h-12 w-full rounded-xl" />}>
+        <TriageHistory historyPromise={historyPromise} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function TriageHeader({ cardsPromise }: { cardsPromise: ReturnType<typeof getCachedTriageCards> }) {
+  const cards = await cardsPromise;
+  return (
+    <PageHeader
+      title="Triage"
+      subtitle={
+        cards.length > 0
+          ? `${cards.length} ${cards.length === 1 ? "decision" : "decisions"} waiting. One card at a time.`
+          : "Queue clear — nothing needs a decision right now."
+      }
+    />
+  );
+}
+
+async function TriageContent({
+  cardsPromise,
+  clubsPromise,
+}: {
+  cardsPromise: ReturnType<typeof getCachedTriageCards>;
+  clubsPromise: ReturnType<typeof db.listClubForms>;
+}) {
+  const [cards, clubs] = await Promise.all([cardsPromise, clubsPromise]);
+  const clubDuplicateHints = findClubDuplicateHints(clubs);
+  return (
+    <TriageDeck initialCards={cards} clubDuplicateHints={clubDuplicateHints} />
+  );
+}
+
+async function TriageHistory({ historyPromise }: { historyPromise: ReturnType<typeof db.listTriageHistory> }) {
+  return <TriageHistoryPanel initialHistory={await historyPromise} />;
+}
+
+function TriageHeaderFallback() {
+  return (
+    <div className="flex flex-col gap-2">
+      <Skeleton className="h-7 w-28" />
+      <Skeleton className="h-4 w-72" />
     </div>
   );
 }

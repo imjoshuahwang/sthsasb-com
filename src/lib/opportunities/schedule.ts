@@ -5,18 +5,11 @@
 //
 // Timezone handling, and why it is written by hand here: the school is in
 // America/Los_Angeles and a 3pm shift is at 3pm on both sides of a DST change.
-// date-fns v4 can only do that with @date-fns/tz, which this repo has in
-// node_modules solely as a transitive dependency of react-day-picker — it is
-// not a declared dependency, and adding one is out of scope for this wave. So
-// calendar arithmetic uses date-fns against *civil* dates (a Date anchored at
-// local noon, only ever read back through its y/m/d fields, so the machine's
-// own timezone never reaches the output), and the single conversion from
-// "wall clock at the school" to "instant" goes through Intl.DateTimeFormat
-// with an explicit timeZone. That conversion is the only timezone-aware step.
+// Calendar arithmetic uses UTC-anchored *civil* dates, so the machine's own
+// timezone never reaches the output. The single conversion from "wall clock at
+// the school" to "instant" goes through Intl.DateTimeFormat with an explicit
+// timeZone. That conversion is the only timezone-aware step.
 
-import {
-  addDays, addMonths, addWeeks, getDay, getDaysInMonth, startOfMonth, startOfWeek,
-} from "date-fns";
 import { z } from "zod";
 
 // Type-only on purpose. This module must stay importable by a plain
@@ -40,12 +33,13 @@ const SCHOOL_TIME_ZONE: typeof SchoolTimeZone = "America/Los_Angeles";
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-/** A "YYYY-MM-DD" string as a Date anchored at LOCAL noon. Noon, not
- *  midnight, so that no DST transition anywhere on earth can push the anchor
- *  onto the neighbouring day and change what getDate() reports. */
+/** A "YYYY-MM-DD" string as a Date anchored at UTC noon. Civil-date arithmetic
+ *  must not use the host's local calendar: some zones have historically
+ *  skipped an entire local day, which made a real school date fail validation
+ *  when this code ran under that host timezone. */
 function civilToDate(date: SchoolDate): Date {
   const [y, m, d] = date.split("-").map(Number);
-  return new Date(y, m - 1, d, 12, 0, 0, 0);
+  return new Date(Date.UTC(y, m - 1, d, 12, 0, 0, 0));
 }
 
 function pad(n: number, width = 2): string {
@@ -53,7 +47,7 @@ function pad(n: number, width = 2): string {
 }
 
 function dateToCivil(dt: Date): SchoolDate {
-  return `${pad(dt.getFullYear(), 4)}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+  return `${pad(dt.getUTCFullYear(), 4)}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
 }
 
 /** True only for a string that is both well-formed and a real calendar day —
@@ -65,11 +59,33 @@ function isRealCivilDate(value: string): boolean {
   return dateToCivil(civilToDate(value)) === value;
 }
 
-/** Whole days between two civil dates. Both are local-noon anchors, so a plain
- *  millisecond difference is off by at most an hour of DST and rounds clean. */
+/** Whole days between two civil dates. UTC anchors make this exact and host
+ *  timezone independent. */
 function daysBetween(from: SchoolDate, to: SchoolDate): number {
   const ms = civilToDate(to).getTime() - civilToDate(from).getTime();
-  return Math.round(ms / 86_400_000);
+  return ms / 86_400_000;
+}
+
+function addCivilDays(date: Date, days: number): Date {
+  return new Date(Date.UTC(
+    date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days, 12, 0, 0, 0,
+  ));
+}
+
+function addCivilMonths(date: Date, months: number): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1, 12, 0, 0, 0));
+}
+
+function startOfCivilWeek(date: Date): Date {
+  return addCivilDays(date, -date.getUTCDay());
+}
+
+function startOfCivilMonth(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1, 12, 0, 0, 0));
+}
+
+function daysInCivilMonth(date: Date): number {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0, 12)).getUTCDate();
 }
 
 // ---------------------------------------------------------------------------
@@ -97,24 +113,60 @@ function zoneOffsetMs(instant: Date): number {
   return asUtc - instant.getTime();
 }
 
+function zonedWallClockMs(instant: Date): number {
+  const parts: Record<string, number> = {};
+  for (const part of zoneParts.formatToParts(instant)) {
+    if (part.type !== "literal") parts[part.type] = Number(part.value);
+  }
+  const hour = parts.hour === 24 ? 0 : parts.hour;
+  return Date.UTC(parts.year, parts.month - 1, parts.day, hour, parts.minute, parts.second);
+}
+
 /**
  * The instant at which the school's clock reads `date` at `time`.
  *
- * Two passes: guess the offset from the naive UTC reading, then re-read the
- * offset at the corrected instant and correct again. That second pass is what
- * makes the DST weekends right — near a transition the first guess can land on
- * the wrong side of the change. A wall-clock time that does not exist (2:30am
- * on the spring-forward Sunday) resolves forward into the new offset rather
- * than throwing; an ambiguous one (1:30am on the fall-back Sunday) resolves to
- * the first, still-daylight-time occurrence.
+ * Candidate offsets are sampled on both sides of the requested wall time. A
+ * wall-clock time that does not exist (2:30am on the spring-forward Sunday)
+ * resolves forward by the size of the gap; an ambiguous one (1:30am on the
+ * fall-back Sunday) resolves to the first, still-daylight-time occurrence.
  */
 export function schoolWallClockToInstant(date: SchoolDate, time: string): Date {
+  if (!isRealCivilDate(date)) {
+    throw new RangeError("Expected a real calendar date as YYYY-MM-DD.");
+  }
+  if (!TIME_RE.test(time)) {
+    throw new RangeError("Expected a 24-hour time as HH:MM.");
+  }
   const [y, m, d] = date.split("-").map(Number);
   const [hh, mm] = time.split(":").map(Number);
   const naive = Date.UTC(y, m - 1, d, hh, mm, 0, 0);
-  const firstPass = naive - zoneOffsetMs(new Date(naive));
-  const secondPass = naive - zoneOffsetMs(new Date(firstPass));
-  return new Date(secondPass);
+  // The offsets on either side of the requested wall time cover ordinary,
+  // ambiguous, and missing times without minute-by-minute searching.
+  const offsets = new Set([
+    zoneOffsetMs(new Date(naive - 36 * 3_600_000)),
+    zoneOffsetMs(new Date(naive)),
+    zoneOffsetMs(new Date(naive + 36 * 3_600_000)),
+  ]);
+  const candidates = [...offsets].map((offset) => {
+    const instant = new Date(naive - offset);
+    return { instant, wallDelta: zonedWallClockMs(instant) - naive };
+  });
+
+  // A fall-back time has two exact candidates; the earlier instant is the
+  // first, still-daylight occurrence promised by this function's contract.
+  const exact = candidates
+    .filter((candidate) => candidate.wallDelta === 0)
+    .sort((a, b) => a.instant.getTime() - b.instant.getTime());
+  if (exact[0]) return exact[0].instant;
+
+  // A spring-forward time has no exact candidate. Move by the size of the gap
+  // (02:30 -> 03:30 in Los Angeles), matching Temporal's compatible behavior.
+  const forward = candidates
+    .filter((candidate) => candidate.wallDelta > 0)
+    .sort((a, b) => a.wallDelta - b.wallDelta);
+  if (forward[0]) return forward[0].instant;
+
+  throw new RangeError(`Could not resolve ${date} ${time} in ${SCHOOL_TIME_ZONE}.`);
 }
 
 // ---------------------------------------------------------------------------
@@ -142,13 +194,25 @@ const intervalSchema = z
 
 const weekdaySchema = z.number().int().min(0).max(6);
 
+/** One date per day across the inclusive maximum span. Also caps untrusted
+ *  manual-date arrays before they can become an unbounded sort/dedupe job. */
+const MAX_OCCURRENCES = MAX_SCHEDULE_SPAN_DAYS + 1;
+
 /** startsOn <= endsOn, and the whole run fits inside one school year. */
 function spanRules<T extends { startsOn: string; endsOn: string }>(schema: z.ZodType<T>) {
   return schema
-    .refine((value) => daysBetween(value.startsOn, value.endsOn) >= 0, {
+    .refine((value) => (
+      !isRealCivilDate(value.startsOn)
+      || !isRealCivilDate(value.endsOn)
+      || daysBetween(value.startsOn, value.endsOn) >= 0
+    ), {
       message: "The end date must not be before the start date.",
     })
-    .refine((value) => daysBetween(value.startsOn, value.endsOn) <= MAX_SCHEDULE_SPAN_DAYS, {
+    .refine((value) => (
+      !isRealCivilDate(value.startsOn)
+      || !isRealCivilDate(value.endsOn)
+      || daysBetween(value.startsOn, value.endsOn) <= MAX_SCHEDULE_SPAN_DAYS
+    ), {
       message: `A repeating schedule may not run longer than one school year (${MAX_SCHEDULE_SPAN_DAYS} days).`,
     });
 }
@@ -156,10 +220,16 @@ function spanRules<T extends { startsOn: string; endsOn: string }>(schema: z.Zod
 export const datesScheduleSchema = z
   .object({
     kind: z.literal("dates"),
-    dates: z.array(schoolDateSchema).min(1, { message: "Pick at least one date." }),
+    dates: z
+      .array(schoolDateSchema)
+      .min(1, { message: "Pick at least one date." })
+      .max(MAX_OCCURRENCES, { message: `Pick no more than ${MAX_OCCURRENCES} dates.` }),
   })
   .refine(
     (value) => {
+      // Let the item/minimum validators report malformed or empty input. A
+      // cross-field rule must never turn ordinary bad input into a TypeError.
+      if (value.dates.length === 0 || !value.dates.every(isRealCivilDate)) return true;
       const sorted = [...value.dates].sort();
       return daysBetween(sorted[0], sorted[sorted.length - 1]) <= MAX_SCHEDULE_SPAN_DAYS;
     },
@@ -247,11 +317,6 @@ export type ScheduleTypeMatchesSchema = AssertAssignable<
 // Expansion
 // ---------------------------------------------------------------------------
 
-/** Belt-and-braces stop for the generator loops. The Zod cap already bounds
- *  every schedule to one year, so nothing legitimate approaches this — it
- *  exists so a future schedule kind cannot turn a bug into an infinite loop. */
-const MAX_OCCURRENCES = MAX_SCHEDULE_SPAN_DAYS + 1;
-
 /** The dates a schedule lands on, deduplicated and in chronological order.
  *  Exported on its own because the planner's calendar preview wants the days
  *  highlighted before it knows the times. Throws ZodError on an invalid or
@@ -267,7 +332,7 @@ export function expandScheduleDates(schedule: OpportunitySchedule): SchoolDate[]
     let cursor = civilToDate(parsed.startsOn);
     while (cursor.getTime() <= last.getTime() && dates.length < MAX_OCCURRENCES) {
       dates.push(dateToCivil(cursor));
-      cursor = addDays(cursor, parsed.interval);
+      cursor = addCivilDays(cursor, parsed.interval);
     }
   } else if (parsed.kind === "weekly") {
     const first = civilToDate(parsed.startsOn);
@@ -280,27 +345,21 @@ export function expandScheduleDates(schedule: OpportunitySchedule): SchoolDate[]
     // selected weekdays ("every Monday, starting Monday") silently loses its
     // very first date — the same midnight-vs-noon trap the monthly branch
     // below already guards against.
-    let weekStart = startOfWeek(first, { weekStartsOn: 0 });
-    weekStart = new Date(
-      weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate(), 12, 0, 0, 0,
-    );
+    let weekStart = startOfCivilWeek(first);
     const weekdays = [...new Set(parsed.weekdays)].sort((a, b) => a - b);
     while (weekStart.getTime() <= last.getTime() && dates.length < MAX_OCCURRENCES) {
       for (const weekday of weekdays) {
-        const day = addDays(weekStart, weekday);
+        const day = addCivilDays(weekStart, weekday);
         if (day.getTime() >= first.getTime() && day.getTime() <= last.getTime()) {
           dates.push(dateToCivil(day));
         }
       }
-      weekStart = addWeeks(weekStart, parsed.interval);
+      weekStart = addCivilDays(weekStart, parsed.interval * 7);
     }
   } else {
     const first = civilToDate(parsed.startsOn);
     const last = civilToDate(parsed.endsOn);
-    let month = startOfMonth(first);
-    // startOfMonth returns local midnight; re-anchor at noon like every other
-    // civil date so the day-field reads stay stable.
-    month = new Date(month.getFullYear(), month.getMonth(), 1, 12, 0, 0, 0);
+    let month = startOfCivilMonth(first);
     while (month.getTime() <= last.getTime() && dates.length < MAX_OCCURRENCES) {
       const day = parsed.mode === "day_of_month"
         ? dayOfMonthIn(month, parsed.dayOfMonth)
@@ -308,7 +367,7 @@ export function expandScheduleDates(schedule: OpportunitySchedule): SchoolDate[]
       if (day && day.getTime() >= first.getTime() && day.getTime() <= last.getTime()) {
         dates.push(dateToCivil(day));
       }
-      month = addMonths(month, parsed.interval);
+      month = addCivilMonths(month, parsed.interval);
     }
   }
 
@@ -318,25 +377,25 @@ export function expandScheduleDates(schedule: OpportunitySchedule): SchoolDate[]
 /** null when the month is too short — February has no 31st, and the shift
  *  simply does not happen that month. */
 function dayOfMonthIn(month: Date, dayOfMonth: number): Date | null {
-  if (dayOfMonth > getDaysInMonth(month)) return null;
-  return new Date(month.getFullYear(), month.getMonth(), dayOfMonth, 12, 0, 0, 0);
+  if (dayOfMonth > daysInCivilMonth(month)) return null;
+  return new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), dayOfMonth, 12, 0, 0, 0));
 }
 
 /** ordinal 1..4 counts forward from the first matching weekday; -1 counts back
  *  from the last one. A month with only four Tuesdays has no fifth, which is
  *  exactly why the ordinal stops at 4 and offers "last" instead. */
 function nthWeekdayIn(month: Date, ordinal: number, weekday: number): Date | null {
-  const daysInMonth = getDaysInMonth(month);
+  const daysInMonth = daysInCivilMonth(month);
   if (ordinal === -1) {
-    const lastDay = new Date(month.getFullYear(), month.getMonth(), daysInMonth, 12, 0, 0, 0);
-    const back = (getDay(lastDay) - weekday + 7) % 7;
-    return addDays(lastDay, -back);
+    const lastDay = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), daysInMonth, 12));
+    const back = (lastDay.getUTCDay() - weekday + 7) % 7;
+    return addCivilDays(lastDay, -back);
   }
-  const firstDay = new Date(month.getFullYear(), month.getMonth(), 1, 12, 0, 0, 0);
-  const forward = (weekday - getDay(firstDay) + 7) % 7;
+  const firstDay = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1, 12));
+  const forward = (weekday - firstDay.getUTCDay() + 7) % 7;
   const dayNumber = 1 + forward + (ordinal - 1) * 7;
   if (dayNumber > daysInMonth) return null;
-  return new Date(month.getFullYear(), month.getMonth(), dayNumber, 12, 0, 0, 0);
+  return new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), dayNumber, 12));
 }
 
 /**
@@ -392,7 +451,7 @@ export function schoolTimeOf(instant: Date | string): string {
  *  copy-an-event path, which shifts every shift by the same day delta so the
  *  relative spacing of a multi-day event survives the copy. */
 export function shiftDateBy(date: SchoolDate, days: number): SchoolDate {
-  return dateToCivil(addDays(civilToDate(date), days));
+  return dateToCivil(addCivilDays(civilToDate(date), days));
 }
 
 export function daysBetweenSchoolDates(from: SchoolDate, to: SchoolDate): number {

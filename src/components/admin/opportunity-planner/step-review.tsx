@@ -6,7 +6,10 @@
 import { format } from "date-fns";
 import { AlertCircleIcon, CalendarDaysIcon, ClockIcon, MapPinIcon, UsersIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { durationLabel, shiftCountLabel, type PlannerDraft, type SchedulePreview } from "./planner-model";
+import { schoolTimeOf } from "@/lib/opportunities/schedule";
+import {
+  civilToLocalNoon, durationLabel, shiftCountLabel, type PlannerDraft, type SchedulePreview,
+} from "./planner-model";
 
 export function StepReview({
   draft,
@@ -57,9 +60,9 @@ export function StepReview({
       <ol className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
         {preview.occurrences.map((occ) => (
           <li key={occ.date} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2 text-sm">
-            <span className="text-foreground">{format(new Date(occ.startsAt), "EEE, MMM d, yyyy")}</span>
+            <span className="text-foreground">{format(civilToLocalNoon(occ.date), "EEE, MMM d, yyyy")}</span>
             <span className={cn("shrink-0 font-mono text-xs tabular-nums text-muted-foreground")}>
-              {format(new Date(occ.startsAt), "h:mm a")}–{format(new Date(occ.endsAt), "h:mm a")}
+              {formatSchoolTime(occ.startsAt)}–{formatSchoolTime(occ.endsAt)}
             </span>
           </li>
         ))}
@@ -69,6 +72,12 @@ export function StepReview({
       </p>
     </div>
   );
+}
+
+function formatSchoolTime(instant: string): string {
+  const [hours, minutes] = schoolTimeOf(instant).split(":").map(Number);
+  const suffix = hours >= 12 ? "PM" : "AM";
+  return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${suffix}`;
 }
 
 function Fact({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {

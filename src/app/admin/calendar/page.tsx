@@ -7,9 +7,12 @@ import { CalendarQrLauncher } from "@/components/admin/calendar-qr-launcher";
 import { MonthCalendar, type CalendarEntry } from "@/components/admin/month-calendar";
 import { NewEventButton } from "@/components/admin/opportunity-planner/planner-launcher";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
+import { schoolDateOf, schoolDateSchema } from "@/lib/opportunities/schedule";
 import { cn } from "@/lib/utils";
 import type { OpportunityWithCounts } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
+
+type CalendarSearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /**
  * One month view of shifts — opportunities plotted by start date, with their
@@ -17,16 +20,16 @@ import { Skeleton } from "@/components/ui/skeleton";
  * arrives. Tasks and meetings aren't tracked as calendar entities yet, so
  * this feed is shifts-only.
  */
-function toCalendarEntry(o: OpportunityWithCounts): CalendarEntry {
+function toCalendarEntry(o: OpportunityWithCounts, now: number): CalendarEntry {
   return {
     id: o.id,
-    date: o.startsAt.slice(0, 10),
+    date: schoolDateOf(o.startsAt),
     kind: "shift",
     title: o.title,
     detail: `${o.confirmedCount}/${o.capacity} confirmed`,
     color: o.color,
     href: `/admin/signups?opportunityId=${o.id}`,
-    muted: o.status === "archived" || o.status === "draft" || new Date(o.endsAt).getTime() < Date.now(),
+    muted: o.status === "archived" || o.status === "draft" || new Date(o.endsAt).getTime() < now,
   };
 }
 
@@ -34,13 +37,7 @@ function toCalendarEntry(o: OpportunityWithCounts): CalendarEntry {
 // staffing" widgets have to be true the moment the page renders.
 export const dynamic = "force-dynamic";
 
-export default async function AdminCalendarPage(props: PageProps<"/admin/calendar">) {
-  const searchParams = await props.searchParams;
-  const rawMonth = searchParams.month;
-  const monthParam = typeof rawMonth === "string" ? rawMonth : Array.isArray(rawMonth) ? rawMonth[0] : null;
-  const rawDate = searchParams.date;
-  const selectedDate = typeof rawDate === "string" ? rawDate : Array.isArray(rawDate) ? rawDate[0] : null;
-
+export default function AdminCalendarPage({ searchParams }: { searchParams: CalendarSearchParams }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
@@ -51,19 +48,32 @@ export default async function AdminCalendarPage(props: PageProps<"/admin/calenda
         </div>
       </div>
       <Suspense fallback={<CalendarFallback />}>
-        <CalendarContent monthParam={monthParam} selectedDate={selectedDate} />
+        <CalendarContent searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function CalendarContent({ monthParam, selectedDate }: { monthParam: string | null; selectedDate: string | null }) {
-  const opportunities = await db.listOpportunities({ includeHidden: true });
-  const entries = opportunities.map(toCalendarEntry);
+async function CalendarContent({ searchParams: searchParamsPromise }: { searchParams: CalendarSearchParams }) {
+  const [searchParams, opportunities] = await Promise.all([
+    searchParamsPromise,
+    db.listOpportunities({ includeHidden: true }),
+  ]);
+  const rawMonth = searchParams.month;
+  const candidateMonth = typeof rawMonth === "string" ? rawMonth : Array.isArray(rawMonth) ? rawMonth[0] : null;
+  const monthParam = candidateMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(candidateMonth) ? candidateMonth : null;
+  const rawDate = searchParams.date;
+  const candidateDate = typeof rawDate === "string" ? rawDate : Array.isArray(rawDate) ? rawDate[0] : null;
+  const parsedDate = schoolDateSchema.safeParse(candidateDate);
+  const selectedDate = parsedDate.success ? parsedDate.data : null;
+  // Use one instant for the entire render so an event cannot cross from active
+  // to past between the calendar mapping and the summary bucketing below.
+  // eslint-disable-next-line react-hooks/purity -- per-request render, see `dynamic` above
+  const now = Date.now();
+  const entries = opportunities.map((opportunity) => toCalendarEntry(opportunity, now));
   const dayEntries = selectedDate ? entries.filter((e) => e.date === selectedDate) : [];
 
-  // eslint-disable-next-line react-hooks/purity -- per-request render, see `dynamic` above
-  const buckets = bucketOpportunities(opportunities, Date.now());
+  const buckets = bucketOpportunities(opportunities, now);
   const upcoming = [...buckets.active, ...buckets.full, ...buckets.later]
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     .slice(0, 6);
@@ -126,7 +136,7 @@ async function CalendarContent({ monthParam, selectedDate }: { monthParam: strin
                       <span className="truncate text-foreground">{o.title}</span>
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {format(new Date(o.startsAt), "MMM d")} · {o.confirmedCount}/{o.capacity}
+                      {format(new Date(`${schoolDateOf(o.startsAt)}T12:00:00`), "MMM d")} · {o.confirmedCount}/{o.capacity}
                     </span>
                   </Link>
                 </li>
@@ -155,7 +165,7 @@ async function CalendarContent({ monthParam, selectedDate }: { monthParam: strin
                       <span className="truncate text-foreground">{o.title}</span>
                     </span>
                     <span className={cn("shrink-0 text-xs text-muted-foreground", "text-destructive")}>
-                      {format(new Date(o.startsAt), "MMM d")} · 0/{o.capacity}
+                      {format(new Date(`${schoolDateOf(o.startsAt)}T12:00:00`), "MMM d")} · 0/{o.capacity}
                     </span>
                   </Link>
                 </li>

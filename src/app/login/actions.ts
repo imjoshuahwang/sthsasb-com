@@ -85,16 +85,7 @@ function collapseWhitespace(s: string): string {
   return s.trim().replace(/\s+/g, " ");
 }
 
-// P0-4 (password reset session invalidation): reads the account's
-// session-generation counter so it can be signed into the cookie at mint
-// time. getSession() (src/lib/auth/index.ts) rejects a cookie whose signed
-// generation no longer matches the account's current value — i.e. whenever
-// setAccountPassword() has bumped it since this cookie was minted.
-function accountSessionGeneration(account: { sessionGeneration: number } | null | undefined): number | undefined {
-  return account?.sessionGeneration;
-}
-
-async function establishSession(email: string, name: string, next: string | null, sessionGeneration?: number) {
+async function establishSession(email: string, name: string, next: string | null, sessionGeneration: number) {
   const role = deriveRole(email);
   // Staff/admin never carry a StudentProfile, so they're trivially
   // "complete". This is the one DB lookup that actually has to happen here:
@@ -300,12 +291,12 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
       // /welcome, the route that exists precisely to collect it.
       console.error("register: setStudentProfile failed", e);
       clearFailures("register", email);
-      await establishSession(email, name, next, accountSessionGeneration(newAccount));
+      await establishSession(email, name, next, newAccount.sessionGeneration);
     }
   }
 
   clearFailures("register", email);
-  await establishSession(email, name, next, accountSessionGeneration(newAccount));
+  await establishSession(email, name, next, newAccount.sessionGeneration);
 }
 
 const signInSchema = z.object({
@@ -327,7 +318,7 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   const next = raw.data.next || null;
   const genericError = { error: "Incorrect email or password." };
 
-  if (!email || !password) return genericError;
+  if (!isWellFormedEmail(email) || !password || password.length > 128) return genericError;
   if (underLockout("signin", email)) {
     return { error: "Too many attempts. Try again in 15 minutes." };
   }
@@ -350,7 +341,7 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   }
   clearFailures("signin", email);
 
-  await establishSession(account.email, account.name, next, accountSessionGeneration(account));
+  await establishSession(account.email, account.name, next, account.sessionGeneration);
 }
 
 export async function signOut(): Promise<void> {

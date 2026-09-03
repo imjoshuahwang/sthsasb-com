@@ -100,9 +100,11 @@ export async function completeStudentProfile(
   // Re-mint now that the profile actually exists, so the cookie stops
   // saying "incomplete" for the rest of its 30-day life — see the file-top
   // comment for why skipping this reintroduces an infinite /welcome loop.
-  // Carries the account's current sessionGeneration forward so this re-mint
-  // doesn't drop a v3 cookie back to v2 (see P0-4).
-  const account = await db.getAccount(session.email);
+  // Carry forward the generation this request actually proved. Re-reading the
+  // account here could "heal" a concurrently invalidated cookie by minting it
+  // with the newer generation; a failed read could also silently drop it back
+  // to an unprotected v2 cookie. getSession already performed the one required
+  // account read and returns the verified generation.
   const jar = await cookies();
   jar.set(
     SESSION_COOKIE,
@@ -110,7 +112,7 @@ export async function completeStudentProfile(
       email: session.email,
       name: session.name,
       profileComplete: true,
-      sessionGeneration: account?.sessionGeneration,
+      sessionGeneration: session.sessionGeneration,
     }),
     sessionCookieOptions,
   );
