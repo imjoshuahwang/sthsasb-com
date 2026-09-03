@@ -35,7 +35,8 @@ Authorization: Bearer <GATSBY_SHARED_SECRET>
   falls open. Set the same value in both this app's environment and wherever the vault
   process reads its secrets from (e.g. `.abby/.env` or however `abby.py` currently loads
   `ABBY_WAKE_WORDS`-style config).
-- Missing header, wrong scheme, or wrong token -> **401** `{"error": "unauthorized"}`.
+- Missing, malformed, extra-token, wrong-scheme, or wrong-token header -> **401**
+  `{"error": "unauthorized"}`.
 - All error responses use the same envelope: `{"error": "<message>"}`.
 
 ## Endpoints
@@ -613,6 +614,21 @@ prose, autogrowing composer) and shares no code with it.
   `z-ai/glm-*-flash` from OpenRouter's keyless `/api/v1/models` list once per process,
   falling back to `z-ai/glm-5.3-flash` (verified live 2026-08-30, $0.075/M in,
   $0.25/M out) if that fetch fails.
+
+### Request limits and failure behavior
+
+- A request may contain at most 40 messages, 8,000 characters per message,
+  48,000 message characters total, and 128 KiB in the complete JSON body. Invalid
+  conversations return **400**; an oversized body returns **413**.
+- Each validated request asks OpenRouter for at most 1,200 output tokens and times
+  out after 60 seconds. Provider connection, timeout, and refusal failures return
+  **502** rather than a partial success response.
+- Each signed-in staff account may make 20 validated requests per minute. This is a
+  per-process safeguard, so counters reset on deploys and are not shared across
+  server instances.
+- Closing or stopping the browser response cancels the provider stream. The response
+  is never cached, and malformed provider frames are skipped without discarding the
+  valid text around them.
 
 ### `ops/gatsby-chat/` is now optional
 
