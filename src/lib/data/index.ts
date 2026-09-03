@@ -23,6 +23,10 @@ export interface DataAPI {
    *  what makes both reversible by setting status back to "active". Callers
    *  own the password-confirmation gate — this just writes the state. */
   setAccountStatus(input: { email: string; status: AccountStatus; actor: string }): Promise<void>;
+  /** Permanently removes a student's account and every student-owned record.
+   *  This is intentionally distinct from setAccountStatus(): it cannot be
+   *  undone. The caller must verify the target's name before invoking it. */
+  permanentlyDeleteStudent(input: { email: string; actor: string }): Promise<void>;
   /** Renames the login/display name — the accounts row and the students
    *  directory row both carry it, so this keeps both in sync. Does not
    *  rewrite name snapshots already frozen on old signup/hours rows. */

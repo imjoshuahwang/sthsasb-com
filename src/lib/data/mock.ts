@@ -642,6 +642,41 @@ export const mockDb: DataAPI = {
     const verb = status === "active" ? "restored" : status === "deactivated" ? "deactivated" : "deleted";
     log(s, actor, "account.status", "account", normalized, `${existing.name} ${verb} (was ${existing.status})`);
   },
+  async permanentlyDeleteStudent({ email, actor }) {
+    const s = store();
+    const normalized = email.trim().toLowerCase();
+    const existing = s.accounts.get(normalized);
+    if (!existing) throw new Error("No account found for that email.");
+
+    const signupIds = new Set(s.signups.filter((signup) => signup.studentEmail === normalized).map((signup) => signup.id));
+    const requestIds = new Set(s.hoursRequests.filter((request) => request.studentEmail === normalized).map((request) => request.id));
+    const hourIds = new Set(s.hours.filter((entry) => entry.studentEmail === normalized).map((entry) => entry.id));
+    s.studentMessages = s.studentMessages.filter((message) => message.studentEmail !== normalized);
+    s.hours = s.hours.filter((entry) => entry.studentEmail !== normalized);
+    s.hoursRequests = s.hoursRequests.filter((request) => request.studentEmail !== normalized);
+    s.signups = s.signups.filter((signup) => signup.studentEmail !== normalized);
+    s.studentProfiles.delete(normalized);
+    s.importedPeople.delete(normalized);
+    s.accounts.delete(normalized);
+    s.triageHistory = s.triageHistory.filter((entry) =>
+      !signupIds.has(entry.revert.kind === "attendance" ? entry.revert.signupId : "")
+      && !requestIds.has(entry.revert.kind === "hours_request" ? entry.revert.requestId : "")
+      && !hourIds.has(entry.revert.kind === "hours_request" ? entry.revert.awardedHoursEntryId ?? "" : ""),
+    );
+    for (const key of s.triageDecisions.keys()) {
+      if ([...signupIds].some((id) => key === `att:${id}`) || [...requestIds].some((id) => key === `hoursreq:${id}`)) {
+        s.triageDecisions.delete(key);
+      }
+    }
+    s.audit = s.audit.filter((entry) =>
+      entry.actor !== normalized
+      && entry.entityId !== normalized
+      && !signupIds.has(entry.entityId)
+      && !requestIds.has(entry.entityId)
+      && !hourIds.has(entry.entityId),
+    );
+    log(s, actor, "student.permanently_deleted", "student", "permanently-deleted", "A student record was permanently deleted");
+  },
   async setAccountName({ email, name, actor }) {
     const s = store();
     const normalized = email.trim().toLowerCase();
