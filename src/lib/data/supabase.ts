@@ -17,7 +17,7 @@ import type {
   ClubSubmission, EventPlan, HoursEntry, HoursRequest, Leaderboard, MessageChannel, OfficerRole,
   OfficerScope, Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries,
   OpportunityStatus, OpportunityWithCounts, PaperworkItem, PaperworkState, ResolvedSignup, Role,
-  SafeClub, SchoolDate, ShiftTemplate, SignupState, StudentSummary, TaskStage, TriageCard,
+  SafeClub, SchoolDate, ShiftTemplate, SignupState, StudentMessage, StudentSummary, TaskStage, TriageCard,
   TriageDecision, TriageHistoryEntry,
 } from "../types";
 import type { DataAPI } from "./index";
@@ -210,6 +210,18 @@ interface SafeClubRow {
 interface AnnouncementRow {
   id: string; body: string; active_until: string | null;
   created_by: string; created_at: string; kind: Announcement["kind"];
+}
+
+interface StudentMessageRow {
+  id: string; student_email: string; body: string; author: string; created_at: string;
+  signup_id: string | null;
+}
+
+function studentMessageFromRow(r: StudentMessageRow): StudentMessage {
+  return {
+    id: r.id, studentEmail: r.student_email, body: r.body, author: r.author,
+    createdAt: r.created_at, signupId: r.signup_id,
+  };
 }
 
 interface TaskRow {
@@ -1399,7 +1411,7 @@ export const supabaseDb: DataAPI = {
     return r;
   },
 
-  async cancelSignup({ signupId, actor, asAdmin, reason }) {
+  async cancelSignup({ signupId, actor, asAdmin, reason, studentMessage }) {
     const sb = client();
 
     // Ownership guard, mirroring mock.ts: signup ids are guessable, so a
@@ -1445,6 +1457,12 @@ export const supabaseDb: DataAPI = {
       throw new Error(`signups cancel failed: ${error.message}`);
     }
     const su = data as SignupRow;
+    if (asAdmin && studentMessage?.trim()) {
+      const { error: messageError } = await sb.from("student_messages").insert({
+        student_email: su.student_email, body: studentMessage.trim(), author: actor, signup_id: su.id,
+      });
+      if (messageError) throw new Error(`student message insert failed: ${messageError.message}`);
+    }
     await logAudit(sb, actor, asAdmin ? "signup.remove" : "signup.cancel", "signup", su.id,
       `${asAdmin ? "Removed" : "Cancelled"} ${su.student_name}${reason ? ` — ${reason}` : ""}`);
   },
@@ -1906,6 +1924,26 @@ export const supabaseDb: DataAPI = {
     if (!data) throw new NotFoundError(`announcement ${id} not found`);
     await logAudit(sb, actor, "announcement.delete", "announcement", id,
       `Removed: ${(data as AnnouncementRow).body}`);
+  },
+
+  async listStudentMessages(studentEmail) {
+    const sb = client();
+    const { data, error } = await sb.from("student_messages").select("*")
+      .eq("student_email", studentEmail.trim().toLowerCase()).order("created_at", { ascending: false });
+    if (error) throw new Error(`student_messages list failed: ${error.message}`);
+    return (data ?? []).map((row) => studentMessageFromRow(row as StudentMessageRow));
+  },
+
+  async sendStudentMessage({ studentEmail, body, author, signupId }) {
+    const sb = client();
+    const { data, error } = await sb.from("student_messages").insert({
+      student_email: studentEmail.trim().toLowerCase(), body: body.trim(), author, signup_id: signupId ?? null,
+    }).select().single();
+    if (error) throw new Error(`student message insert failed: ${error.message}`);
+    const message = studentMessageFromRow(data as StudentMessageRow);
+    await logAudit(sb, author, "student.message", "student", message.studentEmail,
+      `Sent note to ${message.studentEmail}`);
+    return message;
   },
 
   async listTriageCards(): Promise<TriageCard[]> {

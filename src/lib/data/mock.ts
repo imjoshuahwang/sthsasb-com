@@ -5,7 +5,7 @@ import type {
   Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, EventPlan, GradeLevel,
   HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries,
   OpportunityStatus, OpportunityWithCounts, PaperworkItem, ResolvedSignup, SafeClub, SchoolDate,
-  ShiftTemplate, Signup, Leaderboard, StudentProfile, StudentSummary, TriageCard, TriageDecision,
+  ShiftTemplate, Signup, Leaderboard, StudentMessage, StudentProfile, StudentSummary, TriageCard, TriageDecision,
   TriageHistoryEntry,
 } from "../types";
 import { DEFAULT_SHIFT_LOCATION } from "../types";
@@ -88,6 +88,7 @@ interface Store {
   messages: AsbMessage[];
   paperwork: PaperworkItem[];
   announcements: Announcement[];
+  studentMessages: StudentMessage[];
   /** email -> registration-time profile (grade, student ID, ASB period,
    *  officer seat). The only place any of that is stored. */
   studentProfiles: Map<string, StudentProfile>;
@@ -270,7 +271,7 @@ function seed(): Store {
     events: [], series: [],
     opportunities: [], signups: [], hours: [], hoursRequests: [], clubs: [], audit: [],
     tasks: [], messages: [], paperwork: [],
-    announcements: [], studentProfiles: new Map(), triageDecisions: new Map(),
+    announcements: [], studentMessages: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
     seq: 1000, planSeq: 2000,
   };
@@ -1108,7 +1109,7 @@ export const mockDb: DataAPI = {
       `${studentName} signed up (${r.slot}${r.slot === "waitlist" ? ` #${r.position}` : ""})`);
     return r;
   },
-  async cancelSignup({ signupId, actor, asAdmin, reason }) {
+  async cancelSignup({ signupId, actor, asAdmin, reason, studentMessage }) {
     const s = store();
     const su = s.signups.find((x) => x.id === signupId);
     if (!su) throw new NotFoundError(`signup ${signupId} not found`);
@@ -1125,6 +1126,12 @@ export const mockDb: DataAPI = {
     su.state = asAdmin ? "removed_admin" : "cancelled_self";
     su.stateChangedBy = actor;
     su.stateReason = reason ?? null;
+    if (asAdmin && studentMessage?.trim()) {
+      s.studentMessages.unshift({
+        id: id(s, "sm"), studentEmail: su.studentEmail, body: studentMessage.trim(), author: actor,
+        createdAt: new Date().toISOString(), signupId: su.id,
+      });
+    }
     log(s, actor, asAdmin ? "signup.remove" : "signup.cancel", "signup", su.id,
       `${asAdmin ? "Removed" : "Cancelled"} ${su.studentName}${reason ? ` — ${reason}` : ""}`);
   },
@@ -1449,6 +1456,22 @@ export const mockDb: DataAPI = {
     if (!a) throw new NotFoundError(`announcement ${annId} not found`);
     s.announcements = s.announcements.filter((x) => x.id !== annId);
     log(s, actor, "announcement.delete", "announcement", annId, `Removed: ${a.body}`);
+  },
+  async listStudentMessages(studentEmail) {
+    const normalized = studentEmail.trim().toLowerCase();
+    return store().studentMessages
+      .filter((message) => message.studentEmail === normalized)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+  async sendStudentMessage({ studentEmail, body, author, signupId }) {
+    const s = store();
+    const message: StudentMessage = {
+      id: id(s, "sm"), studentEmail: studentEmail.trim().toLowerCase(), body: body.trim(), author,
+      createdAt: new Date().toISOString(), signupId: signupId ?? null,
+    };
+    s.studentMessages.unshift(message);
+    log(s, author, "student.message", "student", message.studentEmail, `Sent note to ${message.studentEmail}`);
+    return message;
   },
 
   async listTriageCards(): Promise<TriageCard[]> {

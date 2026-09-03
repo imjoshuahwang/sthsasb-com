@@ -5,7 +5,6 @@ import { db } from "@/lib/data";
 import { getCachedAudit, getCachedRoster, getCachedTriageCards } from "@/lib/data/admin-cache";
 import { isStudentEmail, properName } from "@/lib/students";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
-import { AnnouncementsPanel } from "@/components/admin/announcements-panel";
 import { AuditBadge } from "@/components/admin/audit-badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
@@ -70,11 +69,6 @@ export default function AdminDashboardPage() {
         </Suspense>
       </Panel>
 
-      <Panel title="Announcements">
-        <Suspense fallback={<PanelFallback />}>
-          <Announcements />
-        </Suspense>
-      </Panel>
     </div>
   );
 }
@@ -245,11 +239,6 @@ async function RecentChanges() {
       ))}
     </ul>
   );
-}
-
-async function Announcements() {
-  const announcements = await db.listAnnouncements({ activeOnly: true });
-  return <AnnouncementsPanel announcements={announcements} />;
 }
 
 /**

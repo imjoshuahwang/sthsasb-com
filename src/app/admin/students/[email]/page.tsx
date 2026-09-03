@@ -4,10 +4,12 @@ import Link from "next/link";
 import { db } from "@/lib/data";
 import { getSession } from "@/lib/auth";
 import { isStudentEmail } from "@/lib/students";
-import { GradePicker } from "@/components/admin/grade-picker";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
 import { StudentStatusCard } from "@/components/admin/student-status-card";
+import { StudentProfileCard } from "@/components/admin/student-profile-card";
+import { StudentNoteCard } from "@/components/admin/student-note-card";
 import { StudentHoursPanel } from "./student-hours-panel";
+import { StudentSignupsPanel } from "./student-signups-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default async function AdminStudentDetailPage(props: PageProps<"/admin/students/[email]">) {
@@ -23,10 +25,12 @@ export default async function AdminStudentDetailPage(props: PageProps<"/admin/st
 }
 
 async function StudentDetailContent({ email }: { email: string }) {
-  const [session, roster, { entries, total }] = await Promise.all([
+  const [session, roster, { entries, total }, profile, signups] = await Promise.all([
     getSession(),
     db.listStudents(),
     db.getHours(email),
+    db.getStudentProfile(email),
+    db.listSignupsForStudent(email),
   ]);
 
   let student = roster.find((s) => s.email === email);
@@ -52,26 +56,16 @@ async function StudentDetailContent({ email }: { email: string }) {
         <p className="text-sm text-muted-foreground">{student.email}</p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-6">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Grade</span>
-          <GradePicker email={student.email} name={student.name} gradeLevel={student.gradeLevel} />
-        </div>
-        <span className="text-sm text-muted-foreground">
-          Total hours: <strong className="text-foreground">{total}</strong>
-        </span>
-      </div>
+      <span className="text-sm text-muted-foreground">Total hours: <strong className="text-foreground">{total}</strong></span>
+
+      <StudentProfileCard email={student.email} name={student.name} profile={profile} />
+      <StudentSignupsPanel signups={signups} />
+      <StudentNoteCard email={student.email} />
 
       <StudentHoursPanel email={student.email} name={student.name} entries={entries} />
 
-      {/* Super-admin only: both refuse staff server-side anyway, so staff
-          would only see controls that always error. */}
-      {session?.isAdmin ? (
-        <>
-          <StudentStatusCard email={student.email} status={student.accountStatus ?? "none"} />
-          <PasswordResetCard email={student.email} />
-        </>
-      ) : null}
+      <StudentStatusCard email={student.email} status={student.accountStatus ?? "none"} />
+      {session?.isAdmin ? <PasswordResetCard email={student.email} /> : null}
     </div>
   );
 }

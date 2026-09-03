@@ -8,7 +8,7 @@ import type {
   OpportunitySchedule, OpportunitySeries, OpportunityStatus, OpportunityWithCounts,
   PaperworkItem, PaperworkState, ResolvedSignup, Role, SafeClub, SchoolDate, SeriesEditScope,
   ShiftTemplate, Signup, StudentProfile, StudentSummary, TaskStage, TriageCard, TriageDecision,
-  TriageHistoryEntry,
+  TriageHistoryEntry, StudentMessage,
 } from "../types";
 import { mockDb } from "./mock";
 import { supabaseDb } from "./supabase";
@@ -142,7 +142,9 @@ export interface DataAPI {
   signUp(input: {
     opportunityId: string; studentEmail: string; studentName: string; wantsReminder?: boolean;
   }): Promise<ResolvedSignup>;
-  cancelSignup(input: { signupId: string; actor: string; asAdmin?: boolean; reason?: string }): Promise<void>;
+  cancelSignup(input: {
+    signupId: string; actor: string; asAdmin?: boolean; reason?: string; studentMessage?: string;
+  }): Promise<void>;
   listSignups(opportunityId: string): Promise<ResolvedSignup[]>;
   listSignupsForStudent(studentEmail: string): Promise<(ResolvedSignup & { opportunity: Opportunity })[]>;
   /** Fetch one signup by id regardless of state (active, cancelled, or
@@ -215,6 +217,13 @@ export interface DataAPI {
     body: string; activeUntil?: string | null; createdBy: string; kind?: Announcement["kind"];
   }): Promise<Announcement>;
   deleteAnnouncement(id: string, actor: string): Promise<void>;
+
+  /** Private staff-to-student notes, including the explanation attached to an
+   * admin signup removal. These are read only by the recipient's own page. */
+  listStudentMessages(studentEmail: string): Promise<StudentMessage[]>;
+  sendStudentMessage(input: {
+    studentEmail: string; body: string; author: string; signupId?: string | null;
+  }): Promise<StudentMessage>;
 
   /** The Gatsby triage deck: every decision waiting on an adult, newest need first. */
   listTriageCards(): Promise<TriageCard[]>;
