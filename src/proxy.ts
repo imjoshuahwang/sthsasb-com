@@ -40,31 +40,24 @@
 // isolate), so this runs in the same process as the rest of the server and
 // `db` (mock or Supabase) behaves exactly like it does everywhere else.
 //
-// Cost, as of the v2 session cookie (src/lib/auth/session.ts): normally
-// ZERO DB calls. The cookie's `profileComplete` flag is written once, at
+// Cost: ZERO DB calls. The cookie's `profileComplete` flag is written once, at
 // mint time (establishSession) and refreshed once, when the wizard actually
-// finishes (welcome/actions.ts's completeStudentProfile) — so a v2 cookie is
-// trusted directly here, no lookup needed. The only case that still pays for
-// a getStudentProfile lookup is a v1 cookie minted before this change
-// (`identity.profileComplete === undefined`): those age out naturally within
-// MAX_AGE_SECONDS of deploying this, and until they do, this fallback keeps
-// them behaving exactly as before rather than guessing.
+// finishes (welcome/actions.ts's completeStudentProfile). Legacy v1/v2
+// cookies are ignored here and rejected by getSession() at the secure read;
+// users receive a generation-bound cookie after signing in again.
 
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { deriveRole } from "@/lib/auth";
 import { SESSION_COOKIE, verifySessionCookie } from "@/lib/auth/session";
-import { db } from "@/lib/data";
 
-export default async function proxy(request: NextRequest) {
+export default function proxy(request: NextRequest) {
   const identity = verifySessionCookie(request.cookies.get(SESSION_COOKIE)?.value);
   if (!identity) return NextResponse.next();
+  if (identity.sessionGeneration === undefined) return NextResponse.next();
   if (deriveRole(identity.email) !== "student") return NextResponse.next();
 
-  const hasProfile = identity.profileComplete !== undefined
-    ? identity.profileComplete
-    : !!(await db.getStudentProfile(identity.email));
-  if (hasProfile) return NextResponse.next();
+  if (identity.profileComplete) return NextResponse.next();
 
   const url = request.nextUrl.clone();
   url.pathname = "/welcome";

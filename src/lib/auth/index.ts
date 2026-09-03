@@ -99,14 +99,16 @@ export function sessionUserFor(
 }
 
 /**
- * P0-4 fix: a stolen session cookie must not survive a password reset for
- * the rest of its 30-day life. `identity.sessionGeneration` (present only
+ * P0-4 fix: a stolen session cookie must not survive a password reset or
+ * account deactivation for the rest of its 30-day life.
+ * `identity.sessionGeneration` (present only
  * on a v3 cookie — see session.ts) is the counter that was current on the
  * account at mint time; if the account's counter has since moved past it
  * (bumped by `setAccountPassword()` on every password change), the cookie
  * is stale and gets rejected here even though its signature and expiry both
  * still check out. Cookies minted before this fix (v1/v2, no generation)
- * skip the check entirely and keep working until they naturally expire.
+ * cannot prove that they predate the latest reset, so secure reads reject
+ * them and require one fresh sign-in rather than perpetuating the bypass.
  *
  * Wrapped in React's `cache()` so the signature-verification work (and, for
  * v3 cookies, the generation-check DB read) happens once per request instead
@@ -116,17 +118,26 @@ export function sessionUserFor(
  * signed-out, role-changed, or password-reset user is never served a stale
  * session.
  */
-export const getSession = cache(async function getSession(): Promise<SessionUser | null> {
+export const getSession = cache(async function getSession(): Promise<
+  (SessionUser & { sessionGeneration: number }) | null
+> {
   const jar = await cookies();
   const identity = verifySessionCookie(jar.get(SESSION_COOKIE)?.value);
   if (!identity) return null;
+  if (identity.sessionGeneration === undefined) return null;
 
-  if (identity.sessionGeneration !== undefined) {
-    const account = await db.getAccount(identity.email);
-    if (!account || account.sessionGeneration !== identity.sessionGeneration) {
-      return null;
-    }
+  // This is the secure account-state check; Proxy intentionally remains an
+  // optimistic cookie-only prefilter. Checking every session also closes the
+  // deactivation bypass. React cache keeps it to one read per request even
+  // when a layout, page, and action all ask for the session.
+  const account = await db.getAccount(identity.email);
+  if (!account || account.status !== "active") return null;
+  if (account.sessionGeneration !== identity.sessionGeneration) {
+    return null;
   }
 
-  return sessionUserFor(identity);
+  return {
+    ...sessionUserFor(identity),
+    sessionGeneration: account.sessionGeneration,
+  };
 });

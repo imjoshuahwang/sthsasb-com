@@ -26,15 +26,9 @@
 // naturally within MAX_AGE_SECONDS of this deploy.
 //
 // v3 adds `sessionGeneration`, a per-account counter signed in at mint time
-// so a stolen cookie can be invalidated by a password reset (P0-4). It is
-// OPTIONAL at the mint() call site: pass it and you get a v3 cookie that
-// verify() (via src/lib/auth/index.ts's getSession()) checks against the
-// account's current stored counter; omit it (as
-// src/app/(site)/welcome/actions.ts's re-mint currently does) and you get a
-// plain v2 cookie with no generation enforcement, exactly like before this
-// change. See src/lib/auth/index.ts for the verification side and its
-// comment on what's still needed in the data layer before this actually
-// enforces anything end to end.
+// so a stolen cookie can be invalidated by a password reset (P0-4). Every new
+// cookie is v3: making the counter required at the mint boundary prevents a
+// refresh path from silently downgrading a protected session to v2.
 
 import { createHmac, timingSafeEqual } from "crypto";
 
@@ -42,14 +36,6 @@ export const SESSION_COOKIE = "asb_session";
 const DEV_SECRET = "dev-only-insecure-secret-do-not-use-in-prod";
 const MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const MIN_SECRET_LENGTH = 32;
-
-interface SessionPayloadV2 {
-  email: string;
-  name: string;
-  exp: number; // unix seconds
-  v: 2;
-  profileComplete: boolean;
-}
 
 interface SessionPayloadV3 {
   email: string;
@@ -118,33 +104,22 @@ function sign(payload: string, key: string): string {
   return createHmac("sha256", key).update(payload).digest("base64url");
 }
 
-/**
- * `sessionGeneration` is optional on purpose: pass it (the account's current
- * counter at mint time) to get a v3 cookie that participates in
- * password-reset invalidation; omit it to get the old v2 cookie shape
- * unchanged. See the v3 note in the file header comment.
- */
 export function mintSessionCookie(
-  user: { email: string; name: string; profileComplete: boolean; sessionGeneration?: number },
+  user: { email: string; name: string; profileComplete: boolean; sessionGeneration: number },
 ): string {
   const key = secret();
   const exp = Math.floor(Date.now() / 1000) + MAX_AGE_SECONDS;
-  const payload: SessionPayloadV2 | SessionPayloadV3 = user.sessionGeneration !== undefined
-    ? {
-      email: user.email,
-      name: user.name,
-      exp,
-      v: 3,
-      profileComplete: user.profileComplete,
-      sessionGeneration: user.sessionGeneration,
-    }
-    : {
-      email: user.email,
-      name: user.name,
-      exp,
-      v: 2,
-      profileComplete: user.profileComplete,
-    };
+  if (!Number.isSafeInteger(user.sessionGeneration) || user.sessionGeneration < 1) {
+    throw new Error("Cannot mint a session cookie without a valid session generation.");
+  }
+  const payload: SessionPayloadV3 = {
+    email: user.email,
+    name: user.name,
+    exp,
+    v: 3,
+    profileComplete: user.profileComplete,
+    sessionGeneration: user.sessionGeneration,
+  };
   const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   return `${body}.${sign(body, key)}`;
 }
@@ -156,16 +131,14 @@ export function mintSessionCookie(
  * treating `undefined` as falsy would wrongly send every pre-existing
  * session to /welcome.
  *
- * `sessionGeneration` is `undefined` for v1/v2 cookies (minted before P0-4's
- * fix, or minted without a generation on purpose — see mintSessionCookie).
- * Callers that care about password-reset invalidation (currently only
- * getSession() in src/lib/auth/index.ts) must treat `undefined` as "nothing
- * to check", not as a match or a mismatch.
+ * `sessionGeneration` is `undefined` only for legacy v1/v2 cookies minted
+ * before generation-bound sessions were mandatory. getSession() rejects
+ * those because they cannot prove whether they predate a password reset.
  */
 export function verifySessionCookie(
   raw: string | undefined,
 ): { email: string; name: string; profileComplete: boolean | undefined; sessionGeneration: number | undefined } | null {
-  if (!raw) return null;
+  if (!raw || raw.length > 4096) return null;
   let key: string;
   try {
     key = secret();
@@ -178,6 +151,10 @@ export function verifySessionCookie(
   const body = raw.slice(0, dot);
   const sig = raw.slice(dot + 1);
   if (!body || !sig) return null;
+  // HMAC-SHA256 in unpadded base64url is exactly 43 canonical characters.
+  // Buffer.from(..., "base64url") is deliberately permissive and otherwise
+  // ignores junk suffixes such as "!" or "..", accepting malformed cookies.
+  if (!/^[A-Za-z0-9_-]{43}$/.test(sig)) return null;
 
   const expectedSig = sign(body, key);
   const sigBuf = Buffer.from(sig, "base64url");
@@ -195,14 +172,14 @@ export function verifySessionCookie(
   if (
     typeof p.email !== "string" ||
     typeof p.name !== "string" ||
-    typeof p.exp !== "number" ||
+    !Number.isSafeInteger(p.exp) ||
     (p.v !== 1 && p.v !== 2 && p.v !== 3) ||
     ((p.v === 2 || p.v === 3) && typeof p.profileComplete !== "boolean") ||
-    (p.v === 3 && typeof p.sessionGeneration !== "number")
+    (p.v === 3 && (!Number.isSafeInteger(p.sessionGeneration) || (p.sessionGeneration as number) < 1))
   ) {
     return null;
   }
-  if (p.exp < Math.floor(Date.now() / 1000)) return null; // expired
+  if ((p.exp as number) <= Math.floor(Date.now() / 1000)) return null; // expired
 
   return {
     email: p.email,
