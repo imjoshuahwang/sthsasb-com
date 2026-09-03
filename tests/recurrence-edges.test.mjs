@@ -60,17 +60,38 @@ test("an AMBIGUOUS wall clock time resolves to the first, still-daylight occurre
   assert.equal(schoolDateOf(instant), "2025-11-02");
 });
 
-// The module's own docstring for schoolWallClockToInstant promises that a
-// wall-clock time which does not exist "resolves FORWARD into the new offset
-// rather than throwing". It does not throw — that half holds — but the instant
-// it returns reads 01:30 on the school clock, i.e. it resolved BACKWARD out of
-// the gap. Marked todo rather than deleted: the assertion below is what the
-// documented contract says, and the product is what is wrong. See report.
-test("a NON-EXISTENT wall clock time resolves forward into the new offset", { todo: "product defect: resolves backward to 01:30, contradicting the docstring — schedule.ts:105" }, () => {
+test("a NON-EXISTENT wall clock time resolves forward by the DST gap", () => {
   const instant = schoolWallClockToInstant("2026-03-08", "02:30");
+  assert.equal(instant.toISOString(), "2026-03-08T10:30:00.000Z");
   assert.equal(schoolDateOf(instant), "2026-03-08");
-  // Forward into the new offset means the clock has already sprung to 3am.
-  assert.ok(schoolTimeOf(instant) >= "03:00", `resolved to ${schoolTimeOf(instant)}`);
+  assert.equal(schoolTimeOf(instant), "03:30");
+});
+
+test("wall-clock conversion rejects impossible dates and malformed times", () => {
+  assert.throws(
+    () => schoolWallClockToInstant("2026-02-30", "15:00"),
+    /real calendar date/,
+  );
+  assert.throws(
+    () => schoolWallClockToInstant("2026-01-01", "24:00"),
+    /24-hour time/,
+  );
+});
+
+test("civil-date validation does not depend on the machine timezone", () => {
+  const original = process.env.TZ;
+  try {
+    // Samoa skipped this entire local day. The school did not, so a host in
+    // Samoa must still accept it as a real America/Los_Angeles civil date.
+    process.env.TZ = "Pacific/Apia";
+    assert.deepEqual(
+      expandScheduleDates({ kind: "dates", dates: ["2011-12-30"] }),
+      ["2011-12-30"],
+    );
+  } finally {
+    if (original === undefined) delete process.env.TZ;
+    else process.env.TZ = original;
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -211,4 +232,15 @@ test("manual dates: overlapping, unsorted and duplicated input collapses to one 
     { startTime: "15:00", durationMinutes: 60 },
   );
   assert.equal(slots.length, 1);
+});
+
+test("invalid and excessive manual-date input returns structured validation", () => {
+  assert.equal(opportunityScheduleSchema.safeParse({ kind: "dates", dates: [] }).success, false);
+  assert.equal(
+    opportunityScheduleSchema.safeParse({
+      kind: "dates",
+      dates: Array.from({ length: 367 }, () => "2026-10-05"),
+    }).success,
+    false,
+  );
 });
