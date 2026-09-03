@@ -74,6 +74,36 @@ describe("Supabase data reads", () => {
     expect(ranges).toEqual([[0, 999], [1000, 1999]]);
   });
 
+  it("surfaces a later-page error instead of returning a silently truncated hours total", async () => {
+    const ranges: [number, number][] = [];
+    const firstPage = Array.from({ length: 1000 }, (_, index) => ({
+      id: `hours-${index}`,
+      student_email: "student@students.sths.org",
+      student_name: "Student",
+      signup_id: null,
+      opportunity_id: null,
+      opportunity_title: null,
+      hours: 1,
+      source: "admin_manual",
+      note: null,
+      created_by: "admin@sths.org",
+      created_at: "2026-01-01T00:00:00.000Z",
+      historical: true,
+    }));
+    mockState.respond = ({ table, from, to }) => {
+      expect(table).toBe("hours_entries");
+      ranges.push([from ?? -1, to ?? -1]);
+      return from === 0
+        ? { data: firstPage, error: null }
+        : { data: null, error: { message: "page two unavailable" } };
+    };
+
+    await expect(
+      supabaseDb.getHoursForEmails(["student@students.sths.org"]),
+    ).rejects.toThrow("hours_entries list failed: page two unavailable");
+    expect(ranges).toEqual([[0, 999], [1000, 1999]]);
+  });
+
   it("does not report an attendance undo as successful when deleting its hours fails", async () => {
     const operations: string[] = [];
     mockState.respond = ({ table, operation }) => {
