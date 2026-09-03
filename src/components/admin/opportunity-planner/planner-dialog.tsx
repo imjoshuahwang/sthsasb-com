@@ -137,12 +137,13 @@ export function PlannerDialog({
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
               <Button
                 variant="outline"
-                disabled={pending || preview.error !== null}
+                disabled={preview.error !== null}
+                loading={pending}
                 onClick={() => save("draft")}
               >
                 Save as draft
               </Button>
-              <Button disabled={pending || preview.error !== null} onClick={() => save("open")}>
+              <Button disabled={preview.error !== null} loading={pending} onClick={() => save("open")}>
                 {pending ? "Working…" : `Publish ${preview.occurrences.length} shifts`}
               </Button>
             </div>

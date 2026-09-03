@@ -90,7 +90,7 @@ export function StudentStatusCard({
               onKeyDown={(e) => e.key === "Enter" && confirm()}
             />
           </div>
-          <Button size="sm" onClick={confirm} disabled={pending}>
+          <Button size="sm" onClick={confirm} loading={pending}>
             {pending ? "Working…" : "Confirm restore"}
           </Button>
           <Button
@@ -105,7 +105,7 @@ export function StudentStatusCard({
       ) : (
         <div className="flex flex-wrap gap-2">
           {status === "active" ? (
-            <Button size="sm" variant="outline" onClick={deactivate} disabled={pending}>
+            <Button size="sm" variant="outline" onClick={deactivate} loading={pending}>
               {pending ? "Working…" : "Deactivate"}
             </Button>
           ) : (

@@ -29,7 +29,7 @@ export function SignupRow({ signup }: { signup: ResolvedSignup & { opportunity: 
         <Button
           variant="outline"
           size="sm"
-          disabled={pending}
+          loading={pending}
           onClick={() => {
             startTransition(async () => {
               const res = await cancelMySignup(signup.id, signup.opportunityId);

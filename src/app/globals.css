@@ -141,3 +141,415 @@
     @apply bg-background font-sans;
   }
 }
+
+/* Micro-transitions adapted from transitions.dev (github.com/Jakubantalik/
+   transitions.dev) — copy-paste CSS, no runtime JS, same "hand-rolled CSS
+   over an animation library" call as EASE_OUT_CSS in src/lib/ease.ts. Each
+   one is opt-in via a `.t-*` class so it costs nothing on pages that don't
+   use it, and every rule is neutralized below for prefers-reduced-motion. */
+
+/* Icon swap — cross-fades two icons stacked in the same slot (e.g. the
+   theme toggle's sun/moon). Wrap both icons in .t-icon-swap[data-state],
+   tag each with data-icon matching one of the two state values. */
+.t-icon-swap {
+  position: relative;
+  display: inline-grid;
+}
+.t-icon-swap .t-icon {
+  grid-area: 1 / 1;
+  transition:
+    opacity 250ms ease-in-out,
+    filter 250ms ease-in-out,
+    transform 250ms ease-in-out;
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="a"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="b"] {
+  opacity: 1;
+  filter: blur(0);
+  transform: scale(1);
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="b"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
+  opacity: 0;
+  filter: blur(2px);
+  transform: scale(0.25);
+}
+
+/* Error state shake — form validation feedback. Add .t-shake to the element
+   that should shake; remove it, force a reflow, then re-add to replay. */
+.t-shake {
+  animation: t-shake 280ms linear;
+}
+@keyframes t-shake {
+  0% {
+    transform: translateX(0);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  28.57% {
+    transform: translateX(6px);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  57.14% {
+    transform: translateX(-6px);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  78.57% {
+    transform: translateX(4px);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* Success check — confirmation icon fade + rotate + blur + Y-bob. Mount
+   with data-state="in" (or flip to it) to play; "out" stays invisible. */
+.t-success-check {
+  display: inline-flex;
+  transform-origin: center;
+  opacity: 0;
+}
+.t-success-check[data-state="in"] {
+  animation:
+    t-check-fade 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    t-check-rotate 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    t-check-blur 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    t-check-bob 500ms cubic-bezier(0.34, 1.35, 0.64, 1) forwards;
+}
+@keyframes t-check-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes t-check-rotate {
+  from { transform: rotate(80deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes t-check-blur {
+  from { filter: blur(10px); }
+  to { filter: blur(0); }
+}
+@keyframes t-check-bob {
+  from { translate: 0 40px; }
+  to { translate: 0 0; }
+}
+
+/* Notification badge — a small dot that slides + pops onto a trigger
+   without moving the trigger itself. */
+@keyframes t-badge-slide-in {
+  from { transform: translate(-8.2px, 12.4px); }
+  to { transform: translate(0, 0); }
+}
+.t-badge {
+  position: absolute;
+  pointer-events: none;
+}
+.t-badge[data-open="true"] {
+  animation: t-badge-slide-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.t-badge-dot {
+  display: block;
+  transform-origin: center;
+  transform: scale(1);
+  opacity: 1;
+  filter: blur(0);
+  transition:
+    transform 500ms cubic-bezier(0.34, 1.36, 0.64, 1),
+    opacity 400ms cubic-bezier(0.34, 1.36, 0.64, 1),
+    filter 500ms cubic-bezier(0.34, 1.36, 0.64, 1);
+}
+.t-badge[data-open="false"] .t-badge-dot {
+  transform: scale(0);
+  opacity: 0;
+  filter: blur(2px);
+  transition:
+    transform 180ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 180ms cubic-bezier(0.4, 0, 0.2, 1),
+    filter 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Badge pop — the in-flow cousin of .t-badge-dot above, for a badge that IS
+   the content (bonus/historical pills in a card's badge row) rather than a
+   dot overlaid on a trigger. Mount-only, same reasoning as .t-number-in. */
+@keyframes t-badge-pop {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+}
+.t-badge-pop {
+  animation: t-badge-pop 400ms cubic-bezier(0.34, 1.36, 0.64, 1);
+}
+
+/* Tabs sliding — one indicator element tweened to the active trigger's
+   measured position instead of each trigger owning its own background. */
+.t-tabs-indicator {
+  position: absolute;
+  z-index: 0;
+  border-radius: calc(var(--radius) * 0.8);
+  background: var(--background);
+  box-shadow: var(--shadow-xs);
+  transition:
+    transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Number pop-in — a headline figure re-entering with a blurred rise.
+   Mount-only (see stat-tile.tsx / leaderboard-panel.tsx): these render on
+   the server, so there is no client-side "previous value" to diff against —
+   the animation plays once when the tile first paints, same mechanism as
+   .t-success-check above. */
+@keyframes t-number-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    translate: 0 8px;
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    translate: 0 0;
+  }
+}
+.t-number-in {
+  animation: t-number-in 500ms cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+/* Checkbox check — stroke-draws the check path once it mounts (base-ui only
+   mounts CheckboxPrimitive.Indicator while checked, so every check is a
+   fresh mount and replays this for free). 23 is lucide's Check path length
+   (getTotalLength() ≈ 22.6), rounded up. */
+@keyframes t-checkbox-draw {
+  from { stroke-dashoffset: 23; }
+  to { stroke-dashoffset: 0; }
+}
+.t-checkbox-draw path {
+  stroke-dasharray: 23;
+  stroke-dashoffset: 23;
+  animation: t-checkbox-draw 350ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Learn more hover — the trailing chevron shifts right on hover/focus. */
+.t-learn-hover {
+  display: inline-flex;
+  transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+:is(:hover, :focus-visible) > .t-learn-hover {
+  transform: translateX(2px);
+}
+
+/* Content reveal — cross-fade + cross-blur for real content mounting where
+   a skeleton fallback used to be (Suspense boundaries, loading.tsx swaps).
+   Same mount-only mechanism as .t-success-check: no JS needed because a CSS
+   `animation` always plays from its keyframe start on first paint. */
+@keyframes t-content-reveal {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+.t-content-reveal {
+  animation: t-content-reveal 400ms ease-in-out;
+}
+
+/* Texts reveal — stacked lines rise in with a per-line stagger. Apply
+   .t-reveal-group to the wrapper; direct children stagger 40ms apart. */
+@keyframes t-reveal-line {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    translate: 0 12px;
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    translate: 0 0;
+  }
+}
+.t-reveal-group > * {
+  animation: t-reveal-line 500ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.t-reveal-group > *:nth-child(1) { animation-delay: 0ms; }
+.t-reveal-group > *:nth-child(2) { animation-delay: 40ms; }
+.t-reveal-group > *:nth-child(3) { animation-delay: 80ms; }
+.t-reveal-group > *:nth-child(4) { animation-delay: 120ms; }
+.t-reveal-group > *:nth-child(5) { animation-delay: 160ms; }
+
+/* Wizard step slide — page-side-by-side between register-wizard steps.
+   [data-dir="fwd"] enters from the right on "Next", [data-dir="back"]
+   enters from the left on "Back"; both fade + cross-blur regardless of
+   direction, only the slide origin flips. */
+@keyframes t-step-in-fwd {
+  from { opacity: 0; filter: blur(3px); translate: 8px 0; }
+  to { opacity: 1; filter: blur(0); translate: 0 0; }
+}
+@keyframes t-step-in-back {
+  from { opacity: 0; filter: blur(3px); translate: -8px 0; }
+  to { opacity: 1; filter: blur(0); translate: 0 0; }
+}
+.t-step[data-dir="fwd"] {
+  animation: t-step-in-fwd 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.t-step[data-dir="back"] {
+  animation: t-step-in-back 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-icon-swap .t-icon,
+  .t-shake,
+  .t-success-check,
+  .t-badge,
+  .t-badge-dot,
+  .t-badge-pop,
+  .t-tabs-indicator,
+  .t-number-in,
+  .t-checkbox-draw path,
+  .t-learn-hover,
+  .t-content-reveal,
+  .t-reveal-group > *,
+  .t-step[data-dir] {
+    animation: none !important;
+    transition: none !important;
+  }
+  .t-success-check {
+    opacity: 1;
+  }
+  .t-checkbox-draw path {
+    stroke-dashoffset: 0 !important;
+  }
+  .t-reveal-group > * {
+    opacity: 1 !important;
+    filter: none !important;
+    translate: 0 0 !important;
+  }
+  .t-learn-hover {
+    transform: none !important;
+  }
+}
+
+/* Admin-only feedback: every class is opt-in, stays within the 120–200ms
+   control budget, and moves only opacity or transform. */
+@keyframes t-announcement-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.t-announcement-row {
+  transition: opacity 150ms ease-out, transform 150ms ease-out;
+}
+.t-announcement-enter {
+  animation: t-announcement-enter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.t-announcement-exiting {
+  opacity: 0;
+  transform: translateX(8px);
+}
+.t-triage-history-content {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 160ms ease-out, transform 160ms ease-out;
+}
+.t-triage-history-content[data-state="closed"] {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+@keyframes t-status-success {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+.t-status-success {
+  animation: t-status-success 180ms ease-out;
+}
+@keyframes t-swatch-check {
+  from { opacity: 0; transform: scale(0.5); }
+  to { opacity: 1; transform: scale(1); }
+}
+.t-swatch-check {
+  transform-origin: center;
+  animation: t-swatch-check 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-announcement-row,
+  .t-announcement-enter,
+  .t-triage-history-content,
+  .t-status-success,
+  .t-swatch-check {
+    animation: none !important;
+    transition: none !important;
+  }
+  .t-announcement-exiting,
+  .t-triage-history-content[data-state="closed"] {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The remaining admin swaps use @starting-style rather than more keyframes:
+   they remain composited opacity/transform handoffs and do not add listeners,
+   observers, or a dependency. */
+.t-signups-swap,
+.t-hours-details,
+.t-calendar-grid,
+.t-calendar-day-detail,
+.t-audit-swap,
+.t-settings-content {
+  opacity: 1;
+  transform: translate(0, 0);
+  transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+.t-roster-tab-indicator {
+  position: absolute;
+  right: 50%;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--primary);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.t-hours-population-indicator {
+  position: absolute;
+  inset: 3px 50% 3px 3px;
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--card);
+  box-shadow: var(--shadow-xs);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@starting-style {
+  .t-signups-swap,
+  .t-hours-details,
+  .t-calendar-day-detail,
+  .t-audit-swap,
+  .t-settings-content {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  .t-calendar-grid[data-dir="next"] {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  .t-calendar-grid[data-dir="previous"] {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-signups-swap,
+  .t-hours-details,
+  .t-calendar-grid,
+  .t-calendar-day-detail,
+  .t-audit-swap,
+  .t-settings-content,
+  .t-roster-tab-indicator,
+  .t-hours-population-indicator {
+    transition: none !important;
+  }
+}

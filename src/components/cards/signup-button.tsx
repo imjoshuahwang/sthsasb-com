@@ -114,7 +114,7 @@ export function SignupButton({
           </span>
           <Button
             variant="outline"
-            disabled={pending}
+            loading={pending}
             onClick={() => {
               startTransition(async () => {
                 const res = await cancelMySignup(existingSignup.id, opportunityId);
@@ -146,7 +146,7 @@ export function SignupButton({
     <>
       <Button
         className={className}
-        disabled={pending}
+        loading={pending}
         onClick={() => {
           startTransition(async () => {
             const res = await signUpForOpportunity(opportunityId);

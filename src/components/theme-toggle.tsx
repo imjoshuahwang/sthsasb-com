@@ -40,7 +40,10 @@ export function ThemeToggle() {
   return (
     <div className="flex items-center justify-between gap-4">
       <Label htmlFor="dark-mode-toggle" className="flex items-center gap-2 text-sm font-normal text-foreground">
-        {isDark ? <Moon className="size-4" /> : <Sun className="size-4" />}
+        <span className="t-icon-swap size-4" data-state={isDark ? "b" : "a"}>
+          <Sun className="t-icon size-4" data-icon="a" />
+          <Moon className="t-icon size-4" data-icon="b" />
+        </span>
         Dark mode
       </Label>
       <Switch

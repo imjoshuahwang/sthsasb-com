@@ -10,11 +10,11 @@ export default function ClubFormSuccessPage() {
       <Card className="w-full max-w-lg">
         <CardHeader>
           <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-primary/10">
-            <CircleCheckIcon className="size-5 text-primary" />
+            <CircleCheckIcon className="t-success-check size-5 text-primary" data-state="in" />
           </div>
           <CardTitle>Filed</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4 text-sm text-muted-foreground">
+        <CardContent className="t-reveal-group flex flex-col gap-4 text-sm text-muted-foreground">
           <p>Signed paper packet still required — Room 803.</p>
           <div>
             <Button variant="outline" nativeButton={false} render={<Link href="/clubs" />}>

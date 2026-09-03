@@ -125,7 +125,7 @@ function EventCard({ plan }: { plan: EventPlan }) {
       : `${format(new Date(first.startsAt), "MMM d")} – ${format(new Date(last.startsAt), "MMM d, yyyy")}`;
 
   return (
-    <section className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+    <section className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-sm focus-within:border-primary/40 focus-within:shadow-sm">
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border px-3 py-2.5">
         <EventColorPicker plan={plan} />
         <h3 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
@@ -192,9 +192,10 @@ function EventCard({ plan }: { plan: EventPlan }) {
 function ShiftRow({ shift }: { shift: OpportunityWithCounts }) {
   const [editOpen, setEditOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [statusUpdated, setStatusUpdated] = useState(false);
 
   return (
-    <li className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5", pending && "opacity-60")}>
+    <li className={cn("group/shift flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5", pending && "opacity-60")}>
       <div className="min-w-0 flex-1 basis-40">
         <span className="block truncate text-sm text-foreground">
           {format(new Date(shift.startsAt), "EEE, MMM d, yyyy")}
@@ -229,13 +230,17 @@ function ShiftRow({ shift }: { shift: OpportunityWithCounts }) {
         onValueChange={(v) =>
           startTransition(async () => {
             const result = await updateOpportunityAction(shift.id, { status: v as OpportunityStatus });
-            if (!result.ok) toast.error(result.error);
+            if (!result.ok) {
+              toast.error(result.error);
+              return;
+            }
+            setStatusUpdated(true);
           })
         }
       >
         <SelectTrigger size="sm" className="h-7 w-28 shrink-0" aria-label={`Status for ${format(new Date(shift.startsAt), "MMM d")}`}>
           <SelectValue>
-            <Badge variant={STATUS_BADGE_VARIANT[shift.status]} className="capitalize">
+            <Badge variant={STATUS_BADGE_VARIANT[shift.status]} className={cn("capitalize", statusUpdated && "t-status-success")}>
               {shift.status}
             </Badge>
           </SelectValue>
@@ -247,7 +252,7 @@ function ShiftRow({ shift }: { shift: OpportunityWithCounts }) {
         </SelectContent>
       </Select>
 
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1 opacity-60 transition-opacity duration-150 group-hover/shift:opacity-100 group-focus-within/shift:opacity-100">
         <Button
           size="icon-sm"
           variant="ghost"
@@ -318,7 +323,7 @@ function EventColorPicker({ plan }: { plan: EventPlan }) {
                 style={{ backgroundColor: c.hex }}
               >
                 {selected && (
-                  <CheckIcon className="size-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]" aria-hidden />
+                  <CheckIcon className="t-swatch-check size-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]" aria-hidden />
                 )}
               </button>
             );

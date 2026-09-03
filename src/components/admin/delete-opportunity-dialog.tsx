@@ -55,7 +55,7 @@ export function DeleteOpportunityDialog({
           <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={confirmDelete} disabled={pending}>
+          <Button variant="destructive" onClick={confirmDelete} loading={pending}>
             {pending ? "Deleting…" : "Delete"}
           </Button>
         </DialogFooter>

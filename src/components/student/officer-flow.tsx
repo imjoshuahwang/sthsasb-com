@@ -62,7 +62,7 @@ export function AskOfficerStep({
         Are you a class officer? (Freshman, Sophomore, Junior, or Senior Class Officer)
       </p>
       <div className="flex gap-2">
-        <Button type="button" variant="outline" className="flex-1" onClick={onNo} disabled={pending}>
+        <Button type="button" variant="outline" className="flex-1" onClick={onNo} loading={pending}>
           {pending ? pendingLabel : "No"}
         </Button>
         <Button type="button" className="flex-1" onClick={onYes}>
@@ -132,7 +132,8 @@ export function RolePickerStep({
       <Button
         type="button"
         className="mt-1"
-        disabled={!officerRole || pending}
+        disabled={!officerRole}
+        loading={pending}
         onClick={onSubmit}
       >
         {pending ? pendingLabel : submitLabel}

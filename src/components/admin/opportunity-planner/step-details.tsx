@@ -96,7 +96,7 @@ export function StepDetails({
                 style={{ backgroundColor: c.hex }}
               >
                 {selected && (
-                  <CheckIcon className="size-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]" aria-hidden />
+                  <CheckIcon className="t-swatch-check size-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]" aria-hidden />
                 )}
               </button>
             );

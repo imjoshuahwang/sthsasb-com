@@ -43,7 +43,7 @@ export function DeleteEventDialog({
           </Button>
           <Button
             variant="destructive"
-            disabled={pending}
+            loading={pending}
             onClick={() =>
               startTransition(async () => {
                 const result = await deleteEventAction(eventId);

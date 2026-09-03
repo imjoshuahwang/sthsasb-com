@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { CardTitle } from "@/components/ui/card";
+import { useShake } from "@/lib/use-shake";
 import { register, signIn, type AuthActionState } from "./actions";
 
 // The sign-in tab is the initial view. Keep the multi-step student-onboarding
@@ -18,18 +19,25 @@ const RegisterWizard = dynamic(
   { loading: () => <p className="py-4 text-center text-sm text-muted-foreground">Loading registration…</p> },
 );
 
-export function useErrorToast(state: AuthActionState) {
+/** Toasts the action error and, when a shake ref is passed, replays the
+ *  .t-shake animation on the form so a bad submit gets both a message and a
+ *  percussive hint. */
+export function useErrorToast(state: AuthActionState, shake?: () => void) {
   useEffect(() => {
-    if (state?.error) toast.error(state.error);
-  }, [state]);
+    if (state?.error) {
+      toast.error(state.error);
+      shake?.();
+    }
+  }, [state, shake]);
 }
 
 function SignInForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState(signIn, undefined);
-  useErrorToast(state);
+  const { ref, shake } = useShake<HTMLFormElement>();
+  useErrorToast(state, shake);
 
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form ref={ref} action={action} className="flex flex-col gap-3">
       <input type="hidden" name="next" value={next} />
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="signin-email">School email</Label>
@@ -39,7 +47,7 @@ function SignInForm({ next }: { next: string }) {
         <Label htmlFor="signin-password">Password</Label>
         <Input id="signin-password" name="password" type="password" required />
       </div>
-      <Button type="submit" disabled={pending} className="mt-1">
+      <Button type="submit" loading={pending} className="mt-1">
         {pending ? "Signing in…" : "Sign in"}
       </Button>
     </form>
@@ -48,10 +56,11 @@ function SignInForm({ next }: { next: string }) {
 
 function StaffRegisterForm({ next, onBack }: { next: string; onBack: () => void }) {
   const [state, action, pending] = useActionState(register, undefined);
-  useErrorToast(state);
+  const { ref, shake } = useShake<HTMLFormElement>();
+  useErrorToast(state, shake);
 
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form ref={ref} action={action} className="flex flex-col gap-3">
       <input type="hidden" name="next" value={next} />
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="register-name">Full name</Label>
@@ -69,7 +78,7 @@ function StaffRegisterForm({ next, onBack }: { next: string; onBack: () => void 
         <Label htmlFor="register-invite">Staff invite code</Label>
         <Input id="register-invite" name="inviteCode" type="password" placeholder="Invite code" />
       </div>
-      <Button type="submit" disabled={pending} className="mt-1">
+      <Button type="submit" loading={pending} className="mt-1">
         {pending ? "Creating account…" : "Create account"}
       </Button>
       <button
@@ -104,7 +113,7 @@ export function LoginCard({ next }: { next: string }) {
         onValueChange={(value) => setTab(value === "register" ? "register" : "signin")}
         className="w-full"
       >
-        <TabsList className="w-full">
+        <TabsList animatedIndicator className="w-full">
           <TabsTrigger value="signin" className="flex-1">Sign in</TabsTrigger>
           <TabsTrigger value="register" className="flex-1">Create account</TabsTrigger>
         </TabsList>

@@ -56,7 +56,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
         </TabsList>
 
         <div className="min-w-0 flex-1">
-          <TabsContent value="appearance">
+          <TabsContent value="appearance" className="t-settings-content">
             <Card>
               <CardHeader>
                 <CardTitle>Appearance</CardTitle>
@@ -68,7 +68,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
             </Card>
           </TabsContent>
 
-          <TabsContent value="security">
+          <TabsContent value="security" className="t-settings-content">
             <Card>
               <CardHeader>
                 <CardTitle>Security</CardTitle>
@@ -91,7 +91,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
             </Card>
           </TabsContent>
 
-          <TabsContent value="hotkeys">
+          <TabsContent value="hotkeys" className="t-settings-content">
             <Card>
               <CardHeader>
                 <CardTitle>Hotkeys</CardTitle>

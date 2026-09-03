@@ -25,7 +25,7 @@ export function StudentNoteCard({ email }: { email: string }) {
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
       <div><h3 className="text-sm font-medium text-foreground">Message student</h3><p className="text-xs text-muted-foreground">Shows as a new message from Mr. Pham on their Opportunities tab.</p></div>
       <div className="grid gap-1.5"><Label htmlFor="student-note">Note</Label><Textarea id="student-note" value={body} onChange={(event) => setBody(event.target.value)} placeholder="Write an update or explanation…" /></div>
-      <div><Button size="sm" onClick={send} disabled={pending || !body.trim()}>{pending ? "Sending…" : "Send note"}</Button></div>
+      <div><Button size="sm" onClick={send} disabled={!body.trim()} loading={pending}>{pending ? "Sending…" : "Send note"}</Button></div>
     </section>
   );
 }

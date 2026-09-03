@@ -29,7 +29,7 @@ export function StatTile({
       <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</p>
       <p
         className={cn(
-          "mt-1.5 text-2xl font-semibold tracking-tight tabular-nums",
+          "t-number-in mt-1.5 text-2xl font-semibold tracking-tight tabular-nums",
           // Raw hex has no dark variant and fails contrast on `--card` in dark
           // mode; these are the same pairs audit-badge.tsx already uses.
           tone === "warn"
@@ -48,8 +48,8 @@ export function StatTile({
   const base = cn(
     // Border (not ring) + shadow-xs: matches every other card in the shell, so
     // a tile and its neighbours share one box size and one corner.
-    "block rounded-xl border border-border bg-card p-3.5 shadow-xs transition-colors",
-    href && "hover:border-primary/40",
+    "block rounded-xl border border-border bg-card p-3.5 shadow-xs transition-[border-color,box-shadow,transform] duration-150 ease-out",
+    href && "hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-sm focus-visible:-translate-y-0.5 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
     className,
   );
 

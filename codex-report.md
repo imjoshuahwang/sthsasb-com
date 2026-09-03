@@ -179,3 +179,52 @@ The browser pass also exposed one adjacent local-production problem: logout retu
 - `npm ci` reported one pre-existing moderate dependency advisory. No dependency versions changed in this work.
 - The first isolated base build attempt used a symlinked `node_modules`; Next 16 Turbopack rejects package symlinks that point outside the project root. The base build was rerun with a hard-linked dependency tree and succeeded. This was a measurement-environment issue, not an app failure.
 - No deployment or production mutation was requested or performed.
+
+---
+
+## Admin transitions PR checkpoint
+
+Date: 2026-09-03
+
+All 20 requested restrained admin transitions are implemented. This includes
+Dashboard tiles/list rows and announcements; Triage history; Opportunities
+cards, controls, status, and colour swatches; Signups roster swapping,
+underlining, and attendance success tint; Hours population/row/total feedback;
+Calendar month/day feedback; Audit filtering; and Settings panels.
+
+Hidden `/admin/gatsby` and `/admin/clubs` transition changes are absent. The
+Gatsby loading-spinner edit was removed. The existing measured tab indicator is
+now opt-in, so unrelated tab sets mount no observers.
+
+Final verification after rebasing onto `origin/main` at `468db16`:
+
+```text
+$ npx tsc --noEmit
+[no output, exit 0]
+
+$ npx eslint src/components/admin/signups-view.tsx src/components/admin/hours-sheet.tsx \
+  src/components/admin/month-calendar.tsx src/app/admin/calendar/page.tsx \
+  src/components/admin/audit-table.tsx src/components/ui/tabs.tsx \
+  src/app/login/login-card.tsx src/app/admin/settings/page.tsx
+[no output, exit 0]
+
+$ git diff --check
+[no output, exit 0]
+
+$ DATA_BACKEND=mock npm run build
+✓ Compiled successfully
+✓ Finished TypeScript
+✓ Generating static pages using 9 workers (51/51)
+```
+
+Mock production browser receipts confirmed the Signups swap in flight
+(`opacity: 0.534803`, `translateY: 2.79px`), Hours selection pill and success
+pulse, Hours detail reveal, Audit table-level crossfade, Calendar controls/day
+detail, Settings tabs, all ten Admin navigation labels on desktop and mobile,
+and reduced-motion `transition: none` behavior. Browser console checks found no
+errors. Mock writes used for the checks reset when the local server stops.
+
+The only unforced path is a deliberately failing announcement-deletion response;
+its clean restore behavior is implemented but was not falsified against a live
+failure. The pre-existing dirty baseline prevents a controlled CSS/JS size delta
+or long-task comparison, so neither is claimed as passing evidence.

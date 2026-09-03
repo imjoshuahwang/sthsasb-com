@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   Table,
@@ -148,7 +148,12 @@ export function HoursSheet({ students }: { students: StudentRow[] }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-base font-medium text-foreground">Hours</h2>
-          <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-[3px]">
+          <div className="relative inline-grid grid-cols-2 rounded-lg border border-border bg-muted/40 p-[3px]">
+            <span
+              aria-hidden="true"
+              className="t-hours-population-indicator"
+              style={{ transform: `translateX(${population === "students" ? 0 : 100}%)` }}
+            />
             {(["students", "staff"] as const).map((p) => (
               <button
                 key={p}
@@ -156,9 +161,9 @@ export function HoursSheet({ students }: { students: StudentRow[] }) {
                 onClick={() => setPopulation(p)}
                 aria-pressed={population === p}
                 className={cn(
-                  "rounded-md px-3 py-1 text-sm capitalize transition-colors",
+                  "relative z-[1] rounded-md px-3 py-1 text-sm capitalize transition-colors",
                   population === p
-                    ? "bg-card text-foreground shadow-xs"
+                    ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -349,6 +354,7 @@ function StudentRows({
   const [delta, setDelta] = useState("");
   const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
+  const [totalUpdated, setTotalUpdated] = useState(false);
 
   function submitAdjustment() {
     const hours = Number(delta);
@@ -363,6 +369,8 @@ function StudentRows({
         return;
       }
       toast.success(`${hours >= 0 ? "+" : ""}${hours}h for ${student.displayLabel}`);
+      setTotalUpdated(true);
+      window.setTimeout(() => setTotalUpdated(false), 500);
       setDelta("");
       setNote("");
     });
@@ -386,11 +394,7 @@ function StudentRows({
           )}
         </TableCell>
         <TableCell>
-          {open ? (
-            <ChevronDownIcon className="size-4 text-muted-foreground" />
-          ) : (
-            <ChevronRightIcon className="size-4 text-muted-foreground" />
-          )}
+          <ChevronRightIcon className={cn("size-4 text-muted-foreground transition-transform duration-150", open && "rotate-90")} />
         </TableCell>
         {/* displayLabel, not name: one person renders one way everywhere. The
             raw roster casing ("timothy trotto") read as a different man from the
@@ -413,13 +417,13 @@ function StudentRows({
           )}
         </TableCell>
         <TableCell>
-          <Badge variant="secondary">{student.total}h</Badge>
+          <Badge variant="secondary" className={totalUpdated ? "t-status-success" : undefined}>{student.total}h</Badge>
         </TableCell>
       </TableRow>
       {open && (
         <TableRow className="bg-muted/20 hover:bg-muted/20">
           <TableCell colSpan={6} className="whitespace-normal py-3">
-            <div className="flex flex-col gap-3">
+            <div className="t-hours-details flex flex-col gap-3">
               {student.entries.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No entries yet.</p>
               ) : (
@@ -455,7 +459,7 @@ function StudentRows({
                 <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
                   <Input type="number" step={0.5} placeholder="+/- hours" value={delta} onChange={(e) => setDelta(e.target.value)} className="h-8 w-28" />
                   <Input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="h-8 w-56" />
-                  <Button size="sm" onClick={submitAdjustment} disabled={pending}>{pending ? "Saving…" : "Adjust hours"}</Button>
+                  <Button size="sm" onClick={submitAdjustment} loading={pending}>{pending ? "Saving…" : "Adjust hours"}</Button>
                 </div>
               )}
             </div>

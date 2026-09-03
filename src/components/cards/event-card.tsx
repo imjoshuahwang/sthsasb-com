@@ -93,7 +93,7 @@ export function EventCard({ eventId, eventName, shifts, mySignups }: EventCardPr
                       +{s.bonusHours} bonus
                     </span>
                   ) : null}
-                  <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                  <ChevronRight aria-hidden="true" className="t-learn-hover size-3.5 shrink-0 text-muted-foreground" />
                 </Link>
               </li>
             );
@@ -105,7 +105,7 @@ export function EventCard({ eventId, eventName, shifts, mySignups }: EventCardPr
                 className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-foreground underline underline-offset-2 transition-colors hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
                 See all {shifts.length} dates
-                <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+                <ChevronRight aria-hidden="true" className="t-learn-hover size-3.5 shrink-0" />
               </Link>
             </li>
           ) : null}

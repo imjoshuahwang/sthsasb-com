@@ -16,7 +16,9 @@ function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
     >
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
-        className="pointer-events-none block size-4 translate-x-0.5 rounded-full bg-background shadow-sm transition-transform data-checked:translate-x-[18px]"
+        // Overshoot easing (double-bounce feel) instead of the plain linear
+        // ease Tailwind's transition-transform ships by default.
+        className="pointer-events-none block size-4 translate-x-0.5 rounded-full bg-background shadow-sm transition-transform duration-[350ms] ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-reduce:duration-0 data-checked:translate-x-[18px]"
       />
     </SwitchPrimitive.Root>
   )
