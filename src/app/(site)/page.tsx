@@ -8,8 +8,10 @@ import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { OpportunityMessageBanner } from "@/components/student/opportunity-message-banner";
 
 export default async function Home() {
-  const [board, session] = await Promise.all([getCachedPublicBoard(), getSession()]);
-  const { opportunities, eventNames } = board;
+  // Start the public board before resolving the session. A student-specific
+  // read can then overlap the board cache miss instead of waiting behind it.
+  const boardPromise = getCachedPublicBoard();
+  const session = await getSession();
 
   // A returning student whose account predates register-wizard.tsx (see
   // src/proxy.ts for the full explanation): redirect here directly rather
@@ -30,13 +32,18 @@ export default async function Home() {
   }
 
   // Only the signed-in student's own signups — never another student's.
-  const [mySignups, messages, announcements] = session?.role === "student"
-    ? await Promise.all([
+  const studentDataPromise = session?.role === "student"
+    ? Promise.all([
       db.listSignupsForStudent(session.email),
       db.listStudentMessages(session.email),
       db.listAnnouncements({ activeOnly: true }),
     ])
     : [[], [], []];
+  const [board, [mySignups, messages, announcements]] = await Promise.all([
+    boardPromise,
+    studentDataPromise,
+  ]);
+  const { opportunities, eventNames } = board;
   const mine = Object.fromEntries(mySignups.map((s) => [s.opportunityId, s]));
 
   // This Server Component renders per request, so reading the clock here is

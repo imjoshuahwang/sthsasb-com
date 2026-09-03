@@ -106,6 +106,25 @@ export async function loadAccountStatusRows(
   return (legacy.data ?? []) as { email: string }[];
 }
 
+/**
+ * Starts the triage reads which do not depend on the opportunity list.
+ *
+ * Keep this separate from the follow-up signup read in listTriageCards(): its
+ * `in(opportunity_id, ...)` filter needs the opportunity ids first. Starting
+ * these five independent reads before that list resolves removes a full
+ * database round-trip layer from a cold triage load without sharing data
+ * between requests or relaxing any admin-only read.
+ */
+export function startTriageIndependentReads(sb: SupabaseClient) {
+  return {
+    clubs: supabaseDb.listClubForms(),
+    leaderboard: supabaseDb.leaderboard(),
+    decided: sb.from("triage_decisions").select("card_id"),
+    snoozed: sb.from("triage_snoozes").select("card_id, until").gt("until", new Date().toISOString()),
+    pendingRequests: supabaseDb.listHoursRequests({ status: "pending" }),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Row <-> domain type mapping (snake_case DB columns -> camelCase types)
 // ---------------------------------------------------------------------------
@@ -1998,18 +2017,26 @@ export const supabaseDb: DataAPI = {
 
   async listTriageCards(): Promise<TriageCard[]> {
     const sb = client();
+    // Do not put the roster, clubs, decision, snooze, and hours-request reads
+    // behind the opportunity list. Only the signup read needs the resulting
+    // opportunity ids. On the normal non-empty path, this reduces the remote
+    // dependency depth from five layers to three:
+    // opportunities -> signups -> other reads -> hours requests
+    // becomes opportunities -> signups, alongside all other reads.
+    const independentReads = startTriageIndependentReads(sb);
     const opportunities = (await supabaseDb.listOpportunities({ includeHidden: true })) as Opportunity[];
     const signupsByOpportunity = new Map<string, ResolvedSignup[]>();
-    if (opportunities.length > 0) {
+    const signupRowsPromise = opportunities.length > 0
+      ? sb.from("signups").select("*")
+        .in("opportunity_id", opportunities.map((o) => o.id)).eq("state", "active")
+      : null;
+    if (signupRowsPromise) {
       // One bulk query for every active signup across every opportunity,
       // instead of resolveForOpportunity's two queries (a redundant re-fetch
       // of the opportunity row we already have in hand, plus a signups
       // fetch) run once per opportunity. Capacity comes straight off the
       // `opportunities` array above — no re-fetch needed.
-      const oppIds = opportunities.map((o) => o.id);
-      const { data: signupRows, error: signupsErr } = await sb
-        .from("signups").select("*")
-        .in("opportunity_id", oppIds).eq("state", "active");
+      const { data: signupRows, error: signupsErr } = await signupRowsPromise;
       if (signupsErr) throw new Error(`signups list failed: ${signupsErr.message}`);
       const grouped = new Map<string, SignupRow[]>();
       for (const r of (signupRows ?? []) as SignupRow[]) {
@@ -2021,11 +2048,12 @@ export const supabaseDb: DataAPI = {
         signupsByOpportunity.set(o.id, resolveRows(grouped.get(o.id) ?? [], o.capacity));
       }
     }
-    const [clubs, { classStandings }, decided, snoozed] = await Promise.all([
-      supabaseDb.listClubForms(),
-      supabaseDb.leaderboard(),
-      sb.from("triage_decisions").select("card_id"),
-      sb.from("triage_snoozes").select("card_id, until").gt("until", new Date().toISOString()),
+    const [clubs, { classStandings }, decided, snoozed, pendingRequests] = await Promise.all([
+      independentReads.clubs,
+      independentReads.leaderboard,
+      independentReads.decided,
+      independentReads.snoozed,
+      independentReads.pendingRequests,
     ]);
     if (decided.error) throw new Error(`triage_decisions list failed: ${decided.error.message}`);
     if (snoozed.error) throw new Error(`triage_snoozes list failed: ${snoozed.error.message}`);
@@ -2041,7 +2069,6 @@ export const supabaseDb: DataAPI = {
     // Hours requests aren't part of derive.ts's buildTriageCards (that stays
     // opportunity/club shaped) — built here and prepended, since like
     // attendance they directly award hours and should be cleared first.
-    const pendingRequests = await supabaseDb.listHoursRequests({ status: "pending" });
     const requestCards: TriageCard[] = pendingRequests.map((r) => ({
       id: `hoursreq:${r.id}`,
       kind: "hours_request",

@@ -11,10 +11,19 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   const updateEdge = React.useCallback(() => {
     const el = scrollRef.current
     if (!el) return
-    setEdge({
+    const nextEdge = {
       left: el.scrollLeft > 1,
       right: el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
-    })
+    }
+
+    // Scroll events can fire once per frame. The fades only change when the
+    // viewport leaves or reaches an edge, so retaining the previous object
+    // avoids reconciling the whole table for every intermediate scroll tick.
+    setEdge((previous) => (
+      previous.left === nextEdge.left && previous.right === nextEdge.right
+        ? previous
+        : nextEdge
+    ))
   }, [])
 
   React.useEffect(() => {

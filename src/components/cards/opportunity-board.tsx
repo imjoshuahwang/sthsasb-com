@@ -34,24 +34,30 @@ type BoardCell =
   | { kind: "shift"; opportunity: OpportunityWithCounts }
   | { kind: "event"; eventId: string; shifts: OpportunityWithCounts[] };
 
-function groupByEvent(items: OpportunityWithCounts[]): BoardCell[] {
-  const counts = new Map<string, number>();
-  for (const o of items) counts.set(o.eventId, (counts.get(o.eventId) ?? 0) + 1);
-  if (![...counts.values()].some((n) => n > 1)) {
-    return items.map((o) => ({ kind: "shift", opportunity: o }) as const);
+export function groupByEvent(items: OpportunityWithCounts[]): BoardCell[] {
+  // Build each event's shifts once. The previous implementation filtered the
+  // full board again for every multi-date event, which made opening a category
+  // quadratic as the number of shifts grew.
+  const shiftsByEvent = new Map<string, OpportunityWithCounts[]>();
+  for (const opportunity of items) {
+    const shifts = shiftsByEvent.get(opportunity.eventId);
+    if (shifts) shifts.push(opportunity);
+    else shiftsByEvent.set(opportunity.eventId, [opportunity]);
   }
+
   const cells: BoardCell[] = [];
-  const done = new Set<string>();
-  for (const o of items) {
-    if ((counts.get(o.eventId) ?? 0) < 2) {
-      cells.push({ kind: "shift", opportunity: o });
+  const renderedEvents = new Set<string>();
+  for (const opportunity of items) {
+    const shifts = shiftsByEvent.get(opportunity.eventId)!;
+    if (shifts.length === 1) {
+      cells.push({ kind: "shift", opportunity });
       continue;
     }
     // The group lands where its earliest shift would have — `items` is already
     // sorted by start time, so the board's date order is preserved.
-    if (done.has(o.eventId)) continue;
-    done.add(o.eventId);
-    cells.push({ kind: "event", eventId: o.eventId, shifts: items.filter((x) => x.eventId === o.eventId) });
+    if (renderedEvents.has(opportunity.eventId)) continue;
+    renderedEvents.add(opportunity.eventId);
+    cells.push({ kind: "event", eventId: opportunity.eventId, shifts });
   }
   return cells;
 }
@@ -64,8 +70,10 @@ function groupByEvent(items: OpportunityWithCounts[]): BoardCell[] {
 export function OpportunityBoard({ buckets, hasSession, mySignups, eventNames }: OpportunityBoardProps) {
   const [tab, setTab] = useState(ALL);
   const tabs = useMemo(() => [ALL, ...categoriesOf(buckets.active)], [buckets.active]);
-
-  const visible = tab === ALL ? buckets.active : buckets.active.filter((o) => o.category === tab);
+  const visible = useMemo(
+    () => (tab === ALL ? buckets.active : buckets.active.filter((o) => o.category === tab)),
+    [buckets.active, tab],
+  );
   const cells = useMemo(() => groupByEvent(visible), [visible]);
   const archived = [
     { label: "Full — waitlist only", items: buckets.full },

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
-import { db } from "@/lib/data";
 import { SignupsView } from "@/components/admin/signups-view";
 import { Skeleton } from "@/components/ui/skeleton";
+import { loadSignupsContentData } from "./load";
 
 export default async function AdminSignupsPage({
   searchParams,
@@ -18,10 +18,7 @@ export default async function AdminSignupsPage({
 }
 
 async function SignupsContent({ requestedId }: { requestedId?: string }) {
-  const opportunities = await db.listOpportunities({ includeHidden: true });
-  const selectedId = requestedId ?? opportunities[0]?.id;
-  const roster = selectedId ? await db.listSignups(selectedId) : [];
-  const selectedOpportunity = opportunities.find((o) => o.id === selectedId) ?? null;
+  const { opportunities, roster, selectedOpportunity } = await loadSignupsContentData(requestedId);
 
   return (
     <SignupsView

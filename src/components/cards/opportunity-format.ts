@@ -1,18 +1,29 @@
 // Shared formatting helpers for opportunity cards, the detail page, and My
 // Hours — kept in one place so the board, /o/[id], and /me read identically.
 
-import { format } from "date-fns";
 import type { OpportunityWithCounts } from "@/lib/types";
+
+// This module is imported by client cards. Native formatters keep date-fns out
+// of their hydration bundle while preserving the app's fixed English labels.
+const dayFormatter = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+});
+const timeFormatter = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+});
 
 /** "Tue, Aug 25 · 3:40–5:30 PM" (or a two-date span when it crosses midnight). */
 export function formatOpportunityWhen(startsAt: string, endsAt: string): string {
   const start = new Date(startsAt);
   const end = new Date(endsAt);
   const sameDay = start.toDateString() === end.toDateString();
-  const datePart = format(start, "EEE, MMM d");
+  const datePart = dayFormatter.format(start);
   const timePart = sameDay
-    ? `${format(start, "h:mm a")}–${format(end, "h:mm a")}`
-    : `${format(start, "h:mm a")} – ${format(end, "EEE, MMM d, h:mm a")}`;
+    ? `${timeFormatter.format(start)}–${timeFormatter.format(end)}`
+    : `${timeFormatter.format(start)} – ${dayFormatter.format(end)}, ${timeFormatter.format(end)}`;
   return `${datePart} · ${timePart}`;
 }
 
@@ -29,5 +40,5 @@ export function spotsLabel(o: SpotsInput): string {
  *  card, where the end time would push the row into a truncation at 375px. */
 export function formatShiftDayTime(startsAt: string): string {
   const start = new Date(startsAt);
-  return `${format(start, "EEE, MMM d")} · ${format(start, "h:mm a")}`;
+  return `${dayFormatter.format(start)} · ${timeFormatter.format(start)}`;
 }

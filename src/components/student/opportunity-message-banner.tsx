@@ -2,9 +2,19 @@
 
 import { useState } from "react";
 import { Bell, ChevronDown } from "lucide-react";
-import { format } from "date-fns";
 import type { Announcement, StudentMessage } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+
+const messageTimestampFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+export function formatMessageTimestamp(at: string): string {
+  return messageTimestampFormatter.format(new Date(at));
+}
 
 /** The student board deliberately keeps messages in one expandable notice:
  * the board stays focused on signups, while explanations for changes cannot
@@ -27,7 +37,7 @@ export function OpportunityMessageBanner({
         <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`} />
       </button>
       {expanded && <div className="border-t border-primary/15 px-4 py-2"><ul className="divide-y divide-border/70">
-        {updates.map((update) => <li key={update.id} className="py-3"><p className="text-xs font-medium text-primary">{update.label}</p><p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{update.body}</p><p className="mt-1 text-xs text-muted-foreground">{format(new Date(update.at), "MMM d, h:mm a")}</p></li>)}
+        {updates.map((update) => <li key={update.id} className="py-3"><p className="text-xs font-medium text-primary">{update.label}</p><p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{update.body}</p><p className="mt-1 text-xs text-muted-foreground">{formatMessageTimestamp(update.at)}</p></li>)}
       </ul><Button variant="ghost" size="sm" className="mt-1" onClick={() => setExpanded(false)}>Close messages</Button></div>}
     </section>
   );

@@ -49,7 +49,13 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
           <div className="relative shrink-0" style={{ height: "25%", backgroundColor: opportunity.color }}>
             {opportunity.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={opportunity.imageUrl} alt="" className="h-full w-full object-cover" />
+              <img
+                src={opportunity.imageUrl}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover"
+              />
             ) : null}
           </div>
           <div className="flex flex-1 flex-col gap-2 p-4">

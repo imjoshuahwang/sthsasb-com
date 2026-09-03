@@ -28,14 +28,16 @@ export default async function LeaderboardPage(props: PageProps<"/leaderboard">) 
   const requestedSide: BoardSide =
     (Array.isArray(rawSide) ? rawSide[0] : rawSide) === "teachers" ? "teachers" : "students";
 
-  const [leaderboard, session] = await Promise.all([getCachedPublicLeaderboard(), getSession()]);
+  const leaderboardPromise = getCachedPublicLeaderboard();
+  const session = await getSession();
   // Staff/admin only: students must never reach the teacher side, even by
   // typing ?side=teachers directly, so the side is re-derived from the
   // session instead of trusted from the query string.
   const canSeeTeachers = !!session?.isStaff;
   const side: BoardSide = canSeeTeachers ? requestedSide : "students";
   const isStaff = !!session?.isStaff;
-  const people = isStaff ? await db.listStudents() : [];
+  const peoplePromise = isStaff ? db.listStudents() : Promise.resolve([]);
+  const [leaderboard, people] = await Promise.all([leaderboardPromise, peoplePromise]);
 
   return (
     <Container className="flex flex-col gap-8 py-8">

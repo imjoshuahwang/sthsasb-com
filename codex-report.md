@@ -1,174 +1,168 @@
-# Admin authentication and production Admin debug
+# UI performance implementation report
 
-Date: 2026-09-02
+Date: 2026-09-03
 
-Workspace: `sthsasb-com/muscat`
+Workspace: `sthsasb-com/bucharest`
 
-Scope: PRs #15 and #16, production auth/logout behavior, Admin page failures, and code-side fixes
+PR merge base: `origin/main` at `40b204e`
+
+Performance measurement base: `origin/main` at `5eb605e`. The later `main` change only touched the unrelated Admin Hours feature, so it does not affect the measured routes or bundle comparison.
+
+Status: **DONE_WITH_CONCERNS**. Four GPT-5.6 Terra agents implemented separate, non-overlapping performance lanes. The combined app passes tests, focused lint, TypeScript, a production build, and production-mode browser smoke checks. No deployment, production mutation, or live Supabase test was performed.
 
 ## Outcome
 
-The merged code from both requested PRs is present in this workspace. Four independent defects were being experienced as one broken Admin flow:
+The initial JavaScript needed by the three most affected entry routes is smaller:
 
-1. **Old login tabs submit an obsolete Next.js Server Action after a deploy.** Vercel logged `Failed to find Server Action` on `POST /login`. The observed platform status was 500, not 404; the exact status of Mr. Pham's original browser request is unknown. The mechanism is confirmed.
-2. **Production Supabase is behind the application code.** `/admin/opportunities` is missing `opportunity_events`, and `/admin/triage` is missing `triage_history`. Those tables are introduced by committed migrations, so code and database were shipped separately.
-3. **Pham was not actually guaranteed to be an admin.** The code put him in the fallback value of `ADMIN_EMAILS`, but production already has `ADMIN_EMAILS` set and that value does not contain his address. The fallback therefore never ran; his district address was derived as `staff`. Staff were allowed into the Admin shell, which hid the role error.
-4. **The student route group accepted staff identities.** A signed-in staff/admin session visiting `/` rendered the student shell with Mr. Pham's real name and email instead of returning to `/admin`.
+| Route | `origin/main` gzip | This branch gzip | Change |
+| --- | ---: | ---: | ---: |
+| Student home | 130,940 bytes | 117,747 bytes | -13,193 bytes (-10.1%) |
+| Login | 105,224 bytes | 59,735 bytes | -45,489 bytes (-43.2%) |
+| Admin calendar | 129,249 bytes | 120,475 bytes | -8,774 bytes (-6.8%) |
 
-The logout endpoint added in PR #16 works. The remaining “Pham in student view” symptom came from a separate route bug: every signed-in identity, including staff/admin, was allowed to render the student layout at `/`.
+These are deterministic production-build measurements from the route manifests. Total generated static JavaScript, including chunks that are now loaded only after an interaction, fell from 2,181,556 to 2,159,901 raw bytes (-21,655 bytes, -1.0%). The larger route gains come from moving optional work out of the initial load rather than deleting the features.
 
-I fixed the three code-side problems in this workspace and added regression coverage. The remaining database repair could not be performed because the Supabase project used by this production site is not accessible through the authenticated Supabase CLI/connector on this machine.
+## What the four lanes fixed
 
-## Proof that both PRs are present
+### 1. Public and student UI
 
-```text
-$ git log --oneline --decorate -3
-86c606e (HEAD -> debug-admin-auth-flow, origin/main, origin/HEAD) v0.1.1.0 fix: restore admin login and clear stale logout identity (#16)
-4f566ad fix: restore Pham admin access and stream admin pages (#15)
-06cdf2e (main) Gatsby UI fixes, student deactivation, and triage undo/history (#14)
-```
+- Removed `date-fns` from the client-side opportunity and message formatting path, using built-in English date formatting with checked output parity.
+- Moved the Telegram QR confirmation code out of every opportunity card's first load. It now loads only after a signup succeeds.
+- Reworked event grouping from repeatedly filtering the whole board to a single linear pass.
+- Memoized category filtering so unrelated rerenders do not filter the board again.
+- Made opportunity images load and decode without blocking the first card paint. Their fixed card region still reserves space, so this does not introduce layout movement.
+- Overlapped public board, opportunity, plan, session-dependent signup, message, announcement, leaderboard, and staff-roster reads where their results do not depend on each other.
 
-Current production also points at commit `86c606e`, so this is not a case where Vercel simply failed to deploy PR #16.
+### 2. Admin UI
 
-## Live production findings
+- Removed serial database waits from the normal linked `/admin/signups` route and `/admin/gatsby` load.
+- Moved the calendar QR dialog and QR library out of the initial admin calendar bundle. They load only after “Calendar QR” is pressed.
+- Deferred large student-directory and club-table filtering/sorting so typing remains responsive while React processes the list.
 
-### Authentication and logout
+### 3. Shared shell and controls
 
-A fresh login form submitted successfully to the current Server Action and returned the expected inline error for dummy credentials. A deliberately stale/unknown action reproduced the deployment mismatch, and Vercel emitted:
+- Stopped the shared table wrapper from reconciling the table on every horizontal-scroll event. State changes only when an edge fade actually changes.
+- Replaced broad `transition-all` rules on buttons, badges, and tabs with the exact visual properties they animate. This avoids accidental layout/property animation work.
+- Moved the multi-step registration wizard out of the initial sign-in bundle. It loads when “Create account” is selected.
 
-```text
-Error: Failed to find Server Action. This request might be from an older or newer deployment.
-POST /login
-status: 500
-```
+### 4. Server and data loading
 
-Current production HTML has no `data-dpl-id` or `?dpl=` asset marker, so Next has no deployment identity with which to detect the stale client before the old action is submitted.
+- Started independent Supabase triage reads together instead of placing clubs, roster/leaderboard, decisions, snoozes, and pending hours behind the opportunity/signup chain.
+- The normal non-empty triage path still performs the same 11 queries, but its remote dependency depth drops from five sequential layers to three.
+- Added a focused regression test proving the five independent reads start together.
+- Authentication, privacy gates, cache invalidation, and data freshness were not relaxed.
 
-The current logout route behaved correctly:
+## Integration review correction
 
-```text
-POST /logout -> 303 /login
-Set-Cookie: asb_session=; Expires=...
-Clear-Site-Data: "cache"
-```
+The first browser run caught an issue the agents' build checks did not: the newly deferred calendar dialog mounted in the already-open state, so its old “set the URL when open changes” logic never ran on the first visit. The dialog opened but remained on “Generating…” without a QR canvas.
 
-Using Mr. Pham's existing browser session, signing out from `/admin` landed on `/login`; browser Back landed on `/login?next=/admin`; his identity did not reappear. Before signing out, directly visiting `/` reproduced the actual student-shell leak and rendered `Mac Pham` and `phamma@esuhsd.org` beside student navigation.
-
-### Admin page sweep as Pham
-
-These pages loaded:
-
-- `/admin`
-- `/admin/signups`
-- `/admin/hours`
-- `/admin/hours?tab=staff`
-- `/admin/students`
-- `/admin/clubs`
-- `/admin/calendar`
-- `/admin/audit`
-- `/admin/settings`
-
-These pages failed at the database boundary:
+I corrected the client-only mount initializer, rebuilt, and reran the browser check. The final receipt is:
 
 ```text
-/admin/opportunities
-opportunity_events select failed: Could not find the table 'public.opportunity_events' in the schema cache
-digest: 786980916
-
-/admin/triage
-triage_history list failed: Could not find the table 'public.triage_history' in the schema cache
-digest: 2750305543
+Element [role=dialog] appeared
+{"dialog":true,"canvas":true,"button":null}
+(no console errors)
 ```
 
-The committed sources for those tables are:
-
-- `supabase/migrations/0013_opportunity_events_and_series.sql`
-- `supabase/migrations/0016_account_status_and_triage_history.sql`
-
-Production is therefore missing at least those two schema changes. The migration directory also has repeated numeric prefixes (`0013`, `0014`, and `0015` each occur twice). Before pushing anything, the production migration ledger must be compared with the repo so a repair does not replay or skip an already-applied file.
-
-## What changed in this workspace
-
-### 1. Pham can no longer be removed by a stale environment allowlist
-
-`src/lib/students.ts` now treats `phamma@esuhsd.org` as a required product owner and unions that address with configured admins. Production configuration can add admins without silently demoting Pham.
-
-A regression test specifically sets `ADMIN_EMAILS=imjoshuahwang@gmail.com` (matching the broken production shape) and proves that Pham still derives to `admin`.
-
-### 2. Staff/admin identities cannot enter the student shell
-
-`src/app/(site)/layout.tsx` now redirects any authenticated staff/admin session to `/admin` before rendering `StudentShell`. A regression test proves both sides: staff redirects; a student continues normally.
-
-### 3. Login pages now carry a deployment identity
-
-`next.config.ts` sets `deploymentId` from Vercel's commit SHA. Next then stamps HTML and framework assets so a tab from an older deployment can be recognized and hard-refreshed instead of submitting an action ID that the new server cannot resolve.
-
-Local production receipt:
-
-```text
-$ curl -sS -D - http://127.0.0.1:3100/login
-HTTP/1.1 200 OK
-Link: </_next/static/...woff2?dpl=codex-admin-auth-regression>; rel=preload; ...
-
-$ grep deployment marker
-data-dpl-id="codex-admin-auth-regression"
-?dpl=codex-admin-auth-regression
-```
+The deferred registration flow was also opened in the production build. Its full form appeared after selecting “Create account,” with no console errors.
 
 ## Verification receipts
 
-Focused regressions:
+### Full automated test suite
 
 ```text
-Test Files  2 passed (2)
-Tests       12 passed (12)
-Duration    1.20s
+$ npm test
+
+Test Files  8 passed (8)
+Tests       43 passed (43)
+Duration    1.67s
+exit 0
 ```
 
-Full suite:
+### Focused application lint
 
 ```text
-Test Files  3 passed (3)
-Tests       17 passed (17)
-Duration    1.04s
-```
-
-Focused lint:
-
-```text
-$ npx eslint next.config.ts 'src/app/(site)/layout.tsx' 'src/app/(site)/__tests__/layout.test.ts' src/lib/students.ts src/lib/auth/__tests__/deriveRole.test.ts
+$ npx eslint 'src/app/(site)' src/app/admin src/app/login/login-card.tsx \
+  src/components/admin src/components/cards src/components/student \
+  src/components/ui src/lib/data/supabase.ts \
+  src/lib/data/__tests__/triage-loading.test.ts
 [no output]
 exit 0
 ```
 
-Production-style build:
+### Next route types and TypeScript
 
 ```text
-$ DATA_BACKEND=mock VERCEL_GIT_COMMIT_SHA=codex-admin-auth-regression npm run build
-Compiled successfully
-Finished TypeScript
-Generating static pages (52/52)
+$ npx next typegen && npx tsc --noEmit
+Generating route types...
+✓ Types generated successfully
 exit 0
 ```
 
-## PR shipping review
+### Integrated production build
 
-### PR #15
+```text
+$ DATA_BACKEND=mock npm run build
+▲ Next.js 16.3.2 (Turbopack)
+✓ Compiled successfully in 1389ms
+Finished TypeScript in 1601ms
+✓ Generating static pages using 9 workers (51/51) in 187ms
+exit 0
+```
 
-Good intent: it reduced serial Admin reads and tried to restore Pham's role. The role fix was not tested against the real production configuration shape. Putting Pham only in a nullish fallback does nothing when `ADMIN_EMAILS` is already set. The PR also changed 20 files and carried large lockfile churn, yet had zero code reviews and only a Vercel deployment check. That made a production-specific environment bug easy to miss.
+### Production-mode browser timing
 
-### PR #16
+This is an absolute local smoke measurement, not a direct comparison with Vercel network timing:
 
-The POST/303 logout design is sound and the route test was useful. The schema compatibility work only covered a missing `accounts.status` column. It could not help pages that depend on entirely missing tables, and the PR report itself stated that migration `0016` still needed to be applied. Shipping that PR without a migration deployment gate meant the build could be green while Admin remained broken. It also did not test a stale pre-deploy login tab, the exact boundary where Next Server Action IDs fail.
+```text
+$ browse goto http://127.0.0.1:3410/
+Navigated to http://127.0.0.1:3410/ (200)
+ttfb         171ms
+domReady     202ms
+total        236ms
+{"fcp":208,"requests":23,"transfer":336511,"scripts":264545}
+```
 
-Both PRs had zero reviews. Their Vercel signal proved that application code built/deployed; it did not prove authenticated Admin behavior or production schema compatibility.
+The live site was captured before implementation for context:
 
-## Remaining required production work
+```text
+$ browse goto https://sthsasb.com
+Navigated to https://sthsasb.com (200)
+ttfb         8ms
+domReady     291ms
+total        331ms
+{"fcp":304,"requests":33,"transfer":372045,"scripts":287865}
+```
 
-1. Merge and deploy the code changes in this workspace.
-2. Grant access to the Supabase project used by `sthsasb.com` (or provide the project-ref, access token, and database password through the approved secret path).
-3. Inspect the remote migration ledger, reconcile the duplicate local migration prefixes, and apply every pending migration—not only `0016`.
-4. Re-run the authenticated live sweep, especially `/login` from an old tab, `/`, `/admin/opportunities`, and `/admin/triage`.
-5. Add a production migration job/gate to the release workflow so future application builds cannot silently outrun the database.
+Those runtime numbers come from different hosts and cache states, so they are not presented as a controlled before/after. The route-manifest byte comparison above is the controlled base-to-branch evidence.
 
-No production database mutation was attempted, and no secret value was printed or committed.
+### Diff hygiene
+
+```text
+$ git diff --check
+[no output]
+exit 0
+```
+
+## Files changed
+
+- Public routes and cards: `src/app/(site)/**`, `src/components/cards/**`, and `src/components/student/opportunity-message-banner.tsx`
+- Admin routes and components: calendar, Gatsby, signups, student directory, club table, and the new calendar QR launcher
+- Shared client UI: login card, button, badge, tabs, and table wrapper
+- Data layer: `src/lib/data/supabase.ts` and a new focused triage-loading test
+
+There are 20 modified tracked source files and seven new source/test files. `codex-report.md` is also replaced with this report, as required by the workspace instructions.
+
+## Automated coverage audit
+
+- Two bounded test-generation passes added 20 behavior-level tests for route scheduling, triage success and error paths, date formatting, event grouping, and message timestamps.
+- The final audit covers 22 of 30 identified performance paths (73%), above the 60% release minimum and below the 80% target.
+- The eight remaining gaps require browser interaction checks: deferred directory and club search, board filtering, lazy image loading, deferred registration and signup QR chunks, the calendar QR lifecycle, and shared table/transition behavior.
+
+## Concerns and boundaries
+
+- The Supabase improvement is proven by control-flow and a regression test, not by live database timing. No live Supabase credentials were used.
+- If the opportunity query fails, the newly parallel independent triage reads may already have started. The page still fails closed with the same error behavior, but a small amount of unused read work can occur on that error path.
+- `npm ci` reported one pre-existing moderate dependency advisory. No dependency versions changed in this work.
+- The first isolated base build attempt used a symlinked `node_modules`; Next 16 Turbopack rejects package symlinks that point outside the project root. The base build was rerun with a hard-linked dependency tree and succeeded. This was a measurement-environment issue, not an app failure.
+- No deployment or production mutation was requested or performed.

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,14 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { CardTitle } from "@/components/ui/card";
 import { register, signIn, type AuthActionState } from "./actions";
-import { RegisterWizard } from "./register-wizard";
+
+// The sign-in tab is the initial view. Keep the multi-step student-onboarding
+// controls (select/popover primitives and officer flow) out of that first
+// client chunk; they load only after someone selects Create account.
+const RegisterWizard = dynamic(
+  () => import("./register-wizard").then((module) => module.RegisterWizard),
+  { loading: () => <p className="py-4 text-center text-sm text-muted-foreground">Loading registration…</p> },
+);
 
 export function useErrorToast(state: AuthActionState) {
   useEffect(() => {

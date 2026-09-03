@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowDownIcon, ArrowUpIcon, ArrowUpDownIcon, FileEditIcon, MailIcon, SearchIcon } from "lucide-react";
 import {
@@ -78,6 +78,9 @@ export function AdminClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
   const [sortKey, setSortKey] = useState<SortKey>("clubName");
   const [asc, setAsc] = useState(true);
   const [query, setQuery] = useState("");
+  // Keep the input responsive while filtering and then sorting the full club
+  // table; React applies this lower-priority update as soon as typing pauses.
+  const deferredQuery = useDeferredValue(query);
   const [category, setCategory] = useState<string>("all");
 
   // Categories present in the data, not the full CLUB_CATEGORIES taxonomy —
@@ -90,7 +93,7 @@ export function AdminClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
   }, [clubs]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     return clubs.filter((c) => {
       if (category !== "all" && (c.category || "Other") !== category) return false;
       if (!q) return true;
@@ -101,7 +104,7 @@ export function AdminClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
         c.presidentName.toLowerCase().includes(q)
       );
     });
-  }, [clubs, query, category]);
+  }, [clubs, deferredQuery, category]);
 
   const sorted = useMemo(() => {
     const copy = [...filtered];
