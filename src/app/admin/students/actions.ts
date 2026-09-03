@@ -55,9 +55,8 @@ export async function deactivateStudentAction(email: string): Promise<ActionResu
   }
 }
 
-/** Undoes deactivateStudentAction or quickDeleteStudentAction. Always
- *  password-gated — letting a removed account back in is exactly as
- *  sensitive as removing it was, arguably more so. */
+/** Undoes a reversible account-status change. Always password-gated — letting
+ *  a removed account back in is exactly as sensitive as removing it was. */
 export async function restoreStudentAction(email: string, password: string): Promise<ActionResult> {
   try {
     const session = await requireStaff();
@@ -71,19 +70,25 @@ export async function restoreStudentAction(email: string, password: string): Pro
   }
 }
 
-/** Quick delete for the student settings dialog — gated by typing the
- *  student's name in the UI rather than the acting admin's password. Still
- *  a soft delete (setAccountStatus), so it stays reversible from the
- *  Account status card's password-gated Restore. */
-export async function quickDeleteStudentAction(email: string): Promise<ActionResult> {
+/** Permanent deletion for a mistaken registration. The browser disables the
+ *  button until the name matches, but this repeats the check against the
+ *  current account name so a crafted server-action request cannot bypass it. */
+export async function permanentlyDeleteStudentAction(email: string, confirmedName: string): Promise<ActionResult> {
   try {
     const session = await requireStaff();
     const normalized = email.trim().toLowerCase();
-    await db.setAccountStatus({ email: normalized, status: "deleted", actor: session.email });
+    const account = await db.getAccount(normalized);
+    if (!account) return { ok: false, error: "No account found for that student." };
+    const normalizedConfirmation = confirmedName.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+    const normalizedName = account.name.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+    if (!normalizedConfirmation || normalizedConfirmation !== normalizedName) {
+      return { ok: false, error: "Type the student's current name exactly to confirm deletion." };
+    }
+    await db.permanentlyDeleteStudent({ email: normalized, actor: session.email });
     revalidateStudentSurfaces(normalized);
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to delete account." };
+    return { ok: false, error: e instanceof Error ? e.message : "Failed to permanently delete student." };
   }
 }
 

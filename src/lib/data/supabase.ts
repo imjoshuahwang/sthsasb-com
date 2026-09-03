@@ -735,6 +735,16 @@ export const supabaseDb: DataAPI = {
       `${(before as { name: string }).name} ${verb} (was ${prevStatus})`);
   },
 
+  async permanentlyDeleteStudent({ email, actor }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const { error } = await sb.rpc("permanently_delete_student", {
+      p_email: normalized,
+      p_actor: actor,
+    });
+    if (error) throw new Error(`student deletion failed: ${error.message}`);
+  },
+
   async setAccountName({ email, name, actor }) {
     const sb = client();
     const normalized = email.trim().toLowerCase();
