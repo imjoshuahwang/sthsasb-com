@@ -23,6 +23,16 @@ export interface DataAPI {
    *  what makes both reversible by setting status back to "active". Callers
    *  own the password-confirmation gate — this just writes the state. */
   setAccountStatus(input: { email: string; status: AccountStatus; actor: string }): Promise<void>;
+  /** Renames the login/display name — the accounts row and the students
+   *  directory row both carry it, so this keeps both in sync. Does not
+   *  rewrite name snapshots already frozen on old signup/hours rows. */
+  setAccountName(input: { email: string; name: string; actor: string }): Promise<void>;
+  /** Moves an account to a new email — the primary key everywhere a student
+   *  is referenced. Updates accounts, the students directory row, and every
+   *  studentEmail column across signups/hours/hours-requests/messages so
+   *  nothing is orphaned under the old address. Fails if `newEmail` is
+   *  already taken. */
+  renameStudentEmail(input: { oldEmail: string; newEmail: string; actor: string }): Promise<void>;
 
   listOpportunities(opts?: { includeHidden?: boolean }): Promise<OpportunityWithCounts[]>;
   getOpportunity(id: string): Promise<OpportunityWithCounts | null>;

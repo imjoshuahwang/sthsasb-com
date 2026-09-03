@@ -6,6 +6,7 @@ import { getSession } from "@/lib/auth";
 import { isStudentEmail } from "@/lib/students";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
 import { StudentStatusCard } from "@/components/admin/student-status-card";
+import { StudentSettingsDialog } from "@/components/admin/student-settings-dialog";
 import { StudentProfileCard } from "@/components/admin/student-profile-card";
 import { StudentNoteCard } from "@/components/admin/student-note-card";
 import { StudentHoursPanel } from "./student-hours-panel";
@@ -48,12 +49,19 @@ async function StudentDetailContent({ email }: { email: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <Link href="/admin/students" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Students
-        </Link>
-        <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">{student.name}</h2>
-        <p className="text-sm text-muted-foreground">{student.email}</p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <Link href="/admin/students" className="text-sm text-muted-foreground hover:text-foreground">
+            ← Students
+          </Link>
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">{student.name}</h2>
+          <p className="text-sm text-muted-foreground">{student.email}</p>
+        </div>
+        <StudentSettingsDialog
+          email={student.email}
+          name={student.name}
+          hasAccount={(student.accountStatus ?? "none") !== "none"}
+        />
       </div>
 
       <span className="text-sm text-muted-foreground">Total hours: <strong className="text-foreground">{total}</strong></span>

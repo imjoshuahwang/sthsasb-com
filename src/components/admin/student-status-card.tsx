@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  deactivateStudentAction, deleteStudentAction, restoreStudentAction,
+  deactivateStudentAction, restoreStudentAction,
 } from "@/app/admin/students/actions";
 import type { AccountStatus } from "@/lib/types";
 
@@ -24,9 +24,10 @@ const STATUS_LABEL: Record<AccountStatus, string> = {
  * Deactivate is a single click with no confirm step, on purpose: it's
  * instantly reversible from this same card, which is what makes "no
  * confirm" safe instead of reckless — undo, not a dialog, is the safety
- * net for a mis-tap. Delete and restore both re-confirm the ACTING admin's
- * OWN password (never the student's), because letting a removed account
- * back in is exactly as sensitive as removing it was.
+ * net for a mis-tap. Restore re-confirms the ACTING admin's OWN password
+ * (never the student's), because letting a removed account back in is
+ * exactly as sensitive as removing it was. Delete itself now lives in
+ * StudentSettingsDialog, gated by typing the student's name instead.
  */
 export function StudentStatusCard({
   email,
@@ -36,7 +37,7 @@ export function StudentStatusCard({
   status: AccountStatus | "none";
 }) {
   const [pending, startTransition] = useTransition();
-  const [mode, setMode] = useState<"delete" | "restore" | null>(null);
+  const [mode, setMode] = useState<"restore" | null>(null);
   const [password, setPassword] = useState("");
 
   if (status === "none") return null; // no account exists yet — nothing to change
@@ -54,14 +55,13 @@ export function StudentStatusCard({
       toast.error("Enter your password to confirm.");
       return;
     }
-    const action = mode === "delete" ? deleteStudentAction : restoreStudentAction;
     startTransition(async () => {
-      const result = await action(email, password);
+      const result = await restoreStudentAction(email, password);
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
-      toast.success(mode === "delete" ? "Deleted." : "Restored.");
+      toast.success("Restored.");
       setMode(null);
       setPassword("");
     });
@@ -78,7 +78,7 @@ export function StudentStatusCard({
         <div className="flex flex-wrap items-end gap-2">
           <div className="flex flex-col gap-1">
             <Label htmlFor="status-confirm-password" className="text-xs">
-              Your password, to {mode} this account
+              Your password, to restore this account
             </Label>
             <Input
               id="status-confirm-password"
@@ -90,13 +90,8 @@ export function StudentStatusCard({
               onKeyDown={(e) => e.key === "Enter" && confirm()}
             />
           </div>
-          <Button
-            size="sm"
-            variant={mode === "delete" ? "destructive" : "default"}
-            onClick={confirm}
-            disabled={pending}
-          >
-            {pending ? "Working…" : `Confirm ${mode}`}
+          <Button size="sm" onClick={confirm} disabled={pending}>
+            {pending ? "Working…" : "Confirm restore"}
           </Button>
           <Button
             size="sm"
@@ -110,14 +105,9 @@ export function StudentStatusCard({
       ) : (
         <div className="flex flex-wrap gap-2">
           {status === "active" ? (
-            <>
-              <Button size="sm" variant="outline" onClick={deactivate} disabled={pending}>
-                {pending ? "Working…" : "Deactivate"}
-              </Button>
-              <Button size="sm" variant="destructive" onClick={() => setMode("delete")} disabled={pending}>
-                Delete
-              </Button>
-            </>
+            <Button size="sm" variant="outline" onClick={deactivate} disabled={pending}>
+              {pending ? "Working…" : "Deactivate"}
+            </Button>
           ) : (
             <Button size="sm" onClick={() => setMode("restore")} disabled={pending}>
               Restore account

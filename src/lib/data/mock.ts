@@ -642,6 +642,46 @@ export const mockDb: DataAPI = {
     const verb = status === "active" ? "restored" : status === "deactivated" ? "deactivated" : "deleted";
     log(s, actor, "account.status", "account", normalized, `${existing.name} ${verb} (was ${existing.status})`);
   },
+  async setAccountName({ email, name, actor }) {
+    const s = store();
+    const normalized = email.trim().toLowerCase();
+    const trimmed = name.trim();
+    // Works even for a roster-only person with no login account yet — this
+    // is also the fix for a typo'd import, not just a registered account.
+    const existing = s.accounts.get(normalized);
+    if (existing) {
+      s.accounts.set(normalized, { ...existing, name: trimmed, updatedAt: new Date().toISOString() });
+    }
+    s.importedPeople.set(normalized, trimmed);
+    log(s, actor, "account.rename", "account", normalized,
+      `Renamed to ${trimmed}${existing ? ` (was ${existing.name})` : ""}`);
+  },
+  async renameStudentEmail({ oldEmail, newEmail, actor }) {
+    const s = store();
+    const from = oldEmail.trim().toLowerCase();
+    const to = newEmail.trim().toLowerCase();
+    if (from === to) return;
+    const existing = s.accounts.get(from);
+    if (!existing) throw new Error("No account found for that email.");
+    if (s.accounts.has(to)) throw new Error("An account with that email already exists.");
+    s.accounts.delete(from);
+    s.accounts.set(to, { ...existing, email: to, updatedAt: new Date().toISOString() });
+    const profile = s.studentProfiles.get(from);
+    if (profile) {
+      s.studentProfiles.delete(from);
+      s.studentProfiles.set(to, { ...profile, email: to });
+    }
+    const importedName = s.importedPeople.get(from);
+    if (importedName !== undefined) {
+      s.importedPeople.delete(from);
+      s.importedPeople.set(to, importedName);
+    }
+    for (const su of s.signups) if (su.studentEmail === from) su.studentEmail = to;
+    for (const h of s.hours) if (h.studentEmail === from) h.studentEmail = to;
+    for (const r of s.hoursRequests) if (r.studentEmail === from) r.studentEmail = to;
+    for (const m of s.studentMessages) if (m.studentEmail === from) m.studentEmail = to;
+    log(s, actor, "account.email_change", "account", to, `Email changed from ${from} to ${to}`);
+  },
 
   async listOpportunities(opts) {
     const s = store();

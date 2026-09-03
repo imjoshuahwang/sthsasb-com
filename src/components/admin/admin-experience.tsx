@@ -1,20 +1,9 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState, useSyncExternalStore } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 import type { GradeLevel, HoursEntry, OpportunityWithCounts, ResolvedSignup, StudentSummary, TriageCard } from "@/lib/types";
 
 const DEMO_MODE_STORAGE_KEY = "asb_admin_demo_mode";
-const WALKTHROUGH_STORAGE_PREFIX = "asb_admin_walkthrough";
 
 type DemoMode = { enabled: boolean; ready: boolean; setEnabled: (enabled: boolean) => void };
 const DemoModeContext = createContext<DemoMode | null>(null);
@@ -89,15 +78,7 @@ export const DEMO_SIGNUPS: ResolvedSignup[] = [
   { id: "demo:signup:kevin", opportunityId: "demo:opportunity:spirit-week", studentEmail: "kevin.lee@students.esuhsd.org", studentName: "Kevin Lee", state: "active", attended: null, wantsReminder: true, createdAt: "2026-08-29T18:09:00.000Z", slot: "waitlist", position: 1 },
 ];
 
-const WALKTHROUGH_STEPS = [
-  { href: "/admin", title: "Your dashboard", body: "This is the daily picture: the decision queue, upcoming work, and the latest changes." },
-  { href: "/admin/triage", title: "Clear decisions first", body: "Triage groups attendance, staffing, club reviews, and hours requests into one quick queue." },
-  { href: "/admin/opportunities", title: "Post the work", body: "Create, edit, and publish opportunities here. Students only see the ones you open." },
-  { href: "/admin/hours", title: "Keep hours accurate", body: "Review student and staff ledgers separately, then make a documented adjustment when needed." },
-  { href: "/admin/calendar", title: "See the calendar", body: "Use the calendar to spot overlaps and make sure the week is covered." },
-] as const;
-
-export function AdminExperience({ email, isAdmin, children }: { email: string; isAdmin: boolean; children: React.ReactNode }) {
+export function AdminExperience({ children }: { children: React.ReactNode }) {
   const enabled = useSyncExternalStore(
     subscribeToStorage,
     () => window.localStorage.getItem(DEMO_MODE_STORAGE_KEY) === "1",
@@ -113,52 +94,6 @@ export function AdminExperience({ email, isAdmin, children }: { email: string; i
   return (
     <DemoModeContext.Provider value={{ enabled, ready, setEnabled: setDemoEnabled }}>
       {children}
-      <AdminWalkthrough email={email} isAdmin={isAdmin} />
     </DemoModeContext.Provider>
-  );
-}
-
-function AdminWalkthrough({ email, isAdmin }: { email: string; isAdmin: boolean }) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const [step, setStep] = useState(0);
-  const storageKey = `${WALKTHROUGH_STORAGE_PREFIX}:${email.trim().toLowerCase()}`;
-  const hasSeen = useSyncExternalStore(
-    subscribeToStorage,
-    () => window.localStorage.getItem(storageKey) === "seen",
-    () => true,
-  );
-  const current = WALKTHROUGH_STEPS[step];
-  const open = isAdmin && !hasSeen && pathname === current.href;
-
-  function finish() {
-    window.localStorage.setItem(storageKey, "seen");
-    notifyStorage(storageKey);
-  }
-
-  function next() {
-    const nextStep = step + 1;
-    if (nextStep >= WALKTHROUGH_STEPS.length) {
-      finish();
-      return;
-    }
-    setStep(nextStep);
-    router.push(WALKTHROUGH_STEPS[nextStep].href);
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen) finish(); }}>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <p className="text-xs font-medium uppercase tracking-wide text-primary">Getting started · {step + 1}/{WALKTHROUGH_STEPS.length}</p>
-          <DialogTitle>{current.title}</DialogTitle>
-          <DialogDescription>{current.body}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" onClick={finish}>Skip tour</Button>
-          <Button onClick={next}>{step + 1 === WALKTHROUGH_STEPS.length ? "Finish" : "Next"}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
