@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { format } from "date-fns";
 import { AlertTriangleIcon, ClockIcon } from "lucide-react";
 import { db } from "@/lib/data";
-import { CalendarQrDialog } from "@/components/admin/calendar-qr-dialog";
+import { CalendarQrLauncher } from "@/components/admin/calendar-qr-launcher";
 import { MonthCalendar, type CalendarEntry } from "@/components/admin/month-calendar";
 import { NewEventButton } from "@/components/admin/opportunity-planner/planner-launcher";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
@@ -46,7 +46,7 @@ export default async function AdminCalendarPage(props: PageProps<"/admin/calenda
       <div className="flex items-center justify-between">
         <h2 className="text-base font-medium text-foreground">Calendar</h2>
         <div className="flex items-center gap-2">
-          <CalendarQrDialog />
+          <CalendarQrLauncher />
           <NewEventButton />
         </div>
       </div>

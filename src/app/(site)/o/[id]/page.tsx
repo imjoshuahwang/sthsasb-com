@@ -12,10 +12,16 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
   const { id } = await props.params;
   // [id] is still an OPPORTUNITY id — one dated shift, and the only signup
   // target. The plan is read alongside it purely to show the sibling dates.
-  const [opportunity, session, plan] = await Promise.all([
-    db.getOpportunity(id),
-    getSession(),
-    db.getEventPlanForOpportunity(id),
+  const opportunityPromise = db.getOpportunity(id);
+  const planPromise = db.getEventPlanForOpportunity(id);
+  const session = await getSession();
+  const signupsPromise = session
+    ? db.listSignupsForStudent(session.email)
+    : Promise.resolve([]);
+  const [opportunity, plan, signups] = await Promise.all([
+    opportunityPromise,
+    planPromise,
+    signupsPromise,
   ]);
 
   // Only "open" and "closed" opportunities are ever linked from the board —
@@ -26,9 +32,7 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
 
   // The signed-in student's own signup for this opportunity, if any — never
   // another student's. We never fetch or render the full roster here.
-  const mySignup = session
-    ? (await db.listSignupsForStudent(session.email)).find((s) => s.opportunityId === id) ?? null
-    : null;
+  const mySignup = signups.find((s) => s.opportunityId === id) ?? null;
 
   // getEventPlanForOpportunity is the planner's read and includes drafts, so
   // the student visibility rule has to be re-applied here — a student must

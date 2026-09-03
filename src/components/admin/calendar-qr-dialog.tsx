@@ -9,7 +9,7 @@
 
 import { useRef, useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
-import { DownloadIcon, PrinterIcon, QrCodeIcon } from "lucide-react";
+import { DownloadIcon, PrinterIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,26 +18,27 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 
-export function CalendarQrDialog() {
-  const [open, setOpen] = useState(false);
-  // Computed on open, not at module scope — window.location isn't available
-  // during SSR, and the origin can differ (localhost, a preview deploy,
-  // production) so this always reflects the URL actually being served.
-  const [url, setUrl] = useState<string | null>(null);
+export function CalendarQrDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  // This client-only component first mounts when the launcher is already
+  // open. Initialize the URL during that mount instead of waiting for a later
+  // open-state change, or the first visit gets stuck on "Generating…" with no
+  // QR canvas.
+  const [url] = useState(() => {
+    const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
+    return `${configured || window.location.origin}/`;
+  });
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   function handleOpenChange(next: boolean) {
-    setOpen(next);
-    // Prefer the configured public URL over window.location.origin — the
-    // origin this dialog is opened from can be a preview deploy or an admin
-    // sitting on a different domain than the one printed on the poster.
-    if (next) {
-      const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
-      setUrl(`${configured || window.location.origin}/`);
-    }
+    onOpenChange(next);
   }
 
   function download() {
@@ -61,10 +62,6 @@ export function CalendarQrDialog() {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button size="sm" variant="outline" />}>
-        <QrCodeIcon />
-        Calendar QR
-      </DialogTrigger>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Calendar QR code</DialogTitle>

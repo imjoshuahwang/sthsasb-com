@@ -1,16 +1,24 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PostSignupModal } from "@/components/telegram/post-signup-modal";
 import { cancelMySignup, signUpForOpportunity } from "@/components/student/actions";
 import { BonusNote, bonusMathLabel } from "@/components/cards/bonus-badge";
 import { cn } from "@/lib/utils";
 import type { OpportunityStatus, ResolvedSignup } from "@/lib/types";
+
+// QR generation is only needed after a successful signup. Keeping this client
+// component behind the success branch removes qrcode.react from every initial
+// board-card bundle without changing the confirmation flow.
+const PostSignupModal = dynamic(
+  () => import("@/components/telegram/post-signup-modal").then((mod) => mod.PostSignupModal),
+  { ssr: false },
+);
 
 export interface SignupButtonProps {
   opportunityId: string;

@@ -2,6 +2,23 @@
 
 All notable changes to the STHS ASB portal are documented here.
 
+## [0.2.1.0] - 2026-09-03
+
+### Changed
+
+- Make public, student, and admin pages feel faster by overlapping independent data reads and avoiding repeated list work during interaction.
+- Load registration and QR-code tools only when they are opened, reducing the JavaScript needed for the initial home, login, and calendar views.
+- Limit shared control animations and table scroll updates to the visual properties and edge changes that users can actually see.
+
+### Tests
+
+- Add a regression check proving that independent admin triage reads begin together.
+- Exercise deferred searches, lazy-loaded registration and QR flows, board filters, mobile table fades, image loading attributes, and narrowed control transitions.
+
+### Fixed
+
+- Allow local production sign-out when the browser host and Next's reconstructed URL use safe aliases such as `127.0.0.1` and `localhost`, while still rejecting cross-origin requests.
+
 ## [0.2.0.0] - 2026-09-02
 
 ### Added
