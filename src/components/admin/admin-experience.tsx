@@ -11,8 +11,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import type { GradeLevel, HoursEntry, OpportunityWithCounts, ResolvedSignup, StudentSummary, TriageCard } from "@/lib/types";
 
 const DEMO_MODE_STORAGE_KEY = "asb_admin_demo_mode";
@@ -117,21 +115,6 @@ export function AdminExperience({ email, isAdmin, children }: { email: string; i
       {children}
       <AdminWalkthrough email={email} isAdmin={isAdmin} />
     </DemoModeContext.Provider>
-  );
-}
-
-/** A Settings control rather than a server action: demo mode has no backend
- * representation, so a toggle cannot accidentally write to Supabase. */
-export function DemoModeToggle() {
-  const { enabled, ready, setEnabled } = useDemoMode();
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <Label htmlFor="demo-mode-toggle" className="flex flex-col gap-1 text-sm font-normal text-foreground">
-        <span>Demo mode</span>
-        <span className="text-xs text-muted-foreground">Show sample work locally. Nothing is saved or sent.</span>
-      </Label>
-      <Switch id="demo-mode-toggle" checked={enabled} onCheckedChange={setEnabled} disabled={!ready} aria-label="Toggle demo mode" />
-    </div>
   );
 }
 

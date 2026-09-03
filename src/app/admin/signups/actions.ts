@@ -35,12 +35,17 @@ export async function setAttendanceAction(
 export async function removeSignupAction(
   signupId: string,
   reason: string,
+  studentMessage: string,
 ): Promise<ActionResult> {
   try {
     const session = await requireStaff();
-    await db.cancelSignup({ signupId, actor: session.email, asAdmin: true, reason });
+    const note = studentMessage.trim();
+    if (!note) return { ok: false, error: "Add a note so the student knows why this changed." };
+    await db.cancelSignup({ signupId, actor: session.email, asAdmin: true, reason, studentMessage: note });
     revalidatePath("/admin/signups");
+    revalidatePath("/admin/students");
     revalidatePath("/admin/audit");
+    revalidatePath("/");
     revalidateAdminReads();
     revalidatePublicOpportunities();
     return { ok: true, data: undefined };

@@ -7,12 +7,18 @@ import { db } from "@/lib/data";
 import { revalidateAdminReads } from "@/lib/data/admin-cache";
 import { revalidatePublicLeaderboard } from "@/lib/data/public-cache";
 import type { ActionResult } from "@/app/admin/actions";
+import { isValidStudentId } from "@/lib/students";
+import {
+  CLASS_OFFICER_ROLES, EXEC_BOARD_ROLES, GRADE_LEVELS, OFFICER_ROLES,
+  type GradeLevel, type OfficerRole, type OfficerScope,
+} from "@/lib/types";
 
-/** Every account-status change is admin-only, same gate as PasswordResetCard
- *  — a staff member would only see controls that always error. */
-async function requireAdmin() {
+/** Student records are an operational staff surface; the acting staff member
+ * is still logged on every mutation, and destructive account changes retain
+ * their password confirmation. */
+async function requireStaff() {
   const session = await getSession();
-  if (!session?.isAdmin) throw new Error("Only an ASB admin can change account status.");
+  if (!session?.isStaff) throw new Error("Only ASB staff can change student records.");
   return session;
 }
 
@@ -26,6 +32,7 @@ async function confirmOwnPassword(email: string, password: string): Promise<void
 }
 
 function revalidateStudentSurfaces(email: string) {
+  revalidatePath("/");
   revalidatePath("/admin/students");
   revalidatePath(`/admin/students/${encodeURIComponent(email)}`);
   revalidatePath("/admin/audit");
@@ -38,7 +45,7 @@ function revalidateStudentSurfaces(email: string) {
  *  exactly as it was, which is what makes it safely reversible. */
 export async function deactivateStudentAction(email: string): Promise<ActionResult> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     const normalized = email.trim().toLowerCase();
     await db.setAccountStatus({ email: normalized, status: "deactivated", actor: session.email });
     revalidateStudentSurfaces(normalized);
@@ -53,7 +60,7 @@ export async function deactivateStudentAction(email: string): Promise<ActionResu
  *  can always bring it back. Requires the acting admin's own password. */
 export async function deleteStudentAction(email: string, password: string): Promise<ActionResult> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     await confirmOwnPassword(session.email, password);
     const normalized = email.trim().toLowerCase();
     await db.setAccountStatus({ email: normalized, status: "deleted", actor: session.email });
@@ -69,7 +76,7 @@ export async function deleteStudentAction(email: string, password: string): Prom
  *  sensitive as removing it was, arguably more so. */
 export async function restoreStudentAction(email: string, password: string): Promise<ActionResult> {
   try {
-    const session = await requireAdmin();
+    const session = await requireStaff();
     await confirmOwnPassword(session.email, password);
     const normalized = email.trim().toLowerCase();
     await db.setAccountStatus({ email: normalized, status: "active", actor: session.email });
@@ -77,5 +84,54 @@ export async function restoreStudentAction(email: string, password: string): Pro
     return { ok: true, data: undefined };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Failed to restore account." };
+  }
+}
+
+export async function saveStudentProfileAction(input: {
+  email: string; name: string; gradeLevel: number | null; studentId: string | null;
+  asbPeriod: string | null; officerScope: OfficerScope; officerRole: OfficerRole | null;
+}): Promise<ActionResult> {
+  try {
+    const session = await requireStaff();
+    const gradeLevel = input.gradeLevel;
+    const studentId = input.studentId?.trim() || null;
+    const asbPeriod = input.asbPeriod?.trim().replace(/\s+/g, " ") || null;
+    if (gradeLevel !== null && !GRADE_LEVELS.includes(gradeLevel as GradeLevel)) {
+      return { ok: false, error: "Choose a valid grade." };
+    }
+    if (studentId && !isValidStudentId(studentId)) {
+      return { ok: false, error: "Student ID must be 8 digits." };
+    }
+    if (!["none", "class", "exec_board"].includes(input.officerScope)) {
+      return { ok: false, error: "Choose a valid officer setting." };
+    }
+    const allowed = input.officerScope === "class" ? CLASS_OFFICER_ROLES : EXEC_BOARD_ROLES;
+    if (input.officerScope !== "none" && (!input.officerRole || !OFFICER_ROLES.includes(input.officerRole) || !allowed.includes(input.officerRole))) {
+      return { ok: false, error: "Choose an officer role for this student." };
+    }
+    const email = input.email.trim().toLowerCase();
+    await db.setStudentProfile({
+      email, name: input.name.trim(), gradeLevel: gradeLevel as GradeLevel | null, studentId, asbPeriod,
+      officerScope: input.officerScope, officerRole: input.officerScope === "none" ? null : input.officerRole,
+      actor: session.email,
+    });
+    revalidateStudentSurfaces(email);
+    return { ok: true, data: undefined };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed to save student settings." };
+  }
+}
+
+export async function sendStudentNoteAction(email: string, body: string): Promise<ActionResult> {
+  try {
+    const session = await requireStaff();
+    const note = body.trim();
+    if (!note) return { ok: false, error: "Write a note before sending it." };
+    const normalized = email.trim().toLowerCase();
+    await db.sendStudentMessage({ studentEmail: normalized, body: note, author: session.email });
+    revalidateStudentSurfaces(normalized);
+    return { ok: true, data: undefined };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Failed to send note." };
   }
 }

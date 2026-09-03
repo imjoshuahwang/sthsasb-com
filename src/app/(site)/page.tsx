@@ -5,6 +5,7 @@ import { db } from "@/lib/data";
 import { getCachedPublicBoard } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
+import { OpportunityMessageBanner } from "@/components/student/opportunity-message-banner";
 
 export default async function Home() {
   const [board, session] = await Promise.all([getCachedPublicBoard(), getSession()]);
@@ -29,7 +30,13 @@ export default async function Home() {
   }
 
   // Only the signed-in student's own signups — never another student's.
-  const mySignups = session ? await db.listSignupsForStudent(session.email) : [];
+  const [mySignups, messages, announcements] = session?.role === "student"
+    ? await Promise.all([
+      db.listSignupsForStudent(session.email),
+      db.listStudentMessages(session.email),
+      db.listAnnouncements({ activeOnly: true }),
+    ])
+    : [[], [], []];
   const mine = Object.fromEntries(mySignups.map((s) => [s.opportunityId, s]));
 
   // This Server Component renders per request, so reading the clock here is
@@ -40,6 +47,7 @@ export default async function Home() {
   return (
     <Container className="flex flex-col gap-5 py-8">
       <h1 className="text-2xl font-semibold tracking-tight text-foreground">Opportunities</h1>
+      {session?.role === "student" ? <OpportunityMessageBanner messages={messages} announcements={announcements} /> : null}
       <OpportunityBoard
         buckets={buckets}
         hasSession={!!session}

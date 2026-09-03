@@ -13,6 +13,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -37,6 +38,7 @@ export function RemoveSignupDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("no-show");
+  const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
 
   // Closing by any path — Cancel, backdrop/Escape (via Dialog's
@@ -45,12 +47,15 @@ export function RemoveSignupDialog({
   // different student) it doesn't silently carry over the last selection.
   function handleOpenChange(next: boolean) {
     setOpen(next);
-    if (!next) setReason("no-show");
+    if (!next) {
+      setReason("no-show");
+      setNote("");
+    }
   }
 
   function confirm() {
     startTransition(async () => {
-      const result = await removeSignupAction(signupId, reason);
+      const result = await removeSignupAction(signupId, reason, note);
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -87,6 +92,17 @@ export function RemoveSignupDialog({
               ))}
             </SelectContent>
           </Select>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="remove-note">Note to student</Label>
+          <Textarea
+            id="remove-note"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder="Explain what changed or why this signup was removed."
+            required
+          />
+          <p className="text-xs text-muted-foreground">This appears in the student&apos;s Opportunities tab.</p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={pending}>
