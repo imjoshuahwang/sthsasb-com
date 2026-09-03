@@ -13,6 +13,11 @@ All notable changes to the STHS ASB portal are documented here.
 ### Tests
 
 - Add a regression check proving that independent admin triage reads begin together.
+- Exercise deferred searches, lazy-loaded registration and QR flows, board filters, mobile table fades, image loading attributes, and narrowed control transitions.
+
+### Fixed
+
+- Allow local production sign-out when the browser host and Next's reconstructed URL use safe aliases such as `127.0.0.1` and `localhost`, while still rejecting cross-origin requests.
 
 ## [0.2.0.0] - 2026-09-02
 

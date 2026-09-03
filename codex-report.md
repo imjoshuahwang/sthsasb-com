@@ -73,9 +73,9 @@ The deferred registration flow was also opened in the production build. Its full
 ```text
 $ npm test
 
-Test Files  10 passed (10)
-Tests       47 passed (47)
-Duration    1.52s
+Test Files  11 passed (11)
+Tests       48 passed (48)
+Duration    1.74s
 exit 0
 ```
 
@@ -104,9 +104,9 @@ exit 0
 ```text
 $ DATA_BACKEND=mock npm run build
 ▲ Next.js 16.3.2 (Turbopack)
-✓ Compiled successfully in 1269ms
-Finished TypeScript in 1573ms
-✓ Generating static pages using 9 workers (51/51) in 312ms
+✓ Compiled successfully in 1426ms
+Finished TypeScript in 2.2s
+✓ Generating static pages using 9 workers (51/51) in 175ms
 exit 0
 ```
 
