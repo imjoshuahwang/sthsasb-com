@@ -18,6 +18,15 @@ type IndexedRosterRow<T extends StudentSearchable> = {
 
 export type RosterIndex<T extends StudentSearchable> = IndexedRosterRow<T>[];
 
+/** Keep keyboard focus and aria-activedescendant within rendered options. */
+export const ROSTER_SEARCH_VISIBLE_LIMIT = 7;
+
+export function visibleRosterSearchResults<T extends StudentSearchable>(
+  matches: readonly RosterSearchMatch<T>[],
+): RosterSearchMatch<T>[] {
+  return matches.slice(0, ROSTER_SEARCH_VISIBLE_LIMIT);
+}
+
 export function normalizeRosterSearchText(value: string): string {
   return value
     .normalize("NFKD")

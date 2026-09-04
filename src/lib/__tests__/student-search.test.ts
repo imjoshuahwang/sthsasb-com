@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundedDamerauLevenshtein, createRosterIndex, searchRoster } from "../student-search";
+import { boundedDamerauLevenshtein, createRosterIndex, searchRoster, visibleRosterSearchResults } from "../student-search";
 
 const roster = createRosterIndex([
   { name: "Maya Patel", email: "maya.patel@students.esuhsd.org" },
@@ -28,5 +28,19 @@ describe("student roster search", () => {
 
   it("returns no match for unrelated input", () => {
     expect(searchRoster(roster, "zzzxq")).toEqual([]);
+  });
+
+  it("limits the keyboard-addressable result list to rendered options", () => {
+    const largeRoster = createRosterIndex(Array.from({ length: 8 }, (_, index) => ({
+      name: `Student ${index + 1}`,
+      email: `student${index + 1}@students.esuhsd.org`,
+    })));
+
+    const matches = searchRoster(largeRoster, "student");
+    const visible = visibleRosterSearchResults(matches);
+
+    expect(matches).toHaveLength(8);
+    expect(visible).toHaveLength(7);
+    expect(visible.map((match) => match.item.email)).toEqual(matches.slice(0, 7).map((match) => match.item.email));
   });
 });

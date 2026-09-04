@@ -16,7 +16,7 @@ import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { GradePicker } from "@/components/admin/grade-picker";
 import { cn } from "@/lib/utils";
-import { createRosterIndex, searchRoster, type RosterSearchMatch } from "@/lib/student-search";
+import { createRosterIndex, searchRoster, visibleRosterSearchResults, type RosterSearchMatch } from "@/lib/student-search";
 import { DEMO_HOURS_STUDENTS, useDemoMode } from "@/components/admin/admin-experience";
 import { StudentHoursDetail } from "@/components/admin/student-hours-detail";
 import type { StudentHoursRow } from "@/components/admin/student-hours-types";
@@ -80,6 +80,7 @@ export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
   const shownPopulation = useMemo(() => visibleStudents.filter((student) => population === "students" ? student.isStudent : !student.isStudent), [visibleStudents, population]);
   const rosterIndex = useMemo(() => createRosterIndex(shownPopulation), [shownPopulation]);
   const matches = useMemo(() => searchRoster(rosterIndex, deferredQuery), [rosterIndex, deferredQuery]);
+  const visibleMatches = useMemo(() => visibleRosterSearchResults(matches), [matches]);
   const hasQuery = deferredQuery.trim().length > 0;
   const selectedResultExists = selectedResultEmail !== null && matches.some((match) => match.item.email === selectedResultEmail);
   const rows = useMemo(() => sortRows(selectedResultExists ? matches.filter((match) => match.item.email === selectedResultEmail) : matches, sort.key, sort.direction, hasQuery), [hasQuery, matches, selectedResultEmail, selectedResultExists, sort]);
@@ -132,13 +133,13 @@ export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
 
   function onSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape" && (query || selectedResultEmail)) { event.preventDefault(); clearSearch(); return; }
-    if (!hasQuery || matches.length === 0) return;
+    if (!hasQuery || visibleMatches.length === 0) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveResult((current) => (current + (event.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
-    } else if (event.key === "Enter" && matches[activeResult]) {
+      setActiveResult((current) => (current + (event.key === "ArrowDown" ? 1 : -1) + visibleMatches.length) % visibleMatches.length);
+    } else if (event.key === "Enter" && visibleMatches[activeResult]) {
       event.preventDefault();
-      selectSearchResult(matches[activeResult]);
+      selectSearchResult(visibleMatches[activeResult]);
     }
   }
 
@@ -154,10 +155,10 @@ export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
 
     <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/20 p-3">
       <Label htmlFor="hours-roster-search" className="text-sm font-medium">Search {population}</Label>
-      <div className="relative max-w-xl"><SearchIcon aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input id="hours-roster-search" type="search" role="combobox" aria-autocomplete="list" aria-controls={hasQuery ? resultListId : undefined} aria-activedescendant={hasQuery && matches[activeResult] ? `${resultListId}-${activeResult}` : undefined} aria-describedby="hours-roster-search-help" placeholder="Search a name or email" value={query} onChange={(event) => { setQuery(event.target.value); setSelectedResultEmail(null); setActiveResult(0); }} onKeyDown={onSearchKeyDown} className="h-10 pr-10 pl-9" />{(query || selectedResultEmail) && <button type="button" onClick={clearSearch} aria-label="Clear roster search" className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><XIcon className="size-4" /></button>}</div>
+      <div className="relative max-w-xl"><SearchIcon aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input id="hours-roster-search" type="search" role="combobox" aria-autocomplete="list" aria-controls={hasQuery ? resultListId : undefined} aria-activedescendant={hasQuery && visibleMatches[activeResult] ? `${resultListId}-${activeResult}` : undefined} aria-describedby="hours-roster-search-help" placeholder="Search a name or email" value={query} onChange={(event) => { setQuery(event.target.value); setSelectedResultEmail(null); setActiveResult(0); }} onKeyDown={onSearchKeyDown} className="h-10 pr-10 pl-9" />{(query || selectedResultEmail) && <button type="button" onClick={clearSearch} aria-label="Clear roster search" className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><XIcon className="size-4" /></button>}</div>
       <p id="hours-roster-search-help" className="text-xs text-muted-foreground">Type a name or email. Use Up and Down to choose a result, Enter to expand it, or Escape to clear.</p>
       <p aria-live="polite" className="text-sm text-muted-foreground">{getResultDescription(matches.length, deferredQuery, selectedResultExists)}{hasQuery ? ` for “${deferredQuery.trim()}”` : ""}.{selectedResultExists ? " Clear search to show every match." : ""}</p>
-      {hasQuery && matches.length > 0 && <ul id={resultListId} role="listbox" aria-label="Roster search results" className="max-w-xl overflow-hidden rounded-lg border border-border bg-background shadow-sm">{matches.slice(0, 7).map((match, index) => <li key={match.item.email} id={`${resultListId}-${index}`} role="option" aria-selected={activeResult === index}><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => selectSearchResult(match)} className={cn("flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none", activeResult === index && "bg-muted")}><span className="min-w-0"><span className="block truncate font-medium">{highlightText(match.item.displayLabel, query)}</span><span className="block truncate text-xs text-muted-foreground">{highlightText(match.item.email, query)}</span></span><span className="shrink-0 text-xs text-muted-foreground">{match.rank === 3 ? "Close match" : "Open"}</span></button></li>)}</ul>}
+      {hasQuery && visibleMatches.length > 0 && <ul id={resultListId} role="listbox" aria-label="Roster search results" className="max-w-xl overflow-hidden rounded-lg border border-border bg-background shadow-sm">{visibleMatches.map((match, index) => <li key={match.item.email} id={`${resultListId}-${index}`} role="option" aria-selected={activeResult === index}><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => selectSearchResult(match)} className={cn("flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none", activeResult === index && "bg-muted")}><span className="min-w-0"><span className="block truncate font-medium">{highlightText(match.item.displayLabel, query)}</span><span className="block truncate text-xs text-muted-foreground">{highlightText(match.item.email, query)}</span></span><span className="shrink-0 text-xs text-muted-foreground">{match.rank === 3 ? "Close match" : "Open"}</span></button></li>)}</ul>}
     </div>
 
     {someShownSelected && !demoMode && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-blue-500/10 px-3 py-2 ring-1 ring-blue-500/20"><div className="flex items-center gap-2 text-sm font-medium text-blue-700 dark:text-blue-400"><Badge className="bg-blue-600 text-white dark:bg-blue-500">{selectedStudents.length}</Badge> selected</div><div className="flex items-center gap-2"><Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button><Button size="sm" onClick={() => setBulkDialogOpen(true)}>Adjust hours</Button></div></div>}
