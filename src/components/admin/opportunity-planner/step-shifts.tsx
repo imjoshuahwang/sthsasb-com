@@ -9,7 +9,7 @@
 // screen reader can read, which a hand-rolled grid of divs would not.
 
 import { useMemo } from "react";
-import { format } from "date-fns";
+import { format, startOfToday } from "date-fns";
 import { AlertCircleIcon } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
@@ -69,6 +69,7 @@ export function StepShifts({
   );
 
   const repeats = draft.kind !== "dates";
+  const firstSelectableDate = format(startOfToday(), "yyyy-MM-dd");
 
   return (
     <div className="flex flex-col gap-4">
@@ -102,7 +103,7 @@ export function StepShifts({
         <div
           role="group"
           aria-labelledby="plan-dates-label"
-          aria-describedby="plan-dates-count"
+          aria-describedby="plan-dates-count plan-dates-timezone"
           className="flex flex-col gap-2"
         >
           <Label id="plan-dates-label">Dates</Label>
@@ -113,6 +114,7 @@ export function StepShifts({
               onSelect={(next) =>
                 patch({ dates: (next ?? []).map(localDateToCivil).sort() })
               }
+              disabled={{ before: startOfToday() }}
               defaultMonth={selectedDates[0]}
               className="mx-auto"
             />
@@ -124,6 +126,9 @@ export function StepShifts({
                   .map((d) => format(civilToLocalNoon(d), "MMM d"))
                   .join(", ")}`}
           </p>
+          <p id="plan-dates-timezone" className="text-xs text-muted-foreground">
+            Dates follow Santa Teresa&apos;s local school day; past dates are unavailable.
+          </p>
         </div>
       ) : (
         <div className="flex flex-col gap-3">
@@ -133,8 +138,10 @@ export function StepShifts({
               <Input
                 id="plan-starts-on"
                 type="date"
+                min={firstSelectableDate}
                 value={draft.startsOn}
                 onChange={(e) => patch({ startsOn: e.target.value })}
+                aria-describedby="plan-date-timezone"
               />
             </div>
             <div className="grid gap-1.5">
@@ -142,14 +149,19 @@ export function StepShifts({
               <Input
                 id="plan-ends-on"
                 type="date"
+                min={firstSelectableDate}
                 value={draft.endsOn}
                 onChange={(e) => patch({ endsOn: e.target.value })}
+                aria-describedby="plan-date-timezone plan-ends-on-help"
               />
-              <p className="text-xs text-muted-foreground">
+              <p id="plan-ends-on-help" className="text-xs text-muted-foreground">
                 Required — a repeat can run up to one school year ({MAX_SCHEDULE_SPAN_DAYS} days).
               </p>
             </div>
           </div>
+          <p id="plan-date-timezone" className="text-xs text-muted-foreground">
+            Dates follow Santa Teresa&apos;s local school day; past dates are unavailable.
+          </p>
 
           <NumberField
             id="plan-interval"
