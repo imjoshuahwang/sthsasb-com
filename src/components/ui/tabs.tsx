@@ -103,7 +103,7 @@ function TabsList({
       {animatedIndicator && indicator && (
         <span
           aria-hidden="true"
-          className="t-tabs-indicator"
+          className="t-tabs-indicator motion-tab-indicator"
           style={{
             transform: `translate(${indicator.left}px, ${indicator.top}px)`,
             width: indicator.width,

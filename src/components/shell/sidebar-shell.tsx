@@ -13,6 +13,7 @@ import { useState } from "react";
 import { Menu } from "lucide-react";
 import { NAV_ICONS } from "@/components/shell/icons";
 import { cn } from "@/lib/utils";
+import { MOTION_CLASS } from "@/lib/motion";
 import type { NavItem } from "@/lib/nav";
 import { NavActiveIndicator, MobileDrawer } from "@/components/shell/sidebar-overlays";
 
@@ -59,6 +60,7 @@ export function SidebarShell({
               aria-current={active ? "page" : undefined}
               className={cn(
                 "group relative flex h-8 items-center gap-2.5 rounded-md px-2 text-sm transition-colors",
+                MOTION_CLASS.control,
                 active
                   ? "bg-foreground/[0.06] font-medium text-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -86,7 +88,7 @@ export function SidebarShell({
         type="button"
         onClick={() => setMobileOpen(true)}
         aria-label="Open navigation"
-        className="fixed left-3 top-3 z-40 flex size-9 items-center justify-center rounded-md bg-background text-foreground ring-1 ring-border shadow-sm lg:hidden"
+        className={`${MOTION_CLASS.menuButton} ${MOTION_CLASS.control} ${MOTION_CLASS.press} fixed left-3 top-3 z-40 flex size-9 items-center justify-center rounded-md bg-background text-foreground ring-1 ring-border shadow-sm lg:hidden`}
       >
         <Menu className="size-4" />
       </button>

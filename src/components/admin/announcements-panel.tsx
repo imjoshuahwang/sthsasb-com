@@ -10,6 +10,13 @@ import { EmptyState } from "@/components/shell/empty-state";
 import { createAnnouncementAction, deleteAnnouncementAction } from "@/app/admin/actions";
 import { cn } from "@/lib/utils";
 import type { Announcement, AnnouncementKind } from "@/lib/types";
+import {
+  ANNOUNCEMENT_MAX_LENGTH,
+  announcementExpiryText,
+  todayForDateInput,
+  validateAnnouncement,
+} from "./announcements-model";
+import { FormErrorSummary } from "@/components/ui/form-feedback";
 
 const KIND_OPTIONS: { value: AnnouncementKind; label: string }[] = [
   { value: "info", label: "Info" },
@@ -44,24 +51,33 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
   const [activeUntil, setActiveUntil] = useState("");
   const [newlyPostedBody, setNewlyPostedBody] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const newlyPostedId = newlyPostedBody === null
     ? null
     : announcements.find((announcement) => announcement.body === newlyPostedBody)?.id ?? null;
 
   function add() {
-    const text = body.trim();
-    if (!text) return;
+    const validated = validateAnnouncement(body, activeUntil);
+    if (validated.error) {
+      setFormError(validated.error);
+      return;
+    }
+    const text = validated.text;
+    setFormError(null);
     startTransition(async () => {
       const result = await createAnnouncementAction(text, activeUntil || null, kind);
       if (!result.ok) {
-        toast.error(result.error);
+        setFormError(result.error);
+        toast.error(`Couldn’t post announcement: ${result.error}`);
         return;
       }
       setNewlyPostedBody(text);
       setBody("");
       setActiveUntil("");
       setKind("info");
+      toast.success("Announcement posted.");
       router.refresh();
     });
   }
@@ -72,9 +88,11 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
       const result = await deleteAnnouncementAction(id);
       if (!result.ok) {
         setRemovingId(null);
-        toast.error(result.error);
+        toast.error(`Couldn’t remove announcement: ${result.error}`);
         return;
       }
+      setConfirmingId(null);
+      toast.success("Announcement removed.");
       router.refresh();
     });
   }
@@ -84,12 +102,30 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
       {/* Grid, not flex-wrap: wrapping left the kind/date/post trio orphaned on a
           half-empty second row at narrow widths. Below `sm` each control is its
           own full-width row instead. */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(12rem,1fr)_auto_auto_auto]">
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          add();
+        }}
+        className="flex flex-col gap-2"
+      >
+        <FormErrorSummary id="announcement-form-error" error={formError} />
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(12rem,1fr)_auto_auto_auto]">
         <Input
+          id="announcement-body"
           value={body}
-          onChange={(e) => setBody(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && add()}
+          onChange={(e) => {
+            setBody(e.target.value);
+            if (formError) setFormError(null);
+          }}
           placeholder="New announcement"
+          required
+          maxLength={ANNOUNCEMENT_MAX_LENGTH}
+          aria-label="Announcement text, required"
+          aria-invalid={formError ? true : undefined}
+          aria-describedby="announcement-body-help announcement-form-error"
+          data-motion="field-focus"
           className="h-8"
         />
         <select
@@ -105,16 +141,28 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
           ))}
         </select>
         <Input
+          id="announcement-expiry"
           type="date"
           value={activeUntil}
-          onChange={(e) => setActiveUntil(e.target.value)}
-          aria-label="Expires on (optional)"
+          min={todayForDateInput()}
+          onChange={(e) => {
+            setActiveUntil(e.target.value);
+            if (formError) setFormError(null);
+          }}
+          aria-label="Expires on, optional"
+          aria-describedby="announcement-expiry-help announcement-form-error"
+          data-motion="date-picker"
           className="h-8 sm:w-[9.5rem]"
         />
-        <Button size="sm" onClick={add} disabled={!body.trim()} loading={pending}>
+        <Button size="sm" type="submit" loading={pending} data-motion="submit-pending">
           Post
         </Button>
-      </div>
+        </div>
+        <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <p id="announcement-body-help">Required · up to {ANNOUNCEMENT_MAX_LENGTH} characters.</p>
+          <p id="announcement-expiry-help">Optional. Expiry follows the local school day, not UTC.</p>
+        </div>
+      </form>
       {announcements.length === 0 ? (
         <EmptyState
           title="No announcements posted yet"
@@ -136,17 +184,28 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
                 <KindBadge kind={a.kind} />
                 <span className="truncate text-foreground">{a.body}</span>
                 {a.activeUntil ? (
-                  <span className="shrink-0 text-xs text-muted-foreground">until {a.activeUntil}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground" title={announcementExpiryText(a.activeUntil)}>
+                    {announcementExpiryText(a.activeUntil)}
+                  </span>
                 ) : null}
               </span>
-              <button
-                type="button"
-                onClick={() => remove(a.id)}
-                aria-label={`Remove announcement: ${a.body}`}
-                className="shrink-0 text-muted-foreground transition-colors hover:text-destructive"
-              >
-                <XIcon className="size-3.5" />
-              </button>
+              {confirmingId === a.id ? (
+                <span className="flex shrink-0 items-center gap-1.5" role="group" aria-label={`Confirm removal of announcement: ${a.body}`}>
+                  <span className="text-xs text-destructive">Remove?</span>
+                  <Button size="xs" variant="destructive" onClick={() => remove(a.id)} loading={removingId === a.id}>Remove</Button>
+                  <Button size="xs" variant="ghost" disabled={pending} onClick={() => setConfirmingId(null)}>Cancel</Button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingId(a.id)}
+                  aria-label={`Remove announcement: ${a.body}`}
+                  title="Remove announcement"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <XIcon className="size-4" aria-hidden />
+                </button>
+              )}
             </li>
           ))}
         </ul>

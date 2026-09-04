@@ -32,26 +32,31 @@ export function ThemeToggle() {
   );
 
   const isDark = mounted && resolvedTheme === "dark";
+  const themeLabel = isDark ? "Dark theme is on" : "Light theme is on";
 
   function toggle(checked: boolean) {
     setTheme(checked ? "dark" : "light");
   }
 
   return (
-    <div className="flex items-center justify-between gap-4">
-      <Label htmlFor="dark-mode-toggle" className="flex items-center gap-2 text-sm font-normal text-foreground">
-        <span className="t-icon-swap size-4" data-state={isDark ? "b" : "a"}>
-          <Sun className="t-icon size-4" data-icon="a" />
-          <Moon className="t-icon size-4" data-icon="b" />
-        </span>
-        Dark mode
-      </Label>
+    <div className="flex items-center justify-between gap-4" data-motion="theme-state">
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="dark-mode-toggle" className="flex items-center gap-2 text-sm font-normal text-foreground">
+          <span className="t-icon-swap size-4" data-state={isDark ? "b" : "a"}>
+            <Sun className="t-icon size-4" data-icon="a" />
+            <Moon className="t-icon size-4" data-icon="b" />
+          </span>
+          Dark mode
+        </Label>
+        <p id="dark-mode-toggle-status" aria-live="polite" className="text-xs text-muted-foreground">{themeLabel}</p>
+      </div>
       <Switch
         id="dark-mode-toggle"
         checked={isDark}
         onCheckedChange={toggle}
         disabled={!mounted}
-        aria-label="Toggle dark mode"
+        aria-label={`Toggle dark mode. ${themeLabel}.`}
+        aria-describedby="dark-mode-toggle-status"
       />
     </div>
   );

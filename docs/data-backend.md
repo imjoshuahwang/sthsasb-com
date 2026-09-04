@@ -57,11 +57,10 @@ requires touching code.
    files that have not already been applied. Do not assume a Vercel code deploy
    also updates Supabase; they are separate release steps.
 3. For the current Admin opportunities and triage pages, confirm both
-   `supabase/migrations/0013_opportunity_events_and_series.sql` and
+   `supabase/migrations/0017_opportunity_events_and_series.sql` and
    `supabase/migrations/0016_account_status_and_triage_history.sql` have run.
    Those pages cannot load if their tables are missing. Compare the production
-   migration ledger with the repository before applying files because some
-   local migration numbers are repeated.
+   migration ledger with the repository before applying files.
 4. If you want the demo data (recommended for testing before real students
    use it): paste the contents of `supabase/seed.sql` and run it too. Skip
    this step for the real production launch — you don't want fake students

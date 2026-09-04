@@ -2,6 +2,23 @@
 
 All notable changes to the STHS ASB portal are documented here.
 
+## [0.2.3.0] - 2026-09-03
+
+### Added
+
+- Make Hours → Students the canonical roster with instant typo-tolerant name and email search, keyboard result selection, sortable columns, responsive cards, accessible match highlighting, and a redirect from the duplicate student directory.
+- Add shared CSS-first admin motion and loading primitives with reduced-motion support, stable skeleton geometry, focus-return helpers, and reusable dialog, toast, tooltip, tab, and navigation feedback.
+- Clarify dashboard work queues with actionable metric destinations, contributor ranks and ties, event capacity and staffing states, and browser-local audit timestamps.
+
+### Changed
+
+- Give hours adjustments, attendance, signup removal, triage history, and audit filtering clearer pending, success, error, confirmation, count, and empty states while preserving existing authorization and data flows.
+- Improve announcement, password, planner-date, calendar, and theme controls with required-state guidance, focused error summaries, school-timezone date rules, destructive confirmation, and accessible control labels.
+
+### Fixed
+
+- Preserve dialog centering during open and close motion, keep roster keyboard focus within rendered results, hydrate local dashboard timestamps safely, and stabilize announcement expiry dates across server and browser timezones.
+
 ## [0.2.2.0] - 2026-09-03
 
 ### Changed

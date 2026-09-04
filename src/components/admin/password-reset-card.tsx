@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FormErrorSummary } from "@/components/ui/form-feedback";
 import { resetPasswordAction } from "@/app/admin/hours/actions";
 
 /** Admin-only; callers gate rendering on session.isAdmin since
@@ -22,31 +23,41 @@ import { resetPasswordAction } from "@/app/admin/hours/actions";
 export function PasswordResetCard({ email: fixedEmail }: { email?: string }) {
   const [targetEmail, setTargetEmail] = useState(fixedEmail ?? "");
   const [password, setPassword] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function submit() {
     const email = (fixedEmail ?? targetEmail).trim().toLowerCase();
     if (!email.includes("@")) {
-      toast.error("Enter a valid email.");
+      setFormError("Enter a valid account email.");
       return;
     }
     if (password.length < 8) {
-      toast.error("Enter a password of at least 8 characters.");
+      setFormError("Enter a password of at least 8 characters.");
       return;
     }
+    setFormError(null);
     startTransition(async () => {
       const result = await resetPasswordAction(email, password);
       if (!result.ok) {
+        setFormError(result.error);
         toast.error(result.error);
         return;
       }
-      toast.success(`Password reset for ${email}`);
+      toast.success(`Password reset for ${email}.`);
       setPassword("");
     });
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl bg-muted/20 p-4 ring-1 ring-foreground/10">
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+      className="flex flex-col gap-3 rounded-xl bg-muted/20 p-4 ring-1 ring-foreground/10"
+    >
       <div>
         <h3 className="text-sm font-medium text-foreground">Reset password</h3>
         <p className="text-xs text-muted-foreground">
@@ -59,36 +70,50 @@ export function PasswordResetCard({ email: fixedEmail }: { email?: string }) {
                 need to sign in again.</>}
         </p>
       </div>
+      <FormErrorSummary id="reset-password-error" error={formError} />
       <div className="flex flex-wrap items-end gap-2">
         {fixedEmail ? null : (
           <div className="flex flex-col gap-1">
-            <Label htmlFor="reset-email" className="text-xs">Account email</Label>
+            <Label htmlFor="reset-email" className="text-xs">Account email (required)</Label>
             <Input
               id="reset-email"
               type="email"
               value={targetEmail}
-              onChange={(e) => setTargetEmail(e.target.value)}
               placeholder="name@esuhsd.org"
+              required
+              aria-invalid={formError && !targetEmail.includes("@") ? true : undefined}
+              aria-describedby="reset-password-error"
+              onChange={(e) => {
+                setTargetEmail(e.target.value);
+                if (formError) setFormError(null);
+              }}
               className="h-8 w-56"
             />
           </div>
         )}
         <div className="flex flex-col gap-1">
-          <Label htmlFor="reset-password" className="text-xs">New password</Label>
+          <Label htmlFor="reset-password" className="text-xs">New password (required)</Label>
           <Input
             id="reset-password"
-            type="text"
+            type="password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (formError) setFormError(null);
+            }}
             placeholder="New password"
             minLength={8}
+            required
+            autoComplete="new-password"
+            aria-invalid={formError && password.length < 8 ? true : undefined}
+            aria-describedby="reset-password-error"
             className="h-8 w-48"
           />
         </div>
-        <Button size="sm" onClick={submit} loading={pending}>
+        <Button size="sm" type="submit" loading={pending} data-motion="submit-pending">
           {pending ? "Resetting…" : "Reset password"}
         </Button>
       </div>
-    </div>
+    </form>
   );
 }

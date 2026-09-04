@@ -142,6 +142,113 @@
   }
 }
 
+/* Shared CSS-first motion contract. The token module at src/lib/motion.ts
+   exports the matching public class names for feature owners. All movement is
+   confined to composited opacity/transform properties, so UI feedback never
+   changes an element's document-flow geometry. */
+:root {
+  --motion-quick: 120ms;
+  --motion-control: 160ms;
+  --motion-feedback: 220ms;
+  --motion-route: 240ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --motion-enter: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes motion-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes motion-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes motion-skeleton {
+  0%, 100% { opacity: 0.62; }
+  50% { opacity: 1; }
+}
+
+@keyframes motion-focus-return {
+  from { opacity: 0.7; }
+  to { opacity: 1; }
+}
+
+.motion-route-content { animation: motion-enter var(--motion-route) var(--motion-enter) both; }
+.motion-content-ready,
+.motion-reveal,
+.motion-empty,
+.motion-details { animation: motion-enter var(--motion-feedback) var(--motion-enter) both; }
+.motion-skeleton { animation: motion-skeleton 1.2s var(--motion-ease) infinite; }
+
+.motion-control,
+.motion-tab-indicator,
+.motion-theme-icon {
+  transition: opacity var(--motion-control) var(--motion-ease), transform var(--motion-control) var(--motion-ease);
+}
+.motion-press:active { transform: scale(0.98); }
+.motion-nav-active { animation: motion-enter var(--motion-control) var(--motion-enter) both; }
+.motion-profile-menu[data-popup-open] { transform: translateY(-1px); }
+
+.motion-drawer-backdrop[data-open],
+.motion-dialog-overlay[data-open] { animation: motion-fade var(--motion-control) var(--motion-ease) both; }
+.motion-drawer-backdrop[data-closed],
+.motion-dialog-overlay[data-closed] { animation: motion-fade var(--motion-control) var(--motion-ease) both reverse; }
+.motion-drawer-panel[data-open] { animation: motion-drawer-in var(--motion-feedback) var(--motion-enter) both; }
+.motion-drawer-panel[data-closed] { animation: motion-drawer-in var(--motion-feedback) var(--motion-ease) both reverse; }
+@keyframes motion-drawer-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
+
+/* The dialog popup is already centered with Tailwind's -translate-x/y-1/2.
+   Tailwind emits that as the individual `translate` property, which composes
+   with `transform`; keeping this animation on that same property prevents a
+   second centering translation from being applied during open or close. */
+@keyframes motion-dialog-enter {
+  from { opacity: 0; translate: -50% calc(-50% + 4px); }
+  to { opacity: 1; translate: -50% -50%; }
+}
+
+.motion-tooltip[data-open],
+.motion-tooltip[data-state="delayed-open"],
+.motion-popover[data-open] { animation: motion-enter var(--motion-control) var(--motion-enter) both; }
+.motion-tooltip[data-closed],
+.motion-popover[data-closed] { animation: motion-enter var(--motion-control) var(--motion-ease) both reverse; }
+.motion-dialog-content[data-open] { animation: motion-dialog-enter var(--motion-control) var(--motion-enter) both; }
+.motion-dialog-content[data-closed] { animation: motion-dialog-enter var(--motion-control) var(--motion-ease) both reverse; }
+.motion-toast { animation: motion-enter var(--motion-feedback) var(--motion-enter) both; }
+.motion-selected,
+.motion-row,
+.motion-status { transition: opacity var(--motion-feedback) var(--motion-ease), transform var(--motion-feedback) var(--motion-ease); }
+.motion-focus-return { animation: motion-focus-return var(--motion-control) var(--motion-ease); }
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-route-content,
+  .motion-content-ready,
+  .motion-reveal,
+  .motion-empty,
+  .motion-details,
+  .motion-skeleton,
+  .motion-nav-active,
+  .motion-drawer-backdrop,
+  .motion-drawer-panel,
+  .motion-tooltip,
+  .motion-dialog-overlay,
+  .motion-dialog-content,
+  .motion-popover,
+  .motion-toast,
+  .motion-focus-return {
+    animation: none !important;
+  }
+  .motion-control,
+  .motion-tab-indicator,
+  .motion-theme-icon,
+  .motion-selected,
+  .motion-row,
+  .motion-status {
+    transition: none !important;
+  }
+}
+
 /* Micro-transitions adapted from transitions.dev (github.com/Jakubantalik/
    transitions.dev) — copy-paste CSS, no runtime JS, same "hand-rolled CSS
    over an animation library" call as EASE_OUT_CSS in src/lib/ease.ts. Each
@@ -158,27 +265,24 @@
 .t-icon-swap .t-icon {
   grid-area: 1 / 1;
   transition:
-    opacity 250ms ease-in-out,
-    filter 250ms ease-in-out,
-    transform 250ms ease-in-out;
+    opacity var(--motion-control) var(--motion-ease),
+    transform var(--motion-control) var(--motion-ease);
 }
 .t-icon-swap[data-state="a"] .t-icon[data-icon="a"],
 .t-icon-swap[data-state="b"] .t-icon[data-icon="b"] {
   opacity: 1;
-  filter: blur(0);
   transform: scale(1);
 }
 .t-icon-swap[data-state="a"] .t-icon[data-icon="b"],
 .t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
   opacity: 0;
-  filter: blur(2px);
   transform: scale(0.25);
 }
 
 /* Error state shake — form validation feedback. Add .t-shake to the element
    that should shake; remove it, force a reflow, then re-add to replay. */
 .t-shake {
-  animation: t-shake 280ms linear;
+  animation: t-shake var(--motion-feedback) linear;
 }
 @keyframes t-shake {
   0% {
@@ -211,10 +315,9 @@
 }
 .t-success-check[data-state="in"] {
   animation:
-    t-check-fade 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
-    t-check-rotate 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
-    t-check-blur 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
-    t-check-bob 500ms cubic-bezier(0.34, 1.35, 0.64, 1) forwards;
+    t-check-fade var(--motion-feedback) var(--motion-enter) forwards,
+    t-check-rotate var(--motion-feedback) var(--motion-enter) forwards,
+    t-check-bob var(--motion-feedback) var(--motion-enter) forwards;
 }
 @keyframes t-check-fade {
   from { opacity: 0; }
@@ -223,10 +326,6 @@
 @keyframes t-check-rotate {
   from { transform: rotate(80deg); }
   to { transform: rotate(0deg); }
-}
-@keyframes t-check-blur {
-  from { filter: blur(10px); }
-  to { filter: blur(0); }
 }
 @keyframes t-check-bob {
   from { translate: 0 40px; }
@@ -251,20 +350,16 @@
   transform-origin: center;
   transform: scale(1);
   opacity: 1;
-  filter: blur(0);
   transition:
-    transform 500ms cubic-bezier(0.34, 1.36, 0.64, 1),
-    opacity 400ms cubic-bezier(0.34, 1.36, 0.64, 1),
-    filter 500ms cubic-bezier(0.34, 1.36, 0.64, 1);
+    transform var(--motion-feedback) var(--motion-enter),
+    opacity var(--motion-feedback) var(--motion-enter);
 }
 .t-badge[data-open="false"] .t-badge-dot {
   transform: scale(0);
   opacity: 0;
-  filter: blur(2px);
   transition:
-    transform 180ms cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 180ms cubic-bezier(0.4, 0, 0.2, 1),
-    filter 180ms cubic-bezier(0.4, 0, 0.2, 1);
+    transform var(--motion-control) var(--motion-ease),
+    opacity var(--motion-control) var(--motion-ease);
 }
 
 /* Badge pop — the in-flow cousin of .t-badge-dot above, for a badge that IS
@@ -273,17 +368,15 @@
 @keyframes t-badge-pop {
   from {
     opacity: 0;
-    filter: blur(2px);
     transform: scale(0.7);
   }
   to {
     opacity: 1;
-    filter: blur(0);
     transform: scale(1);
   }
 }
 .t-badge-pop {
-  animation: t-badge-pop 400ms cubic-bezier(0.34, 1.36, 0.64, 1);
+  animation: t-badge-pop var(--motion-feedback) var(--motion-enter);
 }
 
 /* Tabs sliding — one indicator element tweened to the active trigger's
@@ -294,10 +387,7 @@
   border-radius: calc(var(--radius) * 0.8);
   background: var(--background);
   box-shadow: var(--shadow-xs);
-  transition:
-    transform 250ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 250ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 250ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--motion-control) var(--motion-enter);
 }
 
 /* Number pop-in — a headline figure re-entering with a blurred rise.
@@ -308,17 +398,15 @@
 @keyframes t-number-in {
   from {
     opacity: 0;
-    filter: blur(2px);
     translate: 0 8px;
   }
   to {
     opacity: 1;
-    filter: blur(0);
     translate: 0 0;
   }
 }
 .t-number-in {
-  animation: t-number-in 500ms cubic-bezier(0.34, 1.45, 0.64, 1);
+  animation: t-number-in var(--motion-feedback) var(--motion-enter);
 }
 
 /* Checkbox check — stroke-draws the check path once it mounts (base-ui only
@@ -338,7 +426,7 @@
 /* Learn more hover — the trailing chevron shifts right on hover/focus. */
 .t-learn-hover {
   display: inline-flex;
-  transition: transform 350ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--motion-control) var(--motion-enter);
 }
 :is(:hover, :focus-visible) > .t-learn-hover {
   transform: translateX(2px);
@@ -351,15 +439,13 @@
 @keyframes t-content-reveal {
   from {
     opacity: 0;
-    filter: blur(2px);
   }
   to {
     opacity: 1;
-    filter: blur(0);
   }
 }
 .t-content-reveal {
-  animation: t-content-reveal 400ms ease-in-out;
+  animation: t-content-reveal var(--motion-feedback) var(--motion-enter);
 }
 
 /* Texts reveal — stacked lines rise in with a per-line stagger. Apply
@@ -367,17 +453,15 @@
 @keyframes t-reveal-line {
   from {
     opacity: 0;
-    filter: blur(3px);
     translate: 0 12px;
   }
   to {
     opacity: 1;
-    filter: blur(0);
     translate: 0 0;
   }
 }
 .t-reveal-group > * {
-  animation: t-reveal-line 500ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: t-reveal-line var(--motion-feedback) var(--motion-enter) backwards;
 }
 .t-reveal-group > *:nth-child(1) { animation-delay: 0ms; }
 .t-reveal-group > *:nth-child(2) { animation-delay: 40ms; }
@@ -390,18 +474,18 @@
    enters from the left on "Back"; both fade + cross-blur regardless of
    direction, only the slide origin flips. */
 @keyframes t-step-in-fwd {
-  from { opacity: 0; filter: blur(3px); translate: 8px 0; }
-  to { opacity: 1; filter: blur(0); translate: 0 0; }
+  from { opacity: 0; translate: 8px 0; }
+  to { opacity: 1; translate: 0 0; }
 }
 @keyframes t-step-in-back {
-  from { opacity: 0; filter: blur(3px); translate: -8px 0; }
-  to { opacity: 1; filter: blur(0); translate: 0 0; }
+  from { opacity: 0; translate: -8px 0; }
+  to { opacity: 1; translate: 0 0; }
 }
 .t-step[data-dir="fwd"] {
-  animation: t-step-in-fwd 250ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: t-step-in-fwd var(--motion-feedback) var(--motion-enter);
 }
 .t-step[data-dir="back"] {
-  animation: t-step-in-back 250ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: t-step-in-back var(--motion-feedback) var(--motion-enter);
 }
 
 @media (prefers-reduced-motion: reduce) {

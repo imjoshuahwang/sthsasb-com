@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { enUS } from "date-fns/locale"
 import {
   DayPicker,
   getDefaultClassNames,
@@ -18,7 +19,7 @@ function Calendar({
   showOutsideDays = true,
   captionLayout = "label",
   buttonVariant = "ghost",
-  locale,
+  locale = enUS,
   formatters,
   components,
   ...props
@@ -30,6 +31,7 @@ function Calendar({
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
+      data-motion="date-picker"
       className={cn(
         "group/calendar bg-background p-2 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(7)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
         String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
@@ -199,6 +201,7 @@ function CalendarDayButton({
       variant="ghost"
       size="icon"
       data-day={day.date.toLocaleDateString(locale?.code)}
+      data-motion="calendar-day-selection"
       data-selected-single={
         modifiers.selected &&
         !modifiers.range_start &&
