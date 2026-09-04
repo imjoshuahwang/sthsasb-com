@@ -13,6 +13,13 @@ describe("announcement form feedback", () => {
     expect(todayForDateInput(today)).toBe("2026-09-03");
   });
 
+  it("uses the Santa Teresa school date when UTC has already crossed midnight", () => {
+    const utcNextDay = new Date("2026-09-04T02:30:00.000Z");
+
+    expect(utcNextDay.toISOString().slice(0, 10)).toBe("2026-09-04");
+    expect(todayForDateInput(utcNextDay)).toBe("2026-09-03");
+  });
+
   it("rejects missing, overlong, and expired announcements before mutation", () => {
     expect(validateAnnouncement("   ", "", today).error).toMatch(/Enter an announcement/);
     expect(validateAnnouncement("a".repeat(ANNOUNCEMENT_MAX_LENGTH + 1), "", today).error).toMatch(/280/);

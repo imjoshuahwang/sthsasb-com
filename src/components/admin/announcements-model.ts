@@ -1,15 +1,11 @@
+import { schoolDateOf } from "@/lib/opportunities/schedule";
+
 export const ANNOUNCEMENT_MAX_LENGTH = 280;
 
-function localDateKey(now: Date) {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 /** Client-side feedback complements the server action's authoritative Zod
- * validation. Dates stay as civil dates so they do not shift a school day
- * when the browser and server use different UTC offsets. */
+ * validation. The input's minimum date is anchored to the Santa Teresa school
+ * day so server-rendered markup cannot disagree with a browser in another
+ * timezone during hydration. */
 export function validateAnnouncement(
   body: string,
   activeUntil: string,
@@ -20,7 +16,7 @@ export function validateAnnouncement(
   if (text.length > ANNOUNCEMENT_MAX_LENGTH) {
     return { text, error: `Announcements can be at most ${ANNOUNCEMENT_MAX_LENGTH} characters.` };
   }
-  if (activeUntil && activeUntil < localDateKey(now)) {
+  if (activeUntil && activeUntil < schoolDateOf(now)) {
     return { text, error: "Choose today or a future expiry date." };
   }
   return { text };
@@ -38,5 +34,5 @@ export function announcementExpiryText(activeUntil: string) {
 }
 
 export function todayForDateInput(now = new Date()) {
-  return localDateKey(now);
+  return schoolDateOf(now);
 }
