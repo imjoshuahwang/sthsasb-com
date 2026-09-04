@@ -118,17 +118,18 @@ describe("admin server pages", () => {
   it("formats the dashboard's late UTC event using the school civil date", async () => {
     adminState.listOpportunities.mockResolvedValue([opportunity()]);
     const root = AdminDashboardPage();
-    const panelGrid = elementChildren(root)[2];
+    const panelGrid = elementChildren(root)[3];
     const comingUpPanel = elementChildren(panelGrid)[1];
     const suspense = propsOf<{ children: ReactElement }>(comingUpPanel).children;
     const comingUpElement = propsOf<{ children: ReactElement }>(suspense).children;
 
     const list = await invokeAsyncElement(comingUpElement);
-    const row = elementChildren(list)[0];
-    const dateAndCapacity = elementChildren(row)[1];
+    const row = await invokeAsyncElement(elementChildren(list)[0]);
+    const rowBody = elementChildren(row)[0];
+    const dateAndStatus = elementChildren(rowBody)[1];
 
-    expect(Children.toArray(propsOf<{ children: ReactNode }>(dateAndCapacity).children).join(""))
-      .toBe("Sep 3 · 0/10");
+    expect(Children.toArray(propsOf<{ children: ReactNode }>(elementChildren(dateAndStatus)[0]).children).join(""))
+      .toContain("Sep 3");
   });
 
   it("eagerly starts every independent Triage read during the page render", () => {
