@@ -102,7 +102,7 @@ export function TriageHistoryPanel({ initialHistory }: { initialHistory: TriageH
   }
 
   return (
-    <div className="rounded-xl border border-border">
+    <div className="t-m34-triage-history rounded-xl border border-border">
       <button
         type="button"
         onClick={toggleHistory}

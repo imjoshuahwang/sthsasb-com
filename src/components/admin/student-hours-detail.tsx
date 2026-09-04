@@ -36,29 +36,41 @@ export function StudentHoursDetail({
 }) {
   const [delta, setDelta] = useState("");
   const [note, setNote] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function submitAdjustment() {
     const hours = Number(delta);
     if (!Number.isFinite(hours) || hours === 0) {
+      setFeedback("Enter a non-zero number of hours.");
       toast.error("Enter a non-zero number of hours.");
       return;
     }
+    setFeedback("Saving hours adjustment…");
     startTransition(async () => {
-      const result = await adjustHoursAction(student.email, student.name, hours, note);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
+      try {
+        const result = await adjustHoursAction(student.email, student.name, hours, note);
+        if (!result.ok) {
+          setFeedback(result.error);
+          toast.error(result.error);
+          return;
+        }
+        const message = `${hours >= 0 ? "+" : ""}${hours}h saved for ${student.displayLabel}.`;
+        setFeedback(message);
+        toast.success(message);
+        onSaved?.();
+        setDelta("");
+        setNote("");
+      } catch {
+        const message = "Couldn't save the hours adjustment. Try again.";
+        setFeedback(message);
+        toast.error(message);
       }
-      toast.success(`${hours >= 0 ? "+" : ""}${hours}h for ${student.displayLabel}`);
-      onSaved?.();
-      setDelta("");
-      setNote("");
     });
   }
 
   return (
-    <div className="t-hours-details flex flex-col gap-3">
+    <div className="t-hours-details t-m33-history-panel flex flex-col gap-3">
       {student.entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">No entries yet.</p>
       ) : (
@@ -87,13 +99,20 @@ export function StudentHoursDetail({
         </div>
       )}
 
+      <p
+        className={cn("min-h-5 text-xs", pending ? "t-status-pending text-muted-foreground" : feedback?.includes("saved") ? "t-status-success text-emerald-700 dark:text-emerald-400" : feedback ? "text-destructive" : "sr-only")}
+        aria-live="polite"
+      >
+        {pending ? "Saving hours adjustment…" : feedback}
+      </p>
+
       {demoMode ? (
         <p className="text-sm text-muted-foreground">Demo record — adjustments are disabled.</p>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <Input type="number" step={0.5} placeholder="+/- hours" value={delta} onChange={(event) => setDelta(event.target.value)} className="h-8 w-28" />
           <Input placeholder="Note (optional)" value={note} onChange={(event) => setNote(event.target.value)} className="h-8 w-56" />
-          <Button size="sm" onClick={submitAdjustment} loading={pending}>{pending ? "Saving…" : "Adjust hours"}</Button>
+          <Button size="sm" onClick={submitAdjustment} loading={pending} aria-busy={pending}>{pending ? "Saving…" : "Adjust hours"}</Button>
         </div>
       )}
     </div>

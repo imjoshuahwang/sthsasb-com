@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { format } from "date-fns";
+import { format, formatDistanceStrict } from "date-fns";
 import {
   Table,
   TableBody,
@@ -20,6 +20,14 @@ import { AuditBadge } from "@/components/admin/audit-badge";
 // filter strip and the badges always agree on what an entity type is called.
 function entityTypeOf(action: string) {
   return action.split(".")[0] || "other";
+}
+
+export function auditTimeLabel(at: string, now = new Date()): { relative: string; exact: string } {
+  const date = new Date(at);
+  return {
+    relative: formatDistanceStrict(date, now, { addSuffix: true }),
+    exact: format(date, "MMM d, yyyy, h:mm:ss a zzz"),
+  };
 }
 
 // The page requests a hard-capped page of audit events (see AdminAuditPage);
@@ -79,6 +87,7 @@ export function AuditTable({
         <button
           type="button"
           onClick={() => changeFilter("all")}
+          aria-pressed={filter === "all"}
           className={cn(
             "rounded-full px-2.5 py-1 text-xs font-medium capitalize transition-colors",
             filter === "all"
@@ -93,6 +102,7 @@ export function AuditTable({
             key={type}
             type="button"
               onClick={() => changeFilter(type)}
+              aria-pressed={filter === type}
             className={cn(
               "rounded-full px-2.5 py-1 text-xs font-medium capitalize transition-colors",
               filter === type
@@ -105,7 +115,7 @@ export function AuditTable({
         ))}
       </div>
 
-      <div key={filter} className="t-audit-swap flex flex-col gap-4">
+      <div key={filter} className="t-audit-swap t-m40-audit-filter flex flex-col gap-4">
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>
             {filtered.length} {filtered.length === 1 ? "event" : "events"}
@@ -131,14 +141,16 @@ export function AuditTable({
             {filtered.length === 0 && (
               <TableRow>
                 <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
-                  No activity yet.
+                  {events.length === 0
+                    ? "No activity has been recorded yet. Actions such as attendance and hours changes appear here."
+                    : `No ${filter} activity in these ${events.length} loaded events.`}
                 </TableCell>
               </TableRow>
             )}
             {filtered.map((e) => (
-              <TableRow key={e.id}>
-                <TableCell className="text-muted-foreground">
-                  {format(new Date(e.at), "MMM d, yyyy h:mm:ss a")}
+              <TableRow key={e.id} className="t-m40-audit-row">
+                <TableCell className="text-muted-foreground" title={auditTimeLabel(e.at).exact} aria-label={`${auditTimeLabel(e.at).relative}; exact local time ${auditTimeLabel(e.at).exact}`}>
+                  {auditTimeLabel(e.at).relative}
                 </TableCell>
                 {/* Name on screen, email on hover: readable by default, still
                     precise when precision is what you came here for. */}

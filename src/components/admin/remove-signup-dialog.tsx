@@ -39,6 +39,7 @@ export function RemoveSignupDialog({
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("no-show");
   const [note, setNote] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   // Closing by any path — Cancel, backdrop/Escape (via Dialog's
@@ -50,18 +51,27 @@ export function RemoveSignupDialog({
     if (!next) {
       setReason("no-show");
       setNote("");
+      setFeedback(null);
     }
   }
 
   function confirm() {
+    setFeedback("Removing signup…");
     startTransition(async () => {
-      const result = await removeSignupAction(signupId, reason, note);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
+      try {
+        const result = await removeSignupAction(signupId, reason, note);
+        if (!result.ok) {
+          setFeedback(result.error);
+          toast.error(result.error);
+          return;
+        }
+        toast.success(`Removed ${studentName}. The roster has been updated.`);
+        handleOpenChange(false);
+      } catch {
+        const message = "Couldn't remove this signup. Try again.";
+        setFeedback(message);
+        toast.error(message);
       }
-      toast.success(`Removed ${studentName}`);
-      handleOpenChange(false);
     });
   }
 
@@ -72,10 +82,10 @@ export function RemoveSignupDialog({
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Remove {studentName}?</DialogTitle>
+          <DialogTitle>Remove {studentName} from this opportunity?</DialogTitle>
           <DialogDescription>
-            They&apos;ll be pulled from this opportunity and the next
-            waitlisted student moves up automatically.
+            This cancels their signup and may promote the next waitlisted student.
+            You cannot restore the signup from this screen.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-1.5">
@@ -112,6 +122,9 @@ export function RemoveSignupDialog({
             {pending ? "Removing…" : "Remove"}
           </Button>
         </DialogFooter>
+        <p className="min-h-5 text-xs text-destructive" role="status" aria-live="polite">
+          {feedback}
+        </p>
       </DialogContent>
     </Dialog>
   );

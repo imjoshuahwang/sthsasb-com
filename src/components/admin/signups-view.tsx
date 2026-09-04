@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -258,27 +259,46 @@ function SignupRow({
 }) {
   const [pending, startTransition] = useTransition();
   const [attendanceUpdated, setAttendanceUpdated] = useState(false);
+  const [confirmingAttendance, setConfirmingAttendance] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const isWaitlisted = signup.slot === "waitlist";
 
   function toggleAttendance(checked: boolean) {
+    setFeedback(checked ? `Saving attendance and awarding ${hoursValue} hours…` : "Saving attendance…");
     startTransition(async () => {
-      const result = await setAttendanceAction(signup.id, checked);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
+      try {
+        const result = await setAttendanceAction(signup.id, checked);
+        if (!result.ok) {
+          setFeedback(result.error);
+          toast.error(result.error);
+          return;
+        }
+        setAttendanceUpdated(true);
+        window.setTimeout(() => setAttendanceUpdated(false), 500);
+        const message = checked
+          ? `${signup.studentName} attended — +${hoursValue}h awarded.`
+          : `${signup.studentName} marked not attended.`;
+        setFeedback(message);
+        toast.success(message);
+      } catch {
+        const message = "Couldn't update attendance. Try again.";
+        setFeedback(message);
+        toast.error(message);
       }
-      setAttendanceUpdated(true);
-      window.setTimeout(() => setAttendanceUpdated(false), 500);
-      toast.success(
-        checked
-          ? `${signup.studentName} attended — +${hoursValue}h awarded`
-          : `${signup.studentName} marked not attended`,
-      );
     });
   }
 
+  function requestAttendance(checked: boolean) {
+    if (checked) {
+      setConfirmingAttendance(true);
+      setFeedback(`Confirm attendance to award ${hoursValue} hours.`);
+      return;
+    }
+    toggleAttendance(false);
+  }
+
   return (
-    <TableRow className={cn("transition-colors duration-150", pending && "opacity-60", attendanceUpdated && "bg-emerald-500/10")}>
+    <TableRow className={cn("t-m37-attendance transition-colors duration-150", pending && "t-status-pending opacity-60", attendanceUpdated && "t-status-success bg-emerald-500/10")}>
       <TableCell className="font-medium">{signup.studentName}</TableCell>
       <TableCell className="text-muted-foreground">{signup.studentEmail}</TableCell>
       {showPosition && (
@@ -292,7 +312,7 @@ function SignupRow({
       <TableCell>
         <Checkbox
           checked={!!signup.attended}
-          onCheckedChange={(checked) => { if (!demoMode) toggleAttendance(checked === true); }}
+          onCheckedChange={(checked) => { if (!demoMode) requestAttendance(checked === true); }}
           // A waitlisted student never worked the shift, so awarding hours is
           // always a mistake — but leave an already-ticked box clickable so a
           // past mistake can still be undone.
@@ -304,6 +324,16 @@ function SignupRow({
           }
           className="size-5"
         />
+        {confirmingAttendance ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-medium text-foreground">Mark attended and award {hoursValue}h?</span>
+            <Button size="xs" onClick={() => { setConfirmingAttendance(false); toggleAttendance(true); }} disabled={pending}>Confirm</Button>
+            <Button size="xs" variant="outline" onClick={() => { setConfirmingAttendance(false); setFeedback(null); }} disabled={pending}>Cancel</Button>
+          </div>
+        ) : null}
+        <p className={cn("mt-1 text-xs", feedback?.includes("Couldn't") || feedback?.includes("Try again") ? "text-destructive" : "text-muted-foreground")} role="status" aria-live="polite">
+          {feedback}
+        </p>
       </TableCell>
       <TableCell>
         {demoMode ? (

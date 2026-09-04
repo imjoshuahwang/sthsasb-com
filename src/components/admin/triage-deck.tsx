@@ -539,7 +539,7 @@ function TriageDeckContent({
   const showGrid = stackKind === "triage" && !selectedKind;
 
   return (
-    <div style={{ perspective: 1600 }}>
+    <div className="t-m31-triage-deck" style={{ perspective: 1600 }}>
       {/* Grid<->deck used to cross-fade via AnimatePresence mode="wait" (old
           view exits, then new view enters). Plain remount + a fade-in on
           mount (tw-animate-css, keyed off the two branches' distinct `key`s)
