@@ -9,6 +9,7 @@ import { NAV_ICONS } from "@/components/shell/icons";
 import { ADMIN_HOTKEYS, navForRole } from "@/lib/nav";
 import type { NavItem } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { MOTION_CLASS } from "@/lib/motion";
 import { SignOutButton } from "@/components/student/sign-out-button";
 import { NavActiveIndicator, MobileDrawer } from "@/components/shell/sidebar-overlays";
 import {
@@ -107,6 +108,7 @@ export function Sidebar({ session }: SidebarProps) {
               aria-current={active ? "page" : undefined}
               className={cn(
                 "group relative flex h-8 items-center gap-2.5 rounded-md px-2 text-sm transition-colors",
+                MOTION_CLASS.control,
                 item.indent && "ml-5 h-7 gap-2 text-[13px]",
                 active
                   ? "bg-foreground/[0.06] font-medium text-foreground"
@@ -124,7 +126,7 @@ export function Sidebar({ session }: SidebarProps) {
       <div className="mt-1 border-t border-border pt-2">
         <DropdownMenu>
           <DropdownMenuTrigger
-            className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted data-popup-open:bg-muted"
+            className={`${MOTION_CLASS.profileMenu} ${MOTION_CLASS.control} flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted data-popup-open:bg-muted`}
           >
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-[11px] font-medium text-foreground">
               {initials(session.name)}
@@ -156,7 +158,7 @@ export function Sidebar({ session }: SidebarProps) {
         type="button"
         onClick={() => setMobileOpen(true)}
         aria-label="Open navigation"
-        className="fixed left-3 top-3 z-40 flex size-9 items-center justify-center rounded-md bg-background text-foreground ring-1 ring-border shadow-sm lg:hidden"
+        className={`${MOTION_CLASS.menuButton} ${MOTION_CLASS.control} ${MOTION_CLASS.press} fixed left-3 top-3 z-40 flex size-9 items-center justify-center rounded-md bg-background text-foreground ring-1 ring-border shadow-sm lg:hidden`}
       >
         <Menu className="size-4" />
       </button>

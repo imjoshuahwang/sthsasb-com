@@ -19,6 +19,7 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
+import { MOTION_CLASS } from "@/lib/motion";
 
 /** The active-nav-item indicator. framer-motion's `layoutId` used to glide
  *  this between rows as navigation changed which item is active; a plain
@@ -28,7 +29,7 @@ export function NavActiveIndicator() {
   return (
     <span
       aria-hidden
-      className="animate-in fade-in absolute inset-y-1 left-0 w-0.5 rounded-full bg-foreground duration-150"
+      className={`${MOTION_CLASS.navActive} absolute inset-y-1 left-0 w-0.5 rounded-full bg-foreground`}
     />
   );
 }
@@ -52,14 +53,14 @@ export function MobileDrawer({ open, onClose, children }: MobileDrawerProps) {
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-foreground/20 duration-150 lg:hidden data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <DialogPrimitive.Backdrop className={`${MOTION_CLASS.drawerBackdrop} fixed inset-0 z-50 bg-foreground/20 lg:hidden`} />
         <DialogPrimitive.Popup
           aria-label="Navigation"
-          className="fixed inset-y-0 left-0 z-50 w-[224px] border-r border-border bg-sidebar outline-none duration-200 ease-out lg:hidden data-open:animate-in data-open:slide-in-from-left data-closed:animate-out data-closed:slide-out-to-left"
+          className={`${MOTION_CLASS.drawerPanel} fixed inset-y-0 left-0 z-50 w-[224px] border-r border-border bg-sidebar outline-none lg:hidden`}
         >
           <DialogPrimitive.Close
             aria-label="Close navigation"
-            className="absolute right-2 top-2 z-10 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            className={`${MOTION_CLASS.control} ${MOTION_CLASS.press} absolute right-2 top-2 z-10 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground`}
           >
             <X className="size-4" />
           </DialogPrimitive.Close>

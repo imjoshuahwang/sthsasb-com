@@ -1,6 +1,7 @@
 import { Sidebar } from "@/components/shell/sidebar";
 import { StudentSidebar } from "@/components/shell/student-sidebar";
 import { AdminExperience } from "@/components/admin/admin-experience";
+import { AdminRouteTransition } from "@/components/motion/admin-route-transition";
 import { Container } from "@/components/shell/container";
 import type { SessionUser } from "@/lib/types";
 
@@ -29,7 +30,7 @@ export async function AdminShell({
           applies on top of this once lg:pt-0 removes it, so desktop is
           pixel-identical to before. */}
         <div className="min-w-0 flex-1 pt-14 lg:pt-0">
-          <Container className="py-6">{children}</Container>
+          <Container className="py-6"><AdminRouteTransition>{children}</AdminRouteTransition></Container>
         </div>
         {/* The Gatsby FAB used to hang here. Unmounted while the assistant is
             parked — see the note in src/lib/nav.ts. The component itself is
