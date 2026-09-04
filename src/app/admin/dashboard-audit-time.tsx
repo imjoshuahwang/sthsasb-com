@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type AuditTimestamp = { relative: string; exact: string };
 
@@ -45,11 +45,18 @@ export function formatAuditTimestamp(
  * the browser's local timezone, not the server process timezone.
  */
 export function DashboardAuditTime({ at }: { at: string }) {
-  const [timestamp] = useState<AuditTimestamp | null>(() => {
-    if (typeof window === "undefined") return null;
-    const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return formatAuditTimestamp(at, new Date(), viewerZone);
-  });
+  // Null on both the server and the first browser render prevents hydration
+  // from retaining server-zone output. The next animation frame is the first
+  // safe point to read the viewer's browser timezone.
+  const [timestamp, setTimestamp] = useState<AuditTimestamp | null>(null);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      setTimestamp(formatAuditTimestamp(at, new Date(), viewerZone));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [at]);
 
   const relative = timestamp?.relative ?? "Loading local time…";
   const exact = timestamp?.exact ?? "Exact local time will appear after this page finishes loading.";
@@ -58,7 +65,6 @@ export function DashboardAuditTime({ at }: { at: string }) {
       dateTime={at}
       title={exact}
       aria-label={`${relative}; exact local time ${exact}`}
-      suppressHydrationWarning
       className="t-dashboard-local-time col-start-2 min-w-28 cursor-help text-xs text-muted-foreground sm:col-start-3 sm:whitespace-nowrap"
     >
       {relative}
