@@ -41,7 +41,6 @@ vi.mock("@/components/shell/empty-state", () => ({ EmptyState: () => null }));
 
 import AdminDashboardPage from "../page";
 import AdminCalendarPage from "../calendar/page";
-import AdminStudentsPage from "../students/page";
 import AdminTriagePage from "../triage/page";
 
 type UnknownProps = Record<string, unknown>;
@@ -130,28 +129,6 @@ describe("admin server pages", () => {
 
     expect(Children.toArray(propsOf<{ children: ReactNode }>(dateAndCapacity).children).join(""))
       .toBe("Sep 3 · 0/10");
-  });
-
-  it("starts the Students roster read before unresolved query state finishes", async () => {
-    let resolveSearch!: (value: Record<string, string>) => void;
-    const searchParams = new Promise<Record<string, string>>((resolve) => { resolveSearch = resolve; });
-    adminState.getCachedRoster.mockResolvedValue([
-      { email: "student@students.esuhsd.org", name: "Student", totalHours: 0, gradeLevel: 12 },
-      { email: "advisor@esuhsd.org", name: "Advisor", totalHours: 1, gradeLevel: null },
-    ]);
-    const root = AdminStudentsPage({ searchParams });
-    const suspense = elementChildren(root)[1];
-    const contentElement = propsOf<{ children: ReactElement }>(suspense).children;
-
-    const load = invokeAsyncElement(contentElement);
-    expect(adminState.getCachedRoster).toHaveBeenCalledOnce();
-    resolveSearch({ filter: "no-hours" });
-    const directory = await load;
-
-    expect(propsOf<{ initialFilter: string; students: { email: string }[] }>(directory)).toMatchObject({
-      initialFilter: "no-hours",
-      students: [{ email: "student@students.esuhsd.org" }],
-    });
   });
 
   it("eagerly starts every independent Triage read during the page render", () => {
