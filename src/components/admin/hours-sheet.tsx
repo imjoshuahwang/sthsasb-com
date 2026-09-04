@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { format } from "date-fns";
 import { ChevronRightIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -26,43 +25,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { type GradeLevel, type HoursEntry } from "@/lib/types";
-import { adjustHoursAction, bulkAdjustHoursAction } from "@/app/admin/hours/actions";
+import { bulkAdjustHoursAction } from "@/app/admin/hours/actions";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { GradePicker } from "@/components/admin/grade-picker";
-import { HistoricalBadge } from "@/components/historical-badge";
-import { HISTORICAL_HOURS_LABEL } from "@/lib/data/seed/labels";
 import { cn } from "@/lib/utils";
 import { DEMO_HOURS_STUDENTS, useDemoMode } from "@/components/admin/admin-experience";
+import { StudentHoursDetail } from "@/components/admin/student-hours-detail";
+import type { StudentHoursRow } from "@/components/admin/student-hours-types";
 
-type StudentRow = {
-  email: string;
-  /** Raw roster name — what an adjustment is recorded against. */
-  name: string;
-  /** Same name, cased the way the public board cases it. Display only. */
-  displayLabel: string;
-  gradeLevel: GradeLevel | null;
-  /** False for staff/admin accounts — they get no grade and never rank. */
-  isStudent: boolean;
-  total: number;
-  entries: HoursEntry[];
-};
+type StudentRow = StudentHoursRow;
 
 type Population = "students" | "staff";
-
-const SOURCE_LABEL: Record<HoursEntry["source"], string> = {
-  attendance: "Attendance",
-  admin_manual: "Manual adjustment",
-  gatsby: "Gatsby import",
-};
-
-/** Imported rows carry source: "admin_manual" (importRoster wrote them that
- *  way) but historical: true — show the shared historical string instead of
- *  "Manual adjustment" so they never read as something Mr. Pham typed by hand. */
-function sourceLabel(e: HoursEntry): string {
-  return e.historical ? HISTORICAL_HOURS_LABEL : SOURCE_LABEL[e.source];
-}
 
 /**
  * One population at a time. The rows arrive sorted by hours descending, and
@@ -351,29 +325,11 @@ function StudentRows({
   onToggleSelect: () => void;
   demoMode: boolean;
 }) {
-  const [delta, setDelta] = useState("");
-  const [note, setNote] = useState("");
-  const [pending, startTransition] = useTransition();
   const [totalUpdated, setTotalUpdated] = useState(false);
 
-  function submitAdjustment() {
-    const hours = Number(delta);
-    if (!Number.isFinite(hours) || hours === 0) {
-      toast.error("Enter a non-zero number of hours.");
-      return;
-    }
-    startTransition(async () => {
-      const result = await adjustHoursAction(student.email, student.name, hours, note);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(`${hours >= 0 ? "+" : ""}${hours}h for ${student.displayLabel}`);
-      setTotalUpdated(true);
-      window.setTimeout(() => setTotalUpdated(false), 500);
-      setDelta("");
-      setNote("");
-    });
+  function markTotalUpdated() {
+    setTotalUpdated(true);
+    window.setTimeout(() => setTotalUpdated(false), 500);
   }
 
   return (
@@ -423,45 +379,8 @@ function StudentRows({
       {open && (
         <TableRow className="bg-muted/20 hover:bg-muted/20">
           <TableCell colSpan={6} className="whitespace-normal py-3">
-            <div className="t-hours-details flex flex-col gap-3">
-              {student.entries.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No entries yet.</p>
-              ) : (
-                <div className="flex flex-col gap-1.5">
-                  {student.entries.map((e) => (
-                    <div
-                      key={e.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-background px-3 py-1.5 text-sm ring-1 ring-foreground/5"
-                    >
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className={cn("font-medium", e.hours < 0 && "text-destructive")}>
-                          {e.hours >= 0 ? "+" : ""}
-                          {e.hours}h
-                        </span>
-                        <span className="text-muted-foreground">
-                          {sourceLabel(e)}
-                          {e.opportunityTitle ? ` — ${e.opportunityTitle}` : ""}
-                          {e.note ? ` — ${e.note}` : ""}
-                        </span>
-                        {e.historical ? <HistoricalBadge /> : null}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {format(new Date(e.createdAt), "MMM d, yyyy h:mm a")}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {demoMode ? (
-                <p className="text-sm text-muted-foreground">Demo record — adjustments are disabled.</p>
-              ) : (
-                <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <Input type="number" step={0.5} placeholder="+/- hours" value={delta} onChange={(e) => setDelta(e.target.value)} className="h-8 w-28" />
-                  <Input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} className="h-8 w-56" />
-                  <Button size="sm" onClick={submitAdjustment} loading={pending}>{pending ? "Saving…" : "Adjust hours"}</Button>
-                </div>
-              )}
+            <div onClick={(event) => event.stopPropagation()}>
+              <StudentHoursDetail student={student} demoMode={demoMode} onSaved={markTotalUpdated} />
             </div>
           </TableCell>
         </TableRow>
