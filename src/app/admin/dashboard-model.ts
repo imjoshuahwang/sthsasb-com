@@ -1,4 +1,4 @@
-import { differenceInCalendarDays, format, formatDistanceStrict } from "date-fns";
+import { differenceInCalendarDays, format } from "date-fns";
 import { schoolDateOf } from "@/lib/opportunities/schedule";
 import type { OpportunityWithCounts, StudentSummary } from "@/lib/types";
 
@@ -98,14 +98,4 @@ export function upcomingUrgency(startsOn: string, now = new Date()): string {
   if (daysAway === 1) return "Tomorrow";
   if (daysAway <= 7) return "This week";
   return format(new Date(`${startsOn}T12:00:00.000Z`), "EEE, MMM d");
-}
-
-export function auditTimestamp(at: string, now = new Date()) {
-  const date = new Date(at);
-  return {
-    relative: formatDistanceStrict(date, now, { addSuffix: true }),
-    // Date is intentionally formatted in the viewer's local zone. The title
-    // is the exact counterpart to the compact relative label on screen.
-    exact: format(date, "MMM d, yyyy, h:mm:ss a zzz"),
-  };
 }

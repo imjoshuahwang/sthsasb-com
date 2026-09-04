@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { auditTimestamp, rankContributors, upcomingState, upcomingUrgency } from "../dashboard-model";
+import { rankContributors, upcomingState, upcomingUrgency } from "../dashboard-model";
+import { formatAuditTimestamp } from "../dashboard-audit-time";
 import type { OpportunityWithCounts, StudentSummary } from "@/lib/types";
 
 function student(name: string, totalHours: number): StudentSummary {
@@ -56,15 +57,25 @@ describe("dashboard model", () => {
     expect(upcomingState(opportunity({ status: "closed" }), now)).toMatchObject({ label: "Closed", detail: "Signups are closed" });
   });
 
-  it("bases urgency on the school civil date and makes audit time relative-first", () => {
+  it("bases urgency on the school civil date", () => {
     const now = new Date("2026-09-03T19:00:00.000Z");
     expect(upcomingUrgency("2026-09-03", now)).toBe("Today");
     expect(upcomingUrgency("2026-09-04", now)).toBe("Tomorrow");
     expect(upcomingUrgency("2026-09-07", now)).toBe("This week");
     expect(upcomingUrgency("2026-09-12", now)).toBe("Sat, Sep 12");
 
-    const timestamp = auditTimestamp("2026-09-03T18:55:00.000Z", now);
-    expect(timestamp.relative).toBe("5 minutes ago");
-    expect(timestamp.exact).toMatch(/Sep 3, 2026, .*:\d{2}:\d{2} [AP]M/);
+  });
+
+  it("formats exact audit time in the supplied viewer zone, not the server zone", () => {
+    const at = "2026-09-03T18:55:00.000Z";
+    const now = new Date("2026-09-03T19:00:00.000Z");
+    const utc = formatAuditTimestamp(at, now, "UTC");
+    const newYork = formatAuditTimestamp(at, now, "America/New_York");
+
+    expect(utc.relative).toBe("5 minutes ago");
+    expect(newYork.relative).toBe("5 minutes ago");
+    expect(utc.exact).toContain("6:55:00 PM UTC");
+    expect(newYork.exact).toContain("2:55:00 PM EDT");
+    expect(newYork.exact).not.toBe(utc.exact);
   });
 });

@@ -13,7 +13,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/shell/empty-state";
 import { AnnouncementsPanel } from "@/components/admin/announcements-panel";
 import { cn } from "@/lib/utils";
-import { auditTimestamp, rankContributors, upcomingState } from "./dashboard-model";
+import { DashboardAuditTime } from "./dashboard-audit-time";
+import { rankContributors, upcomingState } from "./dashboard-model";
 
 // Zero-value metrics are dropped, so the surviving tiles have to expand to
 // fill the row — a fixed 4-up grid leaves a dead cell whenever a queue clears.
@@ -293,19 +294,11 @@ async function RecentChanges() {
 }
 
 function RecentChangeRow({ event }: { event: Awaited<ReturnType<typeof getCachedAudit>>[number] }) {
-  const timestamp = auditTimestamp(event.at);
   return (
     <li className="t-dashboard-audit-row grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-4 py-2.5 text-sm transition-colors hover:bg-muted/40 sm:grid-cols-[7rem_minmax(0,1fr)_auto]">
       <AuditBadge action={event.action} />
       <span className="line-clamp-2 text-foreground" title={event.detail}>{event.detail}</span>
-      <time
-        dateTime={event.at}
-        title={timestamp.exact}
-        aria-label={`${timestamp.relative}; exact local time ${timestamp.exact}`}
-        className="t-dashboard-local-time col-start-2 cursor-help text-xs text-muted-foreground sm:col-start-3 sm:whitespace-nowrap"
-      >
-        {timestamp.relative}
-      </time>
+      <DashboardAuditTime at={event.at} />
     </li>
   );
 }
