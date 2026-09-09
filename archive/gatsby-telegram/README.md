@@ -1,30 +1,28 @@
-# Gatsby / Telegram archive
+# Historical chatbot / Telegram / AI archive
 
-Archived on 2026-09-09. This directory retains the retired Gatsby assistant, Telegram signup prompt, Open WebUI sidecar definition, bridge API, tests, prompt, documentation, and load test in their former website-relative layout. It is intentionally outside `src/`, `ops/`, package scripts, and deployment configuration; `tsconfig.json` excludes `archive/` so archived TypeScript is not checked or compiled.
+Archived on 2026-09-09. This directory retains the historical chatbot, Telegram signup prompt, AI bridge/API, and Open WebUI source that was formerly associated with the Gatsby website. **Gatsby remains the visible web product and its web functionality remains active.** The archive is intentionally outside `src/`, `ops/`, package scripts, and deployment configuration; `tsconfig.json` excludes `archive/` so archived TypeScript is not checked or compiled.
 
-## Disabled locally
+## Archived, not part of the current product
 
-- `website/src/app/admin/gatsby/`: former staff assistant page.
-- `website/src/app/api/gatsby/`: former chat, bridge, OpenAPI, and management routes.
-- `website/src/components/admin/gatsby-*.tsx`, `website/src/components/gatsby/`, and `website/src/lib/gatsby/`: assistant UI/runtime.
+- `website/src/app/admin/gatsby/`: former chatbot staff page.
+- `website/src/app/api/gatsby/`: former chatbot/AI bridge, OpenAPI, and management routes.
+- `website/src/components/admin/gatsby-*.tsx`, `website/src/components/gatsby/`, and `website/src/lib/gatsby/`: former chatbot UI/runtime.
 - `website/src/components/telegram/post-signup-modal.tsx`: former Telegram deep link and QR prompt.
-- `website/ops/gatsby-chat/`: former Open WebUI sidecar compose file.
-- `website/docs/gatsby-integration.md`, `website/scripts/load-test.mjs`, and `website/glm.md`: bridge/runtime documentation and support files.
+- `website/ops/gatsby-chat/`: former Open WebUI compose definition.
+- `website/docs/gatsby-integration.md`, `website/scripts/load-test.mjs`, and `website/glm.md`: historical bridge/runtime documentation and support files.
 
-The live website keeps its Gatsby branding, ordinary ASB/Supabase functionality, calendar QR functionality, and `qrcode.react`. No applied Supabase migrations, tables, policies, or historical rows were changed or reversed.
+The live Gatsby website keeps its branding, ordinary ASB/Supabase functionality, calendar QR functionality, and `qrcode.react`. No applied Supabase migrations, tables, policies, or historical rows were changed or reversed.
 
-## Production follow-ups — not performed by this branch
+## Current production architecture
 
-1. Deploy this reviewed change, then remove the five retired Vercel environment names: `GATSBY_SHARED_SECRET`, `GATSBY_CHAT_URL`, `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `OPENROUTER_API_KEY`, and `OPENROUTER_MODEL`.
-2. Stop, disable, and mask the separate VPS `abby.service`, `abby-nightly.service`, and `abby-nightly.timer` after explicit approval. This repository change does not touch that separate bot checkout or any running service.
-3. On the confirmed Open WebUI host, run `docker compose --env-file .env down` without `-v`; retain the named volume and the secret file for rollback.
-4. Perform only an approved read-only Supabase/log review for post-cutover Gatsby activity. Do not delete migrations or historical data.
+Gatsby is a web product released from GitHub and hosted on **Vercel with Supabase**. It has no chatbot, AI, Telegram, Open WebUI, VPS, DigitalOcean, or Mac Mini runtime. The DigitalOcean subscription is canceled; there is no VPS or sidecar shutdown follow-up for this archive.
+
+The retired environment names are not required by the active website. No historical chatbot/Telegram/AI provider action is pending as part of this archive.
 
 ## Exact restoration
 
 1. Restore the archived paths to the repository root with `git mv` (or revert this archive change): `website/src/` back to `src/`, `website/ops/gatsby-chat` back to `ops/gatsby-chat`, `website/docs/gatsby-integration.md` back to `docs/`, `website/scripts/load-test.mjs` back to `scripts/`, and `website/glm.md` back to the root.
-2. Restore the Telegram modal import/state flow in `src/components/cards/signup-button.tsx`, the admin Gatsby revalidation entry, and the retired navigation/comment references as needed.
-3. Remove `archive` from `tsconfig.json` exclusions, restore the five environment-name examples and real values from the approved secret store, then run the normal local checks and deploy.
-4. Only after the website is restored and approved, unmask/enable/start the separately managed VPS services and, if wanted, recreate Open WebUI from the preserved compose data and volume.
+2. Restore the Telegram modal import/state flow in `src/components/cards/signup-button.tsx`, the former chatbot route/revalidation references, and only the historical environment names that restoration requires.
+3. Remove `archive` from `tsconfig.json` exclusions, run the normal local checks, and deploy through the normal GitHub → Vercel release path.
 
 No secret values or `.env` files belong in this archive.
