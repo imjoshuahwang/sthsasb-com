@@ -37,11 +37,7 @@ import { pacificToday } from "./mock";
 
 /** Raised by a write action when its target row doesn't exist, so callers
  *  can tell "nothing to do" (a real 404) apart from an unstructured 500.
- *  Mirrors the shape of the Gatsby bridge's ActionError (src/app/api/gatsby/
- *  manage/_lib/actions.ts: status + message) without importing it — that
- *  file imports `db` from src/lib/data, so importing back from here would
- *  be a circular, backwards-layering dependency. `status` matches
- *  ActionError.status so a future caller can special-case it the same way;
+ *  `status` gives a future caller a stable way to special-case it;
  *  anything that doesn't know about this class still sees a normal Error
  *  with a clear message. */
 export class NotFoundError extends Error {

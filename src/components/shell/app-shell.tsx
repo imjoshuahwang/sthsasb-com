@@ -32,10 +32,6 @@ export async function AdminShell({
         <div className="min-w-0 flex-1 pt-14 lg:pt-0">
           <Container className="py-6"><AdminRouteTransition>{children}</AdminRouteTransition></Container>
         </div>
-        {/* The Gatsby FAB used to hang here. Unmounted while the assistant is
-            parked — see the note in src/lib/nav.ts. The component itself is
-            kept at src/components/gatsby/gatsby-fab.tsx; mounting it again is
-            a one-line change. */}
       </div>
     </AdminExperience>
   );
