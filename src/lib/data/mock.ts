@@ -814,6 +814,20 @@ export const mockDb: DataAPI = {
     const ev = s.events.find((e) => e.id === o.eventId);
     return ev ? planFor(s, ev, true) : null;
   },
+  async getPublicOpportunityDetail(opportunityId) {
+    const s = store();
+    const o = s.opportunities.find((x) => x.id === opportunityId);
+    if (!o) return null;
+    const siblings = s.opportunities
+      .filter((shift) => shift.eventId === o.eventId && (shift.status === "open" || shift.status === "closed"))
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+      .map((shift) => withCounts(s, shift));
+    return {
+      opportunity: withCounts(s, o),
+      event: siblings.length > 1 ? s.events.find((event) => event.id === o.eventId) ?? null : null,
+      siblings,
+    };
+  },
 
   async createEventPlan({ event, series, shifts, status, publishAt, imageUrl, actor }) {
     const s = store();
