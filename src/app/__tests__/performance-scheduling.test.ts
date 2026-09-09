@@ -56,13 +56,11 @@ vi.mock("@/components/cards/opportunity-format", () => ({
 }));
 vi.mock("@/components/cards/bonus-badge", () => ({ BonusBadge: "div" }));
 vi.mock("@/components/ui/badge", () => ({ Badge: "span" }));
-vi.mock("@/components/admin/gatsby-manager", () => ({ GatsbyManager: "div" }));
 vi.mock("@/components/admin/signups-view", () => ({ SignupsView: "div" }));
 
 import LeaderboardPage from "../(site)/leaderboard/page";
 import OpportunityDetailPage from "../(site)/o/[id]/page";
 import Home from "../(site)/page";
-import { loadGatsbyContentData } from "../admin/gatsby/load";
 import { loadSignupsContentData } from "../admin/signups/load";
 
 type Deferred<T> = {
@@ -244,33 +242,6 @@ describe("public route scheduling", () => {
 });
 
 describe("admin route scheduling", () => {
-  it("loads Gatsby inputs together and preserves both advisor-name fallbacks", async () => {
-    const messages = deferred<never[]>();
-    const session = deferred<{ email: string }>();
-    const account = deferred<{ name: string }>();
-    mocks.db.listMessages.mockReturnValue(messages.promise);
-    mocks.getSession.mockReturnValue(session.promise);
-    mocks.db.getAccount.mockReturnValue(account.promise);
-
-    const load = loadGatsbyContentData();
-    expect(mocks.db.listMessages).toHaveBeenCalledOnce();
-    expect(mocks.getSession).toHaveBeenCalledOnce();
-    expect(mocks.db.getAccount).toHaveBeenCalledWith("admin@example.com");
-    messages.resolve([]);
-    session.resolve({ email: "admin@example.com" });
-    account.resolve({ name: "Principal Admin" });
-    const primaryViewer = await load;
-    expect(primaryViewer.advisorName).toBe("Team notes");
-
-    vi.clearAllMocks();
-    mocks.adminEmails.mockReturnValue([]);
-    mocks.db.listMessages.mockResolvedValue([]);
-    mocks.getSession.mockResolvedValue(null);
-    const noPrimaryAdmin = await loadGatsbyContentData();
-    expect(mocks.db.getAccount).not.toHaveBeenCalled();
-    expect(noPrimaryAdmin.advisorName).toBe("Advisor");
-  });
-
   it("loads a requested signup roster in parallel with selector data", async () => {
     const opportunities = deferred<ReturnType<typeof opportunity>[]>();
     const roster = deferred<never[]>();

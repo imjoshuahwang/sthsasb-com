@@ -95,7 +95,6 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
           <div className="pt-2">
             <SignupButton
               opportunityId={opportunity.id}
-              opportunityTitle={opportunity.title}
               status={opportunity.status}
               spotsLeft={opportunity.spotsLeft}
               hoursValue={opportunity.hoursValue}

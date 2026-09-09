@@ -31,11 +31,7 @@ export interface NavItem {
 
 export const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: "LayoutDashboard" },
-  // No Gatsby entry. The assistant is parked (2026-08-30): /admin/gatsby still
-  // renders for anyone who types the URL, but it is deliberately absent from
-  // the sidebar, the hotkeys, the dashboard, and the FAB until it earns a
-  // place back. Removing the nav item is the whole change — the page, its
-  // route, the chat component and the API all stay exactly where they are.
+  // The retired Gatsby assistant has no navigation item or route.
   { href: "/admin/triage", label: "Triage", icon: "ListChecks" },
   { href: "/admin/opportunities", label: "Opportunities", icon: "CalendarDays" },
   { href: "/admin/signups", label: "Signups", icon: "ClipboardList" },
