@@ -10,6 +10,24 @@ npm run dev
 
 The app runs on [http://localhost:3000](http://localhost:3000).
 
+## Release gate
+
+Every pull request and push to `main` runs the release gate: a locked dependency
+install, application lint, TypeScript check, full test suite, and production
+build with `DATA_BACKEND=mock`. It uses no deployment, Vercel, or Supabase
+credentials.
+
+Run the same checks locally with Node.js 22:
+
+```bash
+export DATA_BACKEND=mock
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
 ## Stack
 
 - Next.js (App Router, TypeScript, Tailwind CSS)
