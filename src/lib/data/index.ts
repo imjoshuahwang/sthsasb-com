@@ -80,6 +80,12 @@ export interface DataAPI {
   /** The event that owns a given shift, for the "back to the event" links on
    *  the occurrence page. Null only if the id is unknown. */
   getEventPlanForOpportunity(opportunityId: string): Promise<EventPlan | null>;
+  /** Public occurrence-page data. Unlike the planner read above, this never
+   * loads series or hidden shifts; event metadata is read only for multi-date
+   * events. */
+  getPublicOpportunityDetail(opportunityId: string): Promise<{
+    opportunity: OpportunityWithCounts; event: OpportunityEvent | null; siblings: OpportunityWithCounts[];
+  } | null>;
 
   /**
    * Creates the event, its optional series, and every generated occurrence in

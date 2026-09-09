@@ -23,11 +23,7 @@ import { randomBytes, scryptSync } from "crypto";
 
 /** Raised by a write action when its target row doesn't exist, so callers
  *  can tell "nothing to do" (a real 404) apart from an unstructured 500.
- *  Mirrors the shape of the Gatsby bridge's ActionError (src/app/api/gatsby/
- *  manage/_lib/actions.ts: status + message) without importing it — that
- *  file imports `db` from src/lib/data, so importing back from here would
- *  be a circular, backwards-layering dependency. `status` matches
- *  ActionError.status so a future caller can special-case it the same way;
+ *  `status` gives a future caller a stable way to special-case it;
  *  anything that doesn't know about this class still sees a normal Error
  *  with a clear message. */
 export class NotFoundError extends Error {
@@ -813,6 +809,20 @@ export const mockDb: DataAPI = {
     if (!o) return null;
     const ev = s.events.find((e) => e.id === o.eventId);
     return ev ? planFor(s, ev, true) : null;
+  },
+  async getPublicOpportunityDetail(opportunityId) {
+    const s = store();
+    const o = s.opportunities.find((x) => x.id === opportunityId);
+    if (!o) return null;
+    const siblings = s.opportunities
+      .filter((shift) => shift.eventId === o.eventId && (shift.status === "open" || shift.status === "closed"))
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+      .map((shift) => withCounts(s, shift));
+    return {
+      opportunity: withCounts(s, o),
+      event: siblings.length > 1 ? s.events.find((event) => event.id === o.eventId) ?? null : null,
+      siblings,
+    };
   },
 
   async createEventPlan({ event, series, shifts, status, publishAt, imageUrl, actor }) {

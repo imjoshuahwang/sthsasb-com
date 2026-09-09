@@ -10,36 +10,22 @@ import { getSession } from "@/lib/auth";
 
 export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">) {
   const { id } = await props.params;
-  // [id] is still an OPPORTUNITY id — one dated shift, and the only signup
-  // target. The plan is read alongside it purely to show the sibling dates.
-  const opportunityPromise = db.getOpportunity(id);
-  const planPromise = db.getEventPlanForOpportunity(id);
+  // [id] is still an OPPORTUNITY id — one dated shift and the only signup
+  // target. This public read deliberately excludes planner series and hidden
+  // shifts while retaining the visible sibling dates the page displays.
+  const detailPromise = db.getPublicOpportunityDetail(id);
   const session = await getSession();
-  const signupsPromise = session
-    ? db.listSignupsForStudent(session.email)
-    : Promise.resolve([]);
-  const [opportunity, plan, signups] = await Promise.all([
-    opportunityPromise,
-    planPromise,
-    signupsPromise,
-  ]);
+  const signupsPromise = session ? db.listSignupsForStudent(session.email) : Promise.resolve([]);
+  const [detail, signups] = await Promise.all([detailPromise, signupsPromise]);
 
-  // Only "open" and "closed" opportunities are ever linked from the board —
-  // draft/scheduled/archived items aren't published to students yet.
-  if (!opportunity || (opportunity.status !== "open" && opportunity.status !== "closed")) {
-    notFound();
-  }
+  if (!detail || (detail.opportunity.status !== "open" && detail.opportunity.status !== "closed")) notFound();
+  const opportunity = detail.opportunity;
 
   // The signed-in student's own signup for this opportunity, if any — never
   // another student's. We never fetch or render the full roster here.
   const mySignup = signups.find((s) => s.opportunityId === id) ?? null;
-
-  // getEventPlanForOpportunity is the planner's read and includes drafts, so
-  // the student visibility rule has to be re-applied here — a student must
-  // never reach a shift page through a sibling link that the board hid.
-  const siblings = (plan?.shifts ?? []).filter((s) => s.status === "open" || s.status === "closed");
-  // Single-shift events (every legacy one) render exactly as before: no event
-  // header, no date list, nothing extra to read.
+  const siblings = detail.siblings;
+  const event = detail.event;
   const isMultiDate = siblings.length > 1;
 
   return (
@@ -48,14 +34,14 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
         ← Back to opportunities
       </Link>
 
-      {isMultiDate && plan ? (
+      {isMultiDate && event ? (
         <p className="mt-3 text-sm text-muted-foreground">
           One date of{" "}
           <Link
-            href={`/#event-${plan.event.id}`}
+            href={`/#event-${event.id}`}
             className="font-medium text-foreground underline underline-offset-2 hover:no-underline"
           >
-            {plan.event.name}
+            {event.name}
           </Link>{" "}
           · {siblings.length} dates
         </p>
@@ -95,7 +81,6 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
           <div className="pt-2">
             <SignupButton
               opportunityId={opportunity.id}
-              opportunityTitle={opportunity.title}
               status={opportunity.status}
               spotsLeft={opportunity.spotsLeft}
               hoursValue={opportunity.hoursValue}
@@ -106,16 +91,16 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
             />
           </div>
 
-          {isMultiDate && plan ? (
+          {isMultiDate && event ? (
             <div className="border-t border-border pt-4">
               <h2 className="text-sm font-medium text-foreground">All dates for this event</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Signing up above books this date only. To work another date, open it and sign up
                 there too.
               </p>
-              {plan.event.welcomeMessage && plan.event.welcomeMessage !== opportunity.description ? (
+              {event.welcomeMessage && event.welcomeMessage !== opportunity.description ? (
                 <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                  {plan.event.welcomeMessage}
+                  {event.welcomeMessage}
                 </p>
               ) : null}
               <ul className="mt-3 flex flex-col gap-1">

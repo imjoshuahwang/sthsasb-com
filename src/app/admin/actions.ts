@@ -28,7 +28,6 @@ function revalidateAdmin() {
     "/admin/clubs",
     "/admin/audit",
     "/admin/students",
-    "/admin/gatsby",
     "/admin/settings",
   ]) {
     revalidatePath(path);
