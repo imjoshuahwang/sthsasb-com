@@ -37,11 +37,7 @@ import { pacificToday } from "./mock";
 
 /** Raised by a write action when its target row doesn't exist, so callers
  *  can tell "nothing to do" (a real 404) apart from an unstructured 500.
- *  Mirrors the shape of the Gatsby bridge's ActionError (src/app/api/gatsby/
- *  manage/_lib/actions.ts: status + message) without importing it — that
- *  file imports `db` from src/lib/data, so importing back from here would
- *  be a circular, backwards-layering dependency. `status` matches
- *  ActionError.status so a future caller can special-case it the same way;
+ *  `status` gives a future caller a stable way to special-case it;
  *  anything that doesn't know about this class still sees a normal Error
  *  with a clear message. */
 export class NotFoundError extends Error {
@@ -982,6 +978,31 @@ export const supabaseDb: DataAPI = {
     if (!row) return null;
     const plans = await loadPlans(sb, { eventIds: [row.event_id ?? row.id], includeHidden: true });
     return plans[0] ?? null;
+  },
+
+  async getPublicOpportunityDetail(opportunityId) {
+    const sb = client();
+    const row = await fetchOpportunityRow(sb, opportunityId);
+    if (!row) return null;
+
+    // The occurrence page needs only public sibling shifts, never planner
+    // series or hidden shifts. Counts stay bulked into one request.
+    const eventId = row.event_id ?? row.id;
+    const { data, error } = await sb.from("opportunities").select("*")
+      .eq("event_id", eventId).in("status", VISIBLE_SHIFT_STATUSES)
+      .order("starts_at", { ascending: true });
+    if (error) throw new Error(`opportunities select failed: ${error.message}`);
+    const shiftRows = (data ?? []) as OpportunityRow[];
+    const counts = await bulkActiveCounts(sb, shiftRows.map((shift) => shift.id));
+    const siblings = shiftRows.map((shift) => attachCounts(oppFromRow(shift), counts.get(shift.id) ?? 0));
+    const opportunity = siblings.find((shift) => shift.id === opportunityId);
+    if (!opportunity) return null;
+
+    if (siblings.length < 2) return { opportunity, event: null, siblings };
+    const { data: eventData, error: eventError } = await sb.from("opportunity_events").select("*")
+      .eq("id", eventId).maybeSingle();
+    if (eventError) throw new Error(`opportunity_events select failed: ${eventError.message}`);
+    return { opportunity, event: eventData ? eventFromRow(eventData as OpportunityEventRow) : null, siblings };
   },
 
   /**

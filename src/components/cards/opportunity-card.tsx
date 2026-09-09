@@ -109,7 +109,6 @@ export function OpportunityCard({ opportunity, hasSession, existingSignup, retur
           <div className="mt-3" onClick={(e) => e.stopPropagation()}>
             <SignupButton
               opportunityId={opportunity.id}
-              opportunityTitle={opportunity.title}
               status={opportunity.status}
               spotsLeft={opportunity.spotsLeft}
               hoursValue={opportunity.hoursValue}

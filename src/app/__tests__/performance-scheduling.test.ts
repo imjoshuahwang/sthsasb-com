@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     getAccount: vi.fn(),
     getEventPlanForOpportunity: vi.fn(),
     getOpportunity: vi.fn(),
+    getPublicOpportunityDetail: vi.fn(),
     getStudentProfile: vi.fn(),
     listAnnouncements: vi.fn(),
     listMessages: vi.fn(),
@@ -56,13 +57,11 @@ vi.mock("@/components/cards/opportunity-format", () => ({
 }));
 vi.mock("@/components/cards/bonus-badge", () => ({ BonusBadge: "div" }));
 vi.mock("@/components/ui/badge", () => ({ Badge: "span" }));
-vi.mock("@/components/admin/gatsby-manager", () => ({ GatsbyManager: "div" }));
 vi.mock("@/components/admin/signups-view", () => ({ SignupsView: "div" }));
 
 import LeaderboardPage from "../(site)/leaderboard/page";
 import OpportunityDetailPage from "../(site)/o/[id]/page";
 import Home from "../(site)/page";
-import { loadGatsbyContentData } from "../admin/gatsby/load";
 import { loadSignupsContentData } from "../admin/signups/load";
 
 type Deferred<T> = {
@@ -113,6 +112,7 @@ beforeEach(() => {
   mocks.getCachedPublicLeaderboard.mockResolvedValue({});
   mocks.db.getEventPlanForOpportunity.mockResolvedValue(null);
   mocks.db.getOpportunity.mockResolvedValue(opportunity());
+  mocks.db.getPublicOpportunityDetail.mockResolvedValue({ opportunity: opportunity(), event: null, siblings: [opportunity()] });
   mocks.db.getStudentProfile.mockResolvedValue({});
   mocks.db.listAnnouncements.mockResolvedValue([]);
   mocks.db.listMessages.mockResolvedValue([]);
@@ -160,30 +160,25 @@ describe("public route scheduling", () => {
     await staffLoad;
   });
 
-  it("starts opportunity and plan reads before auth, then gates the student's signup read", async () => {
-    const guestOpportunity = deferred<ReturnType<typeof opportunity>>();
-    const guestPlan = deferred<null>();
+  it("starts the public detail read before auth, then gates the student's signup read", async () => {
+    const guestDetail = deferred<{ opportunity: ReturnType<typeof opportunity>; event: null; siblings: ReturnType<typeof opportunity>[] }>();
     const guestSession = deferred<null>();
-    mocks.db.getOpportunity.mockReturnValue(guestOpportunity.promise);
-    mocks.db.getEventPlanForOpportunity.mockReturnValue(guestPlan.promise);
+    mocks.db.getPublicOpportunityDetail.mockReturnValue(guestDetail.promise);
     mocks.getSession.mockReturnValue(guestSession.promise);
 
     const guestLoad = OpportunityDetailPage({ params: Promise.resolve({ id: "opp-1" }) } as never);
     await flushMicrotasks();
-    expect(mocks.db.getOpportunity).toHaveBeenCalledWith("opp-1");
-    expect(mocks.db.getEventPlanForOpportunity).toHaveBeenCalledWith("opp-1");
+    expect(mocks.db.getPublicOpportunityDetail).toHaveBeenCalledWith("opp-1");
+    expect(mocks.db.getEventPlanForOpportunity).not.toHaveBeenCalled();
     expect(mocks.db.listSignupsForStudent).not.toHaveBeenCalled();
     guestSession.resolve(null);
-    guestOpportunity.resolve(opportunity());
-    guestPlan.resolve(null);
+    guestDetail.resolve({ opportunity: opportunity(), event: null, siblings: [opportunity()] });
     await guestLoad;
 
     vi.clearAllMocks();
-    const memberOpportunity = deferred<ReturnType<typeof opportunity>>();
-    const memberPlan = deferred<null>();
+    const memberDetail = deferred<{ opportunity: ReturnType<typeof opportunity>; event: null; siblings: ReturnType<typeof opportunity>[] }>();
     const memberSession = deferred<{ email: string; role: string }>();
-    mocks.db.getOpportunity.mockReturnValue(memberOpportunity.promise);
-    mocks.db.getEventPlanForOpportunity.mockReturnValue(memberPlan.promise);
+    mocks.db.getPublicOpportunityDetail.mockReturnValue(memberDetail.promise);
     mocks.getSession.mockReturnValue(memberSession.promise);
     mocks.db.listSignupsForStudent.mockResolvedValue([]);
 
@@ -193,8 +188,7 @@ describe("public route scheduling", () => {
     memberSession.resolve({ email: "student@example.com", role: "student" });
     await flushMicrotasks();
     expect(mocks.db.listSignupsForStudent).toHaveBeenCalledWith("student@example.com");
-    memberOpportunity.resolve(opportunity());
-    memberPlan.resolve(null);
+    memberDetail.resolve({ opportunity: opportunity(), event: null, siblings: [opportunity()] });
     await memberLoad;
   });
 
@@ -244,33 +238,6 @@ describe("public route scheduling", () => {
 });
 
 describe("admin route scheduling", () => {
-  it("loads Gatsby inputs together and preserves both advisor-name fallbacks", async () => {
-    const messages = deferred<never[]>();
-    const session = deferred<{ email: string }>();
-    const account = deferred<{ name: string }>();
-    mocks.db.listMessages.mockReturnValue(messages.promise);
-    mocks.getSession.mockReturnValue(session.promise);
-    mocks.db.getAccount.mockReturnValue(account.promise);
-
-    const load = loadGatsbyContentData();
-    expect(mocks.db.listMessages).toHaveBeenCalledOnce();
-    expect(mocks.getSession).toHaveBeenCalledOnce();
-    expect(mocks.db.getAccount).toHaveBeenCalledWith("admin@example.com");
-    messages.resolve([]);
-    session.resolve({ email: "admin@example.com" });
-    account.resolve({ name: "Principal Admin" });
-    const primaryViewer = await load;
-    expect(primaryViewer.advisorName).toBe("Team notes");
-
-    vi.clearAllMocks();
-    mocks.adminEmails.mockReturnValue([]);
-    mocks.db.listMessages.mockResolvedValue([]);
-    mocks.getSession.mockResolvedValue(null);
-    const noPrimaryAdmin = await loadGatsbyContentData();
-    expect(mocks.db.getAccount).not.toHaveBeenCalled();
-    expect(noPrimaryAdmin.advisorName).toBe("Advisor");
-  });
-
   it("loads a requested signup roster in parallel with selector data", async () => {
     const opportunities = deferred<ReturnType<typeof opportunity>[]>();
     const roster = deferred<never[]>();

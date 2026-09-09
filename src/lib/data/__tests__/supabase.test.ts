@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockState = vi.hoisted(() => ({
+  filters: [] as { table: string; column: string; values: unknown }[],
   respond: (_query: { table: string; operation: string; from?: number; to?: number }) => {
     void _query;
     return { data: null as unknown, error: null as { message: string } | null };
@@ -19,7 +20,10 @@ vi.mock("@supabase/supabase-js", () => ({
         upsert: () => { operation = "upsert"; return query; },
         delete: () => { operation = "delete"; return query; },
         eq: () => query,
-        in: () => query,
+        in: (column: string, values: unknown) => {
+          mockState.filters.push({ table, column, values });
+          return query;
+        },
         is: () => query,
         gt: () => query,
         gte: () => query,
@@ -41,6 +45,7 @@ import { supabaseDb } from "../supabase";
 
 describe("Supabase data reads", () => {
   beforeEach(() => {
+    mockState.filters = [];
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
   });
@@ -102,6 +107,69 @@ describe("Supabase data reads", () => {
       supabaseDb.getHoursForEmails(["student@students.sths.org"]),
     ).rejects.toThrow("hours_entries list failed: page two unavailable");
     expect(ranges).toEqual([[0, 999], [1000, 1999]]);
+  });
+
+  it("reads a single public opportunity without loading planner series or event metadata", async () => {
+    const calls: string[] = [];
+    const opportunity = {
+      id: "one", title: "One", description: "One shift", location: "Room 1", category: "Events",
+      starts_at: "2026-09-15T22:00:00.000Z", ends_at: "2026-09-16T00:00:00.000Z", capacity: 8,
+      hours_value: 2, bonus_hours: 0, color: "#123456", image_url: null, status: "open",
+      publish_at: null, created_by: "advisor@example.com", created_at: "2026-09-01T00:00:00.000Z",
+      event_id: "event-one", series_id: null,
+    };
+    mockState.respond = ({ table }) => {
+      calls.push(table);
+      if (table === "opportunities") return { data: calls.filter((call) => call === "opportunities").length === 1 ? opportunity : [opportunity], error: null };
+      if (table === "signups") return { data: [], error: null };
+      return { data: null, error: null };
+    };
+
+    const detail = await supabaseDb.getPublicOpportunityDetail("one");
+
+    expect(detail?.opportunity.id).toBe("one");
+    expect(detail?.siblings).toHaveLength(1);
+    expect(detail?.event).toBeNull();
+    expect(calls).toEqual(["opportunities", "opportunities", "signups"]);
+    expect(calls).not.toContain("opportunity_series");
+  });
+
+  it("returns only public sibling dates for a multi-date opportunity", async () => {
+    const calls: string[] = [];
+    const base = {
+      title: "Event", description: "A shift", location: "Room 1", category: "Events",
+      ends_at: "2026-09-16T00:00:00.000Z", capacity: 8, hours_value: 2, bonus_hours: 0,
+      color: "#123456", image_url: null, status: "open", publish_at: null,
+      created_by: "advisor@example.com", created_at: "2026-09-01T00:00:00.000Z", event_id: "event-one", series_id: null,
+    };
+    const first = { ...base, id: "one", starts_at: "2026-09-15T22:00:00.000Z" };
+    const second = { ...base, id: "two", starts_at: "2026-09-17T22:00:00.000Z" };
+    const hidden = { ...base, id: "draft", starts_at: "2026-09-16T22:00:00.000Z", status: "draft" };
+    mockState.respond = ({ table }) => {
+      calls.push(table);
+      // The second opportunities response models PostgREST after the method's
+      // status filter has excluded this draft sibling.
+      if (table === "opportunities") return {
+        data: calls.filter((call) => call === "opportunities").length === 1
+          ? first
+          : [first, hidden, second].filter((shift) => shift.status === "open" || shift.status === "closed"),
+        error: null,
+      };
+      if (table === "signups") return { data: [{ opportunity_id: "two" }], error: null };
+      if (table === "opportunity_events") return { data: { id: "event-one", name: "Event", welcome_message: "Welcome", category: "Events", default_location: "Room 1", color: "#123456", created_by: "advisor@example.com", created_at: "2026-09-01T00:00:00.000Z" }, error: null };
+      return { data: null, error: null };
+    };
+
+    const detail = await supabaseDb.getPublicOpportunityDetail("one");
+
+    expect(detail?.siblings.map((shift) => shift.id)).toEqual(["one", "two"]);
+    expect(detail?.siblings.map((shift) => shift.id)).not.toContain(hidden.id);
+    expect(mockState.filters).toContainEqual({
+      table: "opportunities", column: "status", values: ["open", "closed"],
+    });
+    expect(detail?.siblings[1].spotsLeft).toBe(7);
+    expect(detail?.event?.name).toBe("Event");
+    expect(calls).not.toContain("opportunity_series");
   });
 
   it("does not report an attendance undo as successful when deleting its hours fails", async () => {
