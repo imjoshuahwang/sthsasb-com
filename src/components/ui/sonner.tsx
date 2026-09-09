@@ -6,12 +6,6 @@ import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
-  // /admin/gatsby used to scope its own `.gatsby-navy dark` palette, which the
-  // root-layout Toaster sat outside of — so it had to sniff the pathname and
-  // opt in, or toasts from that page rendered as a light card on navy. That
-  // scope is gone (the page now inherits the app theme like everything else),
-  // and with it the special case.
-
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}

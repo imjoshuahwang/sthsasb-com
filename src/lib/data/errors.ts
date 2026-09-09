@@ -2,10 +2,9 @@
 //
 // Both backends refuse a signup for a closed, unpublished, finished or
 // deleted shift by throwing. Until this existed every one of those throws
-// looked identical to "the database fell over" at the HTTP boundary, so
-// POST /api/gatsby/signup answered 500 to "that event has already ended" —
-// a bot retrying a 500 retries forever, while a 409 tells it to stop and say
-// something useful to the student.
+// looked identical to "the database fell over" at the HTTP boundary. A 409
+// tells a caller to stop and give the student a useful answer rather than retry
+// a rejection forever.
 //
 // Anything that is NOT a DataRejection stays a 500 on purpose: an insert that
 // failed, a lookup that errored, a resolution that came back empty are all
