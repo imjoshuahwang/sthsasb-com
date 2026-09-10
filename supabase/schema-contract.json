@@ -62,6 +62,16 @@
         "revoke all on function public.permanently_delete_student(text, text) from anon, authenticated",
         "grant execute on function public.permanently_delete_student(text, text) to service_role"
       ]
+    },
+    {
+      "file": "supabase/migrations/0023_transactional_operational_writes.sql",
+      "mustContain": [
+        "create or replace function public.apply_series_schedule_reconciliation(",
+        "create or replace function public.resolve_triage_credit_decision(",
+        "create or replace function public.undo_triage_credit_decision(",
+        "security definer set search_path = public, pg_catalog",
+        "grant execute on function public.resolve_triage_credit_decision(text,text,text,text) to service_role"
+      ]
     }
   ]
 }

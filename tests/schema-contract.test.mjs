@@ -40,6 +40,14 @@ test("schema contract rejects a migration grant drift with its file and required
   assert.match(failures.join("\n"), /0021_permanently_delete_student.sql.*service_role/);
 });
 
+test("atomic disposable database harness remains opt-in and discoverable", async () => {
+  const harness = await readFile("tests/supabase-atomic-staff-writes.test.mjs", "utf8");
+  const manifest = await readFile("package.json", "utf8");
+  assert.match(harness, /SUPABASE_LOCAL_ATOMIC_WRITES/);
+  assert.match(harness, /atomic_fault/);
+  assert.match(manifest, /test:atomic-db/);
+});
+
 test("generated-artifact policy rejects deterministic output drift", () => {
   assert.throws(() => assertGeneratedTypes("generated", "committed"), /run npm run schema:generate/);
 });
