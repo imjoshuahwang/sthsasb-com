@@ -72,6 +72,15 @@
         "security definer set search_path = public, pg_catalog",
         "grant execute on function public.resolve_triage_credit_decision(text,text,text,text) to service_role"
       ]
+    },
+    {
+      "file": "supabase/migrations/0024_distributed_login_throttle.sql",
+      "mustContain": [
+        "create table if not exists private.auth_throttle_buckets",
+        "security definer set search_path = private, pg_catalog",
+        "revoke all on table private.auth_throttle_buckets from public, anon, authenticated",
+        "grant execute on function public.begin_login_throttle_attempt(text,bytea,bytea,bytea,smallint)"
+      ]
     }
   ]
 }

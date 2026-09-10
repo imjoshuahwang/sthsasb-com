@@ -7,6 +7,8 @@ type AdminOperation = "student_deactivate" | "student_restore" | "student_delete
 export type OperationalEvent =
   | { category: "auth"; name: "signin_failure" | "register_failure"; outcome: "denied" | "failed"; reason: "invalid_credentials" | "validation" | "invite" | "domain" | "duplicate" | "provider_failure" }
   | { category: "auth"; name: "throttle"; outcome: "throttled"; scope: "signin" | "register"; window_s: 900; limit: 10 }
+  | { category: "auth"; name: "throttle_store_error"; outcome: "failed"; operation: "reserve" | "reset" | "support_clear" }
+  | { category: "auth"; name: "throttle_support_clear"; outcome: "success"; operation: "support_clear" }
   | { category: "db"; name: "operation_failure"; outcome: "failed"; operation: DbOperation; error_class: OperationalErrorClass }
   | { category: "admin_mutation"; name: "outcome"; outcome: "success" | "failed"; operation: AdminOperation; error_class?: OperationalErrorClass };
 
@@ -35,6 +37,8 @@ function validEvent(input: unknown): OperationalEvent | undefined {
   if ((event.name === "signin_failure" || event.name === "register_failure")
     && keys === "category,name,outcome,reason" && event.category === "auth" && (event.outcome === "denied" || event.outcome === "failed") && typeof event.reason === "string" && AUTH_REASONS.has(event.reason)) return event as OperationalEvent;
   if (event.name === "throttle" && keys === "category,limit,name,outcome,scope,window_s" && event.category === "auth" && event.outcome === "throttled" && (event.scope === "signin" || event.scope === "register") && event.window_s === 900 && event.limit === 10) return event as OperationalEvent;
+  if (event.name === "throttle_store_error" && keys === "category,name,operation,outcome" && event.category === "auth" && event.outcome === "failed" && (event.operation === "reserve" || event.operation === "reset" || event.operation === "support_clear")) return event as OperationalEvent;
+  if (event.name === "throttle_support_clear" && keys === "category,name,operation,outcome" && event.category === "auth" && event.outcome === "success" && event.operation === "support_clear") return event as OperationalEvent;
   if (event.name === "operation_failure" && keys === "category,error_class,name,operation,outcome" && event.category === "db" && event.outcome === "failed" && typeof event.operation === "string" && DB_OPERATIONS.has(event.operation as DbOperation) && typeof event.error_class === "string" && ERROR_CLASSES.has(event.error_class as OperationalErrorClass)) return event as OperationalEvent;
   if (event.name === "outcome" && (keys === "category,name,operation,outcome" || keys === "category,error_class,name,operation,outcome") && event.category === "admin_mutation" && (event.outcome === "success" || event.outcome === "failed") && typeof event.operation === "string" && ADMIN_OPERATIONS.has(event.operation as AdminOperation) && (event.error_class === undefined || (typeof event.error_class === "string" && ERROR_CLASSES.has(event.error_class as OperationalErrorClass)))) return event as OperationalEvent;
   return undefined;
