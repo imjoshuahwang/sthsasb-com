@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
+import { publicActionError } from "@/lib/data/errors";
 import { revalidatePublicLeaderboard } from "@/lib/data/public-cache";
 import { revalidateAdminAudit, revalidateAdminRoster } from "@/lib/data/admin-cache";
 import { hashPassword } from "@/lib/auth/password";
@@ -49,13 +50,13 @@ export async function adjustHoursAction(
     revalidatePublicLeaderboard();
     return { ok: true, data: entry };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to adjust hours." };
+    return { ok: false, error: publicActionError(e, "Failed to adjust hours.") };
   }
 }
 
 export interface BulkAdjustSummary {
   successCount: number;
-  failed: { email: string; error: string }[];
+  failed: { error: string }[];
 }
 
 /** Same rule as a single adjustment, applied to a batch. Each student is
@@ -92,7 +93,7 @@ export async function bulkAdjustHoursAction(
         });
         successCount++;
       } catch (e) {
-        failed.push({ email: student.email, error: e instanceof Error ? e.message : "Failed." });
+        failed.push({ error: publicActionError(e, "Failed.") });
       }
     }
     revalidatePath("/admin/hours");
@@ -102,7 +103,7 @@ export async function bulkAdjustHoursAction(
     revalidatePublicLeaderboard();
     return { ok: true, data: { successCount, failed } };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to adjust hours." };
+    return { ok: false, error: publicActionError(e, "Failed to adjust hours.") };
   }
 }
 
@@ -127,6 +128,6 @@ export async function resetPasswordAction(
     revalidateAdminAudit();
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to reset password." };
+    return { ok: false, error: publicActionError(e, "Failed to reset password.") };
   }
 }

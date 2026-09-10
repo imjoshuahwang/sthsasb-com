@@ -11,7 +11,47 @@ import { DEMO_TRIAGE_CARDS, useDemoMode } from "@/components/admin/admin-experie
 import { KIND_META, KIND_ORDER, TriageDeckGrid } from "@/components/admin/triage-deck-grid";
 import type { TriageCard, TriageKind } from "@/lib/types";
 
-type Decision = "yes" | "no" | "remind_later" | "defer";
+export type Decision = "yes" | "no" | "remind_later" | "defer";
+type TriageShortcutContext = {
+  focusedCard: boolean;
+  isButton?: boolean;
+  isDialog?: boolean;
+  isTextEntry?: boolean;
+  isComposing?: boolean;
+  repeat?: boolean;
+  hasModifier?: boolean;
+};
+
+/** Restrict decision keys to the focused card; explicit controls retain their
+ * native keyboard behavior and never become shortcut targets. */
+export function triageFocusTarget(hasTopCard: boolean, showGrid: boolean): "card" | "empty" | null {
+  if (hasTopCard) return "card";
+  return showGrid ? null : "empty";
+}
+
+export function isTriageCardInteractive(isTop: boolean, isLeaving: boolean): boolean {
+  return isTop && !isLeaving;
+}
+
+export function triageShortcutDecision(key: string, context: TriageShortcutContext): Decision | null {
+  if (
+    !context.focusedCard ||
+    context.isButton ||
+    context.isDialog ||
+    context.isTextEntry ||
+    context.isComposing ||
+    context.repeat ||
+    context.hasModifier
+  ) {
+    return null;
+  }
+  if (key === "ArrowRight") return "yes";
+  if (key === "ArrowLeft") return "no";
+  if (key === "ArrowUp") return "remind_later";
+  if (key === "ArrowDown") return "defer";
+  if (key === "Enter" || key === " ") return "yes";
+  return null;
+}
 type ExitAxis = "x" | "y";
 type ExitDirection = 1 | -1;
 type LeavingCard = { id: string; axis: ExitAxis; direction: ExitDirection; decision: Decision };
@@ -145,6 +185,8 @@ function TriageDeckContent({
   const pendingCards = useRef<TriageCard[] | null>(null);
   const failedCards = useRef(new Map<string, TriageCard>());
   const deferredCardIds = useRef<string[]>([]);
+  const activeCardRef = useRef<HTMLDivElement>(null);
+  const emptyStateRef = useRef<HTMLDivElement>(null);
 
   const flushReconciliation = useCallback(() => {
     if (inFlight.current > 0 || busy.current) return;
@@ -493,30 +535,6 @@ function TriageDeckContent({
     [commit],
   );
 
-  useEffect(() => {
-    // Mirrors src/components/shell/sidebar.tsx's hotkey guard: skip when a
-    // modifier is held (so Cmd/Ctrl+arrow browser/OS shortcuts pass through
-    // untouched) or when focus is inside a text input/textarea/select/
-    // contenteditable field — otherwise arrow keys typed into a reason/note
-    // field would fire irreversible attendance/hours triage decisions.
-    function isTypingTarget(target: EventTarget | null): boolean {
-      if (!(target instanceof HTMLElement)) return false;
-      return (
-        target.isContentEditable ||
-        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
-      );
-    }
-
-    function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-      if (e.key === "ArrowRight") commit("yes");
-      else if (e.key === "ArrowLeft") commit("no");
-      else if (e.key === "ArrowUp") commit("remind_later");
-      else if (e.key === "ArrowDown") commit("defer");
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [commit]);
 
   // Glow reads from whichever decision is currently "live" — a card being
   // dragged past the threshold, or one already committed and flying off.
@@ -537,6 +555,33 @@ function TriageDeckContent({
   const glowAlpha = leaving ? 0.14 : dragProgress * 0.12;
 
   const showGrid = stackKind === "triage" && !selectedKind;
+
+  // Put keyboard users on the newly active decision surface after entering a
+  // deck or advancing a card. A cleared queue receives focus before the grid
+  // returns, so its completion message is not lost.
+  useEffect(() => {
+    const focusTarget = triageFocusTarget(Boolean(top?.id), showGrid);
+    if (focusTarget === "card") activeCardRef.current?.focus();
+    else if (focusTarget === "empty") emptyStateRef.current?.focus();
+  }, [top?.id, showGrid]);
+
+  const onCardKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const decision = triageShortcutDecision(e.key, {
+        focusedCard: e.currentTarget === e.target,
+        isTextEntry: e.currentTarget.isContentEditable,
+        // nativeEvent.isComposing is the standards signal; 229 keeps the
+        // guard effective for older/browser-compat IME keyboard events.
+        isComposing: e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229,
+        repeat: e.repeat,
+        hasModifier: e.metaKey || e.ctrlKey || e.altKey,
+      });
+      if (!decision) return;
+      e.preventDefault();
+      commit(decision);
+    },
+    [commit],
+  );
 
   return (
     <div className="t-m31-triage-deck" style={{ perspective: 1600 }}>
@@ -574,7 +619,12 @@ function TriageDeckContent({
             ) : null}
 
             {!top ? (
-              <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-border">
+              <div
+                ref={emptyStateRef}
+                tabIndex={-1}
+                role="status"
+                className="flex h-64 items-center justify-center rounded-xl border border-dashed border-border"
+              >
                 <p className="text-sm text-muted-foreground">
                   {stackKind === "gatsby-suggestion" ? "No suggestions right now." : "Queue clear."}
                 </p>
@@ -595,7 +645,7 @@ function TriageDeckContent({
                     const depth = arr.length - 1 - i; // 0 = top card
                     const isTop = depth === 0;
                     const isLeaving = leaving?.id === card.id;
-                    const interactive = isTop && !isLeaving;
+                    const interactive = isTriageCardInteractive(isTop, isLeaving);
                     // Same numbers framer-motion's `animate` prop used to
                     // compute — only the mechanism (an inline `transform`
                     // string instead of a motion-value object) changed.
@@ -624,9 +674,14 @@ function TriageDeckContent({
                     return (
                       <div
                         key={card.id}
+                        ref={interactive ? activeCardRef : undefined}
+                        role={interactive ? "button" : undefined}
+                        tabIndex={interactive ? 0 : undefined}
+                        aria-label={interactive ? `Triage card: ${card.question}` : undefined}
+                        aria-describedby={interactive ? "triage-keyboard-instructions" : undefined}
                         className={cn(
-                          "absolute inset-x-0 top-0 flex h-60 touch-none flex-col justify-between rounded-xl border border-border bg-card p-6 shadow-xs",
-                          interactive && "cursor-pointer",
+                          "absolute inset-x-0 top-0 flex h-60 touch-none flex-col justify-between rounded-xl border border-border bg-card p-6 shadow-xs outline-none",
+                          interactive && "cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                         )}
                         style={{
                           zIndex: isLeaving ? 20 : 10 - depth,
@@ -635,6 +690,7 @@ function TriageDeckContent({
                           opacity,
                           transition: cardTransition,
                         }}
+                        onKeyDown={onCardKeyDown}
                         onPointerDown={(e) => onCardPointerDown(e, interactive)}
                         onPointerMove={(e) => onCardPointerMove(e, interactive)}
                         onPointerUp={(e) => onCardPointerEnd(e, interactive)}
@@ -711,9 +767,9 @@ function TriageDeckContent({
                   <span className="text-xs text-muted-foreground">{deckCards.length} left</span>
                 </div>
 
-                <p className="text-xs text-muted-foreground">
-                  Swipe or click right to confirm · swipe or right-click to dismiss · swipe up to snooze ·
-                  swipe down to skip · ← → ↑ ↓
+                <p id="triage-keyboard-instructions" className="text-xs text-muted-foreground">
+                  Focus the triage card to use Arrow keys: right confirms, left dismisses, up reminds later,
+                  and down skips. Enter or Space confirms; you can also use the decision buttons below. Swipe and pointer controls remain available.
                 </p>
               </>
             )}
