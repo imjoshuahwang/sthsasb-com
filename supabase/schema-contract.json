@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "manualTypeAnchors": [
+    "interface AccountRow",
+    "interface OpportunityRow",
+    "interface OpportunityEventRow",
+    "interface OpportunitySeriesRow",
+    "interface SignupRow",
+    "interface HoursRow",
+    "interface HoursRequestRow",
+    "interface StudentMessageRow",
+    "interface TriageHistoryRow"
+  ],
+  "migrationAssertions": [
+    {
+      "file": "supabase/migrations/0001_init.sql",
+      "mustContain": [
+        "create table if not exists public.opportunities",
+        "create table if not exists public.signups",
+        "create table if not exists public.hours_entries",
+        "create table if not exists public.audit_log",
+        "create table if not exists public.club_submissions",
+        "grant all on public.students, public.opportunities, public.signups"
+      ]
+    },
+    {
+      "file": "supabase/migrations/0004_accounts.sql",
+      "mustContain": [
+        "create table if not exists public.accounts",
+        "grant all on public.accounts to service_role"
+      ]
+    },
+    {
+      "file": "supabase/migrations/0017_opportunity_events_and_series.sql",
+      "mustContain": [
+        "create table if not exists public.opportunity_events",
+        "create table if not exists public.opportunity_series",
+        "add column if not exists event_id uuid",
+        "add column if not exists series_id uuid",
+        "add column if not exists bonus_hours numeric(6,2) not null default 0"
+      ]
+    },
+    {
+      "file": "supabase/migrations/0019_opportunity_event_id_not_null.sql",
+      "mustContain": [
+        "alter column event_id set not null"
+      ]
+    },
+    {
+      "file": "supabase/migrations/0021_permanently_delete_student.sql",
+      "mustContain": [
+        "create or replace function public.permanently_delete_student(",
+        "grant execute on function public.permanently_delete_student(text, text) to service_role"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,862 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  public: {
+    Tables: {
+      accounts: {
+        Row: {
+          created_at: string
+          email: string
+          name: string
+          password_hash: string
+          role: string
+          session_generation: number
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          name: string
+          password_hash: string
+          role?: string
+          session_generation?: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          name?: string
+          password_hash?: string
+          role?: string
+          session_generation?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      announcements: {
+        Row: {
+          active_until: string | null
+          body: string
+          created_at: string
+          created_by: string
+          id: string
+          kind: string
+        }
+        Insert: {
+          active_until?: string | null
+          body: string
+          created_at?: string
+          created_by: string
+          id?: string
+          kind?: string
+        }
+        Update: {
+          active_until?: string | null
+          body?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          kind?: string
+        }
+        Relationships: []
+      }
+      asb_messages: {
+        Row: {
+          author: string
+          body: string
+          channel: string
+          created_at: string
+          id: string
+        }
+        Insert: {
+          author: string
+          body: string
+          channel: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          author?: string
+          body?: string
+          channel?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      asb_tasks: {
+        Row: {
+          assignee: string | null
+          created_at: string
+          created_by: string
+          event: string | null
+          id: string
+          stage: string
+          title: string
+        }
+        Insert: {
+          assignee?: string | null
+          created_at?: string
+          created_by: string
+          event?: string | null
+          id?: string
+          stage?: string
+          title: string
+        }
+        Update: {
+          assignee?: string | null
+          created_at?: string
+          created_by?: string
+          event?: string | null
+          id?: string
+          stage?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      audit_log: {
+        Row: {
+          action: string
+          actor: string
+          at: string
+          detail: string
+          entity: string
+          entity_id: string
+          id: string
+        }
+        Insert: {
+          action: string
+          actor: string
+          at?: string
+          detail: string
+          entity: string
+          entity_id: string
+          id?: string
+        }
+        Update: {
+          action?: string
+          actor?: string
+          at?: string
+          detail?: string
+          entity?: string
+          entity_id?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      club_submissions: {
+        Row: {
+          advisor1: string
+          advisor2: string | null
+          category: string
+          club_email: string | null
+          club_name: string
+          created_at: string
+          id: string
+          meeting_location: string
+          meeting_schedule: string
+          president_email: string
+          president_name: string
+          president_phone: string
+          review_status: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          school_year: string
+          social_handle: string | null
+          submitted_by: string
+        }
+        Insert: {
+          advisor1: string
+          advisor2?: string | null
+          category?: string
+          club_email?: string | null
+          club_name: string
+          created_at?: string
+          id?: string
+          meeting_location: string
+          meeting_schedule: string
+          president_email: string
+          president_name: string
+          president_phone: string
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          school_year: string
+          social_handle?: string | null
+          submitted_by: string
+        }
+        Update: {
+          advisor1?: string
+          advisor2?: string | null
+          category?: string
+          club_email?: string | null
+          club_name?: string
+          created_at?: string
+          id?: string
+          meeting_location?: string
+          meeting_schedule?: string
+          president_email?: string
+          president_name?: string
+          president_phone?: string
+          review_status?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          school_year?: string
+          social_handle?: string | null
+          submitted_by?: string
+        }
+        Relationships: []
+      }
+      hours_entries: {
+        Row: {
+          created_at: string
+          created_by: string
+          historical: boolean
+          historical_import_key: string | null
+          hours: number
+          id: string
+          note: string | null
+          opportunity_id: string | null
+          opportunity_title: string | null
+          signup_id: string | null
+          source: string
+          student_email: string
+          student_name: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          historical?: boolean
+          historical_import_key?: string | null
+          hours: number
+          id?: string
+          note?: string | null
+          opportunity_id?: string | null
+          opportunity_title?: string | null
+          signup_id?: string | null
+          source: string
+          student_email: string
+          student_name: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          historical?: boolean
+          historical_import_key?: string | null
+          hours?: number
+          id?: string
+          note?: string | null
+          opportunity_id?: string | null
+          opportunity_title?: string | null
+          signup_id?: string | null
+          source?: string
+          student_email?: string
+          student_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hours_entries_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "hours_entries_signup_id_fkey"
+            columns: ["signup_id"]
+            isOneToOne: false
+            referencedRelation: "signups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      hours_requests: {
+        Row: {
+          created_at: string
+          hours: number
+          id: string
+          justification: string
+          resolved_at: string | null
+          resolved_by: string | null
+          status: string
+          student_email: string
+          student_name: string
+          voucher_note: string | null
+        }
+        Insert: {
+          created_at?: string
+          hours: number
+          id?: string
+          justification: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          student_email: string
+          student_name: string
+          voucher_note?: string | null
+        }
+        Update: {
+          created_at?: string
+          hours?: number
+          id?: string
+          justification?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: string
+          student_email?: string
+          student_name?: string
+          voucher_note?: string | null
+        }
+        Relationships: []
+      }
+      opportunities: {
+        Row: {
+          bonus_hours: number
+          capacity: number
+          category: string
+          color: string
+          created_at: string
+          created_by: string
+          description: string
+          ends_at: string
+          event_id: string
+          hours_value: number
+          id: string
+          image_url: string | null
+          location: string
+          publish_at: string | null
+          series_id: string | null
+          starts_at: string
+          status: string
+          title: string
+        }
+        Insert: {
+          bonus_hours?: number
+          capacity: number
+          category?: string
+          color?: string
+          created_at?: string
+          created_by: string
+          description?: string
+          ends_at: string
+          event_id: string
+          hours_value?: number
+          id?: string
+          image_url?: string | null
+          location?: string
+          publish_at?: string | null
+          series_id?: string | null
+          starts_at: string
+          status?: string
+          title: string
+        }
+        Update: {
+          bonus_hours?: number
+          capacity?: number
+          category?: string
+          color?: string
+          created_at?: string
+          created_by?: string
+          description?: string
+          ends_at?: string
+          event_id?: string
+          hours_value?: number
+          id?: string
+          image_url?: string | null
+          location?: string
+          publish_at?: string | null
+          series_id?: string | null
+          starts_at?: string
+          status?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opportunities_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "opportunity_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_series_id_fkey"
+            columns: ["series_id"]
+            isOneToOne: false
+            referencedRelation: "opportunity_series"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      opportunity_events: {
+        Row: {
+          category: string
+          color: string
+          created_at: string
+          created_by: string
+          default_location: string
+          id: string
+          name: string
+          welcome_message: string
+        }
+        Insert: {
+          category?: string
+          color?: string
+          created_at?: string
+          created_by: string
+          default_location?: string
+          id?: string
+          name: string
+          welcome_message?: string
+        }
+        Update: {
+          category?: string
+          color?: string
+          created_at?: string
+          created_by?: string
+          default_location?: string
+          id?: string
+          name?: string
+          welcome_message?: string
+        }
+        Relationships: []
+      }
+      opportunity_series: {
+        Row: {
+          bonus_hours: number
+          capacity: number
+          created_at: string
+          created_by: string
+          description: string
+          duration_minutes: number
+          event_id: string
+          hours_value: number
+          id: string
+          location: string
+          schedule: Json
+          start_time: string
+          title: string
+        }
+        Insert: {
+          bonus_hours?: number
+          capacity?: number
+          created_at?: string
+          created_by: string
+          description?: string
+          duration_minutes?: number
+          event_id: string
+          hours_value?: number
+          id?: string
+          location?: string
+          schedule: Json
+          start_time: string
+          title: string
+        }
+        Update: {
+          bonus_hours?: number
+          capacity?: number
+          created_at?: string
+          created_by?: string
+          description?: string
+          duration_minutes?: number
+          event_id?: string
+          hours_value?: number
+          id?: string
+          location?: string
+          schedule?: Json
+          start_time?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "opportunity_series_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "opportunity_events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      paperwork_items: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          state: string
+          title: string
+          type: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          state?: string
+          title: string
+          type: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          state?: string
+          title?: string
+          type?: string
+        }
+        Relationships: []
+      }
+      signups: {
+        Row: {
+          attended: boolean | null
+          created_at: string
+          id: string
+          opportunity_id: string
+          state: string
+          state_changed_by: string | null
+          state_reason: string | null
+          student_email: string
+          student_name: string
+          wants_reminder: boolean
+        }
+        Insert: {
+          attended?: boolean | null
+          created_at?: string
+          id?: string
+          opportunity_id: string
+          state?: string
+          state_changed_by?: string | null
+          state_reason?: string | null
+          student_email: string
+          student_name: string
+          wants_reminder?: boolean
+        }
+        Update: {
+          attended?: boolean | null
+          created_at?: string
+          id?: string
+          opportunity_id?: string
+          state?: string
+          state_changed_by?: string | null
+          state_reason?: string | null
+          student_email?: string
+          student_name?: string
+          wants_reminder?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "signups_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      student_messages: {
+        Row: {
+          author: string
+          body: string
+          created_at: string
+          id: string
+          signup_id: string | null
+          student_email: string
+        }
+        Insert: {
+          author: string
+          body: string
+          created_at?: string
+          id?: string
+          signup_id?: string | null
+          student_email: string
+        }
+        Update: {
+          author?: string
+          body?: string
+          created_at?: string
+          id?: string
+          signup_id?: string | null
+          student_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_messages_signup_id_fkey"
+            columns: ["signup_id"]
+            isOneToOne: false
+            referencedRelation: "signups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      students: {
+        Row: {
+          asb_period: string | null
+          auth_user_id: string | null
+          created_at: string
+          email: string
+          grade_level: number | null
+          name: string
+          officer_role: string | null
+          officer_scope: string
+          student_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          asb_period?: string | null
+          auth_user_id?: string | null
+          created_at?: string
+          email: string
+          grade_level?: number | null
+          name: string
+          officer_role?: string | null
+          officer_scope?: string
+          student_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          asb_period?: string | null
+          auth_user_id?: string | null
+          created_at?: string
+          email?: string
+          grade_level?: number | null
+          name?: string
+          officer_role?: string | null
+          officer_scope?: string
+          student_id?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      triage_decisions: {
+        Row: {
+          actor: string
+          card_id: string
+          decided_at: string
+          decision: string
+        }
+        Insert: {
+          actor: string
+          card_id: string
+          decided_at?: string
+          decision: string
+        }
+        Update: {
+          actor?: string
+          card_id?: string
+          decided_at?: string
+          decision?: string
+        }
+        Relationships: []
+      }
+      triage_history: {
+        Row: {
+          actor: string
+          at: string
+          card_id: string
+          decision: string
+          id: string
+          kind: string
+          revert_data: Json
+          reverted_at: string | null
+          reverted_by: string | null
+          session_id: string
+          summary: string
+        }
+        Insert: {
+          actor: string
+          at?: string
+          card_id: string
+          decision: string
+          id?: string
+          kind: string
+          revert_data: Json
+          reverted_at?: string | null
+          reverted_by?: string | null
+          session_id: string
+          summary: string
+        }
+        Update: {
+          actor?: string
+          at?: string
+          card_id?: string
+          decision?: string
+          id?: string
+          kind?: string
+          revert_data?: Json
+          reverted_at?: string | null
+          reverted_by?: string | null
+          session_id?: string
+          summary?: string
+        }
+        Relationships: []
+      }
+      triage_snoozes: {
+        Row: {
+          card_id: string
+          until: string
+        }
+        Insert: {
+          card_id: string
+          until: string
+        }
+        Update: {
+          card_id?: string
+          until?: string
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      leaderboard_totals: {
+        Row: {
+          display_name: string | null
+          student_email: string | null
+          total_hours: number | null
+        }
+        Relationships: []
+      }
+    }
+    Functions: {
+      display_name: { Args: { full_name: string }; Returns: string }
+      permanently_delete_student: {
+        Args: { p_actor: string; p_email: string }
+        Returns: undefined
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const
