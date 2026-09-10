@@ -14,12 +14,14 @@ export function StudentIdInput({
   value,
   onChange,
   className,
+  errorDescriptionId,
 }: {
   /** Prefix for each digit's DOM id — pair a <Label htmlFor={`${id}-0`}> with it. */
   id: string;
   value: string;
   onChange: (value: string) => void;
   className?: string;
+  errorDescriptionId?: string;
 }) {
   const inputsRef = useRef<(HTMLInputElement | null)[]>([]);
   const digits = Array.from({ length: LENGTH }, (_, i) => value[i] ?? "");
@@ -72,6 +74,8 @@ export function StudentIdInput({
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={(e) => handlePaste(i, e)}
           aria-label={`Digit ${i + 1} of 8`}
+          aria-invalid={i === 0 && !!errorDescriptionId || undefined}
+          aria-describedby={i === 0 ? errorDescriptionId : undefined}
           className="h-9 w-8 rounded-lg border border-input bg-transparent text-center text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
         />
       ))}
