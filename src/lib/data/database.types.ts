@@ -782,9 +782,38 @@ export type Database = {
         }
         Returns: Json
       }
+      begin_login_throttle_attempt: {
+        Args: {
+          p_key_version: number
+          p_pair_digest: string
+          p_scope: string
+          p_source_digest: string
+          p_subject_digest: string
+        }
+        Returns: {
+          allowed: boolean
+          retry_after_seconds: number
+        }[]
+      }
+      cleanup_login_throttle_buckets: {
+        Args: { p_limit?: number }
+        Returns: number
+      }
+      clear_login_throttle_subject: {
+        Args: {
+          p_key_version: number
+          p_scope: string
+          p_subject_digest: string
+        }
+        Returns: number
+      }
       display_name: { Args: { full_name: string }; Returns: string }
       permanently_delete_student: {
         Args: { p_actor: string; p_email: string }
+        Returns: undefined
+      }
+      reset_login_throttle_pair: {
+        Args: { p_key_version: number; p_pair_digest: string; p_scope: string }
         Returns: undefined
       }
       resolve_triage_credit_decision: {

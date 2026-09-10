@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
+import { clearLoginThrottleForSupport } from "@/lib/auth/throttle";
 import { verifyPassword, DUMMY_HASH } from "@/lib/auth/password";
 import { db } from "@/lib/data";
 import { publicActionError } from "@/lib/data/errors";
@@ -170,5 +171,24 @@ export async function sendStudentNoteAction(email: string, body: string): Promis
     return { ok: true, data: undefined };
   } catch (e) {
     return { ok: false, error: publicActionError(e, "Failed to send note.") };
+  }
+}
+
+/** Staff-only, password-confirmed support remedy. It deliberately returns the
+ * same result whether or not a bucket existed and never returns a target key. */
+export async function clearLoginThrottleSupportAction(email: string, password: string): Promise<ActionResult> {
+  try {
+    const session = await requireStaff();
+    await confirmOwnPassword(session.email, password);
+    const normalized = email.trim().toLowerCase();
+    if (!normalized.includes("@")) return { ok: false, error: "Unable to clear the temporary login throttle." };
+    const [signin, register] = await Promise.all([
+      clearLoginThrottleForSupport("signin", normalized),
+      clearLoginThrottleForSupport("register", normalized),
+    ]);
+    if (!signin || !register) return { ok: false, error: "Unable to clear the temporary login throttle." };
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: "Unable to clear the temporary login throttle." };
   }
 }

@@ -4,17 +4,18 @@
 // reject cross-origin form posts (built-in origin check), and the session
 // cookie is SameSite=Lax, so no separate CSRF token is needed here.
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/data";
-import { emitOperationalEventForSubject, normalizeOperationalError } from "@/lib/ops/events";
+import { emitOperationalEvent, emitOperationalEventForSubject, normalizeOperationalError } from "@/lib/ops/events";
 import {
   allowedStudentDomain, deriveRole, isStaffDomainEmail, isStudentDomainEmail, isWellFormedEmail,
 } from "@/lib/auth";
 import { mintSessionCookie, sessionCookieOptions, SESSION_COOKIE } from "@/lib/auth/session";
 import { hashPassword, verifyPassword, DUMMY_HASH } from "@/lib/auth/password";
 import { resolveRedirect } from "@/lib/auth/redirect";
+import { beginLoginThrottle, distributedThrottleEnabled, resetLoginThrottlePair, THROTTLED_MESSAGE } from "@/lib/auth/throttle";
 import {
   CLASS_OFFICER_ROLES, EXEC_BOARD_ROLES, GRADE_LEVELS, OFFICER_ROLES,
   type GradeLevel, type OfficerRole, type OfficerScope,
@@ -57,6 +58,7 @@ function lockoutKey(scope: LockoutScope, email: string): string {
 }
 
 function underLockout(scope: LockoutScope, email: string): boolean {
+  if (distributedThrottleEnabled()) return false;
   const key = lockoutKey(scope, email);
   const entry = failures.get(key);
   if (!entry) return false;
@@ -68,6 +70,7 @@ function underLockout(scope: LockoutScope, email: string): boolean {
 }
 
 function recordFailure(scope: LockoutScope, email: string) {
+  if (distributedThrottleEnabled()) return;
   const key = lockoutKey(scope, email);
   const now = Date.now();
   const entry = failures.get(key);
@@ -79,6 +82,7 @@ function recordFailure(scope: LockoutScope, email: string) {
 }
 
 function clearFailures(scope: LockoutScope, email: string) {
+  if (distributedThrottleEnabled()) return;
   failures.delete(lockoutKey(scope, email));
 }
 
@@ -166,6 +170,9 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   if (password.length < 8 || password.length > 128) {
     return { error: "Password must be 8-128 characters." };
   }
+  const requestHeaders = await headers();
+  const registerThrottle = await beginLoginThrottle("register", email, requestHeaders);
+  if (!registerThrottle.allowed) { emitOperationalEvent({ category: "auth", name: "throttle", outcome: "throttled", scope: "register", window_s: 900, limit: 10 }); return { error: THROTTLED_MESSAGE }; }
 
   // Registration has its own rate limit, so a roster can't be dialled through
   // quickly — and, because the bucket is separate from sign-in's, failing here
@@ -291,11 +298,13 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
       // in now — establishSession finds the missing profile and redirects to
       // /welcome, the route that exists precisely to collect it.
       emitOperationalEventForSubject({ category: "db", name: "operation_failure", outcome: "failed", operation: "student_profile_create", error_class: normalizeOperationalError(e) }, email);
+      await resetLoginThrottlePair("register", email, requestHeaders);
       clearFailures("register", email);
       await establishSession(email, name, next, newAccount.sessionGeneration);
     }
   }
 
+  await resetLoginThrottlePair("register", email, requestHeaders);
   clearFailures("register", email);
   await establishSession(email, name, next, newAccount.sessionGeneration);
 }
@@ -320,6 +329,9 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   const genericError = { error: "Incorrect email or password." };
 
   if (!isWellFormedEmail(email) || !password || password.length > 128) return genericError;
+  const requestHeaders = await headers();
+  const signinThrottle = await beginLoginThrottle("signin", email, requestHeaders);
+  if (!signinThrottle.allowed) { emitOperationalEvent({ category: "auth", name: "throttle", outcome: "throttled", scope: "signin", window_s: 900, limit: 10 }); return { error: THROTTLED_MESSAGE }; }
   if (underLockout("signin", email)) {
     return { error: "Too many attempts. Try again in 15 minutes." };
   }
@@ -340,6 +352,7 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   if (account.status !== "active") {
     return { error: "This account has been deactivated. Contact ASB staff." };
   }
+  await resetLoginThrottlePair("signin", email, requestHeaders);
   clearFailures("signin", email);
 
   await establishSession(account.email, account.name, next, account.sessionGeneration);
