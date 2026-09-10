@@ -36,6 +36,10 @@ Preflight and postflight templates are deliberately incomplete records. They inc
 
 Every generated template starts `release.status: "STOP"`, fields as `"unknown"`, and `finalDecision: "NO-GO"`. It cannot be used as readiness proof. A future separately approved record must fill and independently review every field, retain only redacted identifiers/timestamps/hashes/counts/statuses, and remain access-restricted.
 
+## Wave 3 monitoring evidence boundary
+
+Monitoring/readiness evidence is a separate, equally offline contract in `docs/monitoring-redaction-runbook.md` and `docs/evidence/wave3-ops-drill-template.md`. Its validator records only redacted receipt references and cannot establish provider settings, backup/PITR capability, or authorize hosted activity. A monitoring GO must be paired with—not replace—this ledger, backup, compensation, and forward-only recovery evidence.
+
 ## Forward-only response
 
 Before a future authorized hosted effect, stop for missing ownership, approval, recoverable backup/isolated-restore proof, compensation, provider mechanism, ledger match, safe evidence, or green review. During a future execution stop for lock, transaction, connection, schema/grant/function, synthetic-smoke, or health uncertainty. Never edit an applied migration, hand-repair a ledger, reset a hosted database, restore production over itself, or broaden API grants. Contain the application if needed; then use a separately reviewed, ledgered forward compensating migration in a new approved window.
