@@ -17,6 +17,8 @@ test("seed/reset contract supplies deterministic, semantically valid recurring o
   assert.match(config, /\[db\.seed\][\s\S]*enabled = true[\s\S]*sql_paths = \["\.\/seed\.sql"\]/);
   assert.ok(seed.indexOf("insert into public.opportunity_events") < seed.indexOf("insert into public.opportunities"));
   assert.ok(seed.indexOf("insert into public.opportunity_series") < seed.indexOf("insert into public.opportunities"));
+  assert.ok(seed.indexOf("insert into public.accounts") < seed.indexOf("insert into public.students"));
+  assert.ok(seed.indexOf("insert into public.accounts") < seed.indexOf("insert into public.signups"));
   assert.match(seed, new RegExp(`'${SERIES}', '${EVENT}'`));
   assert.match(seed, /"kind":"dates","dates":\["2026-08-25","2026-08-26","2026-08-27"\]/);
   assert.match(seed, /\(id, event_id, series_id, title,/);

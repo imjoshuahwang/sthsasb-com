@@ -52,6 +52,16 @@
         "create or replace function public.permanently_delete_student(",
         "grant execute on function public.permanently_delete_student(text, text) to service_role"
       ]
+    },
+    {
+      "file": "supabase/migrations/0022_repair_event_security_and_student_delete.sql",
+      "mustContain": [
+        "foreign key (email) references public.accounts (email) on update cascade on delete cascade not valid",
+        "foreign key (student_email) references public.accounts (email) on update cascade on delete cascade not valid",
+        "perform 1 from public.accounts where email = v_email for update",
+        "revoke all on function public.permanently_delete_student(text, text) from anon, authenticated",
+        "grant execute on function public.permanently_delete_student(text, text) to service_role"
+      ]
     }
   ]
 }

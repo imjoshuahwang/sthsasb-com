@@ -682,7 +682,7 @@ async function loadPlans(
 /** Best-effort directory sync — never blocks the primary write it's attached to. */
 async function touchStudent(sb: SupabaseClient, email: string, name: string): Promise<void> {
   try {
-    await sb.from("students").upsert({ email, name }, { onConflict: "email" });
+    await sb.from("students").upsert({ email: email.trim().toLowerCase(), name }, { onConflict: "email" });
   } catch {
     // non-critical
   }
