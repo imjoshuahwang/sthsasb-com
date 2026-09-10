@@ -10,16 +10,18 @@ export function FormErrorSummary({
   error,
   id,
   className,
+  focusOnError = true,
 }: {
   error: string | null;
   id: string;
   className?: string;
+  focusOnError?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (error) ref.current?.focus();
-  }, [error]);
+    if (error && focusOnError) ref.current?.focus();
+  }, [error, focusOnError]);
 
   if (!error) return null;
 
