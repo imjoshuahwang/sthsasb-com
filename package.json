@@ -8,7 +8,10 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run && node --test tests/*.test.mjs"
+    "test": "vitest run && node --test tests/*.test.mjs",
+    "schema:check": "node scripts/check-schema-contract.mjs",
+    "schema:generate": "node scripts/generate-schema-types.mjs",
+    "schema:types:check": "node scripts/generate-schema-types.mjs --check"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
@@ -37,6 +40,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.2",
     "shadcn": "^4.19.0",
+    "supabase": "2.117.0",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.11"

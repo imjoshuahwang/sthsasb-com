@@ -16,7 +16,7 @@ jobs:
   quality:
     name: Application quality
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       DATA_BACKEND: mock
     steps:
@@ -34,6 +34,10 @@ jobs:
         run: npm run lint
       - name: Type-check application
         run: npm run typecheck
+      - name: Verify Supabase schema contract
+        run: npm run schema:check
+      - name: Verify generated Supabase database types
+        run: npm run schema:types:check
       - name: Run full test suite
         run: npm test
       - name: Build production application with mock data
