@@ -63,7 +63,22 @@ values
 on conflict (id) do nothing;
 
 -- ---------------------------------------------------------------------------
--- Students (profile directory — upserted so the demo roster has rows)
+-- Accounts must precede account-bound profiles and operational fixtures.
+-- These are synthetic local credentials only; no fixture password is usable.
+-- ---------------------------------------------------------------------------
+insert into public.accounts (email, name, password_hash, role) values
+  ('alex@example.test', 'Alex Example', 'seed-not-for-login', 'student'),
+  ('bailey@example.test', 'Bailey Example', 'seed-not-for-login', 'student'),
+  ('casey@example.test', 'Casey Example', 'seed-not-for-login', 'student'),
+  ('devan@example.test', 'Devan Example', 'seed-not-for-login', 'student'),
+  ('elena@example.test', 'Elena Example', 'seed-not-for-login', 'student'),
+  ('felix@example.test', 'Felix Example', 'seed-not-for-login', 'student'),
+  ('gia@example.test', 'Gia Example', 'seed-not-for-login', 'student'),
+  ('hugo@example.test', 'Hugo Example', 'seed-not-for-login', 'student')
+on conflict (email) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- Students (profile directory — account-bound local fixtures)
 -- ---------------------------------------------------------------------------
 insert into public.students (email, name) values
   ('alex@example.test', 'Alex Example'),

@@ -11,6 +11,37 @@ grant select, insert, update, delete on table public.opportunity_events, public.
 alter table public.opportunity_events enable row level security;
 alter table public.opportunity_series enable row level security;
 
+-- Every write that attaches one of these operational records to an account
+-- must share the account row's lock with permanent deletion. NOT VALID keeps
+-- legacy orphan rows deployable while enforcing the relationship for all new
+-- or changed rows. CASCADE makes a concurrent child write either visible to
+-- the deletion transaction or removed with its parent; after deletion it is
+-- rejected with a foreign-key violation rather than becoming an orphan.
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conrelid = 'public.students'::regclass and conname = 'students_email_account_fkey') then
+    alter table public.students add constraint students_email_account_fkey
+      foreign key (email) references public.accounts (email) on update cascade on delete cascade not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conrelid = 'public.signups'::regclass and conname = 'signups_student_email_account_fkey') then
+    alter table public.signups add constraint signups_student_email_account_fkey
+      foreign key (student_email) references public.accounts (email) on update cascade on delete cascade not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conrelid = 'public.hours_requests'::regclass and conname = 'hours_requests_student_email_account_fkey') then
+    alter table public.hours_requests add constraint hours_requests_student_email_account_fkey
+      foreign key (student_email) references public.accounts (email) on update cascade on delete cascade not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conrelid = 'public.hours_entries'::regclass and conname = 'hours_entries_student_email_account_fkey') then
+    alter table public.hours_entries add constraint hours_entries_student_email_account_fkey
+      foreign key (student_email) references public.accounts (email) on update cascade on delete cascade not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conrelid = 'public.student_messages'::regclass and conname = 'student_messages_student_email_account_fkey') then
+    alter table public.student_messages add constraint student_messages_student_email_account_fkey
+      foreign key (student_email) references public.accounts (email) on update cascade on delete cascade not valid;
+  end if;
+end
+$$;
+
 -- 0021 referenced public.student_profiles, which is not part of this schema;
 -- profile fields live on public.students. Replacing the function is atomic and
 -- preserves its existing security-definer, search-path, and execution contract.
@@ -29,7 +60,11 @@ declare
   v_request_ids uuid[];
   v_hour_ids uuid[];
 begin
-  if not exists (select 1 from public.accounts where email = v_email) then
+  -- Lock the parent before taking child snapshots. New child writes acquire a
+  -- foreign-key key-share lock; they either finish before these snapshots or
+  -- wait until the account is deleted and then fail their FK check.
+  perform 1 from public.accounts where email = v_email for update;
+  if not found then
     raise exception 'No account found for that email.';
   end if;
 

@@ -277,6 +277,13 @@ export type Database = {
             referencedRelation: "signups"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "hours_entries_student_email_account_fkey"
+            columns: ["student_email"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["email"]
+          },
         ]
       }
       hours_requests: {
@@ -316,7 +323,15 @@ export type Database = {
           student_name?: string
           voucher_note?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "hours_requests_student_email_account_fkey"
+            columns: ["student_email"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["email"]
+          },
+        ]
       }
       opportunities: {
         Row: {
@@ -557,6 +572,13 @@ export type Database = {
             referencedRelation: "opportunities"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "signups_student_email_account_fkey"
+            columns: ["student_email"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["email"]
+          },
         ]
       }
       student_messages: {
@@ -591,6 +613,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "signups"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_messages_student_email_account_fkey"
+            columns: ["student_email"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["email"]
           },
         ]
       }
@@ -631,7 +660,15 @@ export type Database = {
           student_id?: string | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "students_email_account_fkey"
+            columns: ["email"]
+            isOneToOne: true
+            referencedRelation: "accounts"
+            referencedColumns: ["email"]
+          },
+        ]
       }
       triage_decisions: {
         Row: {
@@ -719,7 +756,15 @@ export type Database = {
           student_email: string | null
           total_hours: number | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "hours_entries_student_email_account_fkey"
+            columns: ["student_email"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["email"]
+          },
+        ]
       }
     }
     Functions: {

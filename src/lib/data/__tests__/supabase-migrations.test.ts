@@ -33,6 +33,15 @@ describe("Supabase P0 repair migration", () => {
     expect(sql).toContain("alter table public.opportunity_series enable row level security;");
   });
 
+  it("enforces account-parent integrity for every permanent-delete writer", () => {
+    expect(sql).toContain("conrelid = 'public.students'::regclass");
+    expect(sql).toContain("foreign key (email) references public.accounts (email) on update cascade on delete cascade not valid;");
+    for (const table of ["signups", "hours_requests", "hours_entries", "student_messages"]) {
+      expect(sql).toContain(`conrelid = 'public.${table}'::regclass`);
+      expect(sql).toContain("foreign key (student_email) references public.accounts (email) on update cascade on delete cascade not valid;");
+    }
+  });
+
   it("deletes only the target student's attendance and hours-request triage rows before their source rows", () => {
     expect(functionBody).toBeDefined();
     expect(normalized(functionBody!)).toContain(
@@ -40,6 +49,9 @@ describe("Supabase P0 repair migration", () => {
     );
     expect(normalized(functionBody!)).toContain(
       "from public.hours_requests where student_email = v_email;",
+    );
+    expect(normalized(functionBody!)).toContain(
+      "perform 1 from public.accounts where email = v_email for update;",
     );
 
     for (const table of ["triage_history", "triage_decisions", "triage_snoozes"]) {
