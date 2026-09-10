@@ -768,10 +768,41 @@ export type Database = {
       }
     }
     Functions: {
+      apply_series_schedule_reconciliation: {
+        Args: {
+          p_actor: string
+          p_added: Json
+          p_event_id: string
+          p_pivot_id: string
+          p_removed: string[]
+          p_retained: Json
+          p_scope: string
+          p_series: Json
+          p_series_id: string
+        }
+        Returns: Json
+      }
       display_name: { Args: { full_name: string }; Returns: string }
       permanently_delete_student: {
         Args: { p_actor: string; p_email: string }
         Returns: undefined
+      }
+      resolve_triage_credit_decision: {
+        Args: {
+          p_actor: string
+          p_card_id: string
+          p_decision: string
+          p_session_id: string
+        }
+        Returns: Json
+      }
+      set_attendance_atomic: {
+        Args: { p_actor: string; p_attended: boolean; p_signup_id: string }
+        Returns: undefined
+      }
+      undo_triage_credit_decision: {
+        Args: { p_actor: string; p_history_id: string }
+        Returns: Json
       }
     }
     Enums: {

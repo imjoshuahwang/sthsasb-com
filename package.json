@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run && node --test tests/*.test.mjs",
+    "test:atomic-db": "node scripts/run-atomic-db-test.mjs",
     "schema:check": "node scripts/check-schema-contract.mjs",
     "schema:generate": "node scripts/generate-schema-types.mjs",
     "schema:types:check": "node scripts/generate-schema-types.mjs --check"
