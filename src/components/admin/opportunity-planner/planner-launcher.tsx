@@ -9,6 +9,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { readPlannerDraftRecovery, type PlannerDraftRecovery } from "./planner-model";
 
 const PlannerDialog = dynamic(
   () => import("./planner-dialog").then((m) => m.PlannerDialog),
@@ -17,14 +18,22 @@ const PlannerDialog = dynamic(
 
 export function NewEventButton({ label = "New event" }: { label?: string }) {
   const [open, setOpen] = useState(false);
+  const [recovery, setRecovery] = useState<PlannerDraftRecovery | null>(null);
+
+  function openPlanner() {
+    // This event only runs in the browser, so SSR never touches localStorage.
+    setRecovery(readPlannerDraftRecovery(window.localStorage));
+    setOpen(true);
+  }
+
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
+      <Button size="sm" onClick={openPlanner}>
         <PlusIcon />
         {label}
       </Button>
       {/* Mounted only after the first click, so the chunk is fetched then too. */}
-      {open ? <PlannerDialog open={open} onOpenChange={setOpen} /> : null}
+      {open ? <PlannerDialog open={open} onOpenChange={setOpen} recovery={recovery} /> : null}
     </>
   );
 }

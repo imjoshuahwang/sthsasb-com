@@ -7,7 +7,7 @@
 // only once someone clicks "New event", the same trick sidebar.tsx uses for
 // motion/react.
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,8 +19,8 @@ import { StepDetails } from "./step-details";
 import { StepShifts } from "./step-shifts";
 import { StepReview } from "./step-review";
 import {
-  buildSchedule, buildTemplate, detailsComplete, emptyDraft, previewSchedule,
-  type PlannerDraft,
+  buildSchedule, buildTemplate, createPlannerDraftRecoveryPersistence, detailsComplete, emptyDraft, previewSchedule,
+  type PlannerDraft, type PlannerDraftRecovery,
 } from "./planner-model";
 
 const STEPS = [
@@ -32,13 +32,22 @@ const STEPS = [
 export function PlannerDialog({
   open,
   onOpenChange,
+  recovery,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  recovery: PlannerDraftRecovery | null;
 }) {
-  const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<PlannerDraft>(() => emptyDraft());
+  const [step, setStep] = useState(() => recovery?.step ?? 0);
+  const [draft, setDraft] = useState<PlannerDraft>(() => recovery?.draft ?? emptyDraft());
   const [pending, startTransition] = useTransition();
+  const [recoveryPersistence] = useState(createPlannerDraftRecoveryPersistence);
+
+  // The launcher reads storage only in its click handler. This effect only
+  // writes the versioned payload, so the dialog is safe to import in SSR code.
+  useEffect(() => {
+    recoveryPersistence.persist(window.localStorage, { draft, step });
+  }, [draft, recoveryPersistence, step]);
 
   const patch = (p: Partial<PlannerDraft>) => setDraft((d) => ({ ...d, ...p }));
   // The preview and the save call the same expander on the same draft, so the
@@ -48,9 +57,16 @@ export function PlannerDialog({
   const canAdvance = step === 0 ? detailsComplete(draft) : preview.error === null;
 
   function close() {
+    // Closing is recovery, not discard: the launcher unmounts this dialog.
     onOpenChange(false);
+  }
+
+  function discardSavedDraft() {
+    // Do not immediately recreate an empty recovery record after clearing.
+    recoveryPersistence.clear(window.localStorage);
     setStep(0);
     setDraft(emptyDraft());
+    toast.success("Saved browser draft discarded.");
   }
 
   function save(status: "draft" | "open") {
@@ -73,6 +89,9 @@ export function PlannerDialog({
       const saved = result.data.shiftCount;
       // Say the number back. If it ever differs from what step 3 promised,
       // that is a bug worth shouting about rather than swallowing.
+      // The server may resolve before the pending Review-step effect flushes.
+      // Clear consumes that stale write while preserving the failed-save path.
+      recoveryPersistence.clear(window.localStorage);
       toast.success(
         saved === preview.occurrences.length
           ? `${status === "open" ? "Published" : "Saved"} "${result.data.name}" — ${saved} ${saved === 1 ? "shift" : "shifts"}`
@@ -90,6 +109,9 @@ export function PlannerDialog({
           <DialogDescription>
             Step {step + 1} of {STEPS.length} · {STEPS[step].blurb}
           </DialogDescription>
+          <p className="text-xs text-muted-foreground">
+            Draft saved on this browser until you publish, save as a server draft, or discard it.
+          </p>
         </DialogHeader>
 
         <ol className="flex flex-wrap items-center gap-1.5" aria-label="Planner steps">
@@ -122,13 +144,18 @@ export function PlannerDialog({
         </div>
 
         <DialogFooter className="sm:justify-between">
-          <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() => (step === 0 ? close() : setStep(step - 1))}
-          >
-            {step === 0 ? "Cancel" : "Back"}
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => (step === 0 ? close() : setStep(step - 1))}
+            >
+              {step === 0 ? "Close" : "Back"}
+            </Button>
+            <Button variant="ghost" disabled={pending} onClick={discardSavedDraft}>
+              Discard saved draft
+            </Button>
+          </div>
           {step < STEPS.length - 1 ? (
             <Button disabled={!canAdvance || pending} onClick={() => setStep(step + 1)}>
               Next
