@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { verifyPassword, DUMMY_HASH } from "@/lib/auth/password";
 import { db } from "@/lib/data";
+import { publicActionError } from "@/lib/data/errors";
 import { revalidateAdminReads } from "@/lib/data/admin-cache";
 import { revalidatePublicLeaderboard } from "@/lib/data/public-cache";
 import type { ActionResult } from "@/app/admin/actions";
@@ -51,7 +52,7 @@ export async function deactivateStudentAction(email: string): Promise<ActionResu
     revalidateStudentSurfaces(normalized);
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to deactivate account." };
+    return { ok: false, error: publicActionError(e, "Failed to deactivate account.") };
   }
 }
 
@@ -66,7 +67,7 @@ export async function restoreStudentAction(email: string, password: string): Pro
     revalidateStudentSurfaces(normalized);
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to restore account." };
+    return { ok: false, error: publicActionError(e, "Failed to restore account.") };
   }
 }
 
@@ -88,7 +89,7 @@ export async function permanentlyDeleteStudentAction(email: string, confirmedNam
     revalidateStudentSurfaces(normalized);
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to permanently delete student." };
+    return { ok: false, error: publicActionError(e, "Failed to permanently delete student.") };
   }
 }
 
@@ -102,7 +103,7 @@ export async function renameStudentAction(email: string, name: string): Promise<
     revalidateStudentSurfaces(normalized);
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to rename student." };
+    return { ok: false, error: publicActionError(e, "Failed to rename student.") };
   }
 }
 
@@ -119,7 +120,7 @@ export async function changeStudentEmailAction(oldEmail: string, newEmail: strin
     revalidateStudentSurfaces(to);
     return { ok: true, data: { email: to } };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to change email." };
+    return { ok: false, error: publicActionError(e, "Failed to change email.") };
   }
 }
 
@@ -154,7 +155,7 @@ export async function saveStudentProfileAction(input: {
     revalidateStudentSurfaces(email);
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to save student settings." };
+    return { ok: false, error: publicActionError(e, "Failed to save student settings.") };
   }
 }
 
@@ -168,6 +169,6 @@ export async function sendStudentNoteAction(email: string, body: string): Promis
     revalidateStudentSurfaces(normalized);
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to send note." };
+    return { ok: false, error: publicActionError(e, "Failed to send note.") };
   }
 }

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
+import { publicActionError } from "@/lib/data/errors";
 import { revalidatePublicLeaderboard, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { revalidateAdminReads } from "@/lib/data/admin-cache";
 import { opportunityScheduleSchema, schoolDateSchema, timeOfDaySchema } from "@/lib/opportunities/schedule";
@@ -37,12 +38,9 @@ function revalidateAdmin() {
   revalidateAdminReads();
 }
 
-/** ZodError.message is the raw JSON issues array, not a sentence — surfacing
- *  it directly dumps that JSON onto the page instead of a toast. */
 function actionErrorMessage(e: unknown, fallback: string): string {
   if (e instanceof z.ZodError) return e.issues[0]?.message ?? fallback;
-  if (e instanceof Error) return e.message;
-  return fallback;
+  return publicActionError(e, fallback);
 }
 
 /** Day-to-day ASB work: staff and admins alike. Super-admin-only actions

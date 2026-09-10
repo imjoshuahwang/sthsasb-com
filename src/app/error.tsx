@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import { Container } from "@/components/shell/container";
 import { Button } from "@/components/ui/button";
 
@@ -31,10 +30,6 @@ export default function ErrorBoundary({
   error: Error & { digest?: string };
   retry: () => void;
 }) {
-  useEffect(() => {
-    console.error(error);
-  }, [error]);
-
   return (
     <Container className="flex flex-col items-center gap-4 py-24 text-center">
       <p className="font-mono text-xs uppercase tracking-widest text-amber-600 dark:text-amber-400">

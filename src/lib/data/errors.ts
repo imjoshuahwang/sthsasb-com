@@ -38,3 +38,9 @@ export function isDataRejection(err: unknown): err is DataRejection {
     && typeof (err as DataRejection).status === "number"
   );
 }
+
+/** Maps unknown backend failures to a stable, actionable public response. */
+export function publicActionError(error: unknown, fallback: string): string {
+  if (isDataRejection(error)) return error.message;
+  return fallback;
+}

@@ -8,6 +8,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/data";
+import { publicActionError } from "@/lib/data/errors";
 import { getSession } from "@/lib/auth";
 
 const requestSchema = z.object({
@@ -38,6 +39,6 @@ export async function requestHoursAction(input: {
     revalidatePath("/admin/triage");
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Couldn't submit that request." };
+    return { ok: false, error: publicActionError(e, "Couldn't submit that request.") };
   }
 }
