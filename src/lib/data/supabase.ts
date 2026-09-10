@@ -1216,206 +1216,54 @@ export const supabaseDb: DataAPI = {
     if (!seriesRow) throw new Error("series not found");
     if (!pivot) throw new Error("opportunity not found");
     const series = seriesFromRow(seriesRow);
-    // The pivot has to actually belong to this series' event. Without this,
-    // a mismatched (seriesId, opportunityId) pair is accepted and the edit
-    // proceeds using a STRANGER'S occurrence as the presentation source and
-    // the split point — stamping one event's colour, status and publish time
-    // across another event's shifts. mock.ts:736 already rejects it, so the
-    // same call was failing loudly in dev and succeeding destructively in
-    // production. Same message as the mock so both backends read alike.
-    if (pivot.event_id && pivot.event_id !== series.eventId) {
-      throw new Error("That shift does not belong to this event.");
-    }
-    const pivotDate = schoolDateOf(pivot.starts_at);
-    // Presentation is inherited from the occurrence being edited rather than
-    // re-fetched from the event — one fewer round trip, and identical values.
-    const presentation = {
-      color: pivot.color, category: pivot.category ?? "",
-      imageUrl: pivot.image_url, status: pivot.status, publishAt: pivot.publish_at,
-    };
-
-    // --- "occurrence": one date becomes a deliberate exception -------------
+    if (pivot.event_id !== series.eventId) throw new Error("That shift does not belong to this event.");
     if (scope === "occurrence") {
       const merged: ShiftTemplate = { ...templateOfRow(pivot), ...template };
-      const startsAt = schoolWallClockToInstant(pivotDate, merged.startTime);
+      const startsAt = schoolWallClockToInstant(schoolDateOf(pivot.starts_at), merged.startTime);
       const { error } = await sb.from("opportunities").update({
-        title: merged.title, description: merged.description, location: merged.location,
-        capacity: merged.capacity, hours_value: merged.hoursValue, bonus_hours: merged.bonusHours,
-        starts_at: startsAt.toISOString(),
-        ends_at: new Date(startsAt.getTime() + merged.durationMinutes * 60_000).toISOString(),
-        // Detached: a later "change all occurrences" must not undo a
-        // deliberate exception, and the only way to guarantee that is for the
-        // row to stop being a member of the series.
-        series_id: null,
+        title: merged.title, description: merged.description, location: merged.location, capacity: merged.capacity,
+        hours_value: merged.hoursValue, bonus_hours: merged.bonusHours, starts_at: startsAt.toISOString(),
+        ends_at: new Date(startsAt.getTime() + merged.durationMinutes * 60_000).toISOString(), series_id: null,
       }).eq("id", opportunityId);
       if (error) throw new Error(`opportunities update failed: ${error.message}`);
-      await logAudit(sb, actor, "series.update", "opportunity", opportunityId,
-        `Edited only the ${pivotDate} occurrence of "${series.template.title}" — detached from the series`
-        + (schedule ? " (schedule change ignored at occurrence scope)" : ""));
-      const plans = await loadPlans(sb, { eventIds: [series.eventId], includeHidden: true });
-      if (!plans[0]) throw new Error("event plan not found after series edit");
-      return plans[0];
-    }
-
-    // --- "future" / "series": one query for every occurrence of the rule ---
-    const { data: memberData, error: memberErr } = await sb
-      .from("opportunities").select("*").eq("series_id", seriesId)
-      .order("starts_at", { ascending: true });
-    if (memberErr) throw new Error(`opportunities select failed: ${memberErr.message}`);
-    const members = (memberData ?? []) as OpportunityRow[];
-    const isFuture = scope === "future";
-    const pivotTime = new Date(pivot.starts_at).getTime();
-    const targets = isFuture
-      ? members.filter((r) => new Date(r.starts_at).getTime() >= pivotTime)
-      : members;
-    const earlier = isFuture ? members.filter((r) => new Date(r.starts_at).getTime() < pivotTime) : [];
-
-    const mergedTemplate: ShiftTemplate = { ...series.template, ...template };
-    // At "future" scope a new rule may only claim dates from the pivot onward;
-    // otherwise a "this and future" edit would resurrect past dates.
-    const rawDates = schedule
-      ? expandSchedule(schedule, mergedTemplate).filter((o) => !isFuture || o.date >= pivotDate)
-      : null;
-
-    // The series row the targets end up on. "future" SPLITS: a new series
-    // carries the new template forward and the earlier occurrences keep the
-    // old one, which is the only way both halves stay independently editable.
-    let targetSeriesId = seriesId;
-    if (isFuture) {
-      const forwardSchedule: OpportunitySchedule = schedule
-        ?? { kind: "dates", dates: targets.map((r) => schoolDateOf(r.starts_at)) };
-      const { data: newSer, error: newSerErr } = await sb.from("opportunity_series").insert({
-        event_id: series.eventId, title: mergedTemplate.title,
-        description: mergedTemplate.description, location: mergedTemplate.location,
-        start_time: mergedTemplate.startTime, duration_minutes: mergedTemplate.durationMinutes,
-        capacity: mergedTemplate.capacity, hours_value: mergedTemplate.hoursValue,
-        bonus_hours: mergedTemplate.bonusHours,
-        // A `dates` schedule must be non-empty; fall back to the pivot's own
-        // date so a split whose forward half is empty still stores a legal rule.
-        schedule: forwardSchedule.kind === "dates" && forwardSchedule.dates.length === 0
-          ? { kind: "dates", dates: [pivotDate] }
-          : forwardSchedule,
-        created_by: actor,
-      }).select().single();
-      if (newSerErr) throw new Error(`opportunity_series insert failed: ${newSerErr.message}`);
-      targetSeriesId = (newSer as OpportunitySeriesRow).id;
-
-      // The old rule keeps only the dates it still owns. Rewriting it as an
-      // explicit `dates` list is well-defined for all four schedule kinds,
-      // unlike trying to truncate a monthly-by-weekday rule in place.
-      if (earlier.length > 0) {
-        const { error } = await sb.from("opportunity_series")
-          .update({ schedule: { kind: "dates", dates: earlier.map((r) => schoolDateOf(r.starts_at)) } })
-          .eq("id", seriesId);
-        if (error) throw new Error(`opportunity_series update failed: ${error.message}`);
-      } else {
-        // Nothing earlier survives, so the old rule describes nothing. Its FK
-        // is `on delete set null`, and it has no remaining occurrences anyway.
-        const { error } = await sb.from("opportunity_series").delete().eq("id", seriesId);
-        if (error) throw new Error(`opportunity_series delete failed: ${error.message}`);
-      }
+      await logAudit(sb, actor, "series.update", "opportunity", opportunityId, `Edited only the ${schoolDateOf(pivot.starts_at)} occurrence of "${series.template.title}" — detached from the series`);
     } else {
-      const { error } = await sb.from("opportunity_series").update({
-        title: mergedTemplate.title, description: mergedTemplate.description,
-        location: mergedTemplate.location, start_time: mergedTemplate.startTime,
-        duration_minutes: mergedTemplate.durationMinutes, capacity: mergedTemplate.capacity,
-        hours_value: mergedTemplate.hoursValue, bonus_hours: mergedTemplate.bonusHours,
-        ...(schedule ? { schedule } : {}),
-      }).eq("id", seriesId);
-      if (error) throw new Error(`opportunity_series update failed: ${error.message}`);
-    }
-
-    const shiftCommon = {
-      eventId: series.eventId, seriesId: targetSeriesId, template: mergedTemplate,
-      status: presentation.status, publishAt: presentation.publishAt,
-      imageUrl: presentation.imageUrl, color: presentation.color,
-      category: presentation.category, createdBy: actor,
-    };
-    const stamp = (date: SchoolDate, id?: string) => {
-      const startsAt = schoolWallClockToInstant(date, mergedTemplate.startTime);
-      const row = shiftInsert({
-        ...shiftCommon, startsAt: startsAt.toISOString(),
-        endsAt: new Date(startsAt.getTime() + mergedTemplate.durationMinutes * 60_000).toISOString(),
+      const { data, error } = await sb.from("opportunities").select("*").eq("series_id", seriesId).order("starts_at", { ascending: true });
+      if (error) throw new Error(`opportunities select failed: ${error.message}`);
+      const members = (data ?? []) as OpportunityRow[];
+      const future = scope === "future";
+      const pivotDate = schoolDateOf(pivot.starts_at);
+      const pivotTime = new Date(pivot.starts_at).getTime();
+      const targets = future ? members.filter((r) => new Date(r.starts_at).getTime() >= pivotTime) : members;
+      const earlier = future ? members.filter((r) => new Date(r.starts_at).getTime() < pivotTime) : [];
+      const merged = { ...series.template, ...template };
+      const dates = schedule ? expandSchedule(schedule, merged).filter((x) => !future || x.date >= pivotDate).map((x) => x.date) : null;
+      const presentation = { status: pivot.status, publishAt: pivot.publish_at, imageUrl: pivot.image_url, color: pivot.color, category: pivot.category ?? "" };
+      const stamp = (date: SchoolDate, id?: string) => {
+        const startsAt = schoolWallClockToInstant(date, merged.startTime);
+        const row = shiftInsert({ eventId: series.eventId, seriesId, template: merged, startsAt: startsAt.toISOString(), endsAt: new Date(startsAt.getTime() + merged.durationMinutes * 60_000).toISOString(), createdBy: actor, ...presentation });
+        return id ? { ...row, id } : row;
+      };
+      const byDate = new Map(targets.map((row) => [schoolDateOf(row.starts_at), row]));
+      const kept = dates ? targets.filter((row) => dates.includes(schoolDateOf(row.starts_at))) : targets;
+      const removed = dates ? targets.filter((row) => !dates.includes(schoolDateOf(row.starts_at))).map((row) => row.id) : [];
+      const added = dates ? dates.filter((date) => !byDate.has(date)).sort().map((date) => stamp(date)) : [];
+      const seriesPlan = {
+        title: merged.title, description: merged.description, location: merged.location, start_time: merged.startTime,
+        duration_minutes: merged.durationMinutes, capacity: merged.capacity, hours_value: merged.hoursValue,
+        bonus_hours: merged.bonusHours,
+        schedule: schedule ?? (future
+          ? { kind: "dates" as const, dates: targets.map((row) => schoolDateOf(row.starts_at)) }
+          : series.schedule),
+        old_schedule: { kind: "dates", dates: earlier.map((row) => schoolDateOf(row.starts_at)) },
+        delete_old: future && earlier.length === 0,
+      };
+      const { error: rpcError } = await sb.rpc("apply_series_schedule_reconciliation", {
+        p_series_id: seriesId, p_pivot_id: opportunityId, p_scope: scope, p_event_id: series.eventId, p_actor: actor,
+        p_series: seriesPlan, p_retained: kept.map((row) => stamp(schoolDateOf(row.starts_at), row.id)), p_added: added, p_removed: removed,
       });
-      return id ? { ...row, id } : row;
-    };
-
-    const kept: SchoolDate[] = [];
-    const cancelled: string[] = [];
-    let addedCount = 0;
-    let deletedCount = 0;
-
-    if (!rawDates) {
-      // Template-only edit: every target keeps its own date and is re-stamped
-      // in ONE upsert, whatever the occurrence count.
-      if (targets.length > 0) {
-        const rows = targets.map((r) => stamp(schoolDateOf(r.starts_at), r.id));
-        const { error } = await sb.from("opportunities").upsert(rows);
-        if (error) throw new Error(`opportunities upsert failed: ${error.message}`);
-        kept.push(...targets.map((r) => schoolDateOf(r.starts_at)));
-      }
-    } else {
-      const wanted = new Set(rawDates.map((o) => o.date));
-      const byDate = new Map<SchoolDate, OpportunityRow>();
-      for (const r of targets) byDate.set(schoolDateOf(r.starts_at), r);
-
-      const survivors = targets.filter((r) => wanted.has(schoolDateOf(r.starts_at)));
-      const doomed = targets.filter((r) => !wanted.has(schoolDateOf(r.starts_at)));
-      // One `in (...)` for the whole removal set — a roster check must never
-      // be one query per date.
-      const doomedCounts = await bulkActiveCounts(sb, doomed.map((r) => r.id));
-      const droppable = doomed.filter((r) => (doomedCounts.get(r.id) ?? 0) === 0);
-      const staffed = doomed.filter((r) => (doomedCounts.get(r.id) ?? 0) > 0);
-
-      if (survivors.length > 0) {
-        const rows = survivors.map((r) => stamp(schoolDateOf(r.starts_at), r.id));
-        const { error } = await sb.from("opportunities").upsert(rows);
-        if (error) throw new Error(`opportunities upsert failed: ${error.message}`);
-        kept.push(...survivors.map((r) => schoolDateOf(r.starts_at)));
-      }
-      const newDates = [...wanted].filter((d) => !byDate.has(d)).sort();
-      if (newDates.length > 0) {
-        const { error } = await sb.from("opportunities").insert(newDates.map((d) => stamp(d)));
-        if (error) throw new Error(`opportunities bulk insert failed: ${error.message}`);
-        addedCount = newDates.length;
-      }
-      if (droppable.length > 0) {
-        const { error } = await sb.from("opportunities").delete()
-          .in("id", droppable.map((r) => r.id));
-        if (error) throw new Error(`opportunities delete failed: ${error.message}`);
-        deletedCount = droppable.length;
-      }
-      if (staffed.length > 0) {
-        // Cancel-and-report, never a silent drop: a date with a live roster is
-        // closed (visible, no new signups, the roster and any earned hours
-        // intact) and named in the audit trail, so an adult can tell those
-        // students in person instead of the shift disappearing under them.
-        // series_id is cleared as well as the status, and that detach is the
-        // load-bearing half. A cancelled date that stays attached to the rule
-        // is still picked up as a target by the NEXT "all occurrences" edit,
-        // which re-stamps every target with the pivot's presentation — status
-        // included. That would silently REOPEN a date an adult had already
-        // cancelled, with its original roster still attached to it. Detaching
-        // makes the cancellation permanent: the shift keeps its event_id so it
-        // still appears in the plan and its roster and earned hours survive,
-        // but no later edit of the rule can claim it back.
-        //
-        // mock.ts does the same thing at the equivalent point (`o.status =
-        // "closed"; o.seriesId = null;`). These two must not drift: each
-        // backend is self-consistent on its own, so a divergence here is
-        // invisible to every test that exercises only one of them.
-        const { error } = await sb.from("opportunities")
-          .update({ status: "closed", series_id: null }).in("id", staffed.map((r) => r.id));
-        if (error) throw new Error(`opportunities update failed: ${error.message}`);
-        cancelled.push(...staffed.map((r) => schoolDateOf(r.starts_at)));
-      }
+      if (rpcError) throw new Error(`series schedule reconciliation failed: ${rpcError.message}`);
     }
-
-    await logAudit(sb, actor, "series.update", "series", targetSeriesId,
-      `Edited "${mergedTemplate.title}" at ${scope} scope: ${kept.length} updated` +
-      `${addedCount ? `, ${addedCount} added` : ""}${deletedCount ? `, ${deletedCount} removed` : ""}` +
-      `${cancelled.length ? `, ${cancelled.length} kept as CLOSED because students had already signed up (${cancelled.sort().join(", ")})` : ""}`);
-
     const plans = await loadPlans(sb, { eventIds: [series.eventId], includeHidden: true });
     if (!plans[0]) throw new Error("event plan not found after series edit");
     return plans[0];
@@ -1637,100 +1485,10 @@ export const supabaseDb: DataAPI = {
   },
 
   async setAttendance({ signupId, attended, actor }) {
-    const sb = client();
-    const { data: suData, error: suErr } = await sb.from("signups").select("*").eq("id", signupId).maybeSingle();
-    if (suErr) throw new Error(`signups select failed: ${suErr.message}`);
-    if (!suData) throw new NotFoundError(`signup ${signupId} not found`);
-    const su = suData as SignupRow;
-
-    // Waitlist guard, mirroring mock.ts: a waitlisted student never worked the
-    // shift, so awarding hours is always a mistake. Un-ticking stays allowed at
-    // any slot so a past mis-award can still be undone (signups-view.tsx keeps
-    // an already-ticked waitlist checkbox clickable for exactly that reason).
-    if (attended && su.opportunity_id) {
-      const resolved = await resolveForOpportunity(sb, su.opportunity_id);
-      if (resolved.find((x) => x.id === signupId)?.slot === "waitlist") {
-        throw new Error("That student is on the waitlist — move them into a confirmed spot before marking attendance.");
-      }
-    }
-
-    const { error: updErr } = await sb.from("signups").update({ attended }).eq("id", signupId);
-    if (updErr) throw new Error(`signups attendance update failed: ${updErr.message}`);
-
-    const oppRow = su.opportunity_id ? await fetchOpportunityRow(sb, su.opportunity_id) : null;
-    const opportunity = oppRow ? oppFromRow(oppRow) : null;
-
-    // Double-award guard. The signup_id lookup is the existing guard and is
-    // kept exactly as it was; two things are added around it.
-    //
-    // (1) `.maybeSingle()` used to be the read, which THROWS the moment two
-    //     rows already exist for one signup — so the one situation the guard
-    //     is for was also the one it could not report. It is now a plain
-    //     select, and "any row exists" is the check.
-    // (2) Read-then-insert is not atomic on its own: two admins ticking the
-    //     same box at once can both see zero rows. Migration 0014 closes that
-    //     for good with a partial unique index on signup_id, and the insert
-    //     below treats its unique violation as success. The re-read/dedupe
-    //     after the insert is the fallback for a database that has this code
-    //     but not yet 0014 — migrations here are applied by hand, so that
-    //     combination genuinely occurs during a deploy.
-    const { data: existingRows, error: hoursErr } = await sb
-      .from("hours_entries").select("id, created_at").eq("signup_id", signupId)
-      .order("created_at", { ascending: true });
-    if (hoursErr) throw new Error(`hours_entries lookup failed: ${hoursErr.message}`);
-    const existingHours = (existingRows ?? []) as { id: string; created_at: string }[];
-
-    // hoursValue is the base credit and bonusHours is ADDITIVE on top of it —
-    // never a replacement rate. The entry stores the total; the audit row
-    // below is what records which half came from where.
-    const base = opportunity?.hoursValue ?? 0;
-    const bonus = opportunity?.bonusHours ?? 0;
-    const total = base + bonus;
-
-    if (attended && existingHours.length === 0 && opportunity) {
-      const { error: insErr } = await sb.from("hours_entries").insert({
-        student_email: su.student_email, student_name: su.student_name,
-        signup_id: signupId, opportunity_id: opportunity.id, opportunity_title: opportunity.title,
-        hours: total, source: "attendance", created_by: actor,
-        note: bonus > 0 ? `${base}h base + ${bonus}h bonus` : null,
-      });
-      // 23505 is Postgres' unique_violation. Once migration 0014's partial
-      // unique index on signup_id is applied, that is exactly what the LOSING
-      // side of a concurrent double-confirm gets — and it means the database
-      // did its job: one award exists. Reporting it as a failure would show
-      // Mr. Pham an error for an operation that ended in the correct state, and
-      // would tempt him to click again. So it is success, not an error.
-      if (insErr && (insErr as { code?: string }).code !== "23505") {
-        throw new Error(`hours_entries insert failed: ${insErr.message}`);
-      }
-
-      // Race repair, per (2) above. Still here on purpose even though 0014
-      // makes it unreachable: this project applies migrations BY HAND through
-      // the Supabase SQL editor (docs/data-backend.md), so there is a real
-      // window where this code is deployed and 0014 is not yet applied. Until
-      // it is, this is the only thing keeping a lost race from double-awarding.
-      // Keep the earliest entry, drop anything else.
-      const { data: afterRows, error: afterErr } = await sb
-        .from("hours_entries").select("id, created_at").eq("signup_id", signupId)
-        .order("created_at", { ascending: true });
-      if (afterErr) throw new Error(`hours_entries lookup failed: ${afterErr.message}`);
-      const all = (afterRows ?? []) as { id: string; created_at: string }[];
-      if (all.length > 1) {
-        const extras = all.slice(1).map((r) => r.id);
-        const { error: dedupeErr } = await sb.from("hours_entries").delete().in("id", extras);
-        if (dedupeErr) throw new Error(`hours_entries dedupe failed: ${dedupeErr.message}`);
-        await logAudit(sb, actor, "hours.dedupe", "signup", signupId,
-          `Removed ${extras.length} duplicate attendance award(s) for ${su.student_name}`);
-      }
-    } else if (!attended && existingHours.length > 0) {
-      const { error: delErr } = await sb.from("hours_entries").delete().eq("signup_id", signupId);
-      if (delErr) throw new Error(`hours_entries delete failed: ${delErr.message}`);
-    }
-
-    await logAudit(sb, actor, "signup.attendance", "signup", signupId,
-      `${su.student_name}: ${attended
-        ? `attended (+${total}h = ${base}h base + ${bonus}h bonus)`
-        : "marked not attended"}`);
+    const { error } = await client().rpc("set_attendance_atomic", {
+      p_signup_id: signupId, p_attended: attended, p_actor: actor,
+    });
+    if (error) throw new Error(`set attendance failed: ${error.message}`);
   },
 
   async listStudents(): Promise<StudentSummary[]> {
@@ -2147,34 +1905,15 @@ export const supabaseDb: DataAPI = {
     await sb.from("triage_snoozes").delete().eq("card_id", cardId);
     const yes = decision === "yes";
 
-    if (cardId.startsWith("hoursreq:")) {
-      const requestId = cardId.slice("hoursreq:".length);
-      const { data, error } = await sb.from("hours_requests").select("*").eq("id", requestId).maybeSingle();
-      if (error) throw new Error(`hours_requests select failed: ${error.message}`);
-      if (!data || (data as HoursRequestRow).status !== "pending") {
-        return { ok: false, message: "That request is gone." };
-      }
-      const req = hoursRequestFromRow(data as HoursRequestRow);
-      const { awardedHoursEntryId } = await supabaseDb.resolveHoursRequest({
-        requestId, decision: yes ? "approved" : "denied", actor,
+    if (cardId.startsWith("hoursreq:") || cardId.startsWith("att:")) {
+      const { data, error } = await sb.rpc("resolve_triage_credit_decision", {
+        p_card_id: cardId, p_decision: decision, p_actor: actor, p_session_id: session,
       });
-      const message = yes
-        ? `+${req.hours}h approved for ${req.studentName}` : `Denied request from ${req.studentName}`;
-      const historyId = await insertTriageHistory(
-        sb, session, cardId, decision, message, actor, { kind: "hours_request", requestId, awardedHoursEntryId },
-      );
-      return { ok: true, message, historyId };
-    }
-
-    if (cardId.startsWith("att:")) {
-      const signupId = cardId.slice(4);
-      const { data, error } = await sb.from("signups").select("student_name").eq("id", signupId).maybeSingle();
-      if (error) throw new Error(`signups select failed: ${error.message}`);
-      if (!data) return { ok: false, message: "That signup is gone." };
-      await supabaseDb.setAttendance({ signupId, attended: yes, actor });
-      const message = `${(data as { student_name: string }).student_name} ${yes ? "marked present" : "marked absent"}`;
-      const historyId = await insertTriageHistory(sb, session, cardId, decision, message, actor, { kind: "attendance", signupId });
-      return { ok: true, message, historyId };
+      if (error) throw new Error(`resolve triage credit decision failed: ${error.message}`);
+      const result = data as { ok: boolean; message: string; history_id?: string };
+      return result.ok && result.history_id
+        ? { ok: true, message: result.message, historyId: result.history_id }
+        : { ok: false, message: result.message };
     }
 
     if (cardId.startsWith("staff:")) {
@@ -2225,7 +1964,15 @@ export const supabaseDb: DataAPI = {
     const { data, error } = await sb.from("triage_history").select("*").eq("id", historyId).maybeSingle();
     if (error) throw new Error(`triage_history select failed: ${error.message}`);
     if (!data) return { ok: false, message: "That decision is gone." };
-    return revertOneTriageEntry(sb, data as TriageHistoryRow, actor);
+    const row = data as TriageHistoryRow;
+    if (row.kind === "attendance" || row.kind === "hours_request") {
+      const { data: result, error: rpcError } = await sb.rpc("undo_triage_credit_decision", {
+        p_history_id: historyId, p_actor: actor,
+      });
+      if (rpcError) throw new Error(`undo triage credit decision failed: ${rpcError.message}`);
+      return result as { ok: boolean; message: string };
+    }
+    return revertOneTriageEntry(sb, row, actor);
   },
 
   async undoTriageFrom({ historyId, actor }) {
@@ -2244,7 +1991,15 @@ export const supabaseDb: DataAPI = {
     let revertedCount = 0;
     const skipped: string[] = [];
     for (const row of (data ?? []) as TriageHistoryRow[]) {
-      const result = await revertOneTriageEntry(sb, row, actor);
+      const result = row.kind === "attendance" || row.kind === "hours_request"
+        ? await (async () => {
+          const { data: rpcResult, error: rpcError } = await sb.rpc("undo_triage_credit_decision", {
+            p_history_id: row.id, p_actor: actor,
+          });
+          if (rpcError) throw new Error(`undo triage credit decision failed: ${rpcError.message}`);
+          return rpcResult as { ok: boolean; message: string };
+        })()
+        : await revertOneTriageEntry(sb, row, actor);
       if (result.ok) revertedCount += 1;
       else skipped.push(row.summary);
     }
