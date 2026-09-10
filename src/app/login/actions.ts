@@ -8,6 +8,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/data";
+import { emitOperationalEventForSubject, normalizeOperationalError } from "@/lib/ops/events";
 import {
   allowedStudentDomain, deriveRole, isStaffDomainEmail, isStudentDomainEmail, isWellFormedEmail,
 } from "@/lib/auth";
@@ -274,9 +275,9 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   let newAccount: Awaited<ReturnType<typeof db.createAccount>>;
   try {
     newAccount = await db.createAccount({ email, name, passwordHash, role });
-  } catch (e) {
+  } catch {
     recordFailure("register", email);
-    console.error("register: createAccount failed", e);
+    emitOperationalEventForSubject({ category: "auth", name: "register_failure", outcome: "failed", reason: "provider_failure" }, email);
     return { error: "This email is already registered. Switch to the Sign in tab to sign in." };
   }
 
@@ -289,7 +290,7 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
       // the uniqueness constraint we just satisfied. Instead, sign the user
       // in now — establishSession finds the missing profile and redirects to
       // /welcome, the route that exists precisely to collect it.
-      console.error("register: setStudentProfile failed", e);
+      emitOperationalEventForSubject({ category: "db", name: "operation_failure", outcome: "failed", operation: "student_profile_create", error_class: normalizeOperationalError(e) }, email);
       clearFailures("register", email);
       await establishSession(email, name, next, newAccount.sessionGeneration);
     }

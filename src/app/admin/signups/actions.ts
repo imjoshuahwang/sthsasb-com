@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
+import { publicActionError } from "@/lib/data/errors";
 import { revalidatePublicBoards, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { revalidateAdminReads } from "@/lib/data/admin-cache";
 import type { ActionResult } from "@/app/admin/actions";
@@ -28,7 +29,7 @@ export async function setAttendanceAction(
     revalidatePublicBoards();
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to update attendance." };
+    return { ok: false, error: publicActionError(e, "Failed to update attendance.") };
   }
 }
 
@@ -50,6 +51,6 @@ export async function removeSignupAction(
     revalidatePublicOpportunities();
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Failed to remove signup." };
+    return { ok: false, error: publicActionError(e, "Failed to remove signup.") };
   }
 }
