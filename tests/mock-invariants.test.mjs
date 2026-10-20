@@ -13,7 +13,7 @@ import { test, mock } from "node:test";
 mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-01T12:00:00Z") });
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 // Same resolve hook as mock-events.test.mjs: mock.ts's import chain uses
 // extensionless relative specifiers, which Node's ESM resolver will not guess.
@@ -397,8 +397,10 @@ const parity = await (async () => {
     return { how: "imported", mock: mockDb, supa: supabaseDb };
   } catch (err) {
     const names = (file) => {
-      const src = readFileSync(new URL(file, import.meta.url), "utf8");
-      const body = src.slice(src.indexOf("DataAPI = {"));
+      const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+      const body = file.endsWith("supabase.ts")
+        ? readdirSync(new URL("../src/lib/data/supabase/", import.meta.url)).map((f) => read(`../src/lib/data/supabase/${f}`)).filter((t) => t.includes("> = {")).map((t) => t.slice(t.indexOf("> = {"))).join("\n")
+        : read(file).slice(read(file).indexOf("DataAPI = {"));
       return [...body.matchAll(/^  (?:async )?([a-zA-Z][\w]*)\s*\(/gm)].map((m) => m[1]);
     };
     return { how: `parsed source (${err.message})`, mockNames: names("../src/lib/data/mock.ts"), supaNames: names("../src/lib/data/supabase.ts") };
