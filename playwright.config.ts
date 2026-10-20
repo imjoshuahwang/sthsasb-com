@@ -17,7 +17,7 @@ export default defineConfig({
   webServer: {
     command: `npm run build && npm run start -- -p ${PORT}`,
     url: `http://localhost:${PORT}/login`,
-    reuseExistingServer: true,
+    reuseExistingServer: !!process.env.SMOKE_REUSE_SERVER,
     timeout: 300_000,
     // Fake throwaway values for the mock backend only.
     env: {
