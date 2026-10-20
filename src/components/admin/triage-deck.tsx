@@ -637,7 +637,7 @@ function TriageDeckContent({
                     className="pointer-events-none absolute -inset-3 rounded-[18px] transition-[box-shadow] duration-150 ease-out"
                     style={{
                       boxShadow: activeDecision
-                        ? `0 0 24px 4px rgba(${FLASH_GLOW[activeDecision]}, ${glowAlpha})`
+                        ? `0 0 0 1px rgba(${FLASH_GLOW[activeDecision]}, ${Math.min(1, glowAlpha * 5)})` /* #50: crisp hairline, no blur/glow */
                         : "0 0 0 0 rgba(0,0,0,0)",
                     }}
                   />

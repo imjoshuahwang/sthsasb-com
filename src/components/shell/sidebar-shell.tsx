@@ -59,10 +59,10 @@ export function SidebarShell({
               onClick={() => setMobileOpen(false)}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "group relative flex h-8 items-center gap-2.5 rounded-md px-2 text-sm transition-colors",
+                "group relative flex h-10 items-center gap-2.5 rounded-sm px-2 text-sm tracking-[0.01em] transition-colors lg:h-8",
                 MOTION_CLASS.control,
                 active
-                  ? "bg-foreground/[0.06] font-medium text-foreground"
+                  ? "bg-muted font-medium text-foreground"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
@@ -84,14 +84,20 @@ export function SidebarShell({
           renders a site-wide top bar above this, so this sits at top-3 flush
           with the top of the viewport instead of below a bar that isn't
           there. */}
-      <button
-        type="button"
-        onClick={() => setMobileOpen(true)}
-        aria-label="Open navigation"
-        className={`${MOTION_CLASS.menuButton} ${MOTION_CLASS.control} ${MOTION_CLASS.press} fixed left-3 top-3 z-40 flex size-9 items-center justify-center rounded-md bg-background text-foreground ring-1 ring-border shadow-sm lg:hidden`}
-      >
-        <Menu className="size-4" />
-      </button>
+      {/* Mobile top bar (issue #50): a hairline-ruled strip with the menu
+          button and the logo, h-14 so the shells' existing pt-14 clears it. */}
+      <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b border-border bg-background px-3 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          aria-label="Open navigation"
+          className={`${MOTION_CLASS.menuButton} ${MOTION_CLASS.control} ${MOTION_CLASS.press} flex size-11 items-center justify-center rounded-sm text-foreground hover:bg-muted`}
+        >
+          <Menu className="size-5" />
+        </button>
+        <Link href={logoHref} className="mx-auto flex items-center [&_img]:h-8">{logo}</Link>
+        <span aria-hidden className="size-11" />
+      </header>
 
       <aside
         style={{ width: EXPANDED_WIDTH }}
