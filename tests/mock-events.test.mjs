@@ -3,7 +3,10 @@
 // seed backfill, the legacy createOpportunity path, createEventPlan atomicity,
 // copyEvent's relative timing, updateSeries scoping, and bonus-hour
 // idempotence. Wave 4 owns real coverage.
-import { test } from "node:test";
+import { test, mock } from "node:test";
+// Fixtures use fixed October-December 2026 dates; freeze the clock before them
+// so signUp's "already ended" guard does not time-bomb these tests.
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-01T12:00:00Z") });
 import assert from "node:assert/strict";
 import { register } from "node:module";
 
