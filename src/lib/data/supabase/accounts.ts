@@ -1,0 +1,225 @@
+import type { DataAPI } from "../index";
+import type { AccountStatus, OfficerRole, OfficerScope, StudentSummary } from "../../types";
+import { isEarned } from "../derive";
+import { toGradeLevel } from "../../students";
+import { AccountRow, StudentProfileRow, accountFromRow } from "./rows";
+import { client, loadAccountStatusRows, logAudit, touchStudent, fetchAllRows } from "./helpers";
+
+export const accountsDb: Pick<
+  DataAPI,
+  "getAccount" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
+> = {
+  async getAccount(email) {
+    const sb = client();
+    const { data, error } = await sb.from("accounts").select("*").eq("email", email.trim().toLowerCase()).maybeSingle();
+    if (error) throw new Error(`accounts select failed: ${error.message}`);
+    return data ? accountFromRow(data as AccountRow) : null;
+  },
+
+  async createAccount({ email, name, passwordHash, role }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const { data, error } = await sb.from("accounts")
+      .insert({ email: normalized, name, password_hash: passwordHash, role })
+      .select().single();
+    if (error) {
+      if (error.code === "23505") throw new Error("An account with that email already exists.");
+      throw new Error(`accounts insert failed: ${error.message}`);
+    }
+    const account = accountFromRow(data as AccountRow);
+    await touchStudent(sb, normalized, name);
+    await logAudit(sb, normalized, "account.create", "account", normalized, `Account created: ${name}`);
+    return account;
+  },
+
+  async setAccountPassword({ email, passwordHash, actor }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const { data: current, error: selectError } = await sb.from("accounts")
+      .select("name, session_generation").eq("email", normalized).maybeSingle();
+    if (selectError) throw new Error(`accounts select failed: ${selectError.message}`);
+    if (!current) throw new Error("No account found for that email.");
+    const nextGeneration = ((current as { session_generation: number | null }).session_generation ?? 1) + 1;
+    const { error } = await sb.from("accounts")
+      .update({ password_hash: passwordHash, session_generation: nextGeneration, updated_at: new Date().toISOString() })
+      .eq("email", normalized);
+    if (error) throw new Error(`accounts update failed: ${error.message}`);
+    await logAudit(sb, actor, "account.password_reset", "account", normalized, `Password reset for ${(current as { name: string }).name}`);
+  },
+
+  async setAccountStatus({ email, status, actor }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const { data: before, error: readError } = await sb.from("accounts")
+      .select("name, status").eq("email", normalized).maybeSingle();
+    if (readError) throw new Error(`accounts select failed: ${readError.message}`);
+    if (!before) throw new Error("No account found for that email.");
+    const prevStatus = (before as { status: AccountStatus | null }).status ?? "active";
+    if (prevStatus === status) return; // no-op, nothing to log
+    const { error } = await sb.from("accounts")
+      .update({ status, updated_at: new Date().toISOString() }).eq("email", normalized);
+    if (error) throw new Error(`accounts update failed: ${error.message}`);
+    const verb = status === "active" ? "restored" : status === "deactivated" ? "deactivated" : "deleted";
+    await logAudit(sb, actor, "account.status", "account", normalized,
+      `${(before as { name: string }).name} ${verb} (was ${prevStatus})`);
+  },
+
+  async permanentlyDeleteStudent({ email, actor }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const { error } = await sb.rpc("permanently_delete_student", {
+      p_email: normalized,
+      p_actor: actor,
+    });
+    if (error) throw new Error(`student deletion failed: ${error.message}`);
+  },
+
+  async setAccountName({ email, name, actor }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const trimmed = name.trim();
+    // Works even for a roster-only person with no login account yet — this
+    // is also the fix for a typo'd import, not just a registered account.
+    const { data: before, error: readError } = await sb.from("accounts")
+      .select("name").eq("email", normalized).maybeSingle();
+    if (readError) throw new Error(`accounts select failed: ${readError.message}`);
+    if (before) {
+      const { error } = await sb.from("accounts")
+        .update({ name: trimmed, updated_at: new Date().toISOString() }).eq("email", normalized);
+      if (error) throw new Error(`accounts update failed: ${error.message}`);
+    }
+    await touchStudent(sb, normalized, trimmed);
+    await logAudit(sb, actor, "account.rename", "account", normalized,
+      `Renamed to ${trimmed}${before ? ` (was ${(before as { name: string }).name})` : ""}`);
+  },
+
+  async renameStudentEmail({ oldEmail, newEmail, actor }) {
+    const sb = client();
+    const from = oldEmail.trim().toLowerCase();
+    const to = newEmail.trim().toLowerCase();
+    if (from === to) return;
+    const { data: existing, error: existingError } = await sb.from("accounts")
+      .select("email").eq("email", from).maybeSingle();
+    if (existingError) throw new Error(`accounts select failed: ${existingError.message}`);
+    if (!existing) throw new Error("No account found for that email.");
+    const { data: taken, error: takenError } = await sb.from("accounts")
+      .select("email").eq("email", to).maybeSingle();
+    if (takenError) throw new Error(`accounts select failed: ${takenError.message}`);
+    if (taken) throw new Error("An account with that email already exists.");
+
+    const { error: accountsError } = await sb.from("accounts")
+      .update({ email: to, updated_at: new Date().toISOString() }).eq("email", from);
+    if (accountsError) throw new Error(`accounts update failed: ${accountsError.message}`);
+    const { error: studentsError } = await sb.from("students").update({ email: to }).eq("email", from);
+    if (studentsError) throw new Error(`students update failed: ${studentsError.message}`);
+    const { error: signupsError } = await sb.from("signups").update({ student_email: to }).eq("student_email", from);
+    if (signupsError) throw new Error(`signups update failed: ${signupsError.message}`);
+    const { error: hoursError } = await sb.from("hours_entries").update({ student_email: to }).eq("student_email", from);
+    if (hoursError) throw new Error(`hours_entries update failed: ${hoursError.message}`);
+    const { error: requestsError } = await sb.from("hours_requests").update({ student_email: to }).eq("student_email", from);
+    if (requestsError) throw new Error(`hours_requests update failed: ${requestsError.message}`);
+    const { error: messagesError } = await sb.from("student_messages").update({ student_email: to }).eq("student_email", from);
+    if (messagesError) throw new Error(`student_messages update failed: ${messagesError.message}`);
+
+    await logAudit(sb, actor, "account.email_change", "account", to, `Email changed from ${from} to ${to}`);
+  },
+
+  async listStudents(): Promise<StudentSummary[]> {
+    const sb = client();
+    const [su, hoursRows, st, accountRows] = await Promise.all([
+      sb.from("signups").select("student_email, student_name"),
+      fetchAllRows<{ student_email: string; student_name: string; hours: string | number; created_at: string }>(
+        "hours_entries list failed",
+        (from, to) => sb.from("hours_entries")
+          .select("student_email, student_name, hours, created_at")
+          .order("created_at", { ascending: true }).order("id", { ascending: true })
+          .range(from, to),
+      ),
+      sb.from("students").select("email, name, grade_level, student_id, asb_period, officer_scope, officer_role"),
+      loadAccountStatusRows(sb),
+    ]);
+    if (su.error) throw new Error(`signups list failed: ${su.error.message}`);
+    if (st.error) throw new Error(`students list failed: ${st.error.message}`);
+    const statuses = new Map<string, AccountStatus>();
+    for (const r of accountRows) statuses.set(r.email, r.status ?? "active");
+    const known = new Map<string, string>();
+    for (const r of su.data ?? []) known.set(r.student_email, r.student_name);
+    for (const r of hoursRows) known.set(r.student_email, r.student_name);
+    // A freshly registered student with no signups/hours yet is still known
+    // via their students row (touchStudent runs at registration) — without
+    // this they'd be invisible until their first shift.
+    // The roster directory is the authoritative person record. Historical
+    // imported hours may have used an email in student_name; do not let that
+    // leak onto the public leaderboard when the roster has a real name.
+    for (const r of st.data ?? []) {
+      const profile = r as StudentProfileRow;
+      known.set(profile.email, profile.name?.trim() || known.get(profile.email) || profile.email);
+    }
+    const now = Date.now();
+    const totals = new Map<string, number>();
+    // A scheduled-but-not-worked row (a future created_at) can't rank a
+    // student — see isEarned in derive.ts.
+    for (const r of hoursRows) {
+      if (!isEarned(r.created_at, now)) continue;
+      totals.set(r.student_email, (totals.get(r.student_email) ?? 0) + Number(r.hours));
+    }
+    const profiles = new Map<string, StudentProfileRow>();
+    for (const r of st.data ?? []) profiles.set(r.email, r as StudentProfileRow);
+    return [...known.entries()]
+      .map(([email, name]) => {
+        const row = profiles.get(email);
+        return {
+          email, name,
+          totalHours: totals.get(email) ?? 0,
+          gradeLevel: row ? toGradeLevel(row.grade_level) : null,
+          studentId: row?.student_id ?? null,
+          asbPeriod: row?.asb_period ?? null,
+          officerScope: (row?.officer_scope as OfficerScope | undefined) ?? "none",
+          officerRole: (row?.officer_role as OfficerRole | null | undefined) ?? null,
+          accountStatus: (statuses.get(email) ?? "none") as StudentSummary["accountStatus"],
+        };
+      })
+      .sort((a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name));
+  },
+
+  async getStudentProfile(email) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const { data, error } = await sb
+      .from("students")
+      .select("email, grade_level, student_id, asb_period, officer_scope, officer_role")
+      .eq("email", normalized).maybeSingle();
+    if (error) throw new Error(`students select failed: ${error.message}`);
+    if (!data) return null;
+    const row = data as StudentProfileRow;
+    return {
+      email: row.email, gradeLevel: toGradeLevel(row.grade_level), studentId: row.student_id ?? null,
+      asbPeriod: row.asb_period ?? null, officerScope: (row.officer_scope as OfficerScope) ?? "none",
+      officerRole: (row.officer_role as OfficerRole | null) ?? null,
+    };
+  },
+
+  async setStudentProfile({ email, name, gradeLevel, studentId, asbPeriod, officerScope, officerRole, actor }) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const resolvedRole = officerScope === "none" ? null : officerRole;
+    const { error } = await sb.from("students").upsert({
+      email: normalized, name, grade_level: gradeLevel, student_id: studentId,
+      asb_period: asbPeriod, officer_scope: officerScope, officer_role: resolvedRole,
+    }, { onConflict: "email" });
+    if (error) throw new Error(`students profile upsert failed: ${error.message}`);
+    const officerNote = officerScope === "none" ? "" : ` · ${officerScope === "class" ? "class" : "exec board"} ${resolvedRole}`;
+    await logAudit(sb, actor, "student.profile", "student", normalized,
+      `${name}: grade ${gradeLevel ?? "—"}, ID ${studentId ?? "—"}, ${asbPeriod ?? "no period on file"}${officerNote}`);
+  },
+
+  async setStudentGrade({ email, name, gradeLevel, actor }) {
+    const sb = client();
+    const { error } = await sb
+      .from("students")
+      .upsert({ email, name, grade_level: gradeLevel }, { onConflict: "email" });
+    if (error) throw new Error(`students grade upsert failed: ${error.message}`);
+    await logAudit(sb, actor, "student.grade", "student", email,
+      `${name}: ${gradeLevel ? `grade ${gradeLevel}` : "grade cleared"}`);
+  },
+};

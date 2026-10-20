@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
@@ -6,6 +6,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const schemaContractPath = "supabase/schema-contract.json";
 const applicationContractPath = "src/lib/data/database-contract.ts";
 const applicationSource = "src/lib/data/supabase.ts";
+const applicationSourceDir = "src/lib/data/supabase";
 const sorted = (values) => [...values].sort();
 const same = (left, right) => left.length === right.length && left.every((value, index) => value === right[index]);
 
@@ -60,7 +61,9 @@ export function extractSupabaseCalls(source, filename = applicationSource) {
 
 export async function checkSchemaContract(contract, { base = root, read = readFile } = {}) {
   const failures = [...contract.applicationContractFailures];
-  const source = await read(`${base}/${contract.applicationSource}`, "utf8");
+  const parts = [await read(`${base}/${contract.applicationSource}`, "utf8")];
+  for (const name of (await readdir(`${base}/${applicationSourceDir}`)).sort()) parts.push(await read(`${base}/${applicationSourceDir}/${name}`, "utf8"));
+  const source = parts.join("\n");
   const calls = extractSupabaseCalls(source, contract.applicationSource); failures.push(...calls.failures);
   if (!same(calls.relations, contract.applicationRelations)) failures.push(`application relations differ from ${contract.applicationContractPath}: expected ${contract.applicationRelations.join(", ")}; found ${calls.relations.join(", ")}`);
   if (!same(calls.rpcs, contract.applicationRpcs)) failures.push(`application RPCs differ from ${contract.applicationContractPath}: expected ${contract.applicationRpcs.join(", ")}; found ${calls.rpcs.join(", ")}`);

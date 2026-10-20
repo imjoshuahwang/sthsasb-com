@@ -1,0 +1,151 @@
+import type { DataAPI } from "../index";
+import type { HoursEntry, Leaderboard } from "../../types";
+import { buildLeaderboard, earnedEntries, isEarned } from "../derive";
+import { HoursRow, HoursRequestRow, hoursFromRow, hoursRequestFromRow } from "./rows";
+import { client, logAudit, touchStudent, fetchAllRows } from "./helpers";
+import { supabaseDb } from "../supabase";
+
+export const hoursDb: Pick<
+  DataAPI,
+  "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "leaderboard" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"
+> = {
+  async getHours(studentEmail) {
+    const sb = client();
+    const rows = await fetchAllRows<HoursRow>("hours_entries list failed", (from, to) => sb
+      .from("hours_entries").select("*").eq("student_email", studentEmail)
+      .order("created_at", { ascending: false }).order("id", { ascending: true })
+      .range(from, to));
+    // "Hours earned" (the label this feeds on /me and /admin/hours) excludes
+    // anything dated after today — see isEarned in derive.ts.
+    const entries = earnedEntries(rows.map(hoursFromRow), Date.now());
+    return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
+  },
+
+  async getHoursForEmails(emails) {
+    // Bulk equivalent of getHours() above, for callers that need every
+    // roster member's hours at once (e.g. /admin/hours on a 163-person
+    // roster) — one query instead of one per student. Same earned-entries
+    // filtering as getHours, applied per email after grouping in memory.
+    if (emails.length === 0) return new Map();
+    const sb = client();
+    const rows = await fetchAllRows<HoursRow>("hours_entries list failed", (from, to) => sb
+      .from("hours_entries").select("*").in("student_email", emails)
+      .order("created_at", { ascending: false }).order("id", { ascending: true })
+      .range(from, to));
+    const now = Date.now();
+    const byEmail = new Map<string, HoursEntry[]>();
+    for (const r of rows) {
+      const entry = hoursFromRow(r);
+      if (!isEarned(entry.createdAt, now)) continue;
+      const list = byEmail.get(entry.studentEmail) ?? [];
+      list.push(entry);
+      byEmail.set(entry.studentEmail, list);
+    }
+    const result = new Map<string, { entries: HoursEntry[]; total: number }>();
+    for (const email of emails) {
+      const entries = byEmail.get(email) ?? [];
+      result.set(email, { entries, total: entries.reduce((t, h) => t + h.hours, 0) });
+    }
+    return result;
+  },
+
+  async getHoursReport({ start, end }) {
+    const sb = client();
+    const rows = await fetchAllRows<HoursRow>("hours_entries report failed", (from, to) => sb
+      .from("hours_entries").select("*")
+      .gte("created_at", start).lte("created_at", end)
+      .order("created_at", { ascending: false }).order("id", { ascending: true })
+      .range(from, to));
+    const entries = rows.map(hoursFromRow);
+    const byStudent = new Map<string, { email: string; name: string; entries: HoursEntry[]; total: number }>();
+    for (const h of entries) {
+      const bucket = byStudent.get(h.studentEmail) ?? { email: h.studentEmail, name: h.studentName, entries: [], total: 0 };
+      bucket.entries.push(h);
+      bucket.total += h.hours;
+      byStudent.set(h.studentEmail, bucket);
+    }
+    const students = [...byStudent.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    return { students, windowTotal: students.reduce((t, st) => t + st.total, 0) };
+  },
+
+  async adjustHours({ studentEmail, studentName, hours, note, actor, source }) {
+    // A sane bound, independent of whatever the caller already checked
+    // (actions.ts/admin-hours only reject zero/NaN): hours_entries.hours is
+    // numeric(6,2), capped at 9999.99, so a typo like 50000 (meant to be 5.0)
+    // would otherwise 500 here with an opaque numeric-overflow message. 999
+    // is comfortably under that ceiling and far past any real volunteer-hours
+    // correction. Mirrored in mock.ts's adjustHours and enforced again in
+    // Postgres itself via the CHECK constraint in migration 0015, so no other
+    // write path can hand the column a bad value either.
+    if (Math.abs(hours) > 999) {
+      throw new Error("Hours adjustment must be between -999 and 999.");
+    }
+    const sb = client();
+    await touchStudent(sb, studentEmail, studentName);
+    const { data, error } = await sb.from("hours_entries").insert({
+      student_email: studentEmail, student_name: studentName, hours,
+      note: note ?? null, source: source ?? "admin_manual", created_by: actor,
+    }).select().single();
+    if (error) throw new Error(`hours_entries insert failed: ${error.message}`);
+    const entry = hoursFromRow(data as HoursRow);
+    await logAudit(sb, actor, "hours.adjust", "hours", entry.id, `${hours >= 0 ? "+" : ""}${hours}h for ${studentName}${note ? ` — ${note}` : ""}`);
+    return entry;
+  },
+
+  async leaderboard(): Promise<Leaderboard> {
+    // Ranking rules live in derive.ts so mock and Supabase can never drift on
+    // who counts as a student or how a class average is computed.
+    return buildLeaderboard(await supabaseDb.listStudents());
+  },
+
+  async createHoursRequest({ studentEmail, studentName, hours, justification, voucherNote }) {
+    const sb = client();
+    await touchStudent(sb, studentEmail, studentName);
+    const { data, error } = await sb.from("hours_requests").insert({
+      student_email: studentEmail, student_name: studentName, hours,
+      justification, voucher_note: voucherNote ?? null, status: "pending",
+    }).select().single();
+    if (error) throw new Error(`hours_requests insert failed: ${error.message}`);
+    const req = hoursRequestFromRow(data as HoursRequestRow);
+    await logAudit(sb, studentEmail, "hours_request.create", "hours_request", req.id,
+      `${studentName} requested ${hours}h — ${justification}`);
+    return req;
+  },
+
+  async listHoursRequests(opts) {
+    const sb = client();
+    let q = sb.from("hours_requests").select("*");
+    if (opts?.status) q = q.eq("status", opts.status);
+    const { data, error } = await q.order("created_at", { ascending: false });
+    if (error) throw new Error(`hours_requests list failed: ${error.message}`);
+    return (data ?? []).map((r) => hoursRequestFromRow(r as HoursRequestRow));
+  },
+
+  async resolveHoursRequest({ requestId, decision, actor }) {
+    const sb = client();
+    // Claim the pending row atomically: the WHERE clause only matches a row
+    // still "pending", so a concurrent double-resolve loses the race here
+    // and gets back no row — adjustHours never runs twice for one request.
+    const { data, error } = await sb.from("hours_requests")
+      .update({ status: decision, resolved_at: new Date().toISOString(), resolved_by: actor })
+      .eq("id", requestId).eq("status", "pending")
+      .select().maybeSingle();
+    if (error) throw new Error(`hours_requests update failed: ${error.message}`);
+    // already resolved (or missing) — no-op, matching mock's idempotence
+    if (!data) return { awardedHoursEntryId: null };
+    const req = hoursRequestFromRow(data as HoursRequestRow);
+    let awardedHoursEntryId: string | null = null;
+    if (decision === "approved") {
+      const entry = await supabaseDb.adjustHours({
+        studentEmail: req.studentEmail, studentName: req.studentName,
+        hours: req.hours, note: req.justification, actor,
+      });
+      awardedHoursEntryId = entry.id;
+    }
+    await logAudit(sb, actor, decision === "approved" ? "hours_request.approve" : "hours_request.deny",
+      "hours_request", req.id,
+      `${decision === "approved" ? "Approved" : "Denied"} ${req.hours}h request from ${req.studentName}${req.voucherNote ? ` (voucher: ${req.voucherNote})` : ""}`);
+    return { awardedHoursEntryId };
+  },
+
+};
