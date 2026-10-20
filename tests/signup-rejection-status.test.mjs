@@ -124,7 +124,7 @@ const signUpBody = (file) => {
 };
 
 test("supabase refuses a signup with the same statuses and messages as the mock", () => {
-  const mockSrc = signUpBody("../src/lib/data/mock.ts");
+  const mockSrc = signUpBody("../src/lib/data/mock/signups.ts");
   const supaSrc = signUpBody("../src/lib/data/supabase/signups.ts");
 
   // Every refusal, in both files. A message that drifts on one side only is a

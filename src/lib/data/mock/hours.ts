@@ -1,0 +1,117 @@
+import type { HoursEntry, HoursRequest, Leaderboard } from "../../types";
+import type { DataAPI } from "../index";
+import { buildLeaderboard, earnedEntries } from "../derive";
+import { accountsDb } from "./accounts";
+import { id, store, log } from "./store";
+
+export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "leaderboard" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"> = {
+  async getHours(studentEmail) {
+    const s = store();
+    // "Hours earned" (the label this feeds on /me and /admin/hours) excludes
+    // anything dated after today — a scheduled-but-not-worked shift isn't a
+    // hole in the history, it just hasn't happened.
+    const entries = earnedEntries(
+      s.hours.filter((h) => h.studentEmail === studentEmail),
+      Date.now(),
+    ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
+  },
+  async getHoursForEmails(emails) {
+    const s = store();
+    const now = Date.now();
+    const result = new Map<string, { entries: HoursEntry[]; total: number }>();
+    for (const email of emails) {
+      const entries = earnedEntries(
+        s.hours.filter((h) => h.studentEmail === email),
+        now,
+      ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      result.set(email, { entries, total: entries.reduce((t, h) => t + h.hours, 0) });
+    }
+    return result;
+  },
+  async getHoursReport({ start, end }) {
+    const s = store();
+    const inWindow = s.hours.filter((h) => h.createdAt >= start && h.createdAt <= end);
+    const byStudent = new Map<string, { email: string; name: string; entries: HoursEntry[]; total: number }>();
+    for (const h of inWindow) {
+      const bucket = byStudent.get(h.studentEmail) ?? { email: h.studentEmail, name: h.studentName, entries: [], total: 0 };
+      bucket.entries.push(h);
+      bucket.total += h.hours;
+      byStudent.set(h.studentEmail, bucket);
+    }
+    const students = [...byStudent.values()]
+      .map((b) => ({ ...b, entries: b.entries.sort((a, c) => c.createdAt.localeCompare(a.createdAt)) }))
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    return { students, windowTotal: students.reduce((t, st) => t + st.total, 0) };
+  },
+  async adjustHours({ studentEmail, studentName, hours, note, actor, source }) {
+    // A sane bound, independent of whatever the caller already checked
+    // (actions.ts/admin-hours only reject zero/NaN): Supabase's hours_entries
+    // .hours column is numeric(6,2), capped at 9999.99, and a typo like 50000
+    // (meant to be 5.0) would pass mock's old zero/NaN-only check, get
+    // written locally, then fail on Supabase with an opaque numeric overflow
+    // error — same input, two different outcomes. 999 is comfortably under
+    // that ceiling and far past any real volunteer-hours correction. Mirrored
+    // in supabase.ts's adjustHours and enforced again in Postgres itself via
+    // the CHECK constraint in migration 0015.
+    if (Math.abs(hours) > 999) {
+      throw new Error("Hours adjustment must be between -999 and 999.");
+    }
+    const s = store();
+    const h: HoursEntry = {
+      id: id(s, "hr"), studentEmail, studentName, hours,
+      note: note ?? null, source: source ?? "admin_manual", createdBy: actor,
+      createdAt: new Date().toISOString(),
+    };
+    s.hours.push(h);
+    log(s, actor, "hours.adjust", "hours", h.id,
+      `${hours >= 0 ? "+" : ""}${hours}h for ${studentName}${note ? ` — ${note}` : ""}`);
+    return h;
+  },
+  async leaderboard(): Promise<Leaderboard> {
+    return buildLeaderboard(await accountsDb.listStudents());
+  },
+
+  async createHoursRequest({ studentEmail, studentName, hours, justification, voucherNote }) {
+    const s = store();
+    const req: HoursRequest = {
+      id: id(s, "hq"), studentEmail, studentName, hours, justification,
+      voucherNote: voucherNote ?? null, status: "pending",
+      createdAt: new Date().toISOString(), resolvedAt: null, resolvedBy: null,
+    };
+    s.hoursRequests.push(req);
+    log(s, studentEmail, "hours_request.create", "hours_request", req.id,
+      `${studentName} requested ${hours}h — ${justification}`);
+    return req;
+  },
+  async listHoursRequests(opts) {
+    const s = store();
+    return s.hoursRequests
+      .filter((r) => !opts?.status || r.status === opts.status)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+  async resolveHoursRequest({ requestId, decision, actor }) {
+    const s = store();
+    // Synchronous claim, matching signUp's discipline: read-check-write with
+    // no `await` in between, so a double-resolve (two admins racing the same
+    // triage card) can't both pass the pending check and double-grant hours.
+    const req = s.hoursRequests.find((r) => r.id === requestId);
+    if (!req) throw new Error("Hours request not found.");
+    if (req.status !== "pending") return { awardedHoursEntryId: null }; // already resolved — no-op
+    req.status = decision;
+    req.resolvedAt = new Date().toISOString();
+    req.resolvedBy = actor;
+    let awardedHoursEntryId: string | null = null;
+    if (decision === "approved") {
+      const entry = await hoursDb.adjustHours({
+        studentEmail: req.studentEmail, studentName: req.studentName,
+        hours: req.hours, note: req.justification, actor,
+      });
+      awardedHoursEntryId = entry.id;
+    }
+    log(s, actor, decision === "approved" ? "hours_request.approve" : "hours_request.deny",
+      "hours_request", req.id,
+      `${decision === "approved" ? "Approved" : "Denied"} ${req.hours}h request from ${req.studentName}${req.voucherNote ? ` (voucher: ${req.voucherNote})` : ""}`);
+    return { awardedHoursEntryId };
+  },
+};
