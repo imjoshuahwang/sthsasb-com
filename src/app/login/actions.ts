@@ -6,139 +6,18 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import { db } from "@/lib/data";
 import { emitOperationalEvent, emitOperationalEventForSubject, normalizeOperationalError } from "@/lib/ops/events";
-import {
-  allowedStudentDomain, deriveRole, isStaffDomainEmail, isStudentDomainEmail, isWellFormedEmail,
-} from "@/lib/auth";
-import { mintSessionCookie, sessionCookieOptions, SESSION_COOKIE } from "@/lib/auth/session";
+import { deriveRole, isWellFormedEmail } from "@/lib/auth";
+import { SESSION_COOKIE } from "@/lib/auth/session";
 import { hashPassword, verifyPassword, DUMMY_HASH } from "@/lib/auth/password";
-import { resolveRedirect } from "@/lib/auth/redirect";
-import { beginLoginThrottle, distributedThrottleEnabled, resetLoginThrottlePair, THROTTLED_MESSAGE } from "@/lib/auth/throttle";
+import { beginLoginThrottle, resetLoginThrottlePair, THROTTLED_MESSAGE } from "@/lib/auth/throttle";
 import {
-  CLASS_OFFICER_ROLES, EXEC_BOARD_ROLES, GRADE_LEVELS, OFFICER_ROLES,
-  type GradeLevel, type OfficerRole, type OfficerScope,
-} from "@/lib/types";
+  checkInvite, clearFailures, collapseWhitespace, establishSession, parseStudentProfile,
+  recordFailure, registerSchema, signInSchema, underLockout, type StudentProfileInput,
+} from "./auth-helpers";
 
 export type AuthActionState = { error: string } | undefined;
-
-// P0-2: `72627` was committed to .env.example and is in git history — any
-// deploy still running it is running a code the whole internet can read.
-const KNOWN_LEAKED_SETUP_CODES = new Set(["72627"]);
-
-// In-memory per-email lockout. Resets on deploy/cold-start — acceptable for
-// an MVP with one server instance; distributed rate limiting is deferred.
-//
-// Sign-in and registration count into SEPARATE buckets. Sharing one bucket
-// looked tidier but handed anyone a denial-of-service: ten junk registrations
-// aimed at victim@students.esuhsd.org (no password needed — they all fail on
-// the uniqueness constraint) would trip the counter, and the victim's next
-// real sign-in would be told "too many attempts" for fifteen minutes.
-//
-// TODO(P0-audit): this `Map` lives in one server process's memory. It resets
-// on every cold start and is NOT shared across instances — on Vercel (or any
-// multi-instance/serverless deploy) an attacker who fans requests across
-// instances, or simply waits for a redeploy/cold start, sees the counter
-// reset to zero and the lockout never actually engages. It also only ever
-// protects a single-instance deploy, which happens to be what this app runs
-// today. No Redis/KV or other shared store is wired into this project (see
-// wave 1B's audit — checked, none exists), so standing up durable
-// cross-instance rate limiting is out of scope for this pass. Follow-up:
-// wire a durable/shared counter (e.g. Upstash Redis, or Supabase itself via
-// a `login_attempts` table with a DB-side window check) before relying on
-// this for real abuse resistance in a multi-instance deploy.
-type LockoutScope = "signin" | "register";
-const MAX_ATTEMPTS = 10;
-const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
-const failures = new Map<string, { count: number; resetAt: number }>();
-
-function lockoutKey(scope: LockoutScope, email: string): string {
-  return `${scope}:${email}`;
-}
-
-function underLockout(scope: LockoutScope, email: string): boolean {
-  if (distributedThrottleEnabled()) return false;
-  const key = lockoutKey(scope, email);
-  const entry = failures.get(key);
-  if (!entry) return false;
-  if (Date.now() > entry.resetAt) {
-    failures.delete(key);
-    return false;
-  }
-  return entry.count >= MAX_ATTEMPTS;
-}
-
-function recordFailure(scope: LockoutScope, email: string) {
-  if (distributedThrottleEnabled()) return;
-  const key = lockoutKey(scope, email);
-  const now = Date.now();
-  const entry = failures.get(key);
-  if (!entry || now > entry.resetAt) {
-    failures.set(key, { count: 1, resetAt: now + LOCKOUT_WINDOW_MS });
-  } else {
-    entry.count += 1;
-  }
-}
-
-function clearFailures(scope: LockoutScope, email: string) {
-  if (distributedThrottleEnabled()) return;
-  failures.delete(lockoutKey(scope, email));
-}
-
-function collapseWhitespace(s: string): string {
-  return s.trim().replace(/\s+/g, " ");
-}
-
-async function establishSession(email: string, name: string, next: string | null, sessionGeneration: number) {
-  const role = deriveRole(email);
-  // Staff/admin never carry a StudentProfile, so they're trivially
-  // "complete". This is the one DB lookup that actually has to happen here:
-  // it both decides the immediate redirect below AND becomes the cookie's
-  // `profileComplete` value that src/proxy.ts and src/app/(site)/page.tsx
-  // trust from then on without a DB call of their own.
-  const profileComplete = role !== "student" || !!(await db.getStudentProfile(email));
-
-  const jar = await cookies();
-  jar.set(
-    SESSION_COOKIE,
-    mintSessionCookie({ email, name, profileComplete, sessionGeneration }),
-    sessionCookieOptions,
-  );
-
-  // A fresh registration always sets a StudentProfile in the same request
-  // (see the `register` action below), so this only ever fires for a
-  // returning student whose account predates register-wizard.tsx. Redirect
-  // straight to /welcome here — rather than to resolveRedirect's target and
-  // letting src/proxy.ts catch the follow-up request — because this redirect
-  // is issued from inside a Server Action. The client runs that as a
-  // same-transition RSC fetch rather than a full document load, and if
-  // Proxy 30x's THAT fetch to a second location, the browser's address bar
-  // is observed to stay on the first target while the second target's
-  // content renders (caught live testing this feature). Redirecting to the
-  // final destination in one hop sidesteps the mismatch entirely.
-  if (role === "student" && !profileComplete) {
-    redirect("/welcome");
-  }
-
-  redirect(resolveRedirect(next, role));
-}
-
-const stringField = z.string().transform((s) => s ?? "");
-
-const registerSchema = z.object({
-  name: stringField,
-  email: stringField,
-  password: stringField,
-  inviteCode: stringField,
-  next: stringField,
-  // Student-only profile fields. Empty/omitted for staff & admin registration.
-  studentId: stringField,
-  gradeLevel: stringField,
-  asbPeriod: stringField,
-  officerScope: stringField,
-  officerRole: stringField,
-});
 
 export async function register(_prev: AuthActionState, formData: FormData): Promise<AuthActionState> {
   const raw = registerSchema.safeParse({
@@ -181,84 +60,17 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
     return { error: "Too many attempts. Try again in 15 minutes." };
   }
 
-  // Who this email is allowed to become. `deriveRole` is the single source of
-  // truth — this branch only decides what proof each role has to show.
-  // ADMIN_EMAILS first (Josh's address matches no district domain), then the
-  // student subdomain, then any other adult @esuhsd.org address. Adults of
-  // either kind must present the invite code; students must not need one.
   const role = deriveRole(email);
-  const needsInviteCode = role === "admin" || role === "staff";
+  const inviteError = checkInvite(email, inviteCode, role === "admin" || role === "staff");
+  if (inviteError) return { error: inviteError };
 
-  if (needsInviteCode) {
-    const setupCode = process.env.ADMIN_SETUP_CODE;
-    if (!setupCode) {
-      recordFailure("register", email);
-      return { error: "Staff registration is turned off — ask Mr. Pham to set the invite code." };
-    }
-    // P0-2: the leaked sample code from .env.example's git history. If
-    // production is still running it, refuse outright rather than letting
-    // anyone who's read the public repo mint themselves a staff/admin
-    // account — this is a fail-safe on top of rotating it, not instead of.
-    if (process.env.NODE_ENV === "production" && KNOWN_LEAKED_SETUP_CODES.has(setupCode)) {
-      recordFailure("register", email);
-      return { error: "Staff registration is turned off — the invite code needs to be rotated first." };
-    }
-    if (!inviteCode) {
-      recordFailure("register", email);
-      return { error: "Staff accounts need the invite code from Mr. Pham." };
-    }
-    if (inviteCode !== setupCode) {
-      recordFailure("register", email);
-      return { error: "That invite code isn't right." };
-    }
-  } else if (!isStudentDomainEmail(email) && !isStaffDomainEmail(email)) {
-    recordFailure("register", email);
-    return { error: `Use your @${allowedStudentDomain()} school email.` };
-  }
-
-  // Student registration collects a profile the wizard built up (grade,
-  // student ID, ASB period, officer seat). Staff/admin never see these
-  // fields, so this whole block is skipped for them.
-  let studentProfile: {
-    gradeLevel: GradeLevel; studentId: string; asbPeriod: string;
-    officerScope: OfficerScope; officerRole: OfficerRole | null;
-  } | null = null;
+  let studentProfile: StudentProfileInput | null = null;
   if (role === "student") {
-    const studentId = raw.data.studentId.trim();
-    const gradeLevelNum = Number(raw.data.gradeLevel);
-    const asbPeriod = collapseWhitespace(raw.data.asbPeriod);
-    const officerScope = raw.data.officerScope.trim();
-    const officerRole = raw.data.officerRole.trim();
-
-    if (!/^\d{8}$/.test(studentId)) {
-      return { error: "Student ID must be 8 digits." };
-    }
-    if (!GRADE_LEVELS.includes(gradeLevelNum as GradeLevel)) {
-      return { error: "Select your grade level." };
-    }
-    if (!asbPeriod) {
-      return { error: "Enter your ASB period." };
-    }
-    if (officerScope !== "none" && officerScope !== "class" && officerScope !== "exec_board") {
-      return { error: "Check your officer selection and try again." };
-    }
-    if (officerScope === "none") {
-      if (officerRole) return { error: "Check your officer selection and try again." };
-    } else {
-      const allowedRoles = officerScope === "class" ? CLASS_OFFICER_ROLES : EXEC_BOARD_ROLES;
-      if (!OFFICER_ROLES.includes(officerRole as OfficerRole) || !allowedRoles.includes(officerRole as OfficerRole)) {
-        return { error: "Select your officer role." };
-      }
-    }
-
-    studentProfile = {
-      gradeLevel: gradeLevelNum as GradeLevel,
-      studentId,
-      asbPeriod,
-      officerScope,
-      officerRole: officerScope === "none" ? null : (officerRole as OfficerRole),
-    };
+    const parsed = parseStudentProfile(raw.data);
+    if ("error" in parsed) return { error: parsed.error };
+    studentProfile = parsed.profile;
   }
+
 
   // Uniqueness is decided by the write, not by a read-then-write: createAccount
   // is the only arbiter, so two simultaneous registrations can't both win.
@@ -309,11 +121,6 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   await establishSession(email, name, next, newAccount.sessionGeneration);
 }
 
-const signInSchema = z.object({
-  email: stringField,
-  password: stringField,
-  next: stringField,
-});
 
 export async function signIn(_prev: AuthActionState, formData: FormData): Promise<AuthActionState> {
   const raw = signInSchema.safeParse({
