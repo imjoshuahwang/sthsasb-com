@@ -1,30 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
 import { publicActionError } from "@/lib/data/errors";
+import { actionErrorMessage, requireAdmin, requireStaff, type ActionResult } from "@/lib/actions";
 import { revalidatePublicLeaderboard } from "@/lib/data/public-cache";
 import { revalidateAdminAudit, revalidateAdminRoster } from "@/lib/data/admin-cache";
 import { hashPassword } from "@/lib/auth/password";
-import type { ActionResult } from "@/app/admin/actions";
 import type { HoursEntry } from "@/lib/types";
 import { dedupeBulkStudents } from "@/lib/bulk-hours";
-
-/** Granting hours is ordinary ASB work — any staff member may do it. */
-async function requireStaff() {
-  const session = await getSession();
-  if (!session?.isStaff) throw new Error("Not signed in as ASB staff.");
-  return session;
-}
-
-/** Setting someone else's password is super-admin only: staff must not be
- *  able to hand themselves a login for an admin account. */
-async function requireAdmin() {
-  const session = await getSession();
-  if (!session?.isAdmin) throw new Error("Only an ASB admin can reset passwords.");
-  return session;
-}
 
 export async function adjustHoursAction(
   studentEmail: string,
@@ -51,7 +35,7 @@ export async function adjustHoursAction(
     revalidatePublicLeaderboard();
     return { ok: true, data: entry };
   } catch (e) {
-    return { ok: false, error: publicActionError(e, "Failed to adjust hours.") };
+    return { ok: false, error: actionErrorMessage(e, "Failed to adjust hours.") };
   }
 }
 
@@ -106,7 +90,7 @@ export async function bulkAdjustHoursAction(
     revalidatePublicLeaderboard();
     return { ok: true, data: { successCount, failed } };
   } catch (e) {
-    return { ok: false, error: publicActionError(e, "Failed to adjust hours.") };
+    return { ok: false, error: actionErrorMessage(e, "Failed to adjust hours.") };
   }
 }
 
@@ -118,7 +102,7 @@ export async function resetPasswordAction(
   newPassword: string,
 ): Promise<ActionResult<void>> {
   try {
-    const session = await requireAdmin();
+    const session = await requireAdmin("Only an ASB admin can reset passwords.");
     const normalized = email.trim().toLowerCase();
     if (!normalized.includes("@")) return { ok: false, error: "Enter a valid email." };
     if (newPassword.length < 8 || newPassword.length > 128) {
@@ -131,6 +115,6 @@ export async function resetPasswordAction(
     revalidateAdminAudit();
     return { ok: true, data: undefined };
   } catch (e) {
-    return { ok: false, error: publicActionError(e, "Failed to reset password.") };
+    return { ok: false, error: actionErrorMessage(e, "Failed to reset password.") };
   }
 }
