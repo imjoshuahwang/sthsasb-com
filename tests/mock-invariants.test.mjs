@@ -7,7 +7,10 @@
 // cancellation promotes the next student, a scoped edit never silently deletes
 // an occupied date, a copy survives a backwards jump across DST, and the
 // two backends still expose the same surface.
-import { test } from "node:test";
+import { test, mock } from "node:test";
+// Fixtures use fixed October-December 2026 dates; freeze the clock before them
+// so signUp's "already ended" guard does not time-bomb these tests.
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-01T12:00:00Z") });
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { readFileSync } from "node:fs";
