@@ -72,20 +72,22 @@ export function isStaffDomainEmail(email: string): boolean {
 /**
  * The single place role is decided. Order matters: ADMIN_EMAILS wins outright
  * (Josh's gmail is in the list and matches no district domain), then the
- * student domain, then any remaining adult district address.
+ * student domain, then any remaining adult district address. Anything else
+ * fails closed with null — an unknown address is never quietly a student.
  */
-export function deriveRole(email: string): Role {
+export function deriveRole(email: string): Role | null {
   const normalized = email.trim().toLowerCase();
   if (isAdminEmail(normalized)) return "admin";
   if (isStudentDomainEmail(normalized)) return "student";
   if (isStaffDomainEmail(normalized)) return "staff";
-  return "student";
+  return null;
 }
 
 export function sessionUserFor(
   identity: { email: string; name: string; profileComplete?: boolean | undefined },
-): SessionUser {
+): SessionUser | null {
   const role = deriveRole(identity.email);
+  if (!role) return null;
   return {
     email: identity.email,
     name: identity.name,
@@ -136,8 +138,7 @@ export const getSession = cache(async function getSession(): Promise<
     return null;
   }
 
-  return {
-    ...sessionUserFor(identity),
-    sessionGeneration: account.sessionGeneration,
-  };
+  const user = sessionUserFor(identity);
+  if (!user) return null; // no role for this address: treat as signed out
+  return { ...user, sessionGeneration: account.sessionGeneration };
 });

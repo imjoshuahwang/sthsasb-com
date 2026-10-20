@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { adminEmails, deriveRole, isAdminEmail } from "../index";
+import { adminEmails, deriveRole, isAdminEmail, sessionUserFor } from "../index";
 import { sessionCookieOptions } from "../session";
 import { isMissingAccountsStatusColumn, loadAccountStatusRows } from "../../data/supabase";
 
@@ -42,6 +42,24 @@ describe("admin role fallback", () => {
       "other.admin@example.com",
     ]);
     expect(isAdminEmail(" Other.Admin@example.com ")).toBe(true);
+  });
+});
+
+describe("role derivation fails closed", () => {
+  it("gives a stranger's address no role instead of defaulting to student", () => {
+    vi.stubEnv("ADMIN_EMAILS", "phamma@esuhsd.org");
+
+    expect(deriveRole("someone@gmail.com")).toBeNull();
+    expect(deriveRole("someone@students.esuhsd.org.evil.com")).toBeNull();
+    expect(sessionUserFor({ email: "someone@gmail.com", name: "X" })).toBeNull();
+  });
+
+  it("still maps the three known address kinds", () => {
+    vi.stubEnv("ADMIN_EMAILS", "phamma@esuhsd.org");
+
+    expect(deriveRole("kid@students.esuhsd.org")).toBe("student");
+    expect(deriveRole("teacher@esuhsd.org")).toBe("staff");
+    expect(sessionUserFor({ email: "kid@students.esuhsd.org", name: "Kid" })?.role).toBe("student");
   });
 });
 
