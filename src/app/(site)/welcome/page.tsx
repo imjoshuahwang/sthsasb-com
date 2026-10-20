@@ -9,7 +9,7 @@ import { ProfileWizard } from "./profile-wizard";
 // Landing spot for a signed-in student whose account has no StudentProfile
 // yet (see src/proxy.ts, which redirects here before the student sees
 // anything else). Also safe to hit directly: a non-student bounces to their
-// own home, and a student who already has a profile bounces to "/" instead
+// own home, and a student who already has a profile bounces to /me instead
 // of redoing the wizard.
 export default async function WelcomePage() {
   const session = await getSession();
@@ -17,7 +17,7 @@ export default async function WelcomePage() {
   if (session.role !== "student") redirect(roleHomePath(session.role));
 
   const profile = await db.getStudentProfile(session.email);
-  if (profile) redirect("/");
+  if (profile) redirect(roleHomePath(session.role));
 
   return (
     <Container className="flex min-h-[calc(100vh-56px)] items-center justify-center py-16">
