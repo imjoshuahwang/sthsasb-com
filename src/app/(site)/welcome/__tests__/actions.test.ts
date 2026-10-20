@@ -58,7 +58,7 @@ describe("completeStudentProfile", () => {
     form.set("officerScope", "none");
     form.set("officerRole", "");
 
-    await expect(completeStudentProfile(undefined, form)).rejects.toThrow("NEXT_REDIRECT:/");
+    await expect(completeStudentProfile(undefined, form)).rejects.toThrow("NEXT_REDIRECT:/me");
 
     expect(actionState.getAccount).not.toHaveBeenCalled();
     expect(actionState.setCookie).toHaveBeenCalledTimes(1);

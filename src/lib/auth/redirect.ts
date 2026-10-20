@@ -22,9 +22,9 @@ export function safeNextPath(next: string | null | undefined): string | null {
 /** Where someone lands with no `next` param. Staff share the admin shell
  *  with admins — the super-admin panels inside it are gated separately.
  *
- *  Staff land on the dashboard; students on "/". */
-export function roleHomePath(role: Role): "/admin" | "/" {
-  return role === "student" ? "/" : "/admin";
+ *  Staff land on the dashboard; students on their own hours page, /me. */
+export function roleHomePath(role: Role): "/admin" | "/me" {
+  return role === "student" ? "/me" : "/admin";
 }
 
 /** True only for the staff/admin application, including a query on /admin. */
