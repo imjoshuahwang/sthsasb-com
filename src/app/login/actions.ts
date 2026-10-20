@@ -8,12 +8,12 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/data";
 import { emitOperationalEvent, emitOperationalEventForSubject, normalizeOperationalError } from "@/lib/ops/events";
-import { deriveRole, isWellFormedEmail } from "@/lib/auth";
+import { allowedStudentDomain, deriveRole, isWellFormedEmail } from "@/lib/auth";
 import { SESSION_COOKIE } from "@/lib/auth/session";
 import { hashPassword, verifyPassword, DUMMY_HASH } from "@/lib/auth/password";
 import { beginLoginThrottle, resetLoginThrottlePair, THROTTLED_MESSAGE } from "@/lib/auth/throttle";
 import {
-  checkInvite, clearFailures, collapseWhitespace, establishSession, parseStudentProfile,
+  checkInvite, clearFailures, collapseWhitespace, establishSession, noRoleMessage, parseStudentProfile,
   recordFailure, registerSchema, signInSchema, underLockout, type StudentProfileInput,
 } from "./auth-helpers";
 
@@ -61,6 +61,10 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   }
 
   const role = deriveRole(email);
+  if (!role) {
+    recordFailure("register", email);
+    return { error: `Use your @${allowedStudentDomain()} school email.` };
+  }
   const inviteError = checkInvite(email, inviteCode, role === "admin" || role === "staff");
   if (inviteError) return { error: inviteError };
 
@@ -112,13 +116,13 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
       emitOperationalEventForSubject({ category: "db", name: "operation_failure", outcome: "failed", operation: "student_profile_create", error_class: normalizeOperationalError(e) }, email);
       await resetLoginThrottlePair("register", email, requestHeaders);
       clearFailures("register", email);
-      await establishSession(email, name, next, newAccount.sessionGeneration);
+      await establishSession(email, name, role, next, newAccount.sessionGeneration);
     }
   }
 
   await resetLoginThrottlePair("register", email, requestHeaders);
   clearFailures("register", email);
-  await establishSession(email, name, next, newAccount.sessionGeneration);
+  await establishSession(email, name, role, next, newAccount.sessionGeneration);
 }
 
 
@@ -159,10 +163,14 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   if (account.status !== "active") {
     return { error: "This account has been deactivated. Contact ASB staff." };
   }
+  // Fail closed: an account whose address is neither admin, student nor staff
+  // (e.g. a pre-lockdown gmail signup) gets a reason, not a student session.
+  const role = deriveRole(account.email);
+  if (!role) return { error: noRoleMessage() };
   await resetLoginThrottlePair("signin", email, requestHeaders);
   clearFailures("signin", email);
 
-  await establishSession(account.email, account.name, next, account.sessionGeneration);
+  await establishSession(account.email, account.name, role, next, account.sessionGeneration);
 }
 
 export async function signOut(): Promise<void> {

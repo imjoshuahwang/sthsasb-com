@@ -25,3 +25,18 @@ describe("register (staff with ADMIN_SETUP_CODE)", () => {
   it("rejects a wrong or missing invite code without creating an account", async () => { await expect(register(undefined, staffForm("00000"))).resolves.toEqual({ error: "That invite code isn't right." }); await expect(register(undefined, staffForm(""))).resolves.toEqual({ error: "Staff accounts need the invite code from Mr. Pham." }); expect(loginState.createAccount).not.toHaveBeenCalled(); });
   it("is turned off when ADMIN_SETUP_CODE is unset", async () => { delete process.env.ADMIN_SETUP_CODE; await expect(register(undefined, staffForm("13579"))).resolves.toEqual({ error: "Staff registration is turned off — ask Mr. Pham to set the invite code." }); expect(loginState.createAccount).not.toHaveBeenCalled(); });
 });
+describe("addresses with no role (fail closed)", () => {
+  const NO_ROLE = { error: "That email isn't a school address, so it can't sign in. Use your @students.esuhsd.org or district email." };
+  beforeEach(() => { loginState.deriveRole.mockReturnValue(null); });
+  it("refuses sign-in with a clear message and mints no cookie", async () => {
+    loginState.getAccount.mockResolvedValue({ email: "kid@gmail.com", name: "Kid", passwordHash: "hash", status: "active", sessionGeneration: 1 });
+    await expect(signIn(undefined, form("kid@gmail.com", "password"))).resolves.toEqual(NO_ROLE);
+    expect(loginState.mintSessionCookie).not.toHaveBeenCalled();
+    expect(loginState.setCookie).not.toHaveBeenCalled();
+  });
+  it("refuses registration without creating an account", async () => {
+    const data = new FormData(); data.set("name", "Kid"); data.set("email", "kid@gmail.com"); data.set("password", "password123"); data.set("inviteCode", ""); data.set("next", "");
+    await expect(register(undefined, data)).resolves.toEqual({ error: "Use your @students.esuhsd.org school email." });
+    expect(loginState.createAccount).not.toHaveBeenCalled();
+  });
+});

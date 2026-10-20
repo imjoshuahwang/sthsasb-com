@@ -22,6 +22,7 @@ import {
   type TriageRevertData,
 } from "./core";
 import { SEED_CLUBS } from "./seed/clubs";
+import { seedShift } from "./seed/dates";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
 import { randomBytes, scryptSync } from "crypto";
 
@@ -294,49 +295,49 @@ function seed(): Store {
   const past = op({
     title: "Welcome Week Setup", location: "Quad", category: "Events",
     description: "Tables, canopies and the ASB banner before first bell.",
-    startsAt: "2026-08-21T14:30:00Z", endsAt: "2026-08-21T17:00:00Z",
+    ...seedShift(-3, 14.5, 2.5),
     capacity: 6, hoursValue: 3, color: "#e8590c", status: "closed",
   });
   const tue = op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help: prep for Club Rush, poster hanging, whatever the day needs. Check in with Mr. Pham when you arrive.",
-    startsAt: "2026-08-25T22:40:00Z", endsAt: "2026-08-26T00:30:00Z",
+    ...seedShift(1, 22.5, 2),
     capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
   });
   op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
-    startsAt: "2026-08-26T22:40:00Z", endsAt: "2026-08-27T00:30:00Z",
+    ...seedShift(2, 22.5, 2),
     capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
   });
   op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
-    startsAt: "2026-08-27T22:40:00Z", endsAt: "2026-08-28T00:30:00Z",
+    ...seedShift(3, 22.5, 2),
     capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
   });
   op({
     title: "Club Rush Setup", location: "Quad", category: "Club support",
     description: "Set up tables and signage for Club Rush before lunch. Report to the ASB table at the top of the quad.",
-    startsAt: "2026-08-28T18:30:00Z", endsAt: "2026-08-28T20:00:00Z",
+    ...seedShift(4, 18.5, 1.5),
     capacity: 12, hoursValue: 1.5, color: "#e8590c", status: "open",
   });
   op({
     title: "HOCO Poster Painting", location: "Room 803", category: "Events",
     description: "Paint hallway posters for Homecoming week. Bring clothes you can get paint on.",
-    startsAt: "2026-09-02T22:40:00Z", endsAt: "2026-09-03T00:40:00Z",
+    ...seedShift(9, 22.5, 2),
     capacity: 10, hoursValue: 2, color: "#9c36b5", status: "open",
   });
   const game = op({
     title: "Football Game Concessions", location: "Snack Shack", category: "Athletics",
     description: "Run the snack shack during the home opener. Two shifts rotate; you get a break at halftime.",
-    startsAt: "2026-08-29T00:00:00Z", endsAt: "2026-08-29T04:00:00Z",
+    ...seedShift(0, 19, 4),
     capacity: 6, hoursValue: 4, color: "#2f9e44", status: "open",
   });
   op({
     title: "Homecoming Dance Cleanup", location: "Gym", category: "Events",
     description: "Draft — date pending facilities confirmation.",
-    startsAt: "2026-09-27T05:00:00Z", endsAt: "2026-09-27T07:00:00Z",
+    ...seedShift(30, 5, 2),
     capacity: 15, hoursValue: 2, color: "#1971c2", status: "draft",
   });
 

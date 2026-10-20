@@ -5,13 +5,13 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/data";
-import { allowedStudentDomain, deriveRole, isStaffDomainEmail, isStudentDomainEmail } from "@/lib/auth";
+import { allowedStudentDomain } from "@/lib/auth";
 import { mintSessionCookie, sessionCookieOptions, SESSION_COOKIE } from "@/lib/auth/session";
 import { resolveRedirect } from "@/lib/auth/redirect";
 import { distributedThrottleEnabled } from "@/lib/auth/throttle";
 import {
   CLASS_OFFICER_ROLES, EXEC_BOARD_ROLES, GRADE_LEVELS, OFFICER_ROLES,
-  type GradeLevel, type OfficerRole, type OfficerScope,
+  type GradeLevel, type OfficerRole, type OfficerScope, type Role,
 } from "@/lib/types";
 
 // P0-2: `72627` was committed to .env.example and is in git history — any
@@ -81,8 +81,13 @@ export function collapseWhitespace(s: string): string {
   return s.trim().replace(/\s+/g, " ");
 }
 
-export async function establishSession(email: string, name: string, next: string | null, sessionGeneration: number) {
-  const role = deriveRole(email);
+/** Shown when deriveRole fails closed: the address is not admin, student or staff. */
+export const noRoleMessage = () =>
+  `That email isn't a school address, so it can't sign in. Use your @${allowedStudentDomain()} or district email.`;
+
+export async function establishSession(
+  email: string, name: string, role: Role, next: string | null, sessionGeneration: number,
+) {
   // Staff/admin never carry a StudentProfile, so they're trivially
   // "complete". This is the one DB lookup that actually has to happen here:
   // it both decides the immediate redirect below AND becomes the cookie's
@@ -162,9 +167,6 @@ export function checkInvite(email: string, inviteCode: string, needsInviteCode: 
       recordFailure("register", email);
       return "That invite code isn't right.";
     }
-  } else if (!isStudentDomainEmail(email) && !isStaffDomainEmail(email)) {
-    recordFailure("register", email);
-    return `Use your @${allowedStudentDomain()} school email.`;
   }
   return null;
 }
