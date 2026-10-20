@@ -4,6 +4,7 @@ import { Container } from "@/components/shell/container";
 import { PublicClubsTable } from "@/components/clubs/clubs-table";
 import { getCachedPublicClubs } from "@/lib/data/public-cache";
 import { CLUB_SCHOOL_YEAR } from "@/app/(site)/clubs/club-form-schema";
+import { DAISY_CLUB_PACKET_URL, daisyRpoUrl } from "@/lib/daisy";
 
 const PAPER_PACKET = [
   "Club Charter Application",
@@ -34,6 +35,17 @@ export default async function ClubsPage() {
             <li key={doc}>{doc}</li>
           ))}
         </ul>
+        <p className="text-sm text-muted-foreground">
+          Build the packet on Daisy:{" "}
+          <a href={DAISY_CLUB_PACKET_URL} className="text-foreground underline underline-offset-2 hover:no-underline">
+            club packet checklist
+          </a>
+          . Need a purchase order?{" "}
+          <a href={daisyRpoUrl()} className="text-foreground underline underline-offset-2 hover:no-underline">
+            Build an RPO on Daisy
+          </a>
+          .
+        </p>
       </div>
 
       <div className="flex flex-col gap-3">
