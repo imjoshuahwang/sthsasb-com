@@ -92,7 +92,9 @@
         "revoke all on public.leaderboard_totals from public, anon, authenticated",
         "drop policy if exists signups_update_own on public.signups",
         "revoke insert, update, delete on public.signups from anon, authenticated",
-        "using (student_email = (select auth.jwt() ->> 'email'))"
+        "using (student_email = (select auth.jwt() ->> 'email'))",
+        "public.asb_messages, public.paperwork_items\n  from anon, authenticated",
+        "alter function public.display_name(text) set search_path = public, pg_catalog"
       ]
     }
   ]
