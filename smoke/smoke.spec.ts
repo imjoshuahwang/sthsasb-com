@@ -83,27 +83,41 @@ test("student", async ({ page }, info) => {
   await login(page, STUDENT);
   for (const path of ["/", "/welcome", "/me"]) await visit(page, errors, p, "student", { path });
 
-  let href: string | null = null;
-  for (const from of ["/", "/welcome", "/me", "/clubs", "/leaderboard"]) {
-    await page.goto(from);
-    const oLink = page.locator('a[href^="/o/"]').first();
-    if (await oLink.count()) { href = await oLink.getAttribute("href"); break; }
+  // Sign up from the board: upcoming cards flip (role=button) to reveal Sign Up.
+  await page.goto("/");
+  errors.length = 0;
+  // The demo student may already hold a seat on some cards; flip until one offers Sign Up.
+  const signUp = page.getByRole("button", { name: /^(Sign Up|Join Waitlist)$/ }).filter({ visible: true }).first();
+  const cards = page.getByRole("button", { name: /^Show details for/ });
+  for (let i = 0; i < Math.min(await cards.count(), 6); i++) {
+    await cards.nth(i).click();
+    await page.waitForTimeout(600);
+    if (await signUp.isVisible().catch(() => false)) break;
   }
-  expect.soft(href, `${p} student: an /o/<id> link exists on / /welcome /me /clubs /leaderboard (falling back to seeded /o/op_00rt)`).toBeTruthy();
-  href ??= "/o/op_00rt";
-  if (href) {
-    await visit(page, errors, p, "student", { path: href });
-    const btn = page.getByRole("button", { name: /sign ?up/i }).first();
-    if (await btn.isVisible().catch(() => false)) {
-      errors.length = 0;
-      await btn.click();
-      await page.waitForLoadState("networkidle").catch(() => {});
-      const body = await page.locator("body").innerText();
-      expect.soft(BAD_TEXT.test(body), `${p} student ${href}: error page after sign-up click`).toBe(false);
-      expect.soft(errors.slice(), `${p} student ${href}: errors after sign-up click`).toEqual([]);
-      await page.screenshot({ path: `smoke-results/${p}-student-${slug(href)}-after-signup.png`, fullPage: true });
+  await expect.soft(signUp, `${p} student /: a flipped card offers Sign Up`).toBeVisible();
+  if (await signUp.isVisible().catch(() => false)) {
+    await signUp.click();
+    await expect.soft(page.getByRole("button", { name: /cancel/i }).first(), `${p} student /: signup confirmed (Cancel shown)`).toBeVisible();
+    const body = await page.locator("body").innerText();
+    expect.soft(BAD_TEXT.test(body), `${p} student /: error page after sign-up click`).toBe(false);
+    expect.soft(errors.slice(), `${p} student /: errors after sign-up click`).toEqual([]);
+    await page.screenshot({ path: `smoke-results/${p}-student-home-after-signup.png`, fullPage: true });
+    // Cancel again so the next project (same in-memory mock server) starts from the seed.
+    const cancel = page.getByRole("button", { name: /cancel/i }).filter({ visible: true }).first();
+    if (await cancel.isVisible().catch(() => false)) {
+      await cancel.click();
+      const confirm = page.getByRole("button", { name: /^(Cancel signup|Yes|Confirm)/i }).filter({ visible: true }).first();
+      if (await confirm.isVisible({ timeout: 1500 }).catch(() => false)) await confirm.click();
+      await expect.soft(signUp, `${p} student /: Sign Up back after cancelling`).toBeVisible();
     }
   }
+
+  // Detail page /o/[id]: reachable from the board's Archive menu.
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Archive/ }).click();
+  const href = await page.locator('a[href^="/o/"]').first().getAttribute("href");
+  expect.soft(href, `${p} student: /o/<id> link in Archive menu`).toBeTruthy();
+  if (href) await visit(page, errors, p, "student", { path: href });
   for (const path of ["/leaderboard", "/clubs", "/clubs/form"]) await visit(page, errors, p, "student", { path });
 
   // Logout: the control may live in a profile menu.
@@ -125,14 +139,19 @@ test("student", async ({ page }, info) => {
   }
 });
 
-const STAFF_ROUTES = [
-  "/admin", "/admin/triage", "/admin/signups", "/admin/hours", "/admin/students",
-  "/admin/students/atran12%40students.esuhsd.org", "/admin/calendar", "/admin/opportunities",
-  "/admin/clubs", "/admin/settings", "/admin/audit",
+// Dense workspace tabs carry no page title (the sidebar names the tab), so
+// their "main action" is the first visible control or table in <main>.
+const TOOL = "main :is(table, input, button, [role=tab]):visible";
+const STAFF_ROUTES: Check[] = [
+  { path: "/admin" }, { path: "/admin/triage" }, { path: "/admin/signups", primary: TOOL },
+  { path: "/admin/hours", primary: TOOL }, { path: "/admin/students", primary: TOOL },
+  { path: "/admin/students/atran12%40students.esuhsd.org" }, { path: "/admin/calendar" },
+  { path: "/admin/opportunities", primary: TOOL }, { path: "/admin/clubs", primary: TOOL },
+  { path: "/admin/settings" }, { path: "/admin/audit", primary: TOOL },
 ];
 
 test("staff", async ({ page }, info) => {
   const errors = watch(page);
   await login(page, STAFF);
-  for (const path of STAFF_ROUTES) await visit(page, errors, info.project.name, "staff", { path });
+  for (const c of STAFF_ROUTES) await visit(page, errors, info.project.name, "staff", c);
 });

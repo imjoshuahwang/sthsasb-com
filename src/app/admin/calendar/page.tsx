@@ -41,7 +41,7 @@ export default function AdminCalendarPage({ searchParams }: { searchParams: Cale
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-base font-medium text-foreground">Calendar</h2>
+        <h1 className="text-base font-medium text-foreground">Calendar</h1>
         <div className="flex items-center gap-2">
           <CalendarQrLauncher />
           <NewEventButton />
