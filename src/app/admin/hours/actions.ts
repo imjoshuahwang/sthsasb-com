@@ -9,6 +9,7 @@ import { revalidateAdminAudit, revalidateAdminRoster } from "@/lib/data/admin-ca
 import { hashPassword } from "@/lib/auth/password";
 import type { ActionResult } from "@/app/admin/actions";
 import type { HoursEntry } from "@/lib/types";
+import { dedupeBulkStudents } from "@/lib/bulk-hours";
 
 /** Granting hours is ordinary ASB work — any staff member may do it. */
 async function requireStaff() {
@@ -64,12 +65,14 @@ export interface BulkAdjustSummary {
  *  rest of the selection — the caller gets back who succeeded and who didn't
  *  instead of an all-or-nothing failure. */
 export async function bulkAdjustHoursAction(
-  students: { email: string; name: string }[],
+  selection: { email: string; name: string }[],
   hours: number,
   note: string,
 ): Promise<ActionResult<BulkAdjustSummary>> {
   try {
     const session = await requireStaff();
+    // One row per student: a duplicated email must not award hours twice.
+    const students = dedupeBulkStudents(selection);
     if (!Number.isFinite(hours) || hours === 0) {
       return { ok: false, error: "Enter a non-zero number of hours." };
     }
