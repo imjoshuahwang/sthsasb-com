@@ -1,6 +1,6 @@
 import "server-only";
 import { createHmac } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import ipaddr from "ipaddr.js";
 import { emitOperationalEvent } from "@/lib/ops/events";
 
@@ -41,7 +41,11 @@ function reserveMemory(scope: ThrottleScope, email: string, address: TrustedAddr
   const pairAllowed = increment("pair", pair, 10); const sourceAllowed = increment("source", source, 30);
   return pairAllowed && sourceAllowed ? { allowed: true } : { allowed: false, reason: "limited" };
 }
-function rpc() { const url = process.env.NEXT_PUBLIC_SUPABASE_URL; const key = process.env.SUPABASE_SERVICE_ROLE_KEY; if (!url || !key) throw new Error("throttle store unavailable"); return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }); }
+// One client per instance, not per sign-in: under Fluid Compute a single
+// instance serves many concurrent logins, and a fresh client per attempt is
+// pure allocation churn on the hottest path in a class-period rush.
+let throttleClient: SupabaseClient | null = null;
+function rpc() { if (throttleClient) return throttleClient; const url = process.env.NEXT_PUBLIC_SUPABASE_URL; const key = process.env.SUPABASE_SERVICE_ROLE_KEY; if (!url || !key) throw new Error("throttle store unavailable"); throttleClient = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }); return throttleClient; }
 function storeFailure(operation: "reserve" | "reset" | "support_clear") { emitOperationalEvent({ category: "auth", name: "throttle_store_error", outcome: "failed", operation }); }
 export async function beginLoginThrottle(scope: ThrottleScope, email: string, headers: Headers): Promise<ReserveResult> {
   if (!distributedThrottleEnabled()) return { allowed: true };

@@ -6,6 +6,7 @@ import { SignupButton } from "@/components/cards/signup-button";
 import { formatOpportunityWhen, formatShiftDayTime, spotsLabel } from "@/components/cards/opportunity-format";
 import { BonusBadge } from "@/components/cards/bonus-badge";
 import { db } from "@/lib/data";
+import { getCachedPublicOpportunityDetail } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 
 export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">) {
@@ -13,7 +14,7 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
   // [id] is still an OPPORTUNITY id — one dated shift and the only signup
   // target. This public read deliberately excludes planner series and hidden
   // shifts while retaining the visible sibling dates the page displays.
-  const detailPromise = db.getPublicOpportunityDetail(id);
+  const detailPromise = getCachedPublicOpportunityDetail(id);
   const session = await getSession();
   const signupsPromise = session ? db.listSignupsForStudent(session.email) : Promise.resolve([]);
   const [detail, signups] = await Promise.all([detailPromise, signupsPromise]);

@@ -34,6 +34,9 @@ vi.mock("@/lib/data", () => ({
 vi.mock("@/lib/data/public-cache", () => ({
   getCachedPublicBoard: mocks.getCachedPublicBoard,
   getCachedPublicLeaderboard: mocks.getCachedPublicLeaderboard,
+  // Pass-throughs: the real ones wrap these exact db reads in unstable_cache.
+  getCachedPublicOpportunityDetail: (id: string) => mocks.db.getPublicOpportunityDetail(id),
+  getCachedActiveAnnouncements: () => mocks.db.listAnnouncements({ activeOnly: true }),
 }));
 vi.mock("next/navigation", () => ({
   notFound: mocks.notFound,

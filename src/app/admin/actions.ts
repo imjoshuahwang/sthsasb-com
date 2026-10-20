@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
 import { publicActionError } from "@/lib/data/errors";
-import { revalidatePublicLeaderboard, revalidatePublicOpportunities } from "@/lib/data/public-cache";
+import { revalidatePublicAnnouncements, revalidatePublicLeaderboard, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { revalidateAdminReads } from "@/lib/data/admin-cache";
 import { opportunityScheduleSchema, schoolDateSchema, timeOfDaySchema } from "@/lib/opportunities/schedule";
 import type {
@@ -250,6 +250,7 @@ export async function createAnnouncementAction(
       body: text, activeUntil: activeUntil || null, createdBy: session.email, kind: parsedKind,
     });
     revalidateAdmin();
+    revalidatePublicAnnouncements();
     return { ok: true, data: undefined };
   } catch (e) {
     return { ok: false, error: actionErrorMessage(e, "Couldn't post that.") };
@@ -261,6 +262,7 @@ export async function deleteAnnouncementAction(id: string): Promise<ActionResult
     const session = await requireStaff();
     await db.deleteAnnouncement(id, session.email);
     revalidateAdmin();
+    revalidatePublicAnnouncements();
     return { ok: true, data: undefined };
   } catch (e) {
     return { ok: false, error: actionErrorMessage(e, "Couldn't remove that.") };
