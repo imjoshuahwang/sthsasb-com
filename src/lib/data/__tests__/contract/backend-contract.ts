@@ -1,0 +1,267 @@
+// Backend-agnostic contract for DataAPI. Uses ONLY the public interface and
+// builds its own fixtures, so a Supabase-backed run can reuse it unchanged.
+import { beforeEach, describe, expect, it } from "vitest";
+import type { DataAPI } from "../../index";
+
+let seq = 0;
+const uniq = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
+const email = (p: string) => `${uniq(p)}@example.test`;
+const HOUR = 3600_000;
+
+function shift(over: Record<string, unknown> = {}) {
+  const start = Date.now() + 48 * HOUR;
+  return {
+    title: uniq("Shift "), description: "contract", location: "Gym", category: "",
+    startsAt: new Date(start).toISOString(), endsAt: new Date(start + 2 * HOUR).toISOString(),
+    capacity: 2, hoursValue: 2, color: "#336699", status: "open" as const,
+    createdBy: "contract@example.test",
+    ...over,
+  };
+}
+
+export function describeBackendContract(name: string, makeBackend: () => DataAPI | Promise<DataAPI>) {
+  describe(`DataAPI contract: ${name}`, () => {
+    let api: DataAPI;
+    beforeEach(async () => {
+      api = await makeBackend();
+    });
+
+    const student = (p = "stu") => ({ email: email(p), name: uniq("Name ") });
+
+    describe("accounts", () => {
+      it("createAccount then getAccount round-trips, and duplicates are rejected", async () => {
+        const e = email("acct");
+        const a = await api.createAccount({ email: e, name: "Ann", passwordHash: "h", role: "student" });
+        expect(a.email).toBe(e);
+        expect(a.status).toBe("active");
+        expect((await api.getAccount(e))?.name).toBe("Ann");
+        expect(await api.getAccount(email("nobody"))).toBeNull();
+        await expect(api.createAccount({ email: e, name: "Dup", passwordHash: "h", role: "student" })).rejects.toThrow();
+      });
+
+      it("setAccountStatus deactivates and can restore", async () => {
+        const e = email("acct");
+        await api.createAccount({ email: e, name: "Ann", passwordHash: "h", role: "student" });
+        await api.setAccountStatus({ email: e, status: "deactivated", actor: "admin" });
+        expect((await api.getAccount(e))?.status).toBe("deactivated");
+        await api.setAccountStatus({ email: e, status: "active", actor: "admin" });
+        expect((await api.getAccount(e))?.status).toBe("active");
+      });
+    });
+
+    describe("opportunities", () => {
+      it("create, get, update, list (hidden vs visible), delete", async () => {
+        const o = await api.createOpportunity(shift({ capacity: 3 }));
+        expect(o.eventId).toBeTruthy();
+        expect(o.bonusHours).toBe(0);
+        const got = await api.getOpportunity(o.id);
+        expect(got).toMatchObject({ id: o.id, capacity: 3, confirmedCount: 0, waitlistCount: 0, spotsLeft: 3 });
+
+        const upd = await api.updateOpportunity(o.id, { title: "Renamed", capacity: 5 }, "admin");
+        expect(upd.title).toBe("Renamed");
+        expect((await api.getOpportunity(o.id))?.spotsLeft).toBe(5);
+
+        const draft = await api.createOpportunity(shift({ status: "draft" }));
+        const visible = (await api.listOpportunities()).map((x) => x.id);
+        expect(visible).toContain(o.id);
+        expect(visible).not.toContain(draft.id);
+        expect((await api.listOpportunities({ includeHidden: true })).map((x) => x.id)).toContain(draft.id);
+
+        await api.deleteOpportunity(o.id, "admin");
+        expect(await api.getOpportunity(o.id)).toBeNull();
+      });
+    });
+
+    describe("signups", () => {
+      it("fills capacity, then waitlists with positions; duplicate signup is idempotent", async () => {
+        const o = await api.createOpportunity(shift({ capacity: 2 }));
+        const [a, b, c, d] = [student(), student(), student(), student()];
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email, studentName: a.name });
+        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email, studentName: b.name });
+        const rc = await api.signUp({ opportunityId: o.id, studentEmail: c.email, studentName: c.name });
+        const rd = await api.signUp({ opportunityId: o.id, studentEmail: d.email, studentName: d.name });
+        expect([ra.slot, rb.slot, rc.slot, rd.slot]).toEqual(["confirmed", "confirmed", "waitlist", "waitlist"]);
+        expect([ra.position, rb.position, rc.position, rd.position]).toEqual([1, 2, 1, 2]);
+
+        const again = await api.signUp({ opportunityId: o.id, studentEmail: a.email, studentName: a.name });
+        expect(again.id).toBe(ra.id);
+        expect(await api.listSignups(o.id)).toHaveLength(4);
+        expect(await api.getOpportunity(o.id)).toMatchObject({ confirmedCount: 2, waitlistCount: 2, spotsLeft: 0 });
+      });
+
+      it("cancelSignup promotes the first waitlisted student; cancelling for someone else is refused", async () => {
+        const o = await api.createOpportunity(shift({ capacity: 1 }));
+        const [a, b] = [student(), student()];
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email, studentName: a.name });
+        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email, studentName: b.name });
+        expect(rb.slot).toBe("waitlist");
+
+        await expect(api.cancelSignup({ signupId: ra.id, actor: b.email })).rejects.toThrow();
+        await api.cancelSignup({ signupId: ra.id, actor: a.email });
+
+        expect((await api.getSignup(ra.id))?.state).toBe("cancelled_self");
+        const roster = await api.listSignups(o.id);
+        expect(roster).toHaveLength(1);
+        expect(roster[0]).toMatchObject({ id: rb.id, slot: "confirmed", position: 1 });
+        expect(await api.listSignupsForStudent(a.email)).toHaveLength(0);
+      });
+
+      it("signUp rejects an unknown or non-open opportunity", async () => {
+        const closed = await api.createOpportunity(shift({ status: "closed" }));
+        const s = student();
+        await expect(api.signUp({ opportunityId: closed.id, studentEmail: s.email, studentName: s.name })).rejects.toThrow();
+        await expect(api.signUp({ opportunityId: "does-not-exist", studentEmail: s.email, studentName: s.name })).rejects.toThrow();
+      });
+    });
+
+    describe("attendance and hours", () => {
+      it("setAttendance(true) awards hoursValue + bonus once; un-marking removes it", async () => {
+        const o = await api.createOpportunity(shift({ hoursValue: 2, bonusHours: 1 }));
+        const s = student();
+        const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email, studentName: s.name });
+
+        await api.setAttendance({ signupId: r.id, attended: true, actor: "admin" });
+        await api.setAttendance({ signupId: r.id, attended: true, actor: "admin" });
+        const after = await api.getHours(s.email);
+        expect(after.total).toBe(3);
+        expect(after.entries).toHaveLength(1);
+        expect(after.entries[0]).toMatchObject({ source: "attendance", signupId: r.id, opportunityId: o.id });
+
+        await api.setAttendance({ signupId: r.id, attended: false, actor: "admin" });
+        expect((await api.getHours(s.email)).total).toBe(0);
+      });
+
+      it("setAttendance(true) refuses a waitlisted student", async () => {
+        const o = await api.createOpportunity(shift({ capacity: 1 }));
+        const [a, b] = [student(), student()];
+        await api.signUp({ opportunityId: o.id, studentEmail: a.email, studentName: a.name });
+        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email, studentName: b.name });
+        await expect(api.setAttendance({ signupId: rb.id, attended: true, actor: "admin" })).rejects.toThrow();
+        expect((await api.getHours(b.email)).total).toBe(0);
+      });
+
+      it("adjustHours adds a manual entry and enforces the +/-999 bound", async () => {
+        const s = student();
+        const h = await api.adjustHours({ studentEmail: s.email, studentName: s.name, hours: 1.5, note: "n", actor: "admin" });
+        expect(h.source).toBe("admin_manual");
+        expect((await api.getHours(s.email)).total).toBe(1.5);
+        await expect(
+          api.adjustHours({ studentEmail: s.email, studentName: s.name, hours: 1000, actor: "admin" }),
+        ).rejects.toThrow();
+      });
+    });
+
+    describe("hours requests", () => {
+      it("create -> approve grants hours exactly once; deny grants nothing", async () => {
+        const s = student();
+        const req = await api.createHoursRequest({
+          studentEmail: s.email, studentName: s.name, hours: 4, justification: "Food drive",
+        });
+        expect(req.status).toBe("pending");
+        expect((await api.listHoursRequests({ status: "pending" })).map((r) => r.id)).toContain(req.id);
+
+        const first = await api.resolveHoursRequest({ requestId: req.id, decision: "approved", actor: "admin" });
+        expect(first.awardedHoursEntryId).toBeTruthy();
+        const second = await api.resolveHoursRequest({ requestId: req.id, decision: "approved", actor: "admin" });
+        expect(second.awardedHoursEntryId).toBeNull();
+        expect((await api.getHours(s.email)).total).toBe(4);
+        expect((await api.listHoursRequests({ status: "approved" })).map((r) => r.id)).toContain(req.id);
+
+        const s2 = student();
+        const r2 = await api.createHoursRequest({ studentEmail: s2.email, studentName: s2.name, hours: 2, justification: "x" });
+        expect((await api.resolveHoursRequest({ requestId: r2.id, decision: "denied", actor: "admin" })).awardedHoursEntryId).toBeNull();
+        expect((await api.getHours(s2.email)).total).toBe(0);
+      });
+    });
+
+    describe("triage", () => {
+      it("a pending hours request appears as a card; resolve then undo round-trips", async () => {
+        const s = student();
+        const req = await api.createHoursRequest({
+          studentEmail: s.email, studentName: s.name, hours: 3, justification: "Poster crew",
+        });
+        const cardId = `hoursreq:${req.id}`;
+        const cards = await api.listTriageCards();
+        expect(cards.find((c) => c.id === cardId)).toMatchObject({ kind: "hours_request" });
+
+        const res = await api.resolveTriageCard({ cardId, decision: "yes", actor: "admin" });
+        expect(res.ok).toBe(true);
+        if (!res.ok) return;
+        expect((await api.getHours(s.email)).total).toBe(3);
+        expect((await api.listTriageCards()).some((c) => c.id === cardId)).toBe(false);
+        expect((await api.listTriageHistory()).some((e) => e.id === res.historyId)).toBe(true);
+
+        const undo = await api.undoTriageDecision({ historyId: res.historyId, actor: "admin" });
+        expect(undo.ok).toBe(true);
+        expect((await api.getHours(s.email)).total).toBe(0);
+
+        const again = await api.undoTriageDecision({ historyId: res.historyId, actor: "admin" });
+        expect(again.ok).toBe(false);
+      });
+
+      it("resolveTriageCard on an unknown card reports ok:false", async () => {
+        const res = await api.resolveTriageCard({ cardId: "hoursreq:nope", decision: "yes", actor: "admin" });
+        expect(res.ok).toBe(false);
+      });
+    });
+
+    describe("clubs", () => {
+      it("submitClubForm then listClubForms; duplicate name+year is rejected; public list hides contacts", async () => {
+        const clubName = uniq("Chess ");
+        const input = {
+          clubName, category: "Academic", advisor1: "Mr. A", presidentName: "Pat",
+          presidentPhone: "555-0100", presidentEmail: email("pres"), meetingSchedule: "Tue",
+          meetingLocation: "Rm 1", submittedBy: "pat@example.test", schoolYear: "2099-00",
+        };
+        const c = await api.submitClubForm(input);
+        expect(c.reviewStatus).toBe("pending");
+        expect((await api.listClubForms()).map((x) => x.id)).toContain(c.id);
+        await expect(api.submitClubForm({ ...input, clubName: clubName.toUpperCase() })).rejects.toThrow();
+        for (const pub of await api.listClubsPublic()) {
+          expect(pub).not.toHaveProperty("presidentPhone");
+          expect(pub).not.toHaveProperty("presidentEmail");
+        }
+      });
+    });
+
+    describe("announcements", () => {
+      it("create, list, delete", async () => {
+        const a = await api.createAnnouncement({ body: "  Spirit week!  ", createdBy: "admin" });
+        expect(a.body).toBe("Spirit week!");
+        expect(a.kind).toBe("info");
+        expect((await api.listAnnouncements()).map((x) => x.id)).toContain(a.id);
+        expect((await api.listAnnouncements({ activeOnly: true })).map((x) => x.id)).toContain(a.id);
+        await api.deleteAnnouncement(a.id, "admin");
+        expect((await api.listAnnouncements()).map((x) => x.id)).not.toContain(a.id);
+        await expect(api.deleteAnnouncement(a.id, "admin")).rejects.toThrow();
+      });
+    });
+
+    describe("audit", () => {
+      it("records an action with its actor, newest first", async () => {
+        const a = await api.createAnnouncement({ body: uniq("audit "), createdBy: "audit-actor@example.test" });
+        const log = await api.listAudit(10);
+        expect(log.length).toBeGreaterThan(0);
+        expect(log.length).toBeLessThanOrEqual(10);
+        expect(log[0]).toMatchObject({ actor: "audit-actor@example.test", action: "announcement.create", entityId: a.id });
+      });
+    });
+
+    describe("tasks and paperwork", () => {
+      it("createTask then updateTaskStage", async () => {
+        const t = await api.createTask({ title: uniq("Task "), stage: "backlog", event: null, assignee: null, createdBy: "admin" });
+        expect(t.stage).toBe("backlog");
+        const moved = await api.updateTaskStage(t.id, "review", "admin");
+        expect(moved.stage).toBe("review");
+        expect((await api.listTasks()).find((x) => x.id === t.id)?.stage).toBe("review");
+      });
+
+      it("createPaperwork then updatePaperworkState", async () => {
+        const p = await api.createPaperwork({ title: uniq("Form "), type: "Fundraiser", state: "draft", createdBy: "admin" });
+        const moved = await api.updatePaperworkState(p.id, "submitted", "admin");
+        expect(moved.state).toBe("submitted");
+        expect((await api.listPaperwork()).find((x) => x.id === p.id)?.state).toBe("submitted");
+      });
+    });
+  });
+}
