@@ -54,7 +54,7 @@ async function StudentDetailContent({ email }: { email: string }) {
           <Link href="/admin/students" className="text-sm text-muted-foreground hover:text-foreground">
             ← Students
           </Link>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight text-foreground">{student.name}</h2>
+          <h1 className="mt-1 text-xl font-semibold tracking-tight text-foreground">{student.name}</h1>
           <p className="text-sm text-muted-foreground">{student.email}</p>
         </div>
         <StudentSettingsDialog

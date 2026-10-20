@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "smoke-results/**",
+    "test-results/**",
+    "playwright-report/**",
     // Repository-internal agent skills are not application source.
     ".claude/skills/gstack/**",
   ]),

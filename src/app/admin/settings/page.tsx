@@ -44,7 +44,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">Settings</h2>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">Settings</h1>
         <p className="text-sm text-muted-foreground">Appearance, account, and preferences for this dashboard.</p>
       </div>
 

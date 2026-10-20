@@ -34,9 +34,11 @@ export default async function LoginPage(props: PageProps<"/login">) {
               comment in src/components/shell/brand.tsx before changing it.
               Sized here, at the call site, so the shared component keeps
               behaving for the admin sidebar and student shell. */}
-          <Link href="/" aria-label="Gatsby — Santa Teresa ASB" className="mx-auto block">
-            <GatsbyWordmark priority className="h-14 w-auto sm:h-16" />
-          </Link>
+          <h1 className="mx-auto">
+            <Link href="/" aria-label="Gatsby — Santa Teresa ASB" className="block">
+              <GatsbyWordmark priority className="h-14 w-auto sm:h-16" />
+            </Link>
+          </h1>
         </CardHeader>
         <CardContent>
           {/* Empty string, not "/" — an explicit "/" would override
