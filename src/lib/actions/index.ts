@@ -23,8 +23,12 @@ export async function requireAdmin(message = "Only an ASB admin can do this."): 
   return session;
 }
 
-/** ZodError -> its first issue message; anything else -> safe public message. */
+/** An expected refusal whose message is safe to show the caller verbatim. */
+export class ActionError extends Error {}
+
+/** ActionError -> its message; ZodError -> its first issue message; anything else -> safe public message. */
 export function actionErrorMessage(e: unknown, fallback: string): string {
+  if (e instanceof ActionError) return e.message;
   if (e instanceof z.ZodError) return e.issues[0]?.message ?? fallback;
   return publicActionError(e, fallback);
 }

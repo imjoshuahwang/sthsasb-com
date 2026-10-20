@@ -24,13 +24,19 @@ vi.mock("@/lib/data/public-cache", () => ({
   revalidatePublicLeaderboard: vi.fn(), revalidatePublicClubs: vi.fn(), revalidatePublicBoards: vi.fn(),
 }));
 
-import * as general from "../actions";
+import * as opportunities from "../opportunities/actions";
+import * as triage from "../triage/actions";
+import * as calendar from "../calendar/actions";
+import * as announcements from "../announcements-actions";
+import * as grade from "../students/grade-actions";
 import * as signups from "../signups/actions";
 import * as hours from "../hours/actions";
 import * as students from "../students/actions";
 
 // Add new admin action modules here; every exported function is covered.
-const MODULES: Record<string, Record<string, unknown>> = { general, signups, hours, students };
+const MODULES: Record<string, Record<string, unknown>> = {
+  opportunities, triage, calendar, announcements, grade, signups, hours, students,
+};
 
 const ACTIONS = Object.entries(MODULES).flatMap(([mod, ns]) =>
   Object.entries(ns).filter(([, v]) => typeof v === "function")

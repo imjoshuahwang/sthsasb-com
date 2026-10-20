@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 const state = vi.hoisted(() => ({ getSession: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getSession: state.getSession }));
-import { actionErrorMessage, requireAdmin, requireStaff, staffAction } from "..";
+import { ActionError, actionErrorMessage, requireAdmin, requireStaff, staffAction } from "..";
 
 const staff = { isStaff: true, isAdmin: false, email: "t@esuhsd.org" };
 beforeEach(() => { vi.clearAllMocks(); state.getSession.mockResolvedValue(staff); });
@@ -38,6 +38,10 @@ describe("staffAction", () => {
   it("accepts a custom guard", async () => {
     const guard = vi.fn().mockRejectedValue(new Error("x"));
     expect(await staffAction("f", async () => 1, { guard })).toEqual({ ok: false, error: "f" });
+  });
+  it("surfaces an ActionError message verbatim", async () => {
+    const r = await staffAction("f", async () => { throw new ActionError("Exact text."); });
+    expect(r).toEqual({ ok: false, error: "Exact text." });
   });
   it("actionErrorMessage falls back for unknown errors", () => {
     expect(actionErrorMessage(new Error("secret"), "safe")).toBe("safe");
