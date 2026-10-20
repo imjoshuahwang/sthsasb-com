@@ -51,3 +51,14 @@ test("atomic disposable database harness remains opt-in and discoverable", async
 test("generated-artifact policy rejects deterministic output drift", () => {
   assert.throws(() => assertGeneratedTypes("generated", "committed"), /run npm run schema:generate/);
 });
+
+test("storage hardening migration is additive, idempotent, and closes public write and leak paths", async () => {
+  const sql = (await readFile("supabase/migrations/0025_storage_hardening.sql", "utf8")).replace(/--.*$/gm, "").toLowerCase();
+  assert.doesNotMatch(sql, /\bdrop\s+(table|column|view|index|schema|function)\b|\btruncate\b|\bdelete\s+from\b|\balter\s+column\b|\bupdate\s+public\./);
+  for (const statement of sql.match(/create\s+(unique\s+)?index\b[^;]*/g) ?? []) assert.match(statement, /index if not exists/);
+  for (const statement of sql.match(/create policy\s+\w+/g) ?? []) assert.ok(sql.includes(`drop policy if exists ${statement.split(/\s+/)[2]}`), `${statement} must be preceded by drop policy if exists`);
+  assert.match(sql, /add constraint opportunities_ends_after_starts_check[^;]*not valid/);
+  assert.doesNotMatch(sql, /grant[^;]*leaderboard_totals[^;]*\b(anon|authenticated)\b/);
+  assert.doesNotMatch(sql, /create policy[^;]*for (insert|update|delete)/);
+  assert.equal((sql.match(/auth\.jwt\(\)/g) ?? []).length, (sql.match(/\(select auth\.jwt\(\)/g) ?? []).length, "auth.jwt() must be wrapped in (select ...) for InitPlan caching");
+});

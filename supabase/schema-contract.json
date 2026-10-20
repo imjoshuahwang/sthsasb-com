@@ -81,6 +81,21 @@
         "revoke all on table private.auth_throttle_buckets from public, anon, authenticated",
         "grant execute on function public.begin_login_throttle_attempt(text,bytea,bytea,bytea,smallint)"
       ]
+    },
+    {
+      "file": "supabase/migrations/0025_storage_hardening.sql",
+      "mustContain": [
+        "create index if not exists signups_student_active_idx",
+        "create index if not exists hours_requests_status_created_idx",
+        "create index if not exists hours_entries_opportunity_id_idx",
+        "check (ends_at >= starts_at) not valid",
+        "revoke all on public.leaderboard_totals from public, anon, authenticated",
+        "drop policy if exists signups_update_own on public.signups",
+        "revoke insert, update, delete on public.signups from anon, authenticated",
+        "using (student_email = (select auth.jwt() ->> 'email'))",
+        "public.asb_messages, public.paperwork_items\n  from anon, authenticated",
+        "alter function public.display_name(text) set search_path = public, pg_catalog"
+      ]
     }
   ]
 }
