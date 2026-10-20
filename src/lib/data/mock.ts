@@ -260,6 +260,9 @@ function wrapEvent(
 }
 
 const ADMIN = "phamma@esuhsd.org";
+export const DEMO_STUDENT = "atran12@students.esuhsd.org";
+/** Documented demo-only fallback (see .env.example); students are unprivileged. */
+export const DEMO_STUDENT_PASSWORD = "asb-demo-student";
 
 function seed(): Store {
   const s: Store = {
@@ -271,24 +274,42 @@ function seed(): Store {
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
     seq: 1000, planSeq: 2000,
   };
-  // Dev-only: seed the two admin emails with a known password so localhost
-  // needs zero setup. Mock backend only — never happens against Supabase.
-  const devAdminEmails = (process.env.ADMIN_EMAILS ?? "phamma@esuhsd.org,imjoshuahwang@gmail.com")
-    .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-  const devHash = seedPasswordHash("asb-dev");
-  for (const email of devAdminEmails) {
-    const now = "2026-08-20T09:00:00Z";
-    s.accounts.set(email, {
-      email, name: email === "phamma@esuhsd.org" ? "Mr. Pham" : "Joshua Hwang",
-      passwordHash: devHash, role: "admin", sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
+  // Seeded logins, so localhost and Vercel previews are click-through without
+  // registering. Mock backend only — never happens against Supabase.
+  // Staff/admin passwords come from MOCK_STAFF_PASSWORD. Locally (NODE_ENV !==
+  // "production") an unset value falls back to the dev-only "asb-dev"; on a
+  // deployed preview it does not, because a public preview URL plus a
+  // password in this repo would hand out admin. No password, no staff logins.
+  const now = "2026-08-20T09:00:00Z";
+  const staffPassword = process.env.MOCK_STAFF_PASSWORD?.trim()
+    || (process.env.NODE_ENV === "production" ? null : "asb-dev");
+  if (staffPassword) {
+    const staffHash = seedPasswordHash(staffPassword);
+    const adminEmails = new Set((process.env.ADMIN_EMAILS ?? "")
+      .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
+    adminEmails.add(ADMIN); // Mr. Pham always gets a seeded admin login.
+    if (!process.env.ADMIN_EMAILS) adminEmails.add("imjoshuahwang@gmail.com");
+    for (const email of adminEmails) {
+      s.accounts.set(email, {
+        email, name: email === ADMIN ? "Mr. Pham" : email === "imjoshuahwang@gmail.com" ? "Joshua Hwang" : email.split("@")[0],
+        passwordHash: staffHash, role: "admin", sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
+      });
+    }
+    // One seeded non-admin staff login, so the staff-vs-admin split (admin
+    // shell yes, super-admin panels no) is clickable without registering.
+    s.accounts.set("advisor@esuhsd.org", {
+      email: "advisor@esuhsd.org", name: "Dana Advisor", passwordHash: staffHash,
+      role: "staff", sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
     });
+  } else {
+    console.warn("[mock] MOCK_STAFF_PASSWORD is unset; no staff/admin logins were seeded.");
   }
-  // One seeded non-admin staff login, so the staff-vs-admin split (admin shell
-  // yes, super-admin panels no) is clickable on localhost without registering.
-  s.accounts.set("advisor@esuhsd.org", {
-    email: "advisor@esuhsd.org", name: "Dana Advisor", passwordHash: devHash,
-    role: "staff", sessionGeneration: 1, status: "active",
-    createdAt: "2026-08-20T09:00:00Z", updatedAt: "2026-08-20T09:00:00Z",
+  // Demo student login (fake person, profile seeded below). Not privileged,
+  // so it may fall back to a documented demo password.
+  s.accounts.set(DEMO_STUDENT, {
+    email: DEMO_STUDENT, name: "Alex Tran",
+    passwordHash: seedPasswordHash(process.env.MOCK_STUDENT_PASSWORD?.trim() || DEMO_STUDENT_PASSWORD),
+    role: "student", sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
   });
   // Each seeded shift is wrapped in its own single-shift parent event, with
   // bonusHours 0 and no series — the same one-to-one wrap (never a merge)

@@ -305,11 +305,20 @@ function selectBackend(): DataAPI {
   const value = (raw ?? "").trim().toLowerCase();
 
   if (value === "supabase") return supabaseDb;
-  if (value === "mock") return mockDb;
+  if (value === "mock") {
+    // Vercel previews (VERCEL_ENV=preview, NODE_ENV=production) may run the
+    // mock as a click-through demo; the production deployment never may.
+    if (process.env.VERCEL_ENV === "production") {
+      throw new Error(
+        'DATA_BACKEND=mock is refused on the Vercel production deployment (VERCEL_ENV=production). Set DATA_BACKEND=supabase; mock is for local dev and preview deployments only.',
+      );
+    }
+    return mockDb;
+  }
   if (value === "") {
     if (process.env.NODE_ENV === "production") {
       throw new Error(
-        'DATA_BACKEND is not set. Production must set it explicitly to "supabase" (or "mock" for a throwaway demo) — refusing to default to the in-memory mock.',
+        'DATA_BACKEND is not set. Production must set it explicitly to "supabase" (or "mock" on a Vercel preview) — refusing to default to the in-memory mock.',
       );
     }
     return mockDb;
@@ -325,7 +334,9 @@ function selectBackend(): DataAPI {
 // would otherwise refuse to build on any machine without the variable set.
 {
   const eager = (process.env.DATA_BACKEND ?? "").trim().toLowerCase();
-  if (eager !== "" && eager !== "mock" && eager !== "supabase") selectBackend();
+  if (eager !== "" && eager !== "supabase") {
+    if (eager !== "mock" || process.env.VERCEL_ENV === "production") selectBackend();
+  }
 }
 
 let resolved: DataAPI | null = null;
