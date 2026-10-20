@@ -17,39 +17,15 @@ import {
 } from "../opportunities";
 import { buildLeaderboard, buildTriageCards, earnedEntries } from "./derive";
 import { DataRejection } from "./errors";
+import {
+  assertEndsAfterStarts, countsFor, NotFoundError, pacificToday, slotSignups, triageKindFromCardId,
+  type TriageRevertData,
+} from "./core";
 import { SEED_CLUBS } from "./seed/clubs";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
 import { randomBytes, scryptSync } from "crypto";
 
-/** Raised by a write action when its target row doesn't exist, so callers
- *  can tell "nothing to do" (a real 404) apart from an unstructured 500.
- *  `status` gives a future caller a stable way to special-case it;
- *  anything that doesn't know about this class still sees a normal Error
- *  with a clear message. */
-export class NotFoundError extends Error {
-  status = 404;
-  constructor(message: string) {
-    super(message);
-    this.name = "NotFoundError";
-  }
-}
-
-/** Today's calendar date in America/Los_Angeles, as "YYYY-MM-DD".
- *  `new Date().toISOString().slice(0, 10)` reads the UTC calendar date, which
- *  rolls over to tomorrow at 5pm/4pm Pacific (PDT/PST) — 7-8 hours before the
- *  Pacific day actually ends. Announcement expiry/active-window comparisons
- *  against that UTC date were expiring things a day early every evening.
- *  Intl.DateTimeFormat (not hand-rolled UTC-offset math) keeps this correct
- *  across the DST transition. Lives here rather than supabase.ts so the
- *  Supabase backend can import it without mock.ts importing anything back —
- *  supabase.ts pulls this one function in; see its listAnnouncements. */
-export function pacificToday(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(new Date());
-  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")}`;
-}
+export { NotFoundError, pacificToday };
 
 // Sync scrypt, matching password.ts's format exactly — used only to seed the
 // two dev admin accounts at module load, where an async hash would require
@@ -125,22 +101,8 @@ interface Store {
  *  of guessing at "the opposite" — attendance's before-state is null, not
  *  false, and a batch club decision has to name which clubs it touched so a
  *  later revert doesn't stomp ones some other admin has since re-reviewed. */
-type TriageRevertData =
-  | { kind: "attendance"; signupId: string }
-  | { kind: "hours_request"; requestId: string; awardedHoursEntryId: string | null }
-  | { kind: "staffing"; cardId: string }
-  | { kind: "clubs_batch"; clubIds: string[] }
-  | { kind: "snooze"; cardId: string };
-
 interface TriageHistoryRow extends TriageHistoryEntry {
   revert: TriageRevertData;
-}
-
-function triageKindFromCardId(cardId: string): TriageCard["kind"] {
-  if (cardId.startsWith("hoursreq:")) return "hours_request";
-  if (cardId.startsWith("att:")) return "attendance";
-  if (cardId.startsWith("staff:")) return "staffing";
-  return "club_review"; // only "clubs:pending" is left
 }
 
 function recordTriageHistory(
@@ -494,22 +456,12 @@ function log(s: Store, actor: string, action: string, entity: string, entityId: 
 
 function resolve(s: Store, opportunityId: string): ResolvedSignup[] {
   const opp = s.opportunities.find((o) => o.id === opportunityId);
-  const cap = opp?.capacity ?? 0;
-  const active = s.signups
-    .filter((x) => x.opportunityId === opportunityId && x.state === "active")
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  return active.map((x, i) => ({
-    ...x,
-    slot: i < cap ? "confirmed" : "waitlist",
-    position: i < cap ? i + 1 : i - cap + 1,
-  }));
+  const active = s.signups.filter((x) => x.opportunityId === opportunityId && x.state === "active");
+  return slotSignups(active, opp?.capacity ?? 0);
 }
 
 function withCounts(s: Store, o: Opportunity): OpportunityWithCounts {
-  const r = resolve(s, o.id);
-  const confirmed = r.filter((x) => x.slot === "confirmed").length;
-  const waitlist = r.length - confirmed;
-  return { ...o, confirmedCount: confirmed, waitlistCount: waitlist, spotsLeft: Math.max(0, o.capacity - confirmed) };
+  return countsFor(o, resolve(s, o.id).length);
 }
 
 // ---------------------------------------------------------------------------
@@ -775,6 +727,7 @@ export const mockDb: DataAPI = {
     const o = s.opportunities.find((x) => x.id === oid);
     if (!o) throw new Error("opportunity not found");
     const before = { ...o };
+    assertEndsAfterStarts(patch.startsAt ?? o.startsAt, patch.endsAt ?? o.endsAt);
     Object.assign(o, patch, { id: o.id, createdAt: o.createdAt });
     const changed = Object.keys(patch).filter((k) => (before as unknown as Record<string, unknown>)[k] !== (o as unknown as Record<string, unknown>)[k]);
     log(s, actor, "opportunity.update", "opportunity", o.id, `Edited "${o.title}": ${changed.join(", ") || "no-op"}`);

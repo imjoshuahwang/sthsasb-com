@@ -29,24 +29,12 @@ import {
 } from "../opportunities";
 import { toGradeLevel } from "../students";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "./seed/roster";
-// pacificToday lives in mock.ts (see its doc comment) purely because these
-// are the two files this fix was scoped to touch — it has no other
-// dependency on the mock backend and mock.ts has no top-level side effects,
-// so this import is safe even when DATA_BACKEND=supabase.
-import { pacificToday } from "./mock";
+import {
+  assertEndsAfterStarts, countsFor, NotFoundError, pacificToday, slotSignups, triageKindFromCardId,
+  type TriageRevertData,
+} from "./core";
 
-/** Raised by a write action when its target row doesn't exist, so callers
- *  can tell "nothing to do" (a real 404) apart from an unstructured 500.
- *  `status` gives a future caller a stable way to special-case it;
- *  anything that doesn't know about this class still sees a normal Error
- *  with a clear message. */
-export class NotFoundError extends Error {
-  status = 404;
-  constructor(message: string) {
-    super(message);
-    this.name = "NotFoundError";
-  }
-}
+export { NotFoundError, pacificToday };
 
 // ---------------------------------------------------------------------------
 // Client (lazy singleton)
@@ -382,13 +370,6 @@ async function logAudit(
 // decision" but an explicit snapshot of what to restore).
 // ---------------------------------------------------------------------------
 
-type TriageRevertData =
-  | { kind: "attendance"; signupId: string }
-  | { kind: "hours_request"; requestId: string; awardedHoursEntryId: string | null }
-  | { kind: "staffing"; cardId: string }
-  | { kind: "clubs_batch"; clubIds: string[] }
-  | { kind: "snooze"; cardId: string };
-
 interface TriageHistoryRow {
   id: string; session_id: string; card_id: string; kind: TriageCard["kind"]; decision: TriageDecision;
   summary: string; actor: string; at: string; reverted_at: string | null; reverted_by: string | null;
@@ -400,13 +381,6 @@ function triageHistoryEntryFromRow(r: TriageHistoryRow): TriageHistoryEntry {
     id: r.id, sessionId: r.session_id, cardId: r.card_id, kind: r.kind, decision: r.decision,
     summary: r.summary, actor: r.actor, at: r.at, revertedAt: r.reverted_at, revertedBy: r.reverted_by,
   };
-}
-
-function triageKindFromCardId(cardId: string): TriageCard["kind"] {
-  if (cardId.startsWith("hoursreq:")) return "hours_request";
-  if (cardId.startsWith("att:")) return "attendance";
-  if (cardId.startsWith("staff:")) return "staffing";
-  return "club_review"; // only "clubs:pending" is left
 }
 
 async function insertTriageHistory(
@@ -494,15 +468,10 @@ async function revertOneTriageEntry(
   return { ok: true, message: "Undone." };
 }
 
-/** Mirrors mock.ts resolve(): active signups ordered by created_at, first
- * `capacity` are confirmed, the rest are waitlist. */
+/** Active signups ordered by created_at: the first `capacity` are confirmed,
+ * the rest are waitlist (see core slotSignups). */
 function resolveRows(rows: SignupRow[], capacity: number): ResolvedSignup[] {
-  const sorted = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at));
-  return sorted.map((r, i) => ({
-    ...signupFromRow(r),
-    slot: i < capacity ? "confirmed" : "waitlist",
-    position: i < capacity ? i + 1 : i - capacity + 1,
-  }));
+  return slotSignups(rows.map(signupFromRow), capacity);
 }
 
 async function fetchOpportunityRow(sb: SupabaseClient, id: string): Promise<OpportunityRow | null> {
@@ -533,9 +502,7 @@ async function withCounts(sb: SupabaseClient, o: Opportunity): Promise<Opportuni
     .from("signups").select("id", { count: "exact", head: true })
     .eq("opportunity_id", o.id).eq("state", "active");
   if (error) throw new Error(`signups count failed: ${error.message}`);
-  const active = count ?? 0;
-  const confirmedCount = Math.min(active, o.capacity);
-  return { ...o, confirmedCount, waitlistCount: active - confirmedCount, spotsLeft: Math.max(0, o.capacity - confirmedCount) };
+  return countsFor(o, count ?? 0);
 }
 
 // --- Parent events, series, and recurrence ---------------------------------
@@ -561,15 +528,7 @@ async function bulkActiveCounts(sb: SupabaseClient, ids: string[]): Promise<Map<
   return counts;
 }
 
-function attachCounts(o: Opportunity, active: number): OpportunityWithCounts {
-  const confirmedCount = Math.min(active, o.capacity);
-  return {
-    ...o,
-    confirmedCount,
-    waitlistCount: active - confirmedCount,
-    spotsLeft: Math.max(0, o.capacity - confirmedCount),
-  };
-}
+const attachCounts = countsFor;
 
 /** The `opportunities` insert payload for one dated shift of a template. The
  *  single place shift columns are named, so createEventPlan, copyEvent and a
@@ -909,6 +868,10 @@ export const supabaseDb: DataAPI = {
     const before = await fetchOpportunityRow(sb, id);
     if (!before) throw new Error("opportunity not found");
     const beforeOpp = oppFromRow(before);
+    assertEndsAfterStarts(
+      "startsAt" in patch ? (patch.startsAt as string) : beforeOpp.startsAt,
+      "endsAt" in patch ? (patch.endsAt as string) : beforeOpp.endsAt,
+    );
 
     const dbPatch: Record<string, unknown> = {};
     if ("title" in patch) dbPatch.title = patch.title;
