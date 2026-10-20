@@ -12,7 +12,8 @@
     "test:atomic-db": "node scripts/run-atomic-db-test.mjs",
     "schema:check": "node scripts/check-schema-contract.mjs",
     "schema:generate": "node scripts/generate-schema-types.mjs",
-    "schema:types:check": "node scripts/generate-schema-types.mjs --check"
+    "schema:types:check": "node scripts/generate-schema-types.mjs --check",
+    "smoke": "playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
@@ -35,6 +36,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

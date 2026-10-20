@@ -48,3 +48,8 @@ next-env.d.ts
 # The Gatsby overhaul coordinator packet is the shared plan of record for the
 # Monday launch, so it travels with the branch.
 !/plans/gatsby-overhaul/
+
+# Playwright smoke output
+/smoke-results/
+/test-results/
+/playwright-report/
