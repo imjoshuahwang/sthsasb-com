@@ -5,6 +5,7 @@ import type { OpportunityWithCounts } from "@/lib/types";
 export const PUBLIC_OPPORTUNITIES_TAG = "public-opportunities";
 export const PUBLIC_LEADERBOARD_TAG = "public-leaderboard";
 export const PUBLIC_CLUBS_TAG = "public-clubs";
+export const PUBLIC_ANNOUNCEMENTS_TAG = "public-announcements";
 const PUBLIC_CACHE_SECONDS = 10;
 
 export const getCachedPublicOpportunities = unstable_cache(
@@ -74,6 +75,30 @@ export const getCachedPublicClubs = unstable_cache(
   ["public-clubs-v1"],
   { tags: [PUBLIC_CLUBS_TAG], revalidate: PUBLIC_CACHE_SECONDS },
 );
+
+/** The shared half of /o/[id]: the shift, its visible siblings and their
+ *  counts. Identical for every viewer, so a class period opening the same
+ *  link costs one 3-query read per 10s instead of one per student. The
+ *  viewer's own signup is still read fresh, outside the cache. Keyed by id
+ *  (unstable_cache folds the argument into the key) and invalidated by the
+ *  same tag every signup/cancel/admin opportunity write already fires. */
+export const getCachedPublicOpportunityDetail = unstable_cache(
+  async (opportunityId: string) => db.getPublicOpportunityDetail(opportunityId),
+  ["public-opportunity-detail-v1"],
+  { tags: [PUBLIC_OPPORTUNITIES_TAG], revalidate: PUBLIC_CACHE_SECONDS },
+);
+
+/** Active announcements are the same for every student on "/". The Pacific
+ *  date cut-off moves at most once a day, well inside the 10s window. */
+export const getCachedActiveAnnouncements = unstable_cache(
+  async () => db.listAnnouncements({ activeOnly: true }),
+  ["public-announcements-active-v1"],
+  { tags: [PUBLIC_ANNOUNCEMENTS_TAG], revalidate: PUBLIC_CACHE_SECONDS },
+);
+
+export function revalidatePublicAnnouncements() {
+  revalidateTag(PUBLIC_ANNOUNCEMENTS_TAG, { expire: 0 });
+}
 
 export function revalidatePublicOpportunities() {
   revalidateTag(PUBLIC_OPPORTUNITIES_TAG, { expire: 0 });

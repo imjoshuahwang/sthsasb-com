@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { Container } from "@/components/shell/container";
 import { OpportunityBoard } from "@/components/cards/opportunity-board";
 import { db } from "@/lib/data";
-import { getCachedPublicBoard } from "@/lib/data/public-cache";
+import { getCachedActiveAnnouncements, getCachedPublicBoard } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { OpportunityMessageBanner } from "@/components/student/opportunity-message-banner";
@@ -36,7 +36,7 @@ export default async function Home() {
     ? Promise.all([
       db.listSignupsForStudent(session.email),
       db.listStudentMessages(session.email),
-      db.listAnnouncements({ activeOnly: true }),
+      getCachedActiveAnnouncements(),
     ])
     : [[], [], []];
   const [board, [mySignups, messages, announcements]] = await Promise.all([
