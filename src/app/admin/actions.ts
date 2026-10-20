@@ -2,9 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
 import { db } from "@/lib/data";
-import { publicActionError } from "@/lib/data/errors";
+import { actionErrorMessage, requireStaff, type ActionResult } from "@/lib/actions";
 import { revalidatePublicAnnouncements, revalidatePublicLeaderboard, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { revalidateAdminReads } from "@/lib/data/admin-cache";
 import { opportunityScheduleSchema, schoolDateSchema, timeOfDaySchema } from "@/lib/opportunities/schedule";
@@ -12,9 +11,7 @@ import type {
   Announcement, EventPlan, Opportunity, OpportunityStatus, TriageCard, TriageHistoryEntry,
 } from "@/lib/types";
 
-export type ActionResult<T = void> =
-  | { ok: true; data: T }
-  | { ok: false; error: string };
+export type { ActionResult } from "@/lib/actions";
 
 /** Every admin surface reads the same rows, so they all refresh together. */
 function revalidateAdmin() {
@@ -36,19 +33,6 @@ function revalidateAdmin() {
   // Same sweep at the tag level — the cached admin reads in
   // src/lib/data/admin-cache.ts are not covered by revalidatePath.
   revalidateAdminReads();
-}
-
-function actionErrorMessage(e: unknown, fallback: string): string {
-  if (e instanceof z.ZodError) return e.issues[0]?.message ?? fallback;
-  return publicActionError(e, fallback);
-}
-
-/** Day-to-day ASB work: staff and admins alike. Super-admin-only actions
- *  (password resets, role management) check session.isAdmin themselves. */
-async function requireStaff() {
-  const session = await getSession();
-  if (!session?.isStaff) throw new Error("Not signed in as ASB staff.");
-  return session;
 }
 
 const patchSchema = z.object({

@@ -1,25 +1,19 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getSession } from "@/lib/auth";
+import { z } from "zod";
 import { db } from "@/lib/data";
-import { publicActionError } from "@/lib/data/errors";
+import { staffAction, type ActionResult } from "@/lib/actions";
 import { revalidatePublicBoards, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { revalidateAdminReads } from "@/lib/data/admin-cache";
-import type { ActionResult } from "@/app/admin/actions";
 
-async function requireStaff() {
-  const session = await getSession();
-  if (!session?.isStaff) throw new Error("Not signed in as ASB staff.");
-  return session;
-}
+const noteSchema = z.string().trim().min(1, "Add a note so the student knows why this changed.");
 
 export async function setAttendanceAction(
   signupId: string,
   attended: boolean,
 ): Promise<ActionResult> {
-  try {
-    const session = await requireStaff();
+  return staffAction("Failed to update attendance.", async (session) => {
     await db.setAttendance({ signupId, attended, actor: session.email });
     revalidatePath("/admin/signups");
     revalidatePath("/admin/hours");
@@ -27,10 +21,7 @@ export async function setAttendanceAction(
     // Attendance drives hours, the staffing triage counts, and the audit trail.
     revalidateAdminReads();
     revalidatePublicBoards();
-    return { ok: true, data: undefined };
-  } catch (e) {
-    return { ok: false, error: publicActionError(e, "Failed to update attendance.") };
-  }
+  });
 }
 
 export async function removeSignupAction(
@@ -38,10 +29,8 @@ export async function removeSignupAction(
   reason: string,
   studentMessage: string,
 ): Promise<ActionResult> {
-  try {
-    const session = await requireStaff();
-    const note = studentMessage.trim();
-    if (!note) return { ok: false, error: "Add a note so the student knows why this changed." };
+  return staffAction("Failed to remove signup.", async (session) => {
+    const note = noteSchema.parse(studentMessage);
     await db.cancelSignup({ signupId, actor: session.email, asAdmin: true, reason, studentMessage: note });
     revalidatePath("/admin/signups");
     revalidatePath("/admin/students");
@@ -49,8 +38,5 @@ export async function removeSignupAction(
     revalidatePath("/");
     revalidateAdminReads();
     revalidatePublicOpportunities();
-    return { ok: true, data: undefined };
-  } catch (e) {
-    return { ok: false, error: publicActionError(e, "Failed to remove signup.") };
-  }
+  });
 }
