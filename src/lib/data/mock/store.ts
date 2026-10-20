@@ -1,0 +1,353 @@
+// In-memory store: one singleton on globalThis.__asbStore, reseeded on cold start.
+
+import type { Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, PaperworkItem, Signup, StudentMessage, StudentProfile } from "../../types";
+import { DEFAULT_SHIFT_LOCATION } from "../../types";
+import type { TriageHistoryRow } from "./helpers";
+import { SEED_CLUBS } from "../seed/clubs";
+import { seedShift } from "../seed/dates";
+import { randomBytes, scryptSync } from "crypto";
+
+// Sync scrypt, matching password.ts's format exactly — used only to seed the
+// two dev admin accounts at module load, where an async hash would require
+// making store() itself async across every caller.
+function seedPasswordHash(password: string): string {
+  const N = 16384, r = 8, p = 1;
+  const salt = randomBytes(16);
+  const key = scryptSync(password, salt, 64, { N, r, p, maxmem: 128 * N * r * 2 });
+  return `scrypt$${N}$${r}$${p}$${salt.toString("hex")}$${key.toString("hex")}`;
+}
+
+export interface Store {
+  accounts: Map<string, Account>;
+  /** The plan Mr. Pham thinks of ("Homecoming setup"). Mirrors
+   *  `public.opportunity_events` from migration 0013. Every Opportunity points
+   *  at exactly one of these; the seed below wraps each of its shifts in its
+   *  own single-shift event, which is precisely what the migration's backfill
+   *  does for every row that predates the model. */
+  events: OpportunityEvent[];
+  /** The repeat rule plus the template it stamps out. Mirrors
+   *  `public.opportunity_series`. Deleting one never deletes the occurrences
+   *  it produced (`series_id` is `on delete set null` in the migration), so
+   *  the mock clears `seriesId` rather than dropping shifts. */
+  series: OpportunitySeries[];
+  opportunities: Opportunity[];
+  signups: Signup[];
+  hours: HoursEntry[];
+  hoursRequests: HoursRequest[];
+  clubs: ClubSubmission[];
+  audit: AuditEvent[];
+  tasks: AsbTask[];
+  messages: AsbMessage[];
+  paperwork: PaperworkItem[];
+  announcements: Announcement[];
+  studentMessages: StudentMessage[];
+  /** email -> registration-time profile (grade, student ID, ASB period,
+   *  officer seat). The only place any of that is stored. */
+  studentProfiles: Map<string, StudentProfile>;
+  /** Email -> full name for every real person loaded by the one-time
+   *  db.importRoster() call (see /admin/import), independent of whether
+   *  they've registered or ever earned hours. Merged into listStudents()
+   *  above signups/hours (a name snapshot on an old signup or hours row can
+   *  be stale — a historical import row's student_name has even been seen
+   *  holding an email address), so a real staff member or student with zero
+   *  activity still shows up instead of being invisible until their first
+   *  shift, and the roster's name wins over a stale one. Matches
+   *  supabase.ts's listStudents, where the `students` table is applied last
+   *  for the same reason. A live registered account's name still wins over
+   *  the roster import, since that's the freshest source of truth. */
+  importedPeople: Map<string, string>;
+  /** Triage card id -> the decision already taken, so it never re-asks. */
+  triageDecisions: Map<string, "yes" | "no">;
+  /** Triage card id -> ISO timestamp it resurfaces at, set by the deck's
+   *  "remind me later" gesture. Same deterministic-id trick as
+   *  triageDecisions: once `until` passes, listTriageCards stops filtering
+   *  it and the card (re-derived from live state, same id) reappears. */
+  triageSnoozedUntil: Map<string, string>;
+  /** The day's resolved triage decisions, newest first — undo/history
+   *  timeline data. `revert` is deliberately not part of the shared
+   *  TriageHistoryEntry type: it's this backend's private note on exactly
+   *  what a revert of this specific row has to touch. */
+  triageHistory: TriageHistoryRow[];
+  seq: number;
+  /** Events and series mint from their OWN counter, deliberately not `seq`.
+   *  Sharing one would have shifted every seeded opportunity/signup/hours id
+   *  by however many parent events the seed now creates — and the seeded
+   *  signups, audit rows and hours entries all reference those ids. A second
+   *  counter keeps every pre-existing id byte-identical. */
+  planSeq: number;
+}
+
+export function id(s: Store, prefix: string) {
+  s.seq += 1;
+  return `${prefix}_${s.seq.toString(36).padStart(4, "0")}`;
+}
+
+/** Id for a parent event ("ev") or a series ("sr") — see Store.planSeq. */
+export function planId(s: Store, prefix: "ev" | "sr") {
+  s.planSeq += 1;
+  return `${prefix}_${s.planSeq.toString(36).padStart(4, "0")}`;
+}
+
+/**
+ * The single-shift parent event that migration 0013 backfills for a shift
+ * which arrived without one. Field for field the same projection the SQL
+ * does: title -> name, description -> welcome_message, category and color
+ * carried over, and an empty location falling back to Room 803.
+ *
+ * The migration reuses the opportunity's own uuid as the event id because
+ * that made the SQL backfill a two-statement no-mapping-table operation. The
+ * mock has no historical rows to backfill (it reseeds from scratch on every
+ * cold start), so it mints a distinct `ev_` id instead — that way an
+ * opportunity id can never be mistaken for an event id by a caller that mixes
+ * the two up. The SHAPE is identical, which is what has to agree.
+ */
+export function wrapEvent(
+  s: Store,
+  o: Pick<Opportunity, "title" | "description" | "category" | "location" | "color" | "createdBy" | "createdAt">,
+): OpportunityEvent {
+  const ev: OpportunityEvent = {
+    id: planId(s, "ev"),
+    name: o.title,
+    welcomeMessage: o.description,
+    category: o.category,
+    defaultLocation: o.location.trim() === "" ? DEFAULT_SHIFT_LOCATION : o.location,
+    color: o.color,
+    createdBy: o.createdBy,
+    createdAt: o.createdAt,
+  };
+  s.events.push(ev);
+  return ev;
+}
+
+export const ADMIN = "phamma@esuhsd.org";
+export const DEMO_STUDENT = "atran12@students.esuhsd.org";
+/** Documented demo-only fallback (see .env.example); students are unprivileged. */
+export const DEMO_STUDENT_PASSWORD = "asb-demo-student";
+
+export function seed(): Store {
+  const s: Store = {
+    accounts: new Map(),
+    events: [], series: [],
+    opportunities: [], signups: [], hours: [], hoursRequests: [], clubs: [], audit: [],
+    tasks: [], messages: [], paperwork: [],
+    announcements: [], studentMessages: [], studentProfiles: new Map(), triageDecisions: new Map(),
+    triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
+    seq: 1000, planSeq: 2000,
+  };
+  // Seeded logins, so localhost and Vercel previews are click-through without
+  // registering. Mock backend only — never happens against Supabase.
+  // Staff/admin passwords come from MOCK_STAFF_PASSWORD. Locally (NODE_ENV !==
+  // "production") an unset value falls back to the dev-only "asb-dev"; on a
+  // deployed preview it does not, because a public preview URL plus a
+  // password in this repo would hand out admin. No password, no staff logins.
+  const now = "2026-08-20T09:00:00Z";
+  const staffPassword = process.env.MOCK_STAFF_PASSWORD?.trim()
+    || (process.env.NODE_ENV === "production" ? null : "asb-dev");
+  if (staffPassword) {
+    const staffHash = seedPasswordHash(staffPassword);
+    const adminEmails = new Set((process.env.ADMIN_EMAILS ?? "")
+      .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
+    adminEmails.add(ADMIN); // Mr. Pham always gets a seeded admin login.
+    if (!process.env.ADMIN_EMAILS) adminEmails.add("imjoshuahwang@gmail.com");
+    for (const email of adminEmails) {
+      s.accounts.set(email, {
+        email, name: email === ADMIN ? "Mr. Pham" : email === "imjoshuahwang@gmail.com" ? "Joshua Hwang" : email.split("@")[0],
+        passwordHash: staffHash, role: "admin", sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
+      });
+    }
+    // One seeded non-admin staff login, so the staff-vs-admin split (admin
+    // shell yes, super-admin panels no) is clickable without registering.
+    s.accounts.set("advisor@esuhsd.org", {
+      email: "advisor@esuhsd.org", name: "Dana Advisor", passwordHash: staffHash,
+      role: "staff", sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
+    });
+  } else {
+    console.warn("[mock] MOCK_STAFF_PASSWORD is unset; no staff/admin logins were seeded.");
+  }
+  // Demo student login (fake person, profile seeded below). Not privileged,
+  // so it may fall back to a documented demo password.
+  s.accounts.set(DEMO_STUDENT, {
+    email: DEMO_STUDENT, name: "Alex Tran",
+    passwordHash: seedPasswordHash(process.env.MOCK_STUDENT_PASSWORD?.trim() || DEMO_STUDENT_PASSWORD),
+    role: "student", sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
+  });
+  // Each seeded shift is wrapped in its own single-shift parent event, with
+  // bonusHours 0 and no series — the same one-to-one wrap (never a merge)
+  // that migration 0013 performs on the real table. `id(s, "op")` still runs
+  // first-and-only from the shared `seq`, so every seeded opportunity id is
+  // exactly what it was before parent events existed and the signups below
+  // still point at the right shifts.
+  const op = (
+    o: Omit<Opportunity, "id" | "createdAt" | "createdBy" | "eventId" | "seriesId" | "bonusHours">,
+  ): Opportunity => {
+    const createdAt = "2026-08-20T09:00:00Z";
+    const parent = wrapEvent(s, { ...o, createdBy: ADMIN, createdAt });
+    const full: Opportunity = {
+      ...o, id: id(s, "op"), createdBy: ADMIN, createdAt,
+      eventId: parent.id, seriesId: null, bonusHours: 0,
+    };
+    s.opportunities.push(full);
+    return full;
+  };
+  const past = op({
+    title: "Welcome Week Setup", location: "Quad", category: "Events",
+    description: "Tables, canopies and the ASB banner before first bell.",
+    ...seedShift(-3, 14.5, 2.5),
+    capacity: 6, hoursValue: 3, color: "#e8590c", status: "closed",
+  });
+  const tue = op({
+    title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
+    description: "General ASB workroom help: prep for Club Rush, poster hanging, whatever the day needs. Check in with Mr. Pham when you arrive.",
+    ...seedShift(1, 22.5, 2),
+    capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
+  });
+  op({
+    title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
+    description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
+    ...seedShift(2, 22.5, 2),
+    capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
+  });
+  op({
+    title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
+    description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
+    ...seedShift(3, 22.5, 2),
+    capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
+  });
+  op({
+    title: "Club Rush Setup", location: "Quad", category: "Club support",
+    description: "Set up tables and signage for Club Rush before lunch. Report to the ASB table at the top of the quad.",
+    ...seedShift(4, 18.5, 1.5),
+    capacity: 12, hoursValue: 1.5, color: "#e8590c", status: "open",
+  });
+  op({
+    title: "HOCO Poster Painting", location: "Room 803", category: "Events",
+    description: "Paint hallway posters for Homecoming week. Bring clothes you can get paint on.",
+    ...seedShift(9, 22.5, 2),
+    capacity: 10, hoursValue: 2, color: "#9c36b5", status: "open",
+  });
+  const game = op({
+    title: "Football Game Concessions", location: "Snack Shack", category: "Athletics",
+    description: "Run the snack shack during the home opener. Two shifts rotate; you get a break at halftime.",
+    ...seedShift(0, 19, 4),
+    capacity: 6, hoursValue: 4, color: "#2f9e44", status: "open",
+  });
+  op({
+    title: "Homecoming Dance Cleanup", location: "Gym", category: "Events",
+    description: "Draft — date pending facilities confirmation.",
+    ...seedShift(30, 5, 2),
+    capacity: 15, hoursValue: 2, color: "#1971c2", status: "draft",
+  });
+
+  // Demo students (fake names on purpose — never seed real students).
+  const roster: [string, string, GradeLevel | null][] = [
+    ["atran12@students.esuhsd.org", "Alex Tran", 12],
+    ["blee34@students.esuhsd.org", "Bailey Lee", 11],
+    ["cnguyen56@students.esuhsd.org", "Casey Nguyen", 12],
+    ["dpatel78@students.esuhsd.org", "Devan Patel", 10],
+    ["egarcia90@students.esuhsd.org", "Elena Garcia", 11],
+    ["fkim11@students.esuhsd.org", "Felix Kim", 9],
+    ["gsingh22@students.esuhsd.org", "Gia Singh", 9],
+    ["hchavez33@students.esuhsd.org", "Hugo Chavez-Reyes", null],
+  ];
+  for (const [email, , grade] of roster) {
+    if (!grade) continue;
+    s.studentProfiles.set(email, {
+      email, gradeLevel: grade, studentId: null, asbPeriod: null,
+      officerScope: "none", officerRole: null,
+    });
+  }
+  // Fill the football game (6 confirmed + 2 waitlist) to demo capacity.
+  roster.forEach(([email, name], i) => {
+    s.signups.push({
+      id: id(s, "su"), opportunityId: game.id, studentEmail: email, studentName: name,
+      state: "active", attended: null, wantsReminder: i % 2 === 0,
+      createdAt: `2026-08-21T0${i}:15:00Z`,
+    });
+  });
+  // The past event's roster is deliberately un-marked: attendance is what the
+  // triage deck exists to clear, so the seed has to have some waiting.
+  roster.slice(0, 4).forEach(([email, name], i) => {
+    s.signups.push({
+      id: id(s, "su"), opportunityId: past.id, studentEmail: email, studentName: name,
+      state: "active", attended: null, wantsReminder: false,
+      createdAt: `2026-08-19T1${i}:00:00Z`,
+    });
+  });
+  // A couple of signups on the Tuesday shift.
+  for (const [email, name] of roster.slice(0, 3)) {
+    s.signups.push({
+      id: id(s, "su"), opportunityId: tue.id, studentEmail: email, studentName: name,
+      state: "active", attended: null, wantsReminder: false, createdAt: "2026-08-22T16:00:00Z",
+    });
+  }
+  // Existing earned hours so My Hours and the leaderboard have shape.
+  const earned: [string, string, number, string][] = [
+    ["atran12@students.esuhsd.org", "Alex Tran", 6, "Welcome Week setup"],
+    ["blee34@students.esuhsd.org", "Bailey Lee", 4, "Freshman orientation"],
+    ["cnguyen56@students.esuhsd.org", "Casey Nguyen", 9.5, "Summer inventory + orientation"],
+    ["dpatel78@students.esuhsd.org", "Devan Patel", 2, "Poster run"],
+    ["egarcia90@students.esuhsd.org", "Elena Garcia", 3, "Office help"],
+  ];
+  for (const [email, name, hours, note] of earned) {
+    s.hours.push({
+      id: id(s, "hr"), studentEmail: email, studentName: name, hours, note,
+      source: "admin_manual", createdBy: ADMIN, createdAt: "2026-08-15T20:00:00Z",
+    });
+  }
+
+  // The real 26-27 club roster (46 rows from the district's Google Form —
+  // see seed/clubs.ts for sourcing and why presidentPhone/presidentEmail are
+  // placeholders rather than the real personal numbers/emails from the
+  // sheet). Last few are left "pending" so the triage deck's club-review
+  // card has something to show on a fresh dev server.
+  SEED_CLUBS.forEach((c, i) => {
+    const pending = i >= SEED_CLUBS.length - 3;
+    s.clubs.push({
+      id: id(s, "cl"), clubName: c.clubName, category: c.category, advisor1: c.advisor1, advisor2: c.advisor2,
+      presidentName: c.presidentName, presidentPhone: "on file", presidentEmail: "on file",
+      clubEmail: c.clubEmail, socialHandle: c.socialHandle,
+      meetingSchedule: c.meetingSchedule, meetingLocation: c.meetingLocation,
+      submittedBy: c.submittedBy, schoolYear: "2026-27", createdAt: c.createdAt,
+      reviewStatus: pending ? "pending" : "approved",
+      reviewedBy: pending ? null : ADMIN,
+      reviewedAt: pending ? null : "2026-08-21T12:00:00Z",
+    });
+  });
+
+  const seededAudit: [string, string, string, string, string][] = [
+    ["opportunity.create", "opportunity", game.id, `Created "${game.title}" (${game.capacity} spots)`, "2026-08-20T09:05:00Z"],
+    ["hours.adjust", "hours", "seed", "+9.5h for Casey Nguyen — Summer inventory + orientation", "2026-08-15T20:00:00Z"],
+    ["club.submit", "club", "seed", "Club form filed: Aerospace and Rocketry Club", "2026-08-20T12:00:00Z"],
+  ];
+  for (const [action, entity, entityId, detail, at] of seededAudit) {
+    s.audit.push({ id: id(s, "au"), actor: ADMIN, action, entity, entityId, detail, at });
+  }
+  s.audit.sort((a, b) => b.at.localeCompare(a.at));
+
+  for (const body of [
+    "Club Rush is Friday at lunch in the quad.",
+    "Homecoming ticket sales open Monday at the student store.",
+  ]) {
+    s.announcements.push({
+      id: id(s, "an"), body, activeUntil: null,
+      createdBy: ADMIN, createdAt: "2026-08-24T16:00:00Z", kind: "info",
+    });
+  }
+  s.tasks.push(
+    { id: id(s, "task"), title: "Confirm spirit-week themes", stage: "backlog", event: "Homecoming", assignee: null, createdBy: ADMIN, createdAt: "2026-08-21T16:00:00Z" },
+    { id: id(s, "task"), title: "Hang HOCO posters", stage: "in_progress", event: "Homecoming", assignee: "Underclassmen team", createdBy: ADMIN, createdAt: "2026-08-22T16:00:00Z" },
+    { id: id(s, "task"), title: "Review rally run of show", stage: "review", event: "Rallies", assignee: "Rally committee", createdBy: ADMIN, createdAt: "2026-08-23T16:00:00Z" },
+  );
+  s.messages.push({ id: id(s, "msg"), channel: "mr-pham", body: "Homecoming poster plan is ready for review.", author: "Gatsby", createdAt: "2026-08-25T18:00:00Z" });
+  return s;
+}
+
+const g = globalThis as unknown as { __asbStore?: Store };
+export function store(): Store {
+  if (!g.__asbStore) g.__asbStore = seed();
+  return g.__asbStore;
+}
+
+export function log(s: Store, actor: string, action: string, entity: string, entityId: string, detail: string) {
+  s.audit.unshift({ id: id(s, "au"), actor, action, entity, entityId, detail, at: new Date().toISOString() });
+}

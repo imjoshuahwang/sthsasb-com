@@ -398,9 +398,8 @@ const parity = await (async () => {
   } catch (err) {
     const names = (file) => {
       const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
-      const body = file.endsWith("supabase.ts")
-        ? readdirSync(new URL("../src/lib/data/supabase/", import.meta.url)).map((f) => read(`../src/lib/data/supabase/${f}`)).filter((t) => t.includes("> = {")).map((t) => t.slice(t.indexOf("> = {"))).join("\n")
-        : read(file).slice(read(file).indexOf("DataAPI = {"));
+      const dir = file.endsWith("supabase.ts") ? "supabase" : "mock";
+      const body = readdirSync(new URL(`../src/lib/data/${dir}/`, import.meta.url)).map((f) => read(`../src/lib/data/${dir}/${f}`)).filter((t) => t.includes("> = {")).map((t) => t.slice(t.indexOf("> = {"))).join("\n");
       return [...body.matchAll(/^  (?:async )?([a-zA-Z][\w]*)\s*\(/gm)].map((m) => m[1]);
     };
     return { how: `parsed source (${err.message})`, mockNames: names("../src/lib/data/mock.ts"), supaNames: names("../src/lib/data/supabase.ts") };
