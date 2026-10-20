@@ -1,14 +1,17 @@
+import { z } from "zod";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ getSession: vi.fn(), calls: [] as string[] }));
-vi.mock("@/lib/auth", () => ({ getSession: state.getSession }));
+vi.mock("@/lib/auth", () => ({
+  getSession: (...a: unknown[]) => { state.calls.push("getSession"); return state.getSession(...a); },
+}));
 vi.mock("@/lib/auth/password", () => ({
   verifyPassword: vi.fn(), hashPassword: vi.fn(), DUMMY_HASH: "dummy",
 }));
 vi.mock("@/lib/auth/throttle", () => ({ clearLoginThrottleForSupport: vi.fn() }));
 vi.mock("@/lib/data", () => ({
   db: new Proxy({}, {
-    get: (_t, name) => vi.fn(async () => { state.calls.push(String(name)); return undefined; }),
+    get: (_t, name) => vi.fn(async () => { state.calls.push(`db.${String(name)}`); return undefined; }),
   }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -40,18 +43,33 @@ const SESSIONS = {
 
 beforeEach(() => { state.calls.length = 0; });
 
+/** The action must consult the session first and never reach the db. Guard
+ *  error text is masked by publicActionError, so we check behaviour instead:
+ *  junk args that fail validation before the guard would never call getSession. */
+async function assertGuarded(fn: (...a: unknown[]) => Promise<unknown>) {
+  let result: { ok?: boolean } | undefined;
+  try {
+    result = (await fn(...Array.from({ length: 8 }, () => "x"))) as typeof result;
+  } catch { /* a rejection is fine only if the checks below hold */ }
+  if (state.calls[0] !== "getSession") throw new Error("action did not check the session first");
+  if (state.calls.some((c) => c.startsWith("db."))) throw new Error("action touched the db");
+  if (result !== undefined && result.ok !== false) throw new Error("action did not reject");
+}
+
 describe("admin actions require staff", () => {
+  it("flags an unguarded action", async () => {
+    const unguarded = async (x: unknown) => { z.string().email().parse(x); };
+    await expect(assertGuarded(unguarded)).rejects.toThrow("session first");
+  });
   it("covers a meaningful number of actions", () => {
-    expect(ACTIONS.length).toBeGreaterThan(20);
+    // Exact on purpose: update when adding or removing admin actions.
+    expect(ACTIONS.length).toBe(28);
   });
   for (const [label, session] of Object.entries(SESSIONS)) {
     describe(label, () => {
       it.each(ACTIONS)("%s rejects and touches no data", async (_name, fn) => {
         state.getSession.mockResolvedValue(session);
-        const dummy = Array.from({ length: 8 }, () => "x");
-        const result = await fn(...dummy).catch(() => ({ ok: false }));
-        expect((result as { ok?: boolean } | undefined)?.ok).toBe(false);
-        expect(state.calls).toEqual([]);
+        await assertGuarded(fn);
       });
     });
   }
