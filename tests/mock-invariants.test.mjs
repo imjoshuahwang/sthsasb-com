@@ -438,15 +438,8 @@ test("mockDb and supabaseDb implement exactly the same method set", () => {
   assert.ok(supaNames.includes("getEventsByIds"), "supabase is missing getEventsByIds");
 });
 
-test("mockDb and supabaseDb declare the same arity for every method", { skip: !parity.mock }, () => {
-  const diffs = Object.keys(parity.mock)
-    .filter((n) => typeof parity.mock[n] === "function" && typeof parity.supa[n] === "function")
-    .map((n) => [n, parity.mock[n].length, parity.supa[n]?.length])
-    .filter(([, a, b]) => a !== b);
-  // Arity is a weak but real signal: a method that takes an options bag on one
-  // backend and positional args on the other is a caller-visible divergence.
-  assert.deepEqual(diffs, [], "name, mock arity, supabase arity");
-});
+// Arity parity lives in src/lib/data/__tests__/backend-parity.test.ts: plain
+// node cannot import the split backends, so it could only ever skip here.
 
 // ---------------------------------------------------------------------------
 // The public board's shape, pinned.
