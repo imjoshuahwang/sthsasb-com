@@ -55,42 +55,42 @@
      stay neutral so this reads as a tint, not a repaint. Contrast vs
      --primary-foreground (#ffffff) is ~11:1, comfortably AAA. */
   --background: #ffffff;
-  --foreground: #10203a;
+  --foreground: #111111;
   --card: #ffffff;
-  --card-foreground: #10203a;
+  --card-foreground: #111111;
   --popover: #ffffff;
-  --popover-foreground: #10203a;
+  --popover-foreground: #111111;
   --primary: #2c3e50;
   --primary-foreground: #ffffff;
   --secondary: #fafafa;
-  --secondary-foreground: #10203a;
+  --secondary-foreground: #111111;
   --muted: #fafafa;
-  --muted-foreground: #666666;
+  --muted-foreground: #5f6368;
   --accent: #fafafa;
-  --accent-foreground: #10203a;
+  --accent-foreground: #111111;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: #e8e8e8;
-  --input: #e8e8e8;
+  --border: #e6e6e6;
+  --input: #d9d9d9;
   --ring: #2c3e50;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.5rem;
-  --sidebar: #fafafa;
-  --sidebar-foreground: #10203a;
+  --radius: 0.125rem; /* near-square corners (Daisy editorial) */
+  --sidebar: #ffffff;
+  --sidebar-foreground: #111111;
   --sidebar-primary: #2c3e50;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #fafafa;
-  --sidebar-accent-foreground: #10203a;
-  --sidebar-border: #e8e8e8;
+  --sidebar-accent-foreground: #111111;
+  --sidebar-border: #e6e6e6;
   --sidebar-ring: #2c3e50;
 
-  /* Barely-there shadows, never heavy. */
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
+  /* Editorial: hairline rules instead of shadows, so no lift, no glow. */
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: 0 0 #0000;
 }
 
 .dark {
@@ -140,6 +140,26 @@
   html {
     @apply bg-background font-sans;
   }
+  /* Daisy-style editorial display type: light-ish weight, open tracking. */
+  h1, h2 {
+    letter-spacing: 0.02em;
+    font-weight: 500;
+  }
+  h1 { letter-spacing: 0.04em; }
+}
+
+/* Editorial utilities (issue #50). Tiny uppercase tracked label, and a hairline
+   rule to separate sections instead of boxing them in cards. */
+@utility label-eyebrow {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+@utility rule-hairline {
+  border-top: 1px solid var(--border);
 }
 
 /* Shared CSS-first motion contract. The token module at src/lib/motion.ts
