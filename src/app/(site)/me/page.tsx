@@ -3,6 +3,7 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { Container } from "@/components/shell/container";
 import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { db } from "@/lib/data";
 import { getSession } from "@/lib/auth";
@@ -10,6 +11,7 @@ import { HistoricalBadge } from "@/components/historical-badge";
 import { BonusBadge, formatHoursNumber, parseBonusNote } from "@/components/cards/bonus-badge";
 import { SignupRow } from "./signup-row";
 import { RequestHoursForm } from "./request-hours-form";
+import { ownHoursRequests, sourceLabel } from "@/lib/my-hours";
 
 // Hardcoded for now — the semester hour target will come from an admin
 // config value once that surface exists, rather than being fixed here.
@@ -19,10 +21,12 @@ export default async function MyHoursPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/me");
 
-  const [{ entries, total }, mySignups] = await Promise.all([
+  const [{ entries, total }, mySignups, allRequests] = await Promise.all([
     db.getHours(session.email),
     db.listSignupsForStudent(session.email),
+    db.listHoursRequests(),
   ]);
+  const myRequests = ownHoursRequests(allRequests, session.email);
 
   // This Server Component runs fresh per request (no "use cache" on this
   // route), so reading the current time here is safe — it can't go stale
@@ -49,7 +53,7 @@ export default async function MyHoursPage() {
       <Card>
         <CardContent className="flex flex-col gap-4 pt-2">
           <div className="flex items-baseline gap-2">
-            <span className="text-4xl font-semibold tracking-tight text-foreground">{total}</span>
+            <span className="text-4xl font-semibold tracking-tight text-foreground">{formatHoursNumber(total)}</span>
             <span className="text-sm text-muted-foreground">hours earned</span>
           </div>
           <div>
@@ -60,7 +64,7 @@ export default async function MyHoursPage() {
               />
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground">
-              {total} / {SEMESTER_HOURS_GOAL}
+              {formatHoursNumber(total)} / {SEMESTER_HOURS_GOAL}
             </p>
             {bonusEarned > 0 ? (
               <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -73,6 +77,30 @@ export default async function MyHoursPage() {
       </Card>
 
       <RequestHoursForm />
+
+      {myRequests.length > 0 ? (
+        <div className="flex flex-col gap-3">
+          <h2 className="text-sm font-medium text-foreground">My requests</h2>
+          <ul className="flex flex-col gap-2">
+            {myRequests.map((r) => (
+              <li
+                key={r.id}
+                className="flex flex-col gap-1 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium break-words text-foreground">{r.justification}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatHoursNumber(r.hours)}h · {format(new Date(r.createdAt), "MMM d, yyyy")}
+                  </p>
+                </div>
+                <Badge variant={r.status === "pending" ? "secondary" : "outline"} className="self-start capitalize sm:self-center">
+                  {r.status}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-3">
         <h2 className="text-sm font-medium text-foreground">Hours history</h2>
@@ -103,7 +131,7 @@ export default async function MyHoursPage() {
                     </TableCell>
                     <TableCell>{format(new Date(h.createdAt), "MMM d, yyyy")}</TableCell>
                     <TableCell className="whitespace-nowrap">
-                      {h.hours}
+                      {formatHoursNumber(h.hours)}
                       {split ? (
                         <span className="block text-xs text-muted-foreground">
                           {formatHoursNumber(split.base)} + {formatHoursNumber(split.bonus)} bonus
@@ -111,7 +139,7 @@ export default async function MyHoursPage() {
                       ) : null}
                     </TableCell>
                     <TableCell className="capitalize text-muted-foreground">
-                      {h.source.replace("_", " ")}
+                      {sourceLabel(h.source)}
                     </TableCell>
                   </TableRow>
                   );

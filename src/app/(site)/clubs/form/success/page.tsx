@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DAISY_CLUB_PACKET_URL } from "@/lib/daisy";
 import { CircleCheckIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/shell/container";
@@ -15,7 +16,13 @@ export default function ClubFormSuccessPage() {
           <CardTitle>Filed</CardTitle>
         </CardHeader>
         <CardContent className="t-reveal-group flex flex-col gap-4 text-sm text-muted-foreground">
-          <p>Signed paper packet still required — Room 803.</p>
+          <p>
+            Signed paper packet still required — Room 803.{" "}
+            <a href={DAISY_CLUB_PACKET_URL} className="text-foreground underline underline-offset-2 hover:no-underline">
+              Build it on Daisy
+            </a>
+            .
+          </p>
           <div>
             <Button variant="outline" nativeButton={false} render={<Link href="/clubs" />}>
               Back to Club information
