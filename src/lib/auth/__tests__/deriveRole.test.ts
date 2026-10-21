@@ -98,13 +98,13 @@ describe("legacy production schema", () => {
     const selected: string[] = [];
     const fakeClient = {
       from: () => ({
-        select: async (columns: string) => {
+        select: (columns: string) => ({ order: () => ({ range: async () => {
           selected.push(columns);
           return {
             data: [{ email: "student@students.esuhsd.org", status: "deactivated" }],
             error: null,
           };
-        },
+        } }) }),
       }),
     };
 
@@ -118,12 +118,12 @@ describe("legacy production schema", () => {
     const selected: string[] = [];
     const fakeClient = {
       from: () => ({
-        select: async (columns: string) => {
+        select: (columns: string) => ({ order: () => ({ range: async () => {
           selected.push(columns);
           return columns === "email, status"
             ? { data: null, error: { code: "42703", message: "column accounts.status does not exist" } }
             : { data: [{ email: "student@students.esuhsd.org" }], error: null };
-        },
+        } }) }),
       }),
     };
 
@@ -136,10 +136,10 @@ describe("legacy production schema", () => {
   it("does not hide unrelated account read failures", async () => {
     const fakeClient = {
       from: () => ({
-        select: async () => ({
+        select: () => ({ order: () => ({ range: async () => ({
           data: null,
           error: { code: "42501", message: "permission denied for table accounts" },
-        }),
+        }) }) }),
       }),
     };
 
@@ -151,9 +151,9 @@ describe("legacy production schema", () => {
   it("surfaces a failure from the legacy-schema retry", async () => {
     const fakeClient = {
       from: () => ({
-        select: async (columns: string) => columns === "email, status"
+        select: (columns: string) => ({ order: () => ({ range: async () => columns === "email, status"
           ? { data: null, error: { code: "42703", message: "column accounts.status does not exist" } }
-          : { data: null, error: { code: "42501", message: "permission denied for table accounts" } },
+          : { data: null, error: { code: "42501", message: "permission denied for table accounts" } } }) }),
       }),
     };
 
@@ -165,7 +165,7 @@ describe("legacy production schema", () => {
   it("normalizes an empty account result to an empty list", async () => {
     const fakeClient = {
       from: () => ({
-        select: async () => ({ data: null, error: null }),
+        select: () => ({ order: () => ({ range: async () => ({ data: null, error: null }) }) }),
       }),
     };
 
@@ -175,9 +175,9 @@ describe("legacy production schema", () => {
   it("normalizes an empty legacy-schema retry to an empty list", async () => {
     const fakeClient = {
       from: () => ({
-        select: async (columns: string) => columns === "email, status"
+        select: (columns: string) => ({ order: () => ({ range: async () => columns === "email, status"
           ? { data: null, error: { code: "42703", message: "column accounts.status does not exist" } }
-          : { data: null, error: null },
+          : { data: null, error: null } }) }),
       }),
     };
 

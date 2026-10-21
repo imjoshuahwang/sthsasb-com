@@ -39,20 +39,23 @@ export function isMissingAccountsStatusColumn(error: { code?: string; message: s
 export async function loadAccountStatusRows(
   sb: SupabaseClient,
 ): Promise<{ email: string; status?: AccountStatus | null }[]> {
-  const current = await sb.from("accounts").select("email, status");
-  if (!current.error) {
-    return (current.data ?? []) as { email: string; status: AccountStatus | null }[];
-  }
-  if (!isMissingAccountsStatusColumn(current.error)) {
-    throw new Error(`accounts list failed: ${current.error.message}`);
+  try {
+    return await fetchAllRows<{ email: string; status: AccountStatus | null }>(
+      "accounts list failed",
+      (from, to) => sb.from("accounts").select("email, status").order("email", { ascending: true }).range(from, to),
+    );
+  } catch (e) {
+    const cause = (e as { cause?: { code?: string; message: string } }).cause;
+    if (!cause || !isMissingAccountsStatusColumn(cause)) throw e;
   }
 
   // Pre-0016 accounts had no lifecycle state, which is equivalent to all
   // accounts being active. Retry with only the legacy column so public and
   // admin pages stay available while the migration is being rolled out.
-  const legacy = await sb.from("accounts").select("email");
-  if (legacy.error) throw new Error(`accounts list failed: ${legacy.error.message}`);
-  return (legacy.data ?? []) as { email: string }[];
+  return fetchAllRows<{ email: string }>(
+    "accounts list failed",
+    (from, to) => sb.from("accounts").select("email").order("email", { ascending: true }).range(from, to),
+  );
 }
 
 /**
@@ -358,13 +361,11 @@ export async function loadPlans(
   return plans;
 }
 
-/** Best-effort directory sync — never blocks the primary write it's attached to. */
+/** Directory sync run right after the primary write. A failed upsert is
+ *  surfaced (not swallowed) so a missing roster row is never silent. */
 export async function touchStudent(sb: SupabaseClient, email: string, name: string): Promise<void> {
-  try {
-    await sb.from("students").upsert({ email: email.trim().toLowerCase(), name }, { onConflict: "email" });
-  } catch {
-    // non-critical
-  }
+  const { error } = await sb.from("students").upsert({ email: email.trim().toLowerCase(), name }, { onConflict: "email" });
+  if (error) throw new Error(`students upsert failed: ${error.message}`);
 }
 
 /** Splits an array into fixed-size slices, preserving order. Used to turn a
@@ -384,7 +385,7 @@ export const SUPABASE_PAGE_SIZE = 1000;
 
 export type PageResult<T> = PromiseLike<{
   data: T[] | null;
-  error: { message: string } | null;
+  error: { message: string; code?: string } | null;
 }>;
 
 export async function fetchAllRows<T>(
@@ -394,7 +395,7 @@ export async function fetchAllRows<T>(
   const rows: T[] = [];
   while (true) {
     const { data, error } = await fetchPage(rows.length, rows.length + SUPABASE_PAGE_SIZE - 1);
-    if (error) throw new Error(`${errorPrefix}: ${error.message}`);
+    if (error) throw new Error(`${errorPrefix}: ${error.message}`, { cause: error });
     const page = data ?? [];
     rows.push(...page);
     if (page.length < SUPABASE_PAGE_SIZE) return rows;

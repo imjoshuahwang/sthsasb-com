@@ -8,13 +8,10 @@ import {
   type Opportunity, type ResolvedSignup, type StaffBoard, type StudentSummary,
   type TriageCard,
 } from "../types";
+import { roundHours } from "../my-hours";
 import { displayName, isAdminEmail, isStaffEmail, isStudentEmail } from "../students";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
-// Totals are rounded to cents, not tenths: district hours come in quarters, and
-// 16.25h must stay 16.25h. This only exists to kill the float noise from three
-// seeded 0.5833333333 rows, which rendered raw in a badge.
-const roundHours = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * The district export (and the Gatsby scheduling import) can carry rows dated
