@@ -3,8 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay,
-  isSameMonth, startOfMonth, startOfWeek, subMonths,
+  addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, startOfMonth, startOfWeek, subMonths,
 } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -19,6 +18,15 @@ export interface CalendarEntry {
   href: string;
   muted: boolean;
 }
+
+// "Today" is the school's calendar day, not the viewer's clock.
+const SCHOOL_TIME_ZONE = "America/Los_Angeles";
+function schoolToday(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: SCHOOL_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+}
+const dayAt = (key: string) => new Date(`${key}T12:00:00`);
 
 const KIND_LABEL: Record<CalendarEntry["kind"], string> = {
   shift: "Shift",
@@ -37,8 +45,8 @@ export function MonthCalendar({
 }) {
   const router = useRouter();
   const [cursor, setCursor] = useState(() => {
-    const parsed = initialMonth ? new Date(`${initialMonth}-01T12:00:00`) : new Date();
-    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+    const parsed = initialMonth ? dayAt(`${initialMonth}-01`) : dayAt(schoolToday());
+    return Number.isNaN(parsed.getTime()) ? dayAt(schoolToday()) : parsed;
   });
   const [kinds, setKinds] = useState<Set<CalendarEntry["kind"]>>(new Set(["shift", "task", "meeting"]));
   const [direction, setDirection] = useState<"next" | "previous">("next");
@@ -65,7 +73,7 @@ export function MonthCalendar({
     return map;
   }, [entries, kinds]);
 
-  const today = new Date();
+  const todayKey = schoolToday();
 
   return (
     <div className="flex flex-col gap-3">
@@ -92,7 +100,7 @@ export function MonthCalendar({
           </button>
           <button
             type="button"
-            onClick={() => changeMonth(new Date())}
+            onClick={() => changeMonth(dayAt(schoolToday()))}
             className="ml-1 rounded-md px-2 py-1 text-xs text-muted-foreground ring-1 ring-border hover:bg-muted hover:text-foreground"
           >
             Today
@@ -138,22 +146,23 @@ export function MonthCalendar({
             const list = byDate.get(key) ?? [];
             const outside = !isSameMonth(day, cursor);
             return (
-              <button
-                type="button"
+              <Cell
                 key={key}
-                onClick={() =>
-                  router.push(list.length === 1 ? list[0].href : `/admin/calendar?date=${key}`)
-                }
+                dayKey={key}
+                interactive={list.length > 0}
+                onOpen={() => router.push(list.length === 1 ? list[0].href : `/admin/calendar?date=${key}`)}
                 className={cn(
-                  "flex min-h-[92px] flex-col gap-1 border-b border-r border-border p-1.5 text-left transition-colors duration-150 last:border-r-0 hover:bg-muted/40",
+                  "flex min-h-[92px] flex-col gap-1 border-b border-r border-border p-1.5 text-left transition-colors duration-150 last:border-r-0",
+                  list.length > 0 && "hover:bg-muted/40",
                   outside && "bg-muted/20",
                   selectedDate === key && "bg-foreground/[0.05]",
                 )}
+                today={key === todayKey}
               >
                 <span
                   className={cn(
                     "flex size-5 items-center justify-center rounded-full font-mono text-[11px] tabular-nums",
-                    isSameDay(day, today) ? "bg-foreground text-background" : outside ? "text-muted-foreground/50" : "text-muted-foreground",
+                    key === todayKey ? "bg-foreground text-background" : outside ? "text-muted-foreground/50" : "text-muted-foreground",
                   )}
                 >
                   {format(day, "d")}
@@ -170,7 +179,7 @@ export function MonthCalendar({
                 {list.length > 3 && (
                   <span className="text-[11px] text-muted-foreground">+{list.length - 3} more</span>
                 )}
-              </button>
+              </Cell>
             );
           })}
         </div>
@@ -178,4 +187,14 @@ export function MonthCalendar({
 
     </div>
   );
+}
+
+function Cell({
+  dayKey, today, interactive, onOpen, className, children,
+}: {
+  dayKey: string; today: boolean; interactive: boolean; onOpen: () => void; className: string; children: React.ReactNode;
+}) {
+  const data = { "data-day": dayKey, "data-today": today ? "true" : undefined };
+  if (!interactive) return <div {...data} className={className}>{children}</div>;
+  return <button type="button" {...data} onClick={onOpen} className={className}>{children}</button>;
 }
