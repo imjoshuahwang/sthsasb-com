@@ -1,9 +1,11 @@
-import { test } from "node:test";
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const seed = readFileSync(new URL("../supabase/seed.sql", import.meta.url), "utf8");
-const config = readFileSync(new URL("../supabase/config.toml", import.meta.url), "utf8");
+const seed = readFileSync(new URL("../../../../../supabase/seed.sql", import.meta.url), "utf8");
+const config = readFileSync(new URL("../../../../../supabase/config.toml", import.meta.url), "utf8");
 const EVENT = "00000000-0000-4000-8000-000000000001";
 const SERIES = "00000000-0000-4000-8000-000000000051";
 const scheduleDates = ["2026-08-25", "2026-08-26", "2026-08-27"];

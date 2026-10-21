@@ -1,10 +1,12 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
 // Proof for the pure schedule expander (src/lib/opportunities/schedule.ts).
 // Node strips the TypeScript natively, which is the whole point of keeping the
 // expander free of next/*, database, and path-alias imports.
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { expandSchedule, expandScheduleDates, opportunityScheduleSchema } from "../src/lib/opportunities/schedule.ts";
+import { expandSchedule, expandScheduleDates, opportunityScheduleSchema } from "@/lib/opportunities/schedule.ts";
 
 const laTime = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Los_Angeles", hour12: false, hour: "2-digit", minute: "2-digit",

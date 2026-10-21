@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
 // Wave 4 (Lane Karina) — the invariants tests/mock-events.test.mjs asserted by
 // construction but never exercised with a live roster underneath them.
 //
@@ -7,40 +9,17 @@
 // cancellation promotes the next student, a scoped edit never silently deletes
 // an occupied date, a copy survives a backwards jump across DST, and the
 // two backends still expose the same surface.
-import { test, mock } from "node:test";
+import { test, vi } from "vitest";
 // Fixtures use fixed October-December 2026 dates; freeze the clock before them
 // so signUp's "already ended" guard does not time-bomb these tests.
-mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-01T12:00:00Z") });
+vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-01T12:00:00Z") });
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { readdirSync, readFileSync } from "node:fs";
 
 // Same resolve hook as mock-events.test.mjs: mock.ts's import chain uses
-// extensionless relative specifiers, which Node's ESM resolver will not guess.
-const resolver = `
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-export async function resolve(specifier, context, next) {
-  // "server-only" is a Next build-time alias, not a real installed package
-  // (src/lib/data/seed/roster.ts imports it as a guard against a client
-  // bundle pulling in the roster). Plain \`node --test\` cannot resolve it, so
-  // stub it as an empty module rather than weakening the guard in product code.
-  if (specifier === "server-only" || specifier === "client-only") {
-    return { url: "data:text/javascript,", shortCircuit: true };
-  }
-  if (specifier.startsWith(".") && !/\\.[mc]?[jt]sx?$/.test(specifier)) {
-    const base = new URL(specifier, context.parentURL).href;
-    for (const candidate of [base + ".ts", base + "/index.ts", base + ".tsx"]) {
-      try { if (existsSync(fileURLToPath(candidate))) return next(candidate, context); } catch {}
-    }
-  }
-  return next(specifier, context);
-}
-`;
-register("data:text/javascript," + encodeURIComponent(resolver));
-const { mockDb } = await import("../src/lib/data/mock.ts");
+const { mockDb } = await import("@/lib/data/mock.ts");
 const { schoolDateOf, schoolTimeOf, expandScheduleDates } =
-  await import("../src/lib/opportunities/schedule.ts");
+  await import("@/lib/opportunities/schedule.ts");
 
 const ACTOR = "phamm@esuhsd.org";
 const template = (over = {}) => ({
@@ -393,13 +372,13 @@ test("audit details: does any code path put an email where the dashboard rewrite
 // against one backend call the other?
 const parity = await (async () => {
   try {
-    const { supabaseDb } = await import("../src/lib/data/supabase.ts");
+    const { supabaseDb } = await import("@/lib/data/supabase.ts");
     return { how: "imported", mock: mockDb, supa: supabaseDb };
   } catch (err) {
     const names = (file) => {
       const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
       const dir = file.endsWith("supabase.ts") ? "supabase" : "mock";
-      const body = readdirSync(new URL(`../src/lib/data/${dir}/`, import.meta.url)).map((f) => read(`../src/lib/data/${dir}/${f}`)).filter((t) => t.includes("> = {")).map((t) => t.slice(t.indexOf("> = {"))).join("\n");
+      const body = readdirSync(new URL(`../../../../../src/lib/data/${dir}/`, import.meta.url)).map((f) => read(`../src/lib/data/${dir}/${f}`)).filter((t) => t.includes("> = {")).map((t) => t.slice(t.indexOf("> = {"))).join("\n");
       return [...body.matchAll(/^  (?:async )?([a-zA-Z][\w]*)\s*\(/gm)].map((m) => m[1]);
     };
     return { how: `parsed source (${err.message})`, mockNames: names("../src/lib/data/mock.ts"), supaNames: names("../src/lib/data/supabase.ts") };

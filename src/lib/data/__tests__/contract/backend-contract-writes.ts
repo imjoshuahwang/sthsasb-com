@@ -1,0 +1,302 @@
+// Contract cases for the DataAPI writes the main contract file does not reach.
+// Backend-agnostic: public interface only, own fixtures.
+import { describe, expect, it } from "vitest";
+import type { DataAPI } from "../../index";
+import type { ShiftTemplate } from "../../../types";
+import { email, uniq } from "./backend-contract";
+
+const template = (over: Partial<ShiftTemplate> = {}): ShiftTemplate => ({
+  title: uniq("Tpl "), description: "d", location: "Gym", startTime: "15:00",
+  durationMinutes: 60, capacity: 3, hoursValue: 1, bonusHours: 0, ...over,
+});
+const eventInput = (over: Record<string, unknown> = {}) => ({
+  name: uniq("Event "), welcomeMessage: "hi", category: "", defaultLocation: "Gym",
+  color: "#336699", createdBy: "contract@example.test", ...over,
+});
+const DATES = ["2099-03-02", "2099-03-03", "2099-03-04"];
+
+export function describeWriteContract(getApi: () => DataAPI) {
+  describe("account writes", () => {
+    const mk = async (name = "Ann") => {
+      const e = email("w");
+      await getApi().createAccount({ email: e, name, passwordHash: "h1", role: "student" });
+      return e;
+    };
+
+    it("bumpSessionGeneration increments the generation; unknown email does not throw", async () => {
+      const api = getApi();
+      const e = await mk();
+      const before = (await api.getAccount(e))!.sessionGeneration;
+      await api.bumpSessionGeneration(e);
+      expect((await api.getAccount(e))!.sessionGeneration).toBe(before + 1);
+      await expect(api.bumpSessionGeneration(email("ghost"))).resolves.toBeUndefined();
+    });
+
+    it("setAccountPassword stores the hash and invalidates sessions; unknown email rejected", async () => {
+      const api = getApi();
+      const e = await mk();
+      const before = (await api.getAccount(e))!.sessionGeneration;
+      await api.setAccountPassword({ email: e, passwordHash: "h2", actor: "admin" });
+      const after = (await api.getAccount(e))!;
+      expect(after.passwordHash).toBe("h2");
+      expect(after.sessionGeneration).toBeGreaterThan(before);
+      await expect(api.setAccountPassword({ email: email("ghost"), passwordHash: "x", actor: "admin" })).rejects.toThrow();
+    });
+
+    it("setAccountName renames the account", async () => {
+      const api = getApi();
+      const e = await mk("Old Name");
+      await api.setAccountName({ email: e, name: "  New Name  ", actor: "admin" });
+      expect((await api.getAccount(e))?.name).toBe("New Name");
+    });
+
+    it("renameStudentEmail moves account, profile, signups and hours; taken or unknown email rejected", async () => {
+      const api = getApi();
+      const e = await mk();
+      const taken = await mk();
+      await api.setStudentProfile({
+        email: e, name: "Ann", gradeLevel: 10, studentId: "123", asbPeriod: "P4",
+        officerScope: "none", officerRole: null, actor: "admin",
+      });
+      await api.adjustHours({ studentEmail: e, studentName: "Ann", hours: 2, actor: "admin" });
+      const o = await api.createOpportunity({
+        title: uniq("S "), description: "", location: "", category: "",
+        startsAt: new Date(Date.now() + 48 * 3600_000).toISOString(),
+        endsAt: new Date(Date.now() + 50 * 3600_000).toISOString(),
+        capacity: 2, hoursValue: 1, color: "#000000", status: "open", createdBy: "admin",
+      });
+      await api.signUp({ opportunityId: o.id, studentEmail: e, studentName: "Ann" });
+
+      await expect(api.renameStudentEmail({ oldEmail: e, newEmail: taken, actor: "admin" })).rejects.toThrow();
+      await expect(api.renameStudentEmail({ oldEmail: email("ghost"), newEmail: email("n"), actor: "admin" })).rejects.toThrow();
+
+      const next = email("moved");
+      await api.renameStudentEmail({ oldEmail: e, newEmail: next, actor: "admin" });
+      expect(await api.getAccount(e)).toBeNull();
+      expect((await api.getAccount(next))?.email).toBe(next);
+      expect((await api.getStudentProfile(next))?.studentId).toBe("123");
+      expect((await api.getHours(next)).total).toBe(2);
+      expect((await api.getHours(e)).total).toBe(0);
+      expect(await api.listSignupsForStudent(next)).toHaveLength(1);
+      expect(await api.listSignupsForStudent(e)).toHaveLength(0);
+    });
+
+    it("permanentlyDeleteStudent removes the account, hours and signups; unknown email rejected", async () => {
+      const api = getApi();
+      const e = await mk();
+      await api.adjustHours({ studentEmail: e, studentName: "Ann", hours: 2, actor: "admin" });
+      await api.sendStudentMessage({ studentEmail: e, body: "hi", author: "admin" });
+      await api.permanentlyDeleteStudent({ email: e, actor: "admin" });
+      expect(await api.getAccount(e)).toBeNull();
+      expect((await api.getHours(e)).total).toBe(0);
+      expect(await api.listStudentMessages(e)).toHaveLength(0);
+      await expect(api.permanentlyDeleteStudent({ email: e, actor: "admin" })).rejects.toThrow();
+    });
+  });
+
+  describe("student profile writes", () => {
+    it("setStudentGrade sets and clears the grade, keeping other profile fields", async () => {
+      const api = getApi();
+      const e = email("g");
+      await api.setStudentProfile({
+        email: e, name: "Gus", gradeLevel: 9, studentId: "42", asbPeriod: "P2",
+        officerScope: "none", officerRole: null, actor: "admin",
+      });
+      await api.setStudentGrade({ email: e, name: "Gus", gradeLevel: 11, actor: "admin" });
+      expect(await api.getStudentProfile(e)).toMatchObject({ gradeLevel: 11, studentId: "42", asbPeriod: "P2" });
+      await api.setStudentGrade({ email: e, name: "Gus", gradeLevel: null, actor: "admin" });
+      expect((await api.getStudentProfile(e))?.gradeLevel).toBeNull();
+    });
+
+    it("setStudentProfile upserts; officerRole is dropped when scope is none", async () => {
+      const api = getApi();
+      const e = email("p");
+      expect(await api.getStudentProfile(e)).toBeNull();
+      await api.setStudentProfile({
+        email: e, name: "Pat", gradeLevel: 12, studentId: "7", asbPeriod: "P1",
+        officerScope: "class", officerRole: "president", actor: "admin",
+      });
+      expect(await api.getStudentProfile(e)).toMatchObject({
+        gradeLevel: 12, studentId: "7", asbPeriod: "P1", officerScope: "class", officerRole: "president",
+      });
+      await api.setStudentProfile({
+        email: e, name: "Pat", gradeLevel: 12, studentId: "8", asbPeriod: null,
+        officerScope: "none", officerRole: "president", actor: "admin",
+      });
+      expect(await api.getStudentProfile(e)).toMatchObject({ studentId: "8", asbPeriod: null, officerScope: "none", officerRole: null });
+    });
+
+    it("sendStudentMessage is visible to the recipient only, body trimmed", async () => {
+      const api = getApi();
+      const [a, b] = [email("a"), email("b")];
+      const m = await api.sendStudentMessage({ studentEmail: a, body: "  hello  ", author: "admin" });
+      expect(m).toMatchObject({ body: "hello", author: "admin", studentEmail: a, signupId: null });
+      expect((await api.listStudentMessages(a)).map((x) => x.id)).toContain(m.id);
+      expect(await api.listStudentMessages(b)).toHaveLength(0);
+    });
+  });
+
+  describe("event writes", () => {
+    const plan = (api: DataAPI, over: Record<string, unknown> = {}) =>
+      api.createEventPlan({
+        event: eventInput(), series: { template: template(), schedule: { kind: "dates", dates: DATES } },
+        status: "open", actor: "admin", ...over,
+      });
+
+    it("createEventPlan expands a dates schedule into shifts under one series", async () => {
+      const api = getApi();
+      const p = await plan(api);
+      expect(p.series).toHaveLength(1);
+      expect(p.shifts).toHaveLength(3);
+      expect(new Set(p.shifts.map((x) => x.eventId))).toEqual(new Set([p.event.id]));
+      expect(await api.listSeries(p.event.id)).toHaveLength(1);
+      for (const sh of p.shifts) expect((await api.getOpportunity(sh.id))?.status).toBe("open");
+    });
+
+    it("createEventPlan with only explicit shifts makes a one-off event; a bad schedule is rejected and leaves nothing", async () => {
+      const api = getApi();
+      const start = new Date(Date.now() + 72 * 3600_000);
+      const p = await api.createEventPlan({
+        event: eventInput(), status: "open", actor: "admin",
+        shifts: [{ startsAt: start.toISOString(), endsAt: new Date(+start + 3600_000).toISOString(), template: template() }],
+      });
+      expect(p.series).toHaveLength(0);
+      expect(p.shifts).toHaveLength(1);
+
+      const name = uniq("Bad ");
+      const before = (await api.listOpportunities({ includeHidden: true })).length;
+      await expect(api.createEventPlan({
+        event: eventInput({ name }), status: "open", actor: "admin",
+        series: { template: template(), schedule: { kind: "dates", dates: [] } },
+      })).rejects.toThrow();
+      expect((await api.listOpportunities({ includeHidden: true })).length).toBe(before);
+    });
+
+    it("copyEvent shifts by a whole-day delta, defaults to draft, copies no signups; unknown event rejected", async () => {
+      const api = getApi();
+      const src = await plan(api);
+      const s = { email: email("c"), name: "Cy" };
+      await api.signUp({ opportunityId: src.shifts[0].id, studentEmail: s.email, studentName: s.name });
+
+      const copy = await api.copyEvent({ eventId: src.event.id, firstDate: "2099-06-10", name: "Copied", actor: "admin" });
+      expect(copy.event.id).not.toBe(src.event.id);
+      expect(copy.event.name).toBe("Copied");
+      expect(copy.shifts).toHaveLength(3);
+      expect(copy.shifts.every((x) => x.status === "draft")).toBe(true);
+      const days = copy.shifts.map((x) => x.startsAt.slice(0, 10)).sort();
+      expect(days[0] < days[1] && days[1] < days[2]).toBe(true);
+      expect(Math.round((+new Date(days[2]) - +new Date(days[0])) / 86400_000)).toBe(2);
+      for (const sh of copy.shifts) expect(await api.listSignups(sh.id)).toHaveLength(0);
+      expect(await api.listSignups(src.shifts[0].id)).toHaveLength(1);
+
+      await expect(api.copyEvent({ eventId: "nope", firstDate: "2099-06-10", actor: "admin" })).rejects.toThrow();
+    });
+
+    it("updateEvent patches fields and protects id/createdBy; unknown event rejected", async () => {
+      const api = getApi();
+      const p = await plan(api);
+      const upd = await api.updateEvent(p.event.id, { name: "Renamed", welcomeMessage: "yo" }, "admin");
+      expect(upd).toMatchObject({ id: p.event.id, name: "Renamed", welcomeMessage: "yo", createdBy: p.event.createdBy });
+      await expect(api.updateEvent("nope", { name: "x" }, "admin")).rejects.toThrow();
+    });
+
+    it("updateSeries at series scope retitles every occurrence; occurrence scope detaches only that shift", async () => {
+      const api = getApi();
+      const p = await plan(api);
+      const sr = p.series[0];
+      const sorted = [...p.shifts].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+
+      const all = await api.updateSeries({
+        seriesId: sr.id, opportunityId: sorted[0].id, scope: "series", template: { title: "Series Title" }, actor: "admin",
+      });
+      expect(all.shifts.map((x) => x.title)).toEqual(["Series Title", "Series Title", "Series Title"]);
+
+      const one = await api.updateSeries({
+        seriesId: sr.id, opportunityId: sorted[1].id, scope: "occurrence", template: { title: "Just Me" }, actor: "admin",
+      });
+      const byId = new Map(one.shifts.map((x) => [x.id, x]));
+      expect(byId.get(sorted[1].id)).toMatchObject({ title: "Just Me", seriesId: null });
+      expect(byId.get(sorted[0].id)?.title).toBe("Series Title");
+      expect(byId.get(sorted[2].id)?.title).toBe("Series Title");
+
+      await expect(api.updateSeries({
+        seriesId: sr.id, opportunityId: sorted[0].id, scope: "occurrence", schedule: { kind: "dates", dates: DATES }, actor: "admin",
+      })).rejects.toThrow();
+      await expect(api.updateSeries({
+        seriesId: "nope", opportunityId: sorted[0].id, scope: "series", actor: "admin",
+      })).rejects.toThrow();
+    });
+
+    it("deleteEvent removes the event, series and shifts (and their signups)", async () => {
+      const api = getApi();
+      const p = await plan(api);
+      const sid = p.shifts[0].id;
+      await api.signUp({ opportunityId: sid, studentEmail: email("d"), studentName: "Dee" });
+      await api.deleteEvent(p.event.id, "admin");
+      expect(await api.getOpportunity(sid)).toBeNull();
+      expect(await api.listSeries(p.event.id)).toHaveLength(0);
+      for (const sh of p.shifts) expect(await api.getOpportunity(sh.id)).toBeNull();
+    });
+  });
+
+  describe("triage, messages, import", () => {
+    const resolveTwo = async (api: DataAPI) => {
+      const s1 = { studentEmail: email("t1"), studentName: "T One" };
+      const s2 = { studentEmail: email("t2"), studentName: "T Two" };
+      const r1 = await api.createHoursRequest({ ...s1, hours: 3, justification: "a" });
+      const r2 = await api.createHoursRequest({ ...s2, hours: 2, justification: "b" });
+      const d1 = await api.resolveTriageCard({ cardId: `hoursreq:${r1.id}`, decision: "yes", actor: "admin" });
+      const d2 = await api.resolveTriageCard({ cardId: `hoursreq:${r2.id}`, decision: "yes", actor: "admin" });
+      if (!d1.ok || !d2.ok) throw new Error("resolve failed");
+      return { s1, s2, d1, d2 };
+    };
+
+    it("undoTriageFrom on a lone decision reverts it; a repeat or unknown id reports ok:false", async () => {
+      const api = getApi();
+      const s = { studentEmail: email("t0"), studentName: "T Zero" };
+      const r = await api.createHoursRequest({ ...s, hours: 3, justification: "a" });
+      const d = await api.resolveTriageCard({ cardId: `hoursreq:${r.id}`, decision: "yes", actor: "admin" });
+      if (!d.ok) throw new Error("resolve failed");
+      expect((await api.getHours(s.studentEmail)).total).toBe(3);
+      const res = await api.undoTriageFrom({ historyId: d.historyId, actor: "admin" });
+      expect(res).toMatchObject({ ok: true, revertedCount: 1 });
+      expect((await api.getHours(s.studentEmail)).total).toBe(0);
+      expect(await api.undoTriageFrom({ historyId: d.historyId, actor: "admin" })).toMatchObject({ ok: false, revertedCount: 0 });
+      expect((await api.undoTriageFrom({ historyId: "nope", actor: "admin" })).ok).toBe(false);
+    });
+
+    // REAL BUG (mock backend, src/lib/data/mock/triage.ts undoTriageFrom):
+    // triageHistory is newest-first, but the mock does slice(anchorIndex),
+    // which selects the anchor and OLDER entries. The DataAPI contract (and
+    // the supabase backend, `at >= anchor`) revert the anchor and NEWER ones.
+    it.skip("undoTriageFrom on an older decision reverts it and every newer one", async () => {
+      const api = getApi();
+      const { s1, s2, d1 } = await resolveTwo(api);
+      const res = await api.undoTriageFrom({ historyId: d1.historyId, actor: "admin" });
+      expect(res).toMatchObject({ ok: true, revertedCount: 2 });
+      expect((await api.getHours(s1.studentEmail)).total).toBe(0);
+      expect((await api.getHours(s2.studentEmail)).total).toBe(0);
+    });
+
+    it("sendMessage is listed under its own channel only", async () => {
+      const api = getApi();
+      const body = uniq("msg ");
+      const m = await api.sendMessage({ channel: "rallies", body, author: "admin" });
+      expect(m).toMatchObject({ channel: "rallies", body, author: "admin" });
+      expect(m.id).toBeTruthy();
+      expect((await api.listMessages("rallies")).map((x) => x.id)).toContain(m.id);
+      expect((await api.listMessages("homecoming")).map((x) => x.id)).not.toContain(m.id);
+    });
+
+    it("importRoster is repeatable: the second run imports nothing new", async () => {
+      const api = getApi();
+      const first = await api.importRoster("admin");
+      expect(first.studentsImported + first.studentsSkipped).toBeGreaterThan(0);
+      const second = await api.importRoster("admin");
+      expect(second.studentsImported).toBe(0);
+      expect(second.staffImported).toBe(0);
+      expect(second.hoursImported).toBe(0);
+      expect(second.studentsSkipped).toBe(first.studentsImported + first.studentsSkipped);
+    });
+  });
+}

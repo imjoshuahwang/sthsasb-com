@@ -49,6 +49,6 @@ try {
   process.stdout.write("[atomic] raw 0023 rerun\n");
   await exec("docker", ["exec", "-i", "-u", "postgres", container, "psql", "-v", "ON_ERROR_STOP=1", "-d", "postgres"], { input: await readFile(`${workspace}/supabase/migrations/0023_transactional_operational_writes.sql`) });
   process.stdout.write("[atomic] node matrix\n");
-  const test = await exec("node", ["--test", "--test-timeout=40000", "tests/supabase-atomic-staff-writes.test.mjs"], { env: { ...process.env, SUPABASE_LOCAL_ATOMIC_WRITES: "1", SUPABASE_ATOMIC_PROJECT: project, SUPABASE_ATOMIC_CONTAINER: container } });
+  const test = await exec("npx", ["vitest", "run", "src/lib/data/__tests__/legacy/supabase-atomic-staff-writes.test.ts"], { env: { ...process.env, SUPABASE_LOCAL_ATOMIC_WRITES: "1", SUPABASE_ATOMIC_PROJECT: project, SUPABASE_ATOMIC_CONTAINER: container } });
   process.stdout.write(test.stdout);
 } finally { await cleanup(); }

@@ -1,31 +1,14 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
 // The /admin/audit Actor column used to render the raw email an audit row
 // stores. These tests cover the half of the fix that is decidable without a
 // database or a browser: which actors the roster already answers, which need
 // their own query, and what happens to the ones nobody can name.
 
-import { test } from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 
-const resolver = `
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-export async function resolve(specifier, context, next) {
-  if (specifier === "server-only" || specifier === "client-only") {
-    return { url: "data:text/javascript,", shortCircuit: true };
-  }
-  if (specifier.startsWith(".") && !/\\.[mc]?[jt]sx?$/.test(specifier)) {
-    const base = new URL(specifier, context.parentURL).href;
-    for (const candidate of [base + ".ts", base + "/index.ts", base + ".tsx"]) {
-      try { if (existsSync(fileURLToPath(candidate))) return next(candidate, context); } catch {}
-    }
-  }
-  return next(specifier, context);
-}
-`;
-register("data:text/javascript," + encodeURIComponent(resolver));
-
-const { planActorNames, ACTOR_LOOKUP_CAP } = await import("../src/lib/audit-actors.ts");
+const { planActorNames, ACTOR_LOOKUP_CAP } = await import("@/lib/audit-actors.ts");
 
 const ROSTER = [
   { email: "atran12@students.esuhsd.org", name: "alex tran" },

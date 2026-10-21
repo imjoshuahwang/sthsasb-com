@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
 // Expected refusals must not look like server failures.
 //
 // POST /api/gatsby/signup answered 500 to "that event has already ended",
@@ -9,33 +11,14 @@
 //   3. Supabase refuses with the same statuses and the same messages — it
 //      cannot be executed here, so that one is checked against its source.
 
-import { test } from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
-import { register } from "node:module";
 import { readFileSync } from "node:fs";
 
 // Same resolve hook as the other mock tests: extensionless relative
-// specifiers, plus a stub for the build-time-only "server-only" alias.
-const resolver = `
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-export async function resolve(specifier, context, next) {
-  if (specifier === "server-only" || specifier === "client-only") {
-    return { url: "data:text/javascript,", shortCircuit: true };
-  }
-  if (specifier.startsWith(".") && !/\\.[mc]?[jt]sx?$/.test(specifier)) {
-    const base = new URL(specifier, context.parentURL).href;
-    for (const candidate of [base + ".ts", base + "/index.ts", base + ".tsx"]) {
-      try { if (existsSync(fileURLToPath(candidate))) return next(candidate, context); } catch {}
-    }
-  }
-  return next(specifier, context);
-}
-`;
-register("data:text/javascript," + encodeURIComponent(resolver));
 
-const { mockDb } = await import("../src/lib/data/mock.ts");
-const { DataRejection, isDataRejection } = await import("../src/lib/data/errors.ts");
+const { mockDb } = await import("@/lib/data/mock.ts");
+const { DataRejection, isDataRejection } = await import("@/lib/data/errors.ts");
 
 const ACTOR = "phamm@esuhsd.org";
 const student = (n) => ({ studentEmail: `rej${n}@students.esuhsd.org`, studentName: `Student ${n}` });
@@ -102,7 +85,7 @@ test("the classifier survives two module copies, which `instanceof` does not", a
   // hook loads a third copy; a DataRejection thrown by one copy is not an
   // `instanceof` the class held by another, which would silently turn every
   // refusal back into a 500. This is why isDataRejection duck-types.
-  const copy = await import("../src/lib/data/errors.ts?copy=1");
+  const copy = await import("@/lib/data/errors.ts?copy=1");
   const fromCopy = new copy.DataRejection(409, "That event has already ended.");
 
   assert.ok(!(fromCopy instanceof DataRejection), "the two copies really are distinct classes");
@@ -124,13 +107,13 @@ const signUpBody = (file) => {
 };
 
 test("supabase refuses a signup with the same statuses and messages as the mock", () => {
-  const mockSrc = signUpBody("../src/lib/data/mock/signups.ts");
-  const supaSrc = signUpBody("../src/lib/data/supabase/signups.ts");
+  const mockSrc = signUpBody("../../../../../src/lib/data/mock/signups.ts");
+  const supaSrc = signUpBody("../../../../../src/lib/data/supabase/signups.ts");
 
   // Every refusal, in both files. A message that drifts on one side only is a
   // divergence a student would see as two different answers to one question.
   // The 409s now live once in core (#97) and both backends must call it.
-  const coreSrc = readFileSync(new URL("../src/lib/data/core/index.ts", import.meta.url), "utf8");
+  const coreSrc = readFileSync(new URL("../../../../../src/lib/data/core/index.ts", import.meta.url), "utf8");
   const shared = [
     [409, "Signups are closed for this event."],
     [409, "That event isn't open for signups yet."],

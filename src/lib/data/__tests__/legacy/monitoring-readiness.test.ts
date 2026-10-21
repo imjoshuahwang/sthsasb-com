@@ -1,9 +1,11 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import test from "node:test";
-import { validateReadinessEvidence } from "../scripts/monitoring-readiness.mjs";
+import { test } from "vitest";
+import { validateReadinessEvidence } from "../../../../../scripts/monitoring-readiness.mjs";
 
-const script = new URL("../scripts/monitoring-readiness.mjs", import.meta.url).pathname;
+const script = new URL("../../../../../scripts/monitoring-readiness.mjs", import.meta.url).pathname;
 const stop = { valid: false, status: "STOP", finalDecision: "NO-GO", reason: "invalid-readiness-evidence", offline: true };
 const valid = {
   schemaVersion: 2, status: "READY", evidenceCreatedUtc: "2026-03-31T00:00:00Z", evaluatedAtUtc: "2026-03-31T12:00:00Z",

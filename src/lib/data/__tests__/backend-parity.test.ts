@@ -17,4 +17,8 @@ describe("backend parity", () => {
     // backend and positional args on the other is a caller-visible divergence.
     expect(diffs, "name, mock arity, supabase arity").toEqual([]);
   });
+
+  it("mockDb and supabaseDb expose the identical method key set", () => {
+    expect(Object.keys(supabaseDb).sort()).toEqual(Object.keys(mockDb).sort());
+  });
 });

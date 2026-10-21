@@ -2,10 +2,11 @@
 // builds its own fixtures, so a Supabase-backed run can reuse it unchanged.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DataAPI } from "../../index";
+import { describeWriteContract } from "./backend-contract-writes";
 
 let seq = 0;
-const uniq = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
-const email = (p: string) => `${uniq(p)}@example.test`;
+export const uniq = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
+export const email = (p: string) => `${uniq(p)}@example.test`;
 const HOUR = 3600_000;
 
 function shift(over: Record<string, unknown> = {}) {
@@ -25,6 +26,8 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
     beforeEach(async () => {
       api = await makeBackend();
     });
+
+    describeWriteContract(() => api);
 
     const student = (p = "stu") => ({ email: email(p), name: uniq("Name ") });
 

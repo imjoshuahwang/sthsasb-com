@@ -1,9 +1,11 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import test from "node:test";
+import { test } from "vitest";
 
 const workflow = await readFile(
-  new URL("../.github/workflows/release-gate.yml", import.meta.url),
+  new URL("../../../../../.github/workflows/release-gate.yml", import.meta.url),
   "utf8",
 );
 
