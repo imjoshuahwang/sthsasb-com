@@ -706,7 +706,7 @@ function TriageDeckContent({
                           <p className="text-lg font-medium leading-snug text-foreground">{card.question}</p>
                           <p className="text-sm text-muted-foreground">{card.context}</p>
                           {card.kind === "club_review" && clubDuplicateHints.length > 0 ? (
-                            <div className="flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+                            <div className="flex items-start gap-1.5 text-xs text-amber-600 ">
                               <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
                               <span>
                                 {clubDuplicateHints[0]}
@@ -745,14 +745,14 @@ function TriageDeckContent({
                     <button
                       type="button"
                       onClick={() => commit("remind_later")}
-                      className="rounded-md border border-border px-3 py-1.5 text-sm text-amber-600 transition-colors hover:bg-amber-500/10 dark:text-amber-400"
+                      className="rounded-md border border-border px-3 py-1.5 text-sm text-amber-600 transition-colors hover:bg-amber-500/10 "
                     >
                       Remind later
                     </button>
                     <button
                       type="button"
                       onClick={() => commit("defer")}
-                      className="rounded-md border border-border px-3 py-1.5 text-sm text-blue-600 transition-colors hover:bg-blue-500/10 dark:text-blue-400"
+                      className="rounded-md border border-border px-3 py-1.5 text-sm text-blue-600 transition-colors hover:bg-blue-500/10 "
                     >
                       Skip
                     </button>

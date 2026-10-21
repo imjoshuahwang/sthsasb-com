@@ -100,7 +100,7 @@ export function StudentHoursDetail({
       )}
 
       <p
-        className={cn("min-h-5 text-xs", pending ? "t-status-pending text-muted-foreground" : feedback?.includes("saved") ? "t-status-success text-emerald-700 dark:text-emerald-400" : feedback ? "text-destructive" : "sr-only")}
+        className={cn("min-h-5 text-xs", pending ? "t-status-pending text-muted-foreground" : feedback?.includes("saved") ? "t-status-success text-emerald-700 " : feedback ? "text-destructive" : "sr-only")}
         aria-live="polite"
       >
         {pending ? "Saving hours adjustment…" : feedback}

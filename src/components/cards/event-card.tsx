@@ -57,7 +57,7 @@ export function EventCard({ eventId, eventName, shifts, mySignups }: EventCardPr
           {bonus > 0 ? (
             <>
               <Star aria-hidden="true" className="size-3 shrink-0 fill-amber-400 text-amber-500" />
-              <span className="truncate text-amber-800 dark:text-amber-200">
+              <span className="truncate text-amber-800 ">
                 {bonusLabel(bonus)} on some dates
               </span>
             </>
@@ -88,7 +88,7 @@ export function EventCard({ eventId, eventName, shifts, mySignups }: EventCardPr
                     </span>
                   </span>
                   {s.bonusHours > 0 ? (
-                    <span className="flex shrink-0 items-center gap-0.5 text-[11px] text-amber-800 dark:text-amber-200">
+                    <span className="flex shrink-0 items-center gap-0.5 text-[11px] text-amber-800 ">
                       <Star aria-hidden="true" className="size-3 fill-amber-400 text-amber-500" />
                       +{s.bonusHours} bonus
                     </span>

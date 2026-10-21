@@ -27,7 +27,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
 
   return (
     <StudentShell session={session}>
-      <main className="flex-1">{children}</main>
+      <main id="main" tabIndex={-1} className="flex-1 outline-none">{children}</main>
     </StudentShell>
   );
 }

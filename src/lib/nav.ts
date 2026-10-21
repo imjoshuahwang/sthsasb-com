@@ -21,6 +21,10 @@ export interface NavItem {
    *  (smaller, indented, no bullet) — Students/Staff live under Hours
    *  because both are per-person rollups of the same hours ledger. */
   indent?: boolean;
+  /** Section label rendered above this item (starts a new group). */
+  section?: string;
+  /** Extra path prefixes that also mark this item active (e.g. "/o/"). */
+  matchPrefixes?: string[];
   /** For sub-tabs that differ only by query string (Hours → Students/Staff,
    *  both /admin/hours). Path equality alone would light up every sibling at
    *  once, so the sidebar additionally matches `?<key>=<value>` — treating a
@@ -30,12 +34,12 @@ export interface NavItem {
 }
 
 export const ADMIN_NAV_ITEMS: NavItem[] = [
-  { href: "/admin", label: "Dashboard", icon: "LayoutDashboard" },
+  { href: "/admin", label: "Dashboard", icon: "LayoutDashboard", section: "Overview" },
   // The retired Gatsby assistant has no navigation item or route.
   { href: "/admin/triage", label: "Triage", icon: "ListChecks" },
-  { href: "/admin/opportunities", label: "Opportunities", icon: "CalendarDays" },
+  { href: "/admin/opportunities", label: "Opportunities", icon: "CalendarDays", section: "Plan" },
   { href: "/admin/signups", label: "Signups", icon: "ClipboardList" },
-  { href: "/admin/hours", label: "Hours", icon: "Timer" },
+  { href: "/admin/hours", label: "Hours", icon: "Timer", section: "People" },
   // Two sub-tabs of one page, not two pages: /admin/hours already renders a
   // Students/Staff population toggle, and these drive it via ?tab= so each
   // half is linkable. /admin/students stays reachable (Hours rows link into
@@ -48,7 +52,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
   // No Clubs entry: clubs aren't needed yet, so the admin-facing club
   // directory is hidden from the sidebar. /admin/clubs still renders for
   // anyone who types the URL — this is a nav decision, not access control.
-  { href: "/admin/calendar", label: "Calendar", icon: "CalendarRange" },
+  { href: "/admin/calendar", label: "Calendar", icon: "CalendarRange", section: "Manage" },
   { href: "/admin/audit", label: "Audit", icon: "ScrollText" },
   { href: "/admin/settings", label: "Settings", icon: "Settings" },
 ];
@@ -81,7 +85,7 @@ export function navForRole(role: Role): NavItem[] {
 // this one. Never merge the two lists — a student must never see an admin
 // link (or vice versa) just because they share a component.
 export const STUDENT_NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Opportunities", icon: "CalendarDays" },
+  { href: "/", label: "Opportunities", icon: "CalendarDays", section: "Volunteer", matchPrefixes: ["/o/"] },
   { href: "/me", label: "My Hours", icon: "Timer" },
   { href: "/leaderboard", label: "Leaderboard", icon: "Trophy" },
   // No Clubs entry: the club directory is staff-facing work-in-progress, so

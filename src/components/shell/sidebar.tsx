@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { isNavActive } from "@/components/shell/nav-active";
 import { Menu, Settings } from "lucide-react";
 import { GatsbyWordmark } from "@/components/shell/brand";
 import { NAV_ICONS } from "@/components/shell/icons";
@@ -99,15 +100,18 @@ export function Sidebar({ session }: SidebarProps) {
           const Icon = NAV_ICONS[item.icon];
           const active = isActive(pathname, searchParams, item, parentsWithSubTabs);
           return (
+            <Fragment key={item.href}>
+            {item.section ? (
+              <p className="label mt-3 px-2 pb-1 text-muted-foreground first:mt-0">{item.section}</p>
+            ) : null}
             <Link
-              key={item.href}
               href={item.href}
               // Closes the mobile drawer from the click that navigates, so it
               // never covers the page you just asked for.
               onClick={() => setMobileOpen(false)}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "group relative flex h-10 items-center gap-2.5 rounded-sm px-2 text-sm tracking-[0.01em] transition-colors lg:h-8",
+                "group relative flex h-10 items-center gap-2.5 rounded-sm px-2 text-[13px] uppercase tracking-[0.08em] transition-ui hit lg:h-8",
                 MOTION_CLASS.control,
                 item.indent && "ml-5 h-9 gap-2 text-[13px] lg:h-7",
                 active
@@ -119,6 +123,7 @@ export function Sidebar({ session }: SidebarProps) {
               {Icon ? <Icon className={cn("shrink-0", item.indent ? "size-3.5" : "size-4")} /> : null}
               <span className="truncate">{item.label}</span>
             </Link>
+            </Fragment>
           );
         })}
       </nav>
@@ -198,10 +203,9 @@ function isActive(
 ): boolean {
   const path = item.href.split("?")[0];
   if (path === "/admin") return pathname === "/admin";
-  const pathMatches = pathname === path || pathname.startsWith(`${path}/`);
-  if (!pathMatches) return false;
+  if (!isNavActive(pathname, item)) return false;
 
-  if (!item.activeParam) return !parentsWithSubTabs.has(path);
+  if (!item.activeParam) return !parentsWithSubTabs.has(path) && isNavActive(pathname, item);
 
   const current = params.get(item.activeParam.key);
   if (current === null) return item.activeParam.isDefault === true;

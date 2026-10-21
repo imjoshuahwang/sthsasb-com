@@ -7,11 +7,9 @@ import { Button } from "@/components/ui/button";
 import { SignOutButton } from "@/components/student/sign-out-button";
 import { SidebarShell } from "@/components/shell/sidebar-shell";
 import { GatsbyWordmark } from "@/components/shell/brand";
-import { ThemeToggle } from "@/components/theme-toggle";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { SessionUser } from "@/lib/types";
@@ -53,10 +51,6 @@ export function StudentSidebar({
               <Settings className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" side="top" className="w-56">
-              <div className="px-1.5 py-1">
-                <ThemeToggle />
-              </div>
-              <DropdownMenuSeparator />
               <div className="p-0.5">
                 <SignOutButton className="w-full justify-start gap-1.5 px-1.5 py-1 text-sm font-normal" />
               </div>

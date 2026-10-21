@@ -21,7 +21,7 @@
 export default function LoginLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <main className="flex flex-1 flex-col">{children}</main>
+      <main id="main" tabIndex={-1} className="flex flex-1 flex-col outline-none">{children}</main>
     </div>
   );
 }

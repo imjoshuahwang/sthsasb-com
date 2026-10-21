@@ -25,9 +25,9 @@ const KIND_OPTIONS: { value: AnnouncementKind; label: string }[] = [
 ];
 
 const KIND_STYLES: Record<AnnouncementKind, string> = {
-  info: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
-  event: "bg-purple-500/10 text-purple-700 dark:text-purple-400",
-  urgent: "bg-red-500/10 text-red-700 dark:text-red-400",
+  info: "bg-blue-500/10 text-blue-700 ",
+  event: "bg-purple-500/10 text-purple-700 ",
+  urgent: "bg-red-500/10 text-red-700 ",
 };
 
 function KindBadge({ kind }: { kind: AnnouncementKind }) {

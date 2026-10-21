@@ -165,7 +165,7 @@ function DashboardMetricTile({
       className="t-dashboard-metric-card t-metric-press block rounded-xl border border-amber-500/30 bg-card p-3.5 shadow-xs transition-[border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-sm focus-visible:-translate-y-0.5 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</p>
-      <p className="t-number-in t-dashboard-metric-number mt-1.5 text-2xl font-semibold tracking-tight text-amber-600 tabular-nums dark:text-amber-400">{value}</p>
+      <p className="t-number-in t-dashboard-metric-number mt-1.5 text-2xl font-semibold tracking-tight text-amber-600 tabular-nums ">{value}</p>
       <p className="mt-0.5 text-xs text-muted-foreground">{destination}</p>
     </Link>
   );
@@ -242,8 +242,8 @@ function ComingUpRow({ opportunity }: { opportunity: Awaited<ReturnType<typeof d
   const statusTone = state.label === "Unstaffed"
     ? "text-destructive"
     : state.label === "Full" || state.label === "Waitlisted" || state.label === "Closed"
-      ? "text-amber-700 dark:text-amber-400"
-      : "text-emerald-700 dark:text-emerald-400";
+      ? "text-amber-700 "
+      : "text-emerald-700 ";
 
   return (
     <li className="t-dashboard-coming-up-row flex gap-3 px-4 py-3 text-sm transition-colors hover:bg-muted/40 focus-within:bg-muted/40">
