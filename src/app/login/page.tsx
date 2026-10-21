@@ -28,7 +28,7 @@ export default async function LoginPage(props: PageProps<"/login">) {
               render a small copy in a bordered header above the card and this
               slot held a plain-text "Gatsby" echo of it; the header is gone,
               so the wordmark can be the title instead of competing with one.
-              `dark:invert` lives inside GatsbyWordmark and is load-bearing —
+              `` lives inside GatsbyWordmark and is load-bearing —
               the asset is black-on-transparent PNG with no vector source, so
               inverting is the only way it survives dark mode. Read the header
               comment in src/components/shell/brand.tsx before changing it.

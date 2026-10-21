@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
  * is no vector source for the logo in this repo (`public/*.svg` are the stock
  * Next.js starter icons), and the wordmark is set in a licensed geometric
  * typeface that can't be honestly hand-traced. The stopgap is
- * `className="dark:invert"`: both files are pure black artwork on a fully
+ * `className=""`: both files are pure black artwork on a fully
  * transparent background, so inverting flips the glyphs black→white and
  * leaves the transparency untouched — which is exactly right on this app's
  * near-black dark surface, and is why it does not produce the grey box that
@@ -46,7 +46,7 @@ export function GatsbyWordmark({
       width={300}
       height={101}
       priority={priority}
-      className={cn("max-w-full object-contain dark:invert", className)}
+      className={cn("max-w-full object-contain ", className)}
     />
   );
 }
@@ -66,7 +66,7 @@ export function GatsbyMark({
       width={348}
       height={348}
       priority={priority}
-      className={cn("object-contain dark:invert", className)}
+      className={cn("object-contain ", className)}
     />
   );
 }

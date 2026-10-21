@@ -4,14 +4,14 @@ import { cn } from "@/lib/utils";
 // ("opportunity.create" -> "opportunity"). Kept generic and reusable — the
 // full /admin/audit table uses this same component, not just the dashboard.
 const ENTITY_STYLES: Record<string, string> = {
-  opportunity: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
-  signup: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-  hours: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  account: "bg-purple-500/10 text-purple-700 dark:text-purple-400",
-  club: "bg-pink-500/10 text-pink-700 dark:text-pink-400",
-  announcement: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-400",
-  task: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400",
-  paperwork: "bg-orange-500/10 text-orange-700 dark:text-orange-400",
+  opportunity: "bg-blue-500/10 text-blue-700 ",
+  signup: "bg-emerald-500/10 text-emerald-700 ",
+  hours: "bg-amber-500/10 text-amber-700 ",
+  account: "bg-purple-500/10 text-purple-700 ",
+  club: "bg-pink-500/10 text-pink-700 ",
+  announcement: "bg-cyan-500/10 text-cyan-700 ",
+  task: "bg-indigo-500/10 text-indigo-700 ",
+  paperwork: "bg-orange-500/10 text-orange-700 ",
 };
 
 const DEFAULT_STYLE = "bg-muted text-muted-foreground";

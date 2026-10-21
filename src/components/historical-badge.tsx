@@ -13,7 +13,7 @@ export function HistoricalBadge() {
       <TooltipTrigger aria-label={HISTORICAL_HOURS_LABEL}>
         <Badge
           variant="outline"
-          className="t-badge-pop gap-1 border-amber-500/40 text-amber-700 dark:text-amber-400"
+          className="t-badge-pop gap-1 border-amber-500/40 text-amber-700 "
         >
           <HistoryIcon className="size-3" aria-hidden />
           Historical

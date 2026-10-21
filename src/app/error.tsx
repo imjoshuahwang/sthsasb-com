@@ -32,7 +32,7 @@ export default function ErrorBoundary({
 }) {
   return (
     <Container className="flex flex-col items-center gap-4 py-24 text-center">
-      <p className="font-mono text-xs uppercase tracking-widest text-amber-600 dark:text-amber-400">
+      <p className="font-mono text-xs uppercase tracking-widest text-amber-600 ">
         Something broke
       </p>
       <h1 className="text-xl font-semibold tracking-tight text-foreground">

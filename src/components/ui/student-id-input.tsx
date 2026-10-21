@@ -76,7 +76,7 @@ export function StudentIdInput({
           aria-label={`Digit ${i + 1} of 8`}
           aria-invalid={i === 0 && !!errorDescriptionId || undefined}
           aria-describedby={i === 0 ? errorDescriptionId : undefined}
-          className="h-9 w-8 rounded-lg border border-input bg-transparent text-center text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+          className="h-9 w-8 rounded-lg border border-input bg-transparent text-center text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm "
         />
       ))}
     </div>

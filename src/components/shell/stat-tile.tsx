@@ -33,9 +33,9 @@ export function StatTile({
           // Raw hex has no dark variant and fails contrast on `--card` in dark
           // mode; these are the same pairs audit-badge.tsx already uses.
           tone === "warn"
-            ? "text-amber-600 dark:text-amber-400"
+            ? "text-amber-600 "
             : tone === "good"
-              ? "text-emerald-600 dark:text-emerald-400"
+              ? "text-emerald-600 "
               : "text-foreground",
         )}
       >

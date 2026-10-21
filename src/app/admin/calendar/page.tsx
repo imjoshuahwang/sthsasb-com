@@ -147,7 +147,7 @@ async function CalendarContent({ searchParams: searchParamsPromise }: { searchPa
 
         <section className="flex flex-col gap-2 rounded-xl bg-card p-4 ring-1 ring-border">
           <h3 className="flex items-center gap-1.5 text-sm font-medium tracking-tight text-foreground">
-            <AlertTriangleIcon className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
+            <AlertTriangleIcon className="size-4 text-amber-600 " aria-hidden />
             Needs staffing
           </h3>
           {needsStaffing.length === 0 ? (

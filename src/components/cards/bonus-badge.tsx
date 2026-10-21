@@ -50,7 +50,7 @@ export function BonusBadge({ bonusHours, className }: { bonusHours: number; clas
     <Badge
       variant="outline"
       className={cn(
-        "t-badge-pop border-amber-500/50 bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200",
+        "t-badge-pop border-amber-500/50 bg-amber-50 text-amber-800 ",
         className,
       )}
     >
@@ -75,7 +75,7 @@ export function BonusNote({
   return (
     <p
       className={cn(
-        "flex items-start gap-1.5 text-xs leading-relaxed text-amber-800 dark:text-amber-200",
+        "flex items-start gap-1.5 text-xs leading-relaxed text-amber-800 ",
         className,
       )}
     >

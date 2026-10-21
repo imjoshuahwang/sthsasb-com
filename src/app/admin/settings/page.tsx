@@ -4,7 +4,6 @@ import { getSession } from "@/lib/auth";
 import { ADMIN_HOTKEYS } from "@/lib/nav";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -63,7 +62,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
                 <CardDescription>Applies immediately and persists across reloads.</CardDescription>
               </CardHeader>
               <CardContent>
-                <ThemeToggle />
+                <p className="text-sm text-muted-foreground">Gatsby uses the light Daisy theme.</p>
               </CardContent>
             </Card>
           </TabsContent>

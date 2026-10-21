@@ -2,14 +2,27 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Light only: no element ever gets .dark, so dark: utilities in components/ui stay inert. */
 @custom-variant dark (&:is(.dark *));
+
+/* Motion system: one ease and two speeds for the whole site. Tailwind's bare transition-* utilities
+   pick these up as defaults, so every transition-colors on the site already moves on the Daisy curve. */
+@theme {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --font-heading: var(--font-sans);
+  --font-heading: Futura, "Futura PT", var(--font-jost), sans-serif;
+  --font-display: Futura, "Futura PT", var(--font-jost), sans-serif;
+  --color-meadow-light: var(--meadow-light);
+  --color-forest: var(--forest);
+  --color-daisy: var(--daisy);
+  --color-saints: var(--saints);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -49,84 +62,49 @@
 }
 
 :root {
-  /* Linear / ChatGPT aesthetic: white, quiet, generous whitespace, one restrained accent.
-     Rebrand: muted deep-navy accent ("wet asphalt", #2c3e50) + deep-navy text,
-     swapped in on the existing tokens only — surfaces (background/card/border)
-     stay neutral so this reads as a tint, not a repaint. Contrast vs
-     --primary-foreground (#ffffff) is ~11:1, comfortably AAA. */
+  color-scheme: light;
+  /* Daisy palette: white page, forest ink, meadow green lead, daisy-yellow highlight, Saints orange only for urgency. */
   --background: #ffffff;
-  --foreground: #111111;
+  --foreground: #1b2a1f;
   --card: #ffffff;
-  --card-foreground: #111111;
+  --card-foreground: #1b2a1f;
   --popover: #ffffff;
-  --popover-foreground: #111111;
-  --primary: #2c3e50;
+  --popover-foreground: #1b2a1f;
+  --primary: #3f6b2a; /* meadow green, 6.3:1 on white */
   --primary-foreground: #ffffff;
-  --secondary: #fafafa;
-  --secondary-foreground: #111111;
-  --muted: #fafafa;
-  --muted-foreground: #5f6368;
-  --accent: #fafafa;
-  --accent-foreground: #111111;
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: #e6e6e6;
-  --input: #d9d9d9;
-  --ring: #2c3e50;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.125rem; /* near-square corners (Daisy editorial) */
+  --secondary: #f3f7ee;
+  --secondary-foreground: #1b2a1f;
+  --muted: #f3f7ee; /* light meadow wash */
+  --muted-foreground: #5e6b5f; /* 5.6:1 on white */
+  --accent: #fff6d6; /* daisy-center cream, fills only */
+  --accent-foreground: #1b2a1f;
+  --destructive: #b42318;
+  --border: #e3eadb;
+  --input: #d2dcc8;
+  --ring: #3f6b2a;
+  --meadow-light: #2f5a26; /* deep meadow for display type: 7.9:1 on white */
+  --forest: #24462a; /* deep forest: secondary accent, 10:1 on white */
+  --daisy: #f2c14e; /* daisy yellow: dots, underlines, highlights; never text */
+  --saints: #b5520f; /* Saints orange: deadlines and "needs action" only */
+  --chart-1: #3f6b2a;
+  --chart-2: #f2c14e;
+  --chart-3: #8a8a8a;
+  --chart-4: #c9c9c9;
+  --chart-5: #b5520f;
+  --radius: 0.125rem;
   --sidebar: #ffffff;
-  --sidebar-foreground: #111111;
-  --sidebar-primary: #2c3e50;
+  --sidebar-foreground: #1b2a1f;
+  --sidebar-primary: #3f6b2a;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #fafafa;
-  --sidebar-accent-foreground: #111111;
-  --sidebar-border: #e6e6e6;
-  --sidebar-ring: #2c3e50;
-
-  /* Editorial: hairline rules instead of shadows, so no lift, no glow. */
-  --shadow-xs: 0 0 #0000;
-  --shadow-sm: 0 0 #0000;
-  --shadow-md: 0 0 #0000;
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  /* Same "wet asphalt" muted deep navy as light mode (#2c3e50), expressed in
-     oklch to match the surrounding dark-mode tokens. */
-  --primary: oklch(0.356 0.039 249);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.356 0.039 249);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.356 0.039 249);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.356 0.039 249);
+  --sidebar-accent: #f3f7ee;
+  --sidebar-accent-foreground: #1b2a1f;
+  --sidebar-border: #e3eadb;
+  --sidebar-ring: #3f6b2a;
+  /* Motion tokens (the @theme block above mirrors them as Tailwind's transition defaults). */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur: 220ms;
+  --dur-slow: 450ms;
 }
 
 @layer base {
@@ -134,18 +112,78 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
-    -webkit-font-smoothing: antialiased;
+    background-color: #ffffff;
+    @apply text-foreground;
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
   html {
-    @apply bg-background font-sans;
+    @apply font-sans;
+    scroll-behavior: smooth;
   }
-  /* Daisy-style editorial display type: light-ish weight, open tracking. */
-  h1, h2 {
+  /* Spaced-out geometric display type in deep meadow; body copy stays dark forest ink. */
+  h1, h2, h3 {
+    @apply font-heading;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    color: var(--meadow-light);
+  }
+  h1 {
     letter-spacing: 0.02em;
-    font-weight: 500;
   }
-  h1 { letter-spacing: 0.04em; }
+  /* Small headings (cards) are below the large-text size, so they take the 10:1 forest instead. */
+  h3 {
+    color: var(--forest);
+  }
+}
+/* Interactive surfaces: only paint and transform properties move, never layout. Pair with
+   active:scale-[.98] for press feedback. (Tailwind v4 already gates hover: behind @media (hover: hover),
+   so taps on phones never leave a stuck hover state.) */
+@utility transition-ui {
+  transition-property: color, background-color, border-color, text-decoration-color, opacity, box-shadow, transform, translate, scale;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out);
+}
+/* Keyboard focus ring: shows for keyboard only and never shifts layout. */
+@utility focus-ring {
+  outline: 2px solid transparent;
+  outline-offset: 3px;
+  &:focus-visible {
+    outline-color: var(--ring);
+  }
+}
+
+@layer utilities {
+  /* Quiet per-category tint for club marks (hue from lib/clubs.ts) */
+  .tint {
+    background-color: oklch(0.965 0.012 var(--hue));
+    color: oklch(0.38 0.05 var(--hue));
+  }
+  /* Uppercase micro-label */
+  .label {
+    font-family: var(--font-display);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+  /* Grows the tap target to at least 44x44 without changing the visual size. */
+  .hit {
+    position: relative;
+  }
+  .hit::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  .mask-fade-x {
+    mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent);
+  }
 }
 
 /* Editorial utilities (issue #50). Tiny uppercase tracked label, and a hairline
@@ -656,4 +694,19 @@
   .t-hours-population-indicator {
     transition: none !important;
   }
+}
+
+/* Gatsby foundation additions: 44px tap targets on touch widths, scrollable dialogs. */
+@layer base {
+  @media (max-width: 47.99rem) {
+    button, [role="button"], [role="tab"], [role="menuitem"], select, textarea,
+    input:not([type="checkbox"]):not([type="radio"]) {
+      min-height: 44px;
+    }
+    [data-slot="checkbox"], [role="switch"] { position: relative; }
+    [data-slot="checkbox"]::after, [role="switch"]::after {
+      content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%);
+    }
+  }
+  [data-slot="dialog-content"] { max-height: calc(100dvh - 2rem); overflow-y: auto; }
 }
