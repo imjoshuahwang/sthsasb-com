@@ -104,3 +104,4 @@ There's no cron and no scheduled job. Everything runs on request.
 | 0021, 0022 | Permanent student delete, event security repair |
 | 0023 | Transactional staff writes (RPCs) |
 | 0024 | Distributed login throttle |
+| 0026 | Hours-request limits (24h, 1,000 chars, 5 pending) |

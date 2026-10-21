@@ -8,4 +8,6 @@
 
 This is not a PostgreSQL interpreter or a hosted-release proof. Runtime RLS behavior, the hosted ledger, and arbitrary SQL semantics still require disposable behavior tests and the controlled-release procedure. The isolated generation deliberately disables the currently separate seed/reset fixture, and it must be regenerated after the approved Wave-1 migration baseline changes.
 
+Migration 0026 (request limits, #97) adds `hours_requests` CHECKs (`hours <= 24`, `char_length(justification) <= 1000`, both `NOT VALID` so existing rows are untouched) and a `BEFORE INSERT` trigger capping a student at 5 pending requests. The same limits are enforced in `src/lib/data` for both backends.
+
 Migration 0027 adds two read-only service-role RPCs, `leaderboard_students` (per-person earned hour totals, summed in SQL) and `active_signup_counts` (active signups per opportunity), so the leaderboard and board never page every hours or signup row. Signup and cancel actions revalidate the public board and leaderboard tags stale-while-revalidate (`revalidateTag(tag, "max")`).
