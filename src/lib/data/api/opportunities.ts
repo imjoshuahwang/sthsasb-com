@@ -1,0 +1,25 @@
+import type { Opportunity, OpportunityWithCounts } from "../../types";
+
+export interface OpportunitiesAPI {
+  listOpportunities(opts?: { includeHidden?: boolean }): Promise<OpportunityWithCounts[]>;
+  getOpportunity(id: string): Promise<OpportunityWithCounts | null>;
+  /** Creates ONE dated shift. `eventId` is optional here and only here: the
+   *  legacy callers (admin quick-add, the Gatsby `create_event` action) know
+   *  nothing about parent events, so an omitted eventId means "wrap this shift
+   *  in its own single-shift event", exactly as migration 0013 did for the
+   *  rows that predate the model. Passing one attaches the shift to an
+   *  existing event instead. bonusHours defaults to 0. */
+  createOpportunity(
+    input: Omit<Opportunity, "id" | "createdAt" | "eventId" | "bonusHours">
+      & { eventId?: string; seriesId?: string | null; bonusHours?: number },
+  ): Promise<Opportunity>;
+  /** Lowering capacity below the confirmed count is a 409 DataRejection unless
+   *  `confirmCapacityBelowConfirmed` is set. */
+  updateOpportunity(
+    id: string,
+    patch: Partial<Opportunity>,
+    actor: string,
+    opts?: { confirmCapacityBelowConfirmed?: boolean },
+  ): Promise<Opportunity>;
+  deleteOpportunity(id: string, actor: string): Promise<void>;
+}
