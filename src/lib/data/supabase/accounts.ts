@@ -57,13 +57,21 @@ export const accountsDb: Pick<
     await logAudit(sb, actor, "account.password_reset", "account", normalized, `Password reset for ${(current as { name: string }).name}`);
   },
 
+  // Pre-account roster IDs live in public.roster (no accounts FK, since
+  // students.email references accounts.email and so cannot exist before
+  // registration). Existing students' profile IDs also count, mirroring mock.
   async matchRoster({ email, studentId }) {
     const id = studentId.trim();
     if (!id) return false;
-    const { data, error } = await client().from("students").select("student_id")
-      .eq("email", email.trim().toLowerCase()).eq("student_id", id).maybeSingle();
-    if (error) throw new Error(`students select failed: ${error.message}`);
-    return !!data;
+    const normalized = email.trim().toLowerCase();
+    const sb = client();
+    const fromRoster = await sb.from("roster").select("student_id").eq("email", normalized).eq("student_id", id).maybeSingle();
+    if (fromRoster.error) throw new Error(`roster select failed: ${fromRoster.error.message}`);
+    if (fromRoster.data) return true;
+    const fromStudents = await sb.from("students").select("student_id").eq("email", normalized).eq("student_id", id).maybeSingle();
+    if (fromStudents.error) throw new Error(`students select failed: ${fromStudents.error.message}`);
+    if (fromStudents.data) return true;
+    return false;
   },
 
   async listPendingStaff() {

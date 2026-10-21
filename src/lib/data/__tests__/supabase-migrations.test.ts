@@ -77,3 +77,19 @@ describe("Supabase P0 repair migration", () => {
     expect(sql).toContain("grant execute on function public.permanently_delete_student(text, text) to service_role;");
   });
 });
+
+describe("0026 staff pending status (#102)", () => {
+  const m0026 = readFileSync(resolve(process.cwd(), "supabase/migrations/0026_staff_pending_status.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+  it("widens the status check to include pending without dropping data", () => {
+    expect(normalized(m0026)).toContain("check (status in ('active', 'deactivated', 'deleted', 'pending'))");
+    expect(m0026).not.toMatch(/drop table|delete from|truncate/i);
+  });
+  it("creates the pre-account roster table with no accounts FK, service_role only", () => {
+    const n = normalized(m0026);
+    expect(n).toMatch(/create table if not exists public\.roster \( email text primary key, student_id text not null/);
+    expect(n).not.toMatch(/references public\.accounts/);
+    expect(n).toContain("enable row level security");
+    expect(n).toContain("grant select, insert, update, delete on public.roster to service_role");
+  });
+});
+

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockState = vi.hoisted(() => ({
   filters: [] as { table: string; column: string; values: unknown }[],
+  inserts: [] as { table: string; row: unknown }[],
   respond: (_query: { table: string; operation: string; from?: number; to?: number }) => {
     void _query;
     return { data: null as unknown, error: null as { message: string } | null };
@@ -15,7 +16,7 @@ vi.mock("@supabase/supabase-js", () => ({
       const result = () => mockState.respond({ table, operation });
       const query: Record<string, unknown> & PromiseLike<unknown> = {
         select: () => query,
-        insert: () => { operation = "insert"; return query; },
+        insert: (row: unknown) => { operation = "insert"; mockState.inserts.push({ table, row }); return query; },
         update: () => { operation = "update"; return query; },
         upsert: () => { operation = "upsert"; return query; },
         delete: () => { operation = "delete"; return query; },
@@ -50,6 +51,7 @@ import { supabaseDb } from "../supabase";
 describe("Supabase data reads", () => {
   beforeEach(() => {
     mockState.filters = [];
+    mockState.inserts = [];
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
   });
@@ -207,5 +209,39 @@ describe("Supabase data reads", () => {
     })).rejects.toThrow("hours_entries delete failed: permission denied");
     expect(operations).not.toContain("audit_log:insert");
     expect(operations).not.toContain("triage_history:update");
+  });
+
+  describe("school email proof (#102)", () => {
+    const row = (role: string, status: string) => ({ email: "a@esuhsd.org", name: "A", password_hash: "h", role, status, session_generation: 1, created_at: "2026-01-01T00:00:00.000Z", updated_at: "2026-01-01T00:00:00.000Z" });
+
+    it("matchRoster matches the pre-account roster table, which has no accounts FK", async () => {
+      const tables: string[] = [];
+      mockState.respond = ({ table }) => { tables.push(table); return { data: table === "roster" ? { student_id: "12345678" } : null, error: null }; };
+      expect(await supabaseDb.matchRoster({ email: "Kid@students.esuhsd.org", studentId: " 12345678 " })).toBe(true);
+      expect(tables).toEqual(["roster"]);
+    });
+    it("matchRoster falls back to an existing student's profile ID, and is false otherwise", async () => {
+      mockState.respond = ({ table }) => ({ data: table === "students" ? { student_id: "12345678" } : null, error: null });
+      expect(await supabaseDb.matchRoster({ email: "kid@students.esuhsd.org", studentId: "12345678" })).toBe(true);
+      mockState.respond = () => ({ data: null, error: null });
+      expect(await supabaseDb.matchRoster({ email: "kid@students.esuhsd.org", studentId: "12345678" })).toBe(false);
+      expect(await supabaseDb.matchRoster({ email: "kid@students.esuhsd.org", studentId: "  " })).toBe(false);
+    });
+    it("matchRoster surfaces read errors", async () => {
+      mockState.respond = () => ({ data: null, error: { message: "boom" } });
+      await expect(supabaseDb.matchRoster({ email: "k@students.esuhsd.org", studentId: "1" })).rejects.toThrow("roster select failed: boom");
+    });
+    it("listPendingStaff maps pending staff rows", async () => {
+      mockState.respond = ({ table }) => { expect(table).toBe("accounts"); return { data: [row("staff", "pending")], error: null }; };
+      const out = await supabaseDb.listPendingStaff();
+      expect(out.map((a) => [a.email, a.status])).toEqual([["a@esuhsd.org", "pending"]]);
+    });
+    it("createAccount inserts staff as pending and students as active", async () => {
+      mockState.respond = ({ table, operation }) => ({ data: table === "accounts" && operation === "insert" ? row("staff", "pending") : null, error: null });
+      await supabaseDb.createAccount({ email: "A@esuhsd.org", name: "A", passwordHash: "h", role: "staff" });
+      await supabaseDb.createAccount({ email: "k@students.esuhsd.org", name: "K", passwordHash: "h", role: "student" });
+      const statuses = mockState.inserts.filter((i) => i.table === "accounts").map((i) => (i.row as { status: string }).status);
+      expect(statuses).toEqual(["pending", "active"]);
+    });
   });
 });
