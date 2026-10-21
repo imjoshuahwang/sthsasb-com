@@ -9,7 +9,7 @@ create or replace function public.contract_fixture_account() returns trigger
 language plpgsql as $$
 declare e text;
 begin
-  e := lower(case when tg_table_name = 'students' then new.email else new.student_email end);
+  e := lower(coalesce(to_jsonb(new) ->> 'student_email', to_jsonb(new) ->> 'email'));
   insert into public.accounts (email, name, password_hash)
   values (e, split_part(e, '@', 1), 'contract-fixture') on conflict (email) do nothing;
   return new;
