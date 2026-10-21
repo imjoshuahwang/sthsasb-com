@@ -58,7 +58,6 @@ Staff and admin share `/admin`. The admin allowlist holds the destructive action
 | Reset student password | `resetPasswordAction` | unverified |
 | Students list, search, detail page | `admin/students`, `lib/student-search.ts` | works (student-search tests) |
 | Rename / change email / edit profile / set grade | `admin/students/actions.ts`, `setStudentGradeAction` | unverified |
-| Grades CSV import | `lib/import/grades-csv.ts` | unverified |
 | Deactivate / restore student | `deactivateStudentAction`, `restoreStudentAction` | unverified |
 | Permanently delete student (name confirm) | `permanentlyDeleteStudentAction`, migrations 0021/0022 | works (permanently-delete tests) |
 | Send student a note | `sendStudentNoteAction`, migration 0020 | unverified |
