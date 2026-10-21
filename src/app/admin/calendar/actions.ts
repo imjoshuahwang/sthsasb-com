@@ -151,3 +151,21 @@ export async function deleteEventAction(eventId: string): Promise<ActionResult> 
     revalidatePublicOpportunities();
   });
 }
+
+/** Colour lives on the event AND on every shift, so one action writes both. */
+export async function setEventColorAction(
+  eventId: string,
+  color: string,
+): Promise<ActionResult<{ eventId: string }>> {
+  return staffAction("Couldn't change that colour.", async (session) => {
+    const parsed = z.string().min(1, "Pick a colour.").parse(color);
+    const plan = await db.getEventPlan(eventId);
+    await db.updateEvent(eventId, { color: parsed }, session.email);
+    for (const shift of plan?.shifts ?? []) {
+      await db.updateOpportunity(shift.id, { color: parsed }, session.email);
+    }
+    revalidateFor("admin");
+    revalidatePublicOpportunities();
+    return { eventId };
+  });
+}

@@ -1,20 +1,19 @@
-// 8 preset muted swatches offered everywhere an opportunity's color band is
-// picked. Kept in one place so the grid's inline picker and the "New
-// opportunity" dialog stay in sync.
-//
-// Each swatch carries a human-readable `name` alongside its `hex` value —
-// the pickers show the name (in the accessible label / tooltip) instead of
-// a raw hex code, since "Navy" means something to a staffer and "#2c3e50"
-// doesn't.
-export type OpportunityColor = { name: string; hex: string };
+// 8 swatches offered everywhere an event's colour is picked. Each one is a
+// Daisy token reference (defined in globals.css), so there is no raw colour in
+// this file and the swatches always match the theme. The stored value is the
+// `var(--token)` string; older rows that still hold a hex render unchanged
+// because it is only ever used as a CSS background-color.
+export type OpportunityColor = { name: string; value: string };
 
 export const OPPORTUNITY_COLORS: OpportunityColor[] = [
-  { name: "Navy", hex: "#2c3e50" }, // muted deep navy (default — matches the site accent)
-  { name: "Midnight", hex: "#10203a" }, // deep navy (darker variant, distinct from the accent)
-  { name: "Indigo", hex: "#3b5bdb" },
-  { name: "Purple", hex: "#9c36b5" },
-  { name: "Green", hex: "#2f9e44" },
-  { name: "Blue", hex: "#1971c2" },
-  { name: "Pink", hex: "#e64980" },
-  { name: "Slate", hex: "#495057" },
+  { name: "Meadow", value: "var(--primary)" },
+  { name: "Forest", value: "var(--forest)" },
+  { name: "Deep meadow", value: "var(--meadow-light)" },
+  { name: "Daisy", value: "var(--daisy)" },
+  { name: "Saints", value: "var(--saints)" },
+  { name: "Brick", value: "var(--destructive)" },
+  { name: "Stone", value: "var(--chart-3)" },
+  { name: "Mist", value: "var(--chart-4)" },
 ];
+
+export const DEFAULT_OPPORTUNITY_COLOR = OPPORTUNITY_COLORS[0].value;

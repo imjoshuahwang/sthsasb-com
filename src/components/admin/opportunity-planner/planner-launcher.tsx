@@ -9,7 +9,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { readPlannerDraftRecovery, type PlannerDraftRecovery } from "./planner-model";
+import { readPlannerDraftRecovery, type PlannerDraftRecovery } from "./planner-draft-storage";
 
 const PlannerDialog = dynamic(
   () => import("./planner-dialog").then((m) => m.PlannerDialog),
