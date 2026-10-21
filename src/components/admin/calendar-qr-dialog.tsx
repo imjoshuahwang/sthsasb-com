@@ -37,10 +37,6 @@ export function CalendarQrDialog({
   });
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  function handleOpenChange(next: boolean) {
-    onOpenChange(next);
-  }
-
   function download() {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -61,7 +57,7 @@ export function CalendarQrDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Calendar QR code</DialogTitle>
@@ -71,31 +67,25 @@ export function CalendarQrDialog({
         </DialogHeader>
 
         <div className="flex flex-col items-center gap-3 rounded-lg bg-muted/40 p-6 ring-1 ring-border">
-          {url ? (
-            <div className="rounded-lg bg-white p-3 ring-1 ring-foreground/10">
-              <QRCodeCanvas ref={canvasRef} value={url} size={200} level="M" marginSize={0} />
-            </div>
-          ) : (
-            <div className="size-[200px] animate-pulse rounded-lg bg-foreground/5" />
-          )}
-          <p className="max-w-[240px] truncate text-center font-mono text-xs text-muted-foreground">
-            {url ?? "Generating…"}
-          </p>
+          <div className="rounded-lg bg-white p-3 ring-1 ring-foreground/10">
+            <QRCodeCanvas ref={canvasRef} value={url} size={200} level="M" marginSize={0} />
+          </div>
+          <p className="max-w-[240px] truncate text-center font-mono text-xs text-muted-foreground">{url}</p>
         </div>
 
         <DialogFooter className="sm:justify-center">
-          <Button variant="outline" onClick={download} disabled={!url}>
+          <Button variant="outline" onClick={download}>
             <DownloadIcon />
             Download PNG
           </Button>
-          <Button onClick={print} disabled={!url}>
+          <Button onClick={print}>
             <PrinterIcon />
             Print
           </Button>
         </DialogFooter>
       </DialogContent>
 
-      {url && (
+      {
         // Off-screen on normal display; the @media print block below hides
         // everything else and un-hides just this subtree, so printing the
         // whole document effectively prints only the poster.
@@ -107,7 +97,7 @@ export function CalendarQrDialog({
           <p className="text-xl font-semibold">Scan for the ASB calendar</p>
           <p className="font-mono text-sm text-muted-foreground">{url}</p>
         </div>
-      )}
+      }
       <style>{`
         @media print {
           body * {

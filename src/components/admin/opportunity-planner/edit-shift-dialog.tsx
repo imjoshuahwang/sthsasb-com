@@ -8,7 +8,7 @@
 // and it moved all of them" is the failure people remember.
 
 import { useState, useTransition } from "react";
-import { format } from "date-fns";
+import { shiftDayTitle } from "./planner-format";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -102,7 +102,7 @@ export function EditShiftDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[88vh] flex-col overflow-hidden p-4 sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Edit {format(new Date(shift.startsAt), "EEE, MMM d")}</DialogTitle>
+          <DialogTitle>Edit {shiftDayTitle(shift.startsAt)}</DialogTitle>
           <DialogDescription>
             {inSeries
               ? "This shift repeats. Choose what the edit should touch before saving."
