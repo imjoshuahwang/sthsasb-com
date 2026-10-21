@@ -269,7 +269,7 @@ export function describeWriteContract(getApi: () => DataAPI) {
     // triageHistory is newest-first, but the mock does slice(anchorIndex),
     // which selects the anchor and OLDER entries. The DataAPI contract (and
     // the supabase backend, `at >= anchor`) revert the anchor and NEWER ones.
-    it.skip("undoTriageFrom on an older decision reverts it and every newer one", async () => {
+    it("undoTriageFrom on an older decision reverts it and every newer one", async () => {
       const api = getApi();
       const { s1, s2, d1 } = await resolveTwo(api);
       const res = await api.undoTriageFrom({ historyId: d1.historyId, actor: "admin" });

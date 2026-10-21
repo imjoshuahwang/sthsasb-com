@@ -141,9 +141,9 @@ export const triageDb: Pick<DataAPI, "listTriageCards" | "resolveTriageCard" | "
     const anchor = s.triageHistory.find((e) => e.id === historyId);
     if (!anchor) return { ok: false, message: "That decision is gone.", revertedCount: 0 };
     // triageHistory is newest-first, so "this entry and everything after it
-    // in time" is everything from the anchor's index to the end of the array.
+    // in time" is everything from index 0 through the anchor's index.
     const anchorIndex = s.triageHistory.indexOf(anchor);
-    const targets = s.triageHistory.slice(anchorIndex).filter((e) => !e.revertedAt);
+    const targets = s.triageHistory.slice(0, anchorIndex + 1).filter((e) => !e.revertedAt);
     let revertedCount = 0;
     const skipped: string[] = [];
     for (const entry of targets) {
