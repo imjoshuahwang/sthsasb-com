@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { Container } from "@/components/shell/container";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/lib/data";
 import { getSession } from "@/lib/auth";
 import { roleHomePath } from "@/lib/auth/redirect";
@@ -21,17 +20,17 @@ export default async function WelcomePage() {
 
   return (
     <Container className="flex min-h-[calc(100vh-56px)] items-center justify-center py-16">
-      <Card className="w-full max-w-sm">
-        <CardHeader className="items-center gap-1 text-center">
-          <CardTitle className="text-xl">Finish setting up your profile</CardTitle>
+      <div className="flex w-full max-w-sm flex-col gap-8">
+        <header className="flex flex-col gap-1">
+          <h1 className="text-2xl">Finish setting up your profile</h1>
           <p className="text-sm text-muted-foreground">
             A few quick questions before you get to the dashboard.
           </p>
-        </CardHeader>
-        <CardContent>
+        </header>
+        <div className="border-t pt-8">
           <ProfileWizard />
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </Container>
   );
 }

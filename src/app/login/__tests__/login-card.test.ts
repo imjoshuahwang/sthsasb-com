@@ -1,0 +1,44 @@
+// @vitest-environment jsdom
+
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("../actions", () => ({ signIn: vi.fn(async () => undefined), register: vi.fn(async () => undefined) }));
+vi.mock("next/dynamic", () => ({ default: () => () => null }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+
+import { LoginCard } from "../login-card";
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+async function mount() {
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  await act(async () => createRoot(container).render(createElement(LoginCard, { next: "" })));
+  return container;
+}
+
+describe("LoginCard", () => {
+  it("signs in by default with a forgot-password note and autocomplete hints", async () => {
+    const c = await mount();
+    expect(c.querySelector("#signin-email")!.getAttribute("autocomplete")).toBe("email");
+    expect(c.querySelector("#signin-password")!.getAttribute("autocomplete")).toBe("current-password");
+    expect(c.textContent).toMatch(/forgot your password/i);
+    expect(c.textContent).toContain("Mr. Pham");
+    expect([...c.querySelectorAll("button")].filter((b) => b.textContent === "Sign in")).toHaveLength(1);
+  });
+
+  it("toggles to register through a link, not tabs", async () => {
+    const c = await mount();
+    expect(c.querySelector('[role="tablist"]')).toBeNull();
+    const toggle = [...c.querySelectorAll("button")].find((b) => /create an account/i.test(b.textContent ?? ""))!;
+    await act(async () => toggle.click());
+    expect(c.querySelector("#signin-email")).toBeNull();
+    const back = [...c.querySelectorAll("button")].find((b) => /^already have an account/i.test(b.textContent ?? ""));
+    expect(back).toBeTruthy();
+  });
+});
