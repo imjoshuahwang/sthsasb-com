@@ -45,9 +45,9 @@ export function RequestHoursForm() {
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+    <div className="flex flex-col gap-3 border-t border-border pt-6">
       <div>
-        <h2 className="text-sm font-medium text-foreground">Request hours</h2>
+        <h2 className="label text-muted-foreground">Request hours</h2>
         <p className="text-xs text-muted-foreground">
           For hours earned somewhere ASB didn&apos;t track directly. An admin reviews every request.
         </p>

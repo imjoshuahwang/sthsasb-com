@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { Container } from "@/components/shell/container";
 import {
-  BoardTabs, ClassStandings, LeaderboardStats, StaffStats, TopEarners,
+  BoardTabs, ClassStandings, LeaderboardStats, OwnRankRow, StaffStats, TopEarners,
   type BoardSide,
 } from "@/components/student/leaderboard-panel";
 import { db, displayName } from "@/lib/data";
 import { getCachedPublicLeaderboard } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import { isStudentEmail } from "@/lib/students";
+import { ownRank } from "@/lib/my-hours";
 import { GRADE_LEVELS, GRADE_LABELS, type Leaderboard, type StudentSummary } from "@/lib/types";
 
 /**
@@ -36,13 +37,24 @@ export default async function LeaderboardPage(props: PageProps<"/leaderboard">) 
   const canSeeTeachers = !!session?.isStaff;
   const side: BoardSide = canSeeTeachers ? requestedSide : "students";
   const isStaff = !!session?.isStaff;
-  const peoplePromise = isStaff ? db.listStudents() : Promise.resolve([]);
+  // Staff need the roster for the breakdown; a signed-in student needs it to
+  // find their own place when they are outside the top few.
+  const isStudent = !!session && isStudentEmail(session.email);
+  const peoplePromise = isStaff || isStudent ? db.listStudents() : Promise.resolve([]);
   const [leaderboard, people] = await Promise.all([leaderboardPromise, peoplePromise]);
 
+  const mine = isStudent && session
+    ? ownRank(
+        people.filter((p) => isStudentEmail(p.email)).map((p) => ({ email: p.email, hours: p.totalHours })),
+        session.email,
+      )
+    : null;
+  const inTop = !!mine && mine.rank <= leaderboard.top.length;
+
   return (
-    <Container className="flex flex-col gap-8 py-8">
+    <Container className="flex flex-col gap-10 py-10">
       <div className="flex flex-col gap-4">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Leaderboard</h1>
+        <h1 className="text-2xl">Leaderboard</h1>
         <BoardTabs side={side} canSeeTeachers={canSeeTeachers} />
       </div>
 
@@ -51,13 +63,14 @@ export default async function LeaderboardPage(props: PageProps<"/leaderboard">) 
           <LeaderboardStats leaderboard={leaderboard} />
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium text-foreground">Class standings</h2>
+            <h2 className="label text-muted-foreground">Class standings</h2>
             <ClassStandings leaderboard={leaderboard} />
           </section>
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium text-foreground">Top students</h2>
+            <h2 className="label text-muted-foreground">Top students</h2>
             <TopEarners entries={leaderboard.top} />
+            {mine && !inTop ? <OwnRankRow {...mine} /> : null}
           </section>
         </>
       ) : (
@@ -65,7 +78,7 @@ export default async function LeaderboardPage(props: PageProps<"/leaderboard">) 
           <StaffStats leaderboard={leaderboard} />
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium text-foreground">Top teachers</h2>
+            <h2 className="label text-muted-foreground">Top teachers</h2>
             <TopEarners
               entries={leaderboard.staff.top}
               emptyLabel="No staff hours logged yet."
@@ -101,8 +114,8 @@ function AdminBreakdown({
   const zeroHours = students.filter((s) => s.totalHours === 0);
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-dashed border-border p-4">
-      <h2 className="text-sm font-medium text-foreground">Admin breakdown</h2>
+    <section className="flex flex-col gap-4 border-t border-border pt-6">
+      <h2 className="label text-muted-foreground">Admin breakdown</h2>
 
       <div className="grid gap-4 sm:grid-cols-2">
         {byGrade.map((g) => (

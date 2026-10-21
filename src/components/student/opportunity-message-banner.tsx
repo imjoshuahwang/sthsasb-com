@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { Bell, ChevronDown } from "lucide-react";
-import type { Announcement, StudentMessage } from "@/lib/types";
+import { useState, useSyncExternalStore } from "react";
+import { ChevronDown } from "lucide-react";
+import type { Announcement, AnnouncementKind, StudentMessage } from "@/lib/types";
+import { unseenCount } from "@/lib/my-hours";
 import { Button } from "@/components/ui/button";
 
 const messageTimestampFormatter = new Intl.DateTimeFormat("en-US", {
@@ -17,6 +18,27 @@ export function formatMessageTimestamp(at: string): string {
   return messageTimestampFormatter.format(new Date(at));
 }
 
+const SEEN_KEY = "sasb-messages-seen-at";
+const seenListeners = new Set<() => void>();
+
+// Seen state is per browser: the newest message timestamp the student opened.
+function readSeen(): string | null {
+  try { return localStorage.getItem(SEEN_KEY); } catch { return null; }
+}
+function writeSeen(at: string) {
+  try { localStorage.setItem(SEEN_KEY, at); } catch { /* private mode: stays unseen */ }
+  seenListeners.forEach((l) => l());
+}
+function subscribeSeen(cb: () => void) {
+  seenListeners.add(cb);
+  return () => { seenListeners.delete(cb); };
+}
+
+type Tone = "urgent" | "event" | "info";
+// Kind is a typographic cue (label word and rule weight), not a colour fill.
+const KIND_LABEL: Record<Tone, string> = { urgent: "Urgent", event: "Event", info: "Notice" };
+const KIND_RULE: Record<Tone, string> = { urgent: "border-l-destructive", event: "border-l-primary", info: "border-l-border" };
+
 /** The student board deliberately keeps messages in one expandable notice:
  * the board stays focused on signups, while explanations for changes cannot
  * be missed or mistaken for a card description. */
@@ -24,22 +46,47 @@ export function OpportunityMessageBanner({
   messages, announcements,
 }: { messages: StudentMessage[]; announcements: Announcement[] }) {
   const [expanded, setExpanded] = useState(false);
+  const seenAt = useSyncExternalStore(subscribeSeen, readSeen, () => null);
   const updates = [
-    ...messages.map((message) => ({ id: `message:${message.id}`, body: message.body, at: message.createdAt, label: "Message from Mr. Pham" })),
-    ...announcements.map((announcement) => ({ id: `announcement:${announcement.id}`, body: announcement.body, at: announcement.createdAt, label: "General announcement" })),
+    ...messages.map((message) => ({ id: `message:${message.id}`, body: message.body, at: message.createdAt, label: "Message from Mr. Pham", tone: "info" as Tone })),
+    ...announcements.map((announcement: Announcement) => ({
+      id: `announcement:${announcement.id}`, body: announcement.body, at: announcement.createdAt,
+      label: `General announcement · ${KIND_LABEL[announcement.kind as AnnouncementKind]}`, tone: announcement.kind as Tone,
+    })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   if (updates.length === 0) return null;
 
+  const unseen = unseenCount(updates, seenAt);
+  const toggle = () => {
+    if (!expanded) writeSeen(updates[0].at);
+    setExpanded((open) => !open);
+  };
+
   return (
-    <section className="overflow-hidden rounded-xl border border-primary/25 bg-primary/5" aria-live="polite">
-      <button type="button" onClick={() => setExpanded((open) => !open)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-primary/5">
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Bell className="size-4" /></span>
-        <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-foreground">New message from Mr. Pham</span><span className="block truncate text-xs text-muted-foreground">{updates[0].body}</span></span>
+    <section className="border-y border-border" aria-live="polite">
+      <button type="button" onClick={toggle} aria-expanded={expanded} className="focus-ring flex w-full items-center gap-3 py-3 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="label block text-muted-foreground">
+            {unseen > 0 ? `${unseen} new from Mr. Pham` : "Messages from Mr. Pham"}
+          </span>
+          <span className={`mt-0.5 block truncate text-sm text-foreground ${unseen > 0 ? "font-medium" : ""}`}>{updates[0].body}</span>
+        </span>
         <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-180" : ""}`} />
       </button>
-      {expanded && <div className="border-t border-primary/15 px-4 py-2"><ul className="divide-y divide-border/70">
-        {updates.map((update) => <li key={update.id} className="py-3"><p className="text-xs font-medium text-primary">{update.label}</p><p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{update.body}</p><p className="mt-1 text-xs text-muted-foreground">{formatMessageTimestamp(update.at)}</p></li>)}
-      </ul><Button variant="ghost" size="sm" className="mt-1" onClick={() => setExpanded(false)}>Close messages</Button></div>}
+      {expanded && (
+        <div className="pb-2">
+          <ul className="divide-y divide-border">
+            {updates.map((update) => (
+              <li key={update.id} className={`border-l-2 py-3 pl-3 ${KIND_RULE[update.tone]}`}>
+                <p className="label text-muted-foreground">{update.label}</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{update.body}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{formatMessageTimestamp(update.at)}</p>
+              </li>
+            ))}
+          </ul>
+          <Button variant="ghost" size="sm" className="mt-1" onClick={() => setExpanded(false)}>Close messages</Button>
+        </div>
+      )}
     </section>
   );
 }

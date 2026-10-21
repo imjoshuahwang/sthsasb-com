@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { formatHoursNumber } from "@/components/cards/bonus-badge";
 import { standingsAreRepresentative } from "@/lib/data/derive";
 import type { Leaderboard } from "@/lib/types";
 
@@ -32,7 +33,7 @@ export function BoardTabs({
     <div
       role="tablist"
       aria-label="Leaderboard side"
-      className="inline-flex w-fit items-center gap-1 rounded-lg border border-border bg-muted/40 p-[3px]"
+      className="flex w-fit items-center gap-6 border-b border-border"
     >
       {tabs.map((t) => (
         <Link
@@ -41,10 +42,10 @@ export function BoardTabs({
           role="tab"
           aria-selected={side === t.side}
           className={cn(
-            "rounded-md px-3 py-1 text-sm transition-colors",
+            "label -mb-px border-b-2 pb-2 transition-colors",
             side === t.side
-              ? "bg-card text-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground",
+              ? "border-foreground text-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground",
           )}
         >
           {t.label}
@@ -63,13 +64,13 @@ export function LeaderboardStats({ leaderboard }: { leaderboard: Leaderboard }) 
     ? `Top class: ${leaderboard.topClass.label}`
     : "Top class: needs grades on file";
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-2 gap-6 border-b border-border pb-6">
       <Stat
         label="Top student"
-        value={leaderboard.topEarner ? `${leaderboard.topEarner.hours}h` : "—"}
+        value={leaderboard.topEarner ? `${formatHoursNumber(leaderboard.topEarner.hours)}h` : "—"}
         sub={leaderboard.topEarner?.displayName ?? "No hours yet"}
       />
-      <Stat label="Class average" value={`${leaderboard.classAverage}h`} sub={topClass} />
+      <Stat label="Class average" value={`${formatHoursNumber(leaderboard.classAverage)}h`} sub={topClass} />
     </div>
   );
 }
@@ -78,15 +79,15 @@ export function LeaderboardStats({ leaderboard }: { leaderboard: Leaderboard }) 
 export function StaffStats({ leaderboard }: { leaderboard: Leaderboard }) {
   const { staff } = leaderboard;
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-2 gap-6 border-b border-border pb-6">
       <Stat
         label="Top teacher"
-        value={staff.topEarner ? `${staff.topEarner.hours}h` : "—"}
+        value={staff.topEarner ? `${formatHoursNumber(staff.topEarner.hours)}h` : "—"}
         sub={staff.topEarner?.displayName ?? "No hours yet"}
       />
       <Stat
         label="Staff average"
-        value={`${staff.averageHours}h`}
+        value={`${formatHoursNumber(staff.averageHours)}h`}
         sub="Ranked separately from students"
       />
     </div>
@@ -95,9 +96,9 @@ export function StaffStats({ leaderboard }: { leaderboard: Leaderboard }) {
 
 function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-4 shadow-xs">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="t-number-in mt-1 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
+    <div>
+      <p className="label text-muted-foreground">{label}</p>
+      <p className="t-number-in mt-1 text-3xl font-light tracking-tight text-foreground">{value}</p>
       {sub ? <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p> : null}
     </div>
   );
@@ -111,14 +112,13 @@ export function ClassStandings({ leaderboard }: { leaderboard: Leaderboard }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <div className="overflow-hidden rounded-xl border border-border">
+      <div className="border-y border-border">
         {leaderboard.classStandings.map((c, i) => (
           <div
             key={c.grade}
             className={cn(
-              "flex items-center justify-between gap-4 px-4 py-2.5",
+              "flex items-center justify-between gap-4 py-2.5",
               i !== leaderboard.classStandings.length - 1 && "border-b border-border",
-              i === 0 && standingsAreRepresentative(leaderboard) && "bg-primary/5",
             )}
           >
             <span className="flex items-baseline gap-2">
@@ -129,8 +129,8 @@ export function ClassStandings({ leaderboard }: { leaderboard: Leaderboard }) {
               </span>
             </span>
             <span className="flex items-baseline gap-3">
-              <span className="text-sm text-foreground">{c.averageHours}h avg</span>
-              <span className="text-xs text-muted-foreground">{c.totalHours}h total</span>
+              <span className="text-sm text-foreground">{formatHoursNumber(c.averageHours)}h avg</span>
+              <span className="text-xs text-muted-foreground">{formatHoursNumber(c.totalHours)}h total</span>
             </span>
           </div>
         ))}
@@ -159,12 +159,12 @@ export function TopEarners({
     return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
   }
   return (
-    <ol className="overflow-hidden rounded-xl border border-border">
+    <ol className="border-y border-border">
       {entries.map((entry, i) => (
         <li
           key={`${entry.displayName}-${i}`}
           className={cn(
-            "flex items-center justify-between px-4 py-2.5",
+            "flex items-center justify-between py-2.5",
             i !== entries.length - 1 && "border-b border-border",
           )}
         >
@@ -172,9 +172,23 @@ export function TopEarners({
             <span className="w-4 text-xs text-muted-foreground">{i + 1}</span>
             <span className="text-sm text-foreground">{entry.displayName}</span>
           </span>
-          <span className="text-sm text-muted-foreground">{entry.hours}h</span>
+          <span className="text-sm text-muted-foreground">{formatHoursNumber(entry.hours)}h</span>
         </li>
       ))}
     </ol>
+  );
+}
+
+/** The signed-in student's own row, shown whether or not they made the top list. */
+export function OwnRankRow({ rank, hours, of }: { rank: number; hours: number; of: number }) {
+  return (
+    <p className="flex items-center justify-between border-b border-border py-2.5 text-sm">
+      <span className="flex items-baseline gap-2">
+        <span className="w-4 text-xs text-muted-foreground">{rank}</span>
+        <span className="font-medium text-foreground">You</span>
+        <span className="text-xs text-muted-foreground">of {of}</span>
+      </span>
+      <span className="text-foreground">{formatHoursNumber(hours)}h</span>
+    </p>
   );
 }
