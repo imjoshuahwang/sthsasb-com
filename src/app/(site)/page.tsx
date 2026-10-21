@@ -5,7 +5,11 @@ import { db } from "@/lib/data";
 import { getCachedActiveAnnouncements, getCachedPublicBoard } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
+import { HoursStrip } from "@/components/cards/hours-strip";
 import { OpportunityMessageBanner } from "@/components/student/opportunity-message-banner";
+
+// Mirrors the target on My Hours until an admin config value exists.
+const SEMESTER_HOURS_GOAL = 25;
 
 export default async function Home() {
   // Start the public board before resolving the session. A student-specific
@@ -37,9 +41,10 @@ export default async function Home() {
       db.listSignupsForStudent(session.email),
       db.listStudentMessages(session.email),
       getCachedActiveAnnouncements(),
+      db.getHours(session.email),
     ])
-    : [[], [], []];
-  const [board, [mySignups, messages, announcements]] = await Promise.all([
+    : Promise.resolve([[], [], [], { entries: [], total: 0 }] as [never[], never[], never[], { entries: never[]; total: number }]);
+  const [board, [mySignups, messages, announcements, hours]] = await Promise.all([
     boardPromise,
     studentDataPromise,
   ]);
@@ -52,8 +57,17 @@ export default async function Home() {
   const buckets = bucketOpportunities(opportunities, Date.now());
 
   return (
-    <Container className="flex flex-col gap-5 py-8">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">Opportunities</h1>
+    <Container className="flex flex-col gap-6 py-10">
+      <header className="flex flex-col gap-3">
+        <p className="label text-muted-foreground">Santa Teresa High School ASB</p>
+        <h1 className="max-w-2xl text-4xl font-light leading-tight tracking-tight text-foreground sm:text-5xl">
+          Opportunities
+        </h1>
+        <p className="max-w-xl text-base text-muted-foreground">
+          Pick a shift, tap Sign Up, and earn service hours.
+        </p>
+      </header>
+      {session?.role === "student" ? <HoursStrip total={hours.total} goal={SEMESTER_HOURS_GOAL} /> : null}
       {session?.role === "student" ? <OpportunityMessageBanner messages={messages} announcements={announcements} /> : null}
       <OpportunityBoard
         buckets={buckets}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -42,6 +42,7 @@ export function SignupButton({
 }: SignupButtonProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [confirming, setConfirming] = useState(false);
   // One shift, one signup: everything below acts on this single opportunityId,
   // and there is no control anywhere that submits more than one. The bonus
   // note is per-date for the same reason.
@@ -71,23 +72,36 @@ export function SignupButton({
   if (existingSignup) {
     return (
       <>
-        <div className={cn("flex items-center justify-between gap-3", className)}>
+        <div className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2", className)}>
           <span className="text-sm font-medium text-foreground">
             {existingSignup.slot === "waitlist" ? `Waitlist #${existingSignup.position}` : "You're confirmed"}
           </span>
-          <Button
-            variant="outline"
-            loading={pending}
-            onClick={() => {
-              startTransition(async () => {
-                const res = await cancelMySignup(existingSignup.id, opportunityId);
-                if (!res.ok) toast.error(res.message);
-                else toast.success("Signup cancelled.");
-              });
-            }}
-          >
-            {pending ? "Cancelling…" : "Cancel"}
-          </Button>
+          {confirming ? (
+            <div role="group" aria-label="Confirm cancel" className="flex items-center gap-2">
+              <span className="text-sm text-foreground">Cancel this signup?</span>
+              <Button
+                variant="outline"
+                loading={pending}
+                onClick={() => {
+                  startTransition(async () => {
+                    const res = await cancelMySignup(existingSignup.id, opportunityId);
+                    if (!res.ok) toast.error(res.message);
+                    else toast.success("Signup cancelled.");
+                    setConfirming(false);
+                  });
+                }}
+              >
+                {pending ? "Cancelling…" : "Yes, cancel"}
+              </Button>
+              <Button variant="ghost" disabled={pending} onClick={() => setConfirming(false)}>
+                Keep
+              </Button>
+            </div>
+          ) : (
+            <Button variant="outline" onClick={() => setConfirming(true)}>
+              Cancel
+            </Button>
+          )}
         </div>
         {bonusHours > 0 ? (
           <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-amber-800 ">

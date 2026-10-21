@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
-import { OpportunityCard } from "@/components/cards/opportunity-card";
+import { OpportunityRow } from "@/components/cards/opportunity-row";
 import { EventCard } from "@/components/cards/event-card";
 import { formatOpportunityWhen } from "@/components/cards/opportunity-format";
 import { categoriesOf, type OpportunityBuckets } from "@/lib/opportunity-buckets";
@@ -23,9 +23,8 @@ export interface OpportunityBoardProps {
   eventNames?: Record<string, string>;
 }
 
-/** What one grid cell holds: either a lone shift (the common case, rendered
- *  exactly as it always was) or an event that has several dates on the board
- *  right now, folded into one card.
+/** What one list item holds: either a lone shift (the common case) or an
+ *  event that has several dates on the board right now, folded into one group.
  *
  *  Most events have exactly one shift — every backfilled legacy event does —
  *  so the grouping is a no-op for them by construction: an eventId that
@@ -63,9 +62,10 @@ export function groupByEvent(items: OpportunityWithCounts[]): BoardCell[] {
 }
 
 /**
- * The student board. Category tabs across the top, the active feed under
- * them, and one corner disclosure holding everything that isn't actionable
- * today — full shifts, anything past the 7-day window, and finished events.
+ * The student board. Category tabs across the top, the active feed as a
+ * hairline list under them, and one corner disclosure holding everything that
+ * isn't actionable today: full shifts, anything past the 7-day window, and
+ * finished events.
  */
 export function OpportunityBoard({ buckets, hasSession, mySignups, eventNames }: OpportunityBoardProps) {
   const [tab, setTab] = useState(ALL);
@@ -76,98 +76,128 @@ export function OpportunityBoard({ buckets, hasSession, mySignups, eventNames }:
   );
   const cells = useMemo(() => groupByEvent(visible), [visible]);
   const archived = [
-    { label: "Full — waitlist only", items: buckets.full },
+    { label: "Full: waitlist only", items: buckets.full },
     { label: "Closed", items: buckets.closed },
     { label: "Later", items: buckets.later },
     { label: "Past", items: buckets.past },
   ].filter((g) => g.items.length > 0);
 
+  // Arrow keys move between tabs (roving tabindex), as a tablist should.
+  const onTabKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
+    setTab(next);
+    const buttons = e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]');
+    buttons[tabs.indexOf(next)]?.focus();
+  };
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
-        <nav className="-mb-px flex gap-1 overflow-x-auto">
-          {tabs.map((t) => (
+        <div role="tablist" aria-label="Categories" onKeyDown={onTabKeys} className="-mb-px flex gap-5 overflow-x-auto">
+          {tabs.map((t, i) => (
             <button
               key={t}
               type="button"
+              role="tab"
+              id={`board-tab-${i}`}
+              aria-selected={t === tab}
+              aria-controls="board-panel"
+              tabIndex={t === tab ? 0 : -1}
               onClick={() => setTab(t)}
               className={cn(
-                "whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+                "label hit focus-ring transition-ui whitespace-nowrap border-b py-3",
                 t === tab
-                  ? "border-primary text-foreground"
+                  ? "border-foreground text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
               {t}
             </button>
           ))}
-        </nav>
+        </div>
         {archived.length > 0 ? <ArchiveMenu groups={archived} /> : null}
       </div>
 
-      {visible.length === 0 ? (
-        <p className="py-6 text-sm text-muted-foreground">Nothing open this week.</p>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {cells.map((cell) =>
-            cell.kind === "event" ? (
-              <EventCard
-                key={cell.eventId}
-                eventId={cell.eventId}
-                eventName={eventNames?.[cell.eventId] ?? cell.shifts[0].title}
-                shifts={cell.shifts}
-                mySignups={mySignups}
-              />
-            ) : (
-              <OpportunityCard
-                key={cell.opportunity.id}
-                opportunity={cell.opportunity}
-                hasSession={hasSession}
-                existingSignup={mySignups[cell.opportunity.id] ?? null}
-                returnTo="/"
-              />
-            ),
-          )}
-        </div>
-      )}
+      <div role="tabpanel" id="board-panel" aria-labelledby={`board-tab-${tabs.indexOf(tab)}`}>
+        {visible.length === 0 ? (
+          <p className="py-6 text-sm text-muted-foreground">Nothing open this week.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {cells.map((cell) =>
+              cell.kind === "event" ? (
+                <EventCard
+                  key={cell.eventId}
+                  eventId={cell.eventId}
+                  eventName={eventNames?.[cell.eventId] ?? cell.shifts[0].title}
+                  shifts={cell.shifts}
+                  mySignups={mySignups}
+                />
+              ) : (
+                <OpportunityRow
+                  key={cell.opportunity.id}
+                  opportunity={cell.opportunity}
+                  hasSession={hasSession}
+                  existingSignup={mySignups[cell.opportunity.id] ?? null}
+                  returnTo="/"
+                />
+              ),
+            )}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
 
 function ArchiveMenu({ groups }: { groups: { label: string; items: OpportunityWithCounts[] }[] }) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const count = groups.reduce((t, g) => t + g.items.length, 0);
 
+  // Escape closes the disclosure and hands focus back to its trigger.
+  useEffect(() => {
+    if (!open) return;
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, [open]);
+
   return (
-    <div className="relative mb-1.5">
+    <div className="relative">
       <button
+        ref={trigger}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        className="label hit focus-ring transition-ui flex items-center gap-1 text-muted-foreground hover:text-foreground"
       >
         Archive ({count})
-        <ChevronDownIcon className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        <ChevronDownIcon aria-hidden="true" className={cn("size-3.5 transition-transform", open && "rotate-180")} />
       </button>
       {open ? (
-        <div className="absolute right-0 z-20 mt-1 max-h-80 w-80 overflow-y-auto rounded-xl border border-border bg-popover p-2 shadow-md">
+        <div className="absolute right-0 z-20 mt-1 max-h-80 w-80 max-w-[calc(100vw-2rem)] overflow-y-auto border border-border bg-popover p-3">
           {groups.map((group) => (
-            <div key={group.label} className="mb-2 last:mb-0">
-              <p className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                {group.label}
-              </p>
-              {group.items.map((o) => (
-                <Link
-                  key={o.id}
-                  href={`/o/${o.id}`}
-                  className="flex flex-col gap-0.5 rounded-md px-2 py-1.5 hover:bg-muted"
-                >
-                  <span className="text-sm text-foreground">{o.title}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {formatOpportunityWhen(o.startsAt, o.endsAt)}
-                  </span>
-                </Link>
-              ))}
+            <div key={group.label} className="mb-3 last:mb-0">
+              <p className="label py-1 text-muted-foreground">{group.label}</p>
+              <ul className="divide-y divide-border border-t border-border">
+                {group.items.map((o) => (
+                  <li key={o.id}>
+                    <Link href={`/o/${o.id}`} className="focus-ring flex flex-col gap-0.5 py-2 hover:text-primary">
+                      <span className="text-sm text-foreground">{o.title}</span>
+                      <span className="text-sm text-muted-foreground">
+                        {formatOpportunityWhen(o.startsAt, o.endsAt)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
         </div>

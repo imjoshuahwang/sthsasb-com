@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     listSignups: vi.fn(),
     listSignupsForStudent: vi.fn(),
     listStudentMessages: vi.fn(),
+    getHours: vi.fn(),
     listStudents: vi.fn(),
   },
 }));
@@ -58,7 +59,7 @@ vi.mock("@/components/cards/opportunity-format", () => ({
   formatShiftDayTime: vi.fn(() => "shift"),
   spotsLabel: vi.fn(() => "spots"),
 }));
-vi.mock("@/components/cards/bonus-badge", () => ({ BonusBadge: "div" }));
+vi.mock("@/components/cards/bonus-badge", () => ({ BonusBadge: "div", formatHoursNumber: String }));
 vi.mock("@/components/ui/badge", () => ({ Badge: "span" }));
 vi.mock("@/components/admin/signups-view", () => ({ SignupsView: "div" }));
 
@@ -123,6 +124,7 @@ beforeEach(() => {
   mocks.db.listSignups.mockResolvedValue([]);
   mocks.db.listSignupsForStudent.mockResolvedValue([]);
   mocks.db.listStudentMessages.mockResolvedValue([]);
+  mocks.db.getHours.mockResolvedValue({ entries: [], total: 0 });
   mocks.db.listStudents.mockResolvedValue([]);
   mocks.db.getAccount.mockResolvedValue(null);
 });
