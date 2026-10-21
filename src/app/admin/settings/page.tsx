@@ -4,10 +4,12 @@ import { getSession } from "@/lib/auth";
 import { ADMIN_HOTKEYS } from "@/lib/nav";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { db } from "@/lib/data";
+import { PendingStaffCard } from "@/components/admin/pending-staff-card";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const SETTINGS_TABS = ["security", "hotkeys"] as const;
+const SETTINGS_TABS = ["security", "approvals", "hotkeys"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 function isSettingsTab(value: string | undefined): value is SettingsTab {
@@ -40,6 +42,8 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
   const requestedTab = typeof rawTab === "string" ? rawTab : Array.isArray(rawTab) ? rawTab[0] : undefined;
   const defaultTab: SettingsTab = isSettingsTab(requestedTab) ? requestedTab : "security";
 
+  const pendingStaff = session.isAdmin ? (await db.listPendingStaff()).map((a) => ({ email: a.email, name: a.name })) : [];
+
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -50,6 +54,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
       <Tabs defaultValue={defaultTab} orientation="vertical" className="items-start gap-6 sm:flex-row">
         <TabsList variant="line" className="w-full shrink-0 sm:w-40">
           <TabsTrigger value="security">Security</TabsTrigger>
+          <TabsTrigger value="approvals">Approvals</TabsTrigger>
           <TabsTrigger value="hotkeys">Hotkeys</TabsTrigger>
         </TabsList>
 
@@ -72,6 +77,22 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
                     You&apos;re signed in as staff, not admin, so this control isn&apos;t shown —
                     it would only error if it were.
                   </p>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="approvals" className="t-settings-content">
+            <Card>
+              <CardHeader>
+                <CardTitle>Approvals</CardTitle>
+                <CardDescription>New staff accounts can&apos;t sign in until an admin approves them.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {session.isAdmin ? (
+                  <PendingStaffCard pending={pendingStaff} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">Admin-only.</p>
                 )}
               </CardContent>
             </Card>
