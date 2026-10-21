@@ -38,9 +38,7 @@ describe("Daisy foundation", () => {
     }
   });
   it("has no hex colours outside globals.css", () => {
-    // Opportunity colours are stored user data (picker palette, mock rows, demo row), not styling.
-    const data = /opportunity-colors\.ts$|mock\/store\.ts$|admin-experience\.tsx$/;
-    for (const f of files.filter((f) => !data.test(f))) expect(readFileSync(f, "utf8"), f).not.toMatch(/#[0-9a-fA-F]{6}\b/);
+    for (const f of files) expect(readFileSync(f, "utf8"), f).not.toMatch(/#[0-9a-fA-F]{6}\b/);
   });
   it("ships the error pages and primitives", () => {
     for (const p of ["src/app/global-error.tsx", "src/app/error.tsx", "src/app/not-found.tsx",

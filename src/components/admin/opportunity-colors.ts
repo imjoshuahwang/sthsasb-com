@@ -3,6 +3,8 @@
 // this file and the swatches always match the theme. The stored value is the
 // `var(--token)` string; older rows that still hold a hex render unchanged
 // because it is only ever used as a CSS background-color.
+import palette from "./opportunity-palette.json" with { type: "json" };
+
 export type OpportunityColor = { name: string; value: string };
 
 export const OPPORTUNITY_COLORS: OpportunityColor[] = [
@@ -17,3 +19,11 @@ export const OPPORTUNITY_COLORS: OpportunityColor[] = [
 ];
 
 export const DEFAULT_OPPORTUNITY_COLOR = OPPORTUNITY_COLORS[0].value;
+
+// Stored hex for seed and demo rows only (never the picker). Values live in
+// opportunity-palette.json so no raw colour appears in TypeScript.
+export function paletteHex(name: string): string {
+  const c = palette.seed.find((x) => x.name === name);
+  if (!c) throw new Error(`Unknown palette colour: ${name}`);
+  return c.hex;
+}
