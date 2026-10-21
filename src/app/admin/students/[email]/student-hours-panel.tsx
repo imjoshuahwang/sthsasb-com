@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,8 @@ import { HistoricalBadge } from "@/components/historical-badge";
 import { HISTORICAL_HOURS_LABEL } from "@/lib/data/seed/labels";
 import type { HoursEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useAdminAction } from "@/lib/hooks/use-admin-action";
+import { hoursPreview } from "@/components/admin/student-detail-model";
 
 const SOURCE_LABEL: Record<HoursEntry["source"], string> = {
   attendance: "Attendance",
@@ -30,36 +32,58 @@ function sourceLabel(e: HoursEntry): string {
 export function StudentHoursPanel({
   email,
   name,
+  total,
   entries,
 }: {
   email: string;
   name: string;
+  total: number;
   entries: HoursEntry[];
 }) {
   const [delta, setDelta] = useState("");
   const [note, setNote] = useState("");
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAdminAction();
+  const preview = hoursPreview(total, delta);
 
-  function submit() {
+  async function submit() {
     const hours = Number(delta);
     if (!Number.isFinite(hours) || hours === 0) {
       toast.error("Enter a non-zero number of hours.");
       return;
     }
-    startTransition(async () => {
-      const result = await adjustHoursAction(email, name, hours, note);
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(`${hours >= 0 ? "+" : ""}${hours}h for ${name}`);
-      setDelta("");
-      setNote("");
-    });
+    const result = await run(() => adjustHoursAction(email, name, hours, note));
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success(`${hours >= 0 ? "+" : ""}${hours}h for ${name}`);
+    setDelta("");
+    setNote("");
   }
 
   return (
     <div className="flex flex-col gap-3">
+      <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <Input
+          type="number"
+          step={0.5}
+          placeholder="+/- hours"
+          value={delta}
+          onChange={(e) => setDelta(e.target.value)}
+          className="h-8 w-28 shrink-0"
+        />
+        <Input
+          placeholder="Note (optional)"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          className="h-8 min-w-40 flex-1"
+        />
+        <Button size="sm" type="submit" loading={pending} className="shrink-0">
+          {pending ? "Saving…" : "Add hours"}
+        </Button>
+      </form>
+      <p className="min-h-5 text-sm text-muted-foreground" aria-live="polite">{preview ?? "\u00a0"}</p>
+
       <h3 className="text-sm font-medium text-foreground">Hours history</h3>
       {entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">No entries yet.</p>
@@ -90,25 +114,6 @@ export function StudentHoursPanel({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/20 px-3 py-2.5 ring-1 ring-foreground/5">
-        <Input
-          type="number"
-          step={0.5}
-          placeholder="+/- hours"
-          value={delta}
-          onChange={(e) => setDelta(e.target.value)}
-          className="h-8 w-28 shrink-0"
-        />
-        <Input
-          placeholder="Note (optional)"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          className="h-8 min-w-40 flex-1"
-        />
-        <Button size="sm" onClick={submit} loading={pending} className="shrink-0">
-          {pending ? "Saving…" : "Add hours"}
-        </Button>
-      </div>
     </div>
   );
 }
