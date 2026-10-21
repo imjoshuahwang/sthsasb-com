@@ -40,8 +40,10 @@ export function StudentSettingsDialog({
   const [emailValue, setEmailValue] = useState(email);
   const [password, setPassword] = useState("");
   const [confirmName, setConfirmName] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
 
   function reset() {
+    setDeletePassword("");
     setNameValue(name);
     setEmailValue(email);
     setPassword("");
@@ -95,9 +97,9 @@ export function StudentSettingsDialog({
   const canDelete = confirmName.trim().toLowerCase() === name.trim().toLowerCase();
 
   function deleteAccount() {
-    if (!canDelete) return;
+    if (!canDelete || !deletePassword) return;
     startTransition(async () => {
-      const result = await permanentlyDeleteStudentAction(email, confirmName);
+      const result = await permanentlyDeleteStudentAction(email, confirmName, deletePassword);
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -203,10 +205,18 @@ export function StudentSettingsDialog({
                   className="h-9"
                   aria-label="Type the student's name to confirm deletion"
                 />
+                <Input
+                  type="password"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="Your password"
+                  className="h-9"
+                  aria-label="Your password to confirm deletion"
+                />
                 <Button
                   variant="destructive"
                   size="sm"
-                  disabled={!canDelete}
+                  disabled={!canDelete || !deletePassword}
                   loading={pending}
                   onClick={deleteAccount}
                   className="self-start"

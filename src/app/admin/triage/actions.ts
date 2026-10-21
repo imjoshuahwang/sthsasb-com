@@ -5,18 +5,28 @@ import { db } from "@/lib/data";
 import { ActionError, staffAction, type ActionResult } from "@/lib/actions";
 import { revalidatePublicLeaderboard } from "@/lib/data/public-cache";
 import type { TriageCard, TriageHistoryEntry } from "@/lib/types";
-import { revalidateAdmin } from "../revalidate";
+import { revalidateFor } from "../revalidate";
 
 const triageSchema = z.object({
   cardId: z.string().min(1),
   decision: z.enum(["yes", "no", "remind_later"]),
-  kind: z.enum(["attendance", "staffing", "club_review", "hours_request"]),
+  /** Ignored: the kind is derived from cardId (see triageKindOf). Still
+   *  accepted so existing callers keep compiling until the UI drops it. */
+  kind: z.string().optional(),
   // Minted client-side once per visit to a kind's deck — groups every card
   // decided in that sitting so "undo the deck I just did" knows where it
   // starts. Omitted calls (Gatsby's own actions, tests) each get their own
   // singleton session in the data layer.
   sessionId: z.string().min(1).optional(),
 });
+
+/** The card id prefix is the source of truth; a caller cannot claim a kind. */
+function triageKindOf(cardId: string): TriageCard["kind"] {
+  if (cardId.startsWith("att:")) return "attendance";
+  if (cardId.startsWith("hoursreq:")) return "hours_request";
+  if (cardId.startsWith("staff:")) return "staffing";
+  return "club_review";
+}
 
 // Only these two kinds can move a student's hours total: attendance
 // decisions flip a signup's attended flag (which feeds the hours calc), and
@@ -36,11 +46,11 @@ export async function resolveTriageCardAction(
   input: z.infer<typeof triageSchema>,
 ): Promise<ActionResult<{ message: string; cards: TriageCard[]; historyId?: string }>> {
   return staffAction("Couldn't record that decision.", async (session) => {
-    const { cardId, decision, kind, sessionId } = triageSchema.parse(input);
+    const { cardId, decision, sessionId } = triageSchema.parse(input);
     const result = await db.resolveTriageCard({ cardId, decision, actor: session.email, sessionId });
     if (!result.ok) refuse(result.message);
-    revalidateAdmin();
-    if (HOURS_AFFECTING_KINDS.has(kind)) revalidatePublicLeaderboard();
+    revalidateFor("admin");
+    if (HOURS_AFFECTING_KINDS.has(triageKindOf(cardId))) revalidatePublicLeaderboard();
     return { message: result.message, cards: await db.listTriageCards(), historyId: result.historyId };
   });
 }
@@ -59,7 +69,7 @@ export async function undoTriageDecisionAction(
   return staffAction("Couldn't undo that decision.", async (session) => {
     const result = await db.undoTriageDecision({ historyId, actor: session.email });
     if (!result.ok) refuse(result.message);
-    revalidateAdmin();
+    revalidateFor("admin");
     revalidatePublicLeaderboard();
     const [cards, history] = await Promise.all([db.listTriageCards(), db.listTriageHistory()]);
     return { message: result.message, cards, history };
@@ -75,7 +85,7 @@ export async function undoTriageFromAction(
   return staffAction("Couldn't undo that.", async (session) => {
     const result = await db.undoTriageFrom({ historyId, actor: session.email });
     if (!result.ok) refuse(result.message);
-    revalidateAdmin();
+    revalidateFor("admin");
     revalidatePublicLeaderboard();
     const [cards, history] = await Promise.all([db.listTriageCards(), db.listTriageHistory()]);
     return { message: result.message, cards, history };

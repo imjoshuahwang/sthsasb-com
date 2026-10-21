@@ -5,7 +5,7 @@ import { db } from "@/lib/data";
 import { ActionError, staffAction, type ActionResult } from "@/lib/actions";
 import { revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import type { Opportunity, OpportunityStatus } from "@/lib/types";
-import { revalidateAdmin } from "../revalidate";
+import { revalidateFor } from "../revalidate";
 
 const patchSchema = z.object({
   title: z.string().min(1).optional(),
@@ -27,7 +27,7 @@ export async function updateOpportunityAction(
   return staffAction("Failed to update opportunity.", async (session) => {
     const parsed = patchSchema.parse(patch);
     const updated = await db.updateOpportunity(id, parsed, session.email);
-    revalidateAdmin();
+    revalidateFor("admin");
     revalidatePublicOpportunities();
     return updated;
   });
@@ -74,7 +74,7 @@ export async function createOpportunityAction(
       imageUrl: null,
       createdBy: session.email,
     });
-    revalidateAdmin();
+    revalidateFor("admin");
     revalidatePublicOpportunities();
     return created;
   });
@@ -83,7 +83,7 @@ export async function createOpportunityAction(
 export async function deleteOpportunityAction(id: string): Promise<ActionResult> {
   return staffAction("Failed to delete opportunity.", async (session) => {
     await db.deleteOpportunity(id, session.email);
-    revalidateAdmin();
+    revalidateFor("admin");
     revalidatePublicOpportunities();
   });
 }

@@ -6,7 +6,7 @@ import { staffAction, type ActionResult } from "@/lib/actions";
 import { revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { opportunityScheduleSchema, schoolDateSchema, timeOfDaySchema } from "@/lib/opportunities/schedule";
 import type { EventPlan, OpportunityStatus } from "@/lib/types";
-import { revalidateAdmin } from "../revalidate";
+import { revalidateFor } from "../revalidate";
 
 // Events, series, and recurrence — what the three-step planner writes
 //
@@ -80,7 +80,7 @@ export async function createEventPlanAction(
           : null,
       actor: session.email,
     });
-    revalidateAdmin();
+    revalidateFor("admin");
     revalidatePublicOpportunities();
     return summarise(plan);
   });
@@ -101,7 +101,7 @@ export async function copyEventAction(
   return staffAction("Couldn't copy that event.", async (session) => {
     const parsed = copyEventSchema.parse(input);
     const plan = await db.copyEvent({ ...parsed, actor: session.email });
-    revalidateAdmin();
+    revalidateFor("admin");
     revalidatePublicOpportunities();
     return summarise(plan);
   });
@@ -123,7 +123,7 @@ export async function updateSeriesAction(
   return staffAction("Couldn't apply that edit.", async (session) => {
     const parsed = updateSeriesSchema.parse(input);
     const plan = await db.updateSeries({ ...parsed, actor: session.email });
-    revalidateAdmin();
+    revalidateFor("admin");
     revalidatePublicOpportunities();
     return summarise(plan);
   });
@@ -138,7 +138,7 @@ export async function updateEventAction(
   return staffAction("Couldn't update that event.", async (session) => {
     const parsed = eventPatchSchema.parse(patch);
     const updated = await db.updateEvent(eventId, parsed, session.email);
-    revalidateAdmin();
+    revalidateFor("admin");
     revalidatePublicOpportunities();
     return { eventId: updated.id, name: updated.name };
   });
@@ -147,7 +147,7 @@ export async function updateEventAction(
 export async function deleteEventAction(eventId: string): Promise<ActionResult> {
   return staffAction("Couldn't delete that event.", async (session) => {
     await db.deleteEvent(eventId, session.email);
-    revalidateAdmin();
+    revalidateFor("admin");
     revalidatePublicOpportunities();
   });
 }
