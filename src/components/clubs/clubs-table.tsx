@@ -10,22 +10,21 @@ export function PublicClubsTable({ clubs, schoolYear }: { clubs: SafeClub[]; sch
 
   if (rows.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
+      <p className="border-y border-border py-6 text-sm text-muted-foreground">
         No clubs have filed for {schoolYear} yet.
       </p>
     );
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border">
-      {rows.map((club, i) => {
+    <div className="border-t border-border">
+      {rows.map((club) => {
         const advisors = [club.advisor1, club.advisor2].filter(Boolean).join(", ");
         return (
           <div
             key={club.id}
             className={
-              "flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6" +
-              (i !== rows.length - 1 ? " border-b border-border" : "")
+              "flex flex-col gap-2 border-b border-border py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
             }
           >
             <div className="flex flex-col gap-0.5">

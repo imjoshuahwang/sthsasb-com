@@ -4,6 +4,7 @@ import { Container } from "@/components/shell/container";
 import { PublicClubsTable } from "@/components/clubs/clubs-table";
 import { getCachedPublicClubs } from "@/lib/data/public-cache";
 import { CLUB_SCHOOL_YEAR } from "@/app/(site)/clubs/club-form-schema";
+import { shortSchoolYear } from "@/components/clubs/club-form-model";
 import { DAISY_CLUB_PACKET_URL, daisyRpoUrl } from "@/lib/daisy";
 
 const PAPER_PACKET = [
@@ -19,15 +20,13 @@ export default async function ClubsPage() {
 
   return (
     <Container className="flex flex-col gap-6 py-8">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-        Club Information 26-27
-      </h1>
+      <h1 className="text-2xl sm:text-3xl">Club Information {shortSchoolYear(CLUB_SCHOOL_YEAR)}</h1>
 
       {/* District audit rules require the signed paper packet regardless of
           what gets filed here — that fact stays, the paragraph around it
           doesn't. */}
-      <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/60 p-4">
-        <p className="text-sm font-medium text-foreground">
+      <div className="flex flex-col gap-2 border-y border-border py-4">
+        <p className="label text-foreground">
           Signed paper packet still required — Room 803
         </p>
         <ul className="list-disc pl-5 text-sm text-muted-foreground">
@@ -49,7 +48,7 @@ export default async function ClubsPage() {
       </div>
 
       <div className="flex flex-col gap-3">
-        <h2 className="text-sm font-medium text-foreground">Filed</h2>
+        <h2 className="label text-foreground">Filed</h2>
         <PublicClubsTable clubs={clubs} schoolYear={CLUB_SCHOOL_YEAR} />
       </div>
 
