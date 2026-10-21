@@ -22,7 +22,7 @@ import {
   buildSchedule, buildTemplate, detailsComplete, emptyDraft, previewSchedule,
   type PlannerDraft,
 } from "./planner-model";
-import { isDraftDirty, nextHint } from "./planner-guards";
+import { isDraftDirty, nextHint, numericErrors } from "./planner-guards";
 import { createPlannerDraftRecoveryPersistence, type PlannerDraftRecovery } from "./planner-draft-storage";
 
 const STEPS = [
@@ -56,8 +56,9 @@ export function PlannerDialog({
   // count below and the rows the backend writes cannot disagree.
   const preview = useMemo(() => previewSchedule(draft), [draft]);
 
-  const canAdvance = step === 0 ? detailsComplete(draft) : preview.error === null;
-  const hint = canAdvance ? null : nextHint(step, detailsComplete(draft), preview.error);
+  const numericOk = Object.keys(numericErrors(draft)).length === 0;
+  const canAdvance = step === 0 ? detailsComplete(draft) : preview.error === null && numericOk;
+  const hint = canAdvance ? null : nextHint(step, detailsComplete(draft), preview.error ?? (numericOk ? null : "Fix the highlighted numbers to continue."));
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
   function close() {

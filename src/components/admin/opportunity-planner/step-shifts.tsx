@@ -31,12 +31,13 @@ import {
   type ScheduleKind,
   type SchedulePreview,
 } from "./planner-model";
+import { numericErrors } from "./planner-guards";
 
 function NumberField({
-  id, label, value, onChange, min, step, hint,
+  id, label, value, onChange, min, step, hint, error,
 }: {
   id: string; label: string; value: number; onChange: (n: number) => void;
-  min?: number; step?: number; hint?: string;
+  min?: number; step?: number; hint?: string; error?: string;
 }) {
   return (
     <div className="grid gap-1.5">
@@ -46,10 +47,16 @@ function NumberField({
         type="number"
         min={min}
         step={step}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
         value={Number.isFinite(value) ? value : ""}
         onChange={(e) => onChange(e.target.value === "" ? NaN : Number(e.target.value))}
       />
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+      {error ? (
+        <p id={`${id}-error`} className="text-xs text-destructive">{error}</p>
+      ) : hint ? (
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      ) : null}
     </div>
   );
 }
@@ -63,6 +70,7 @@ export function StepShifts({
   patch: (p: Partial<PlannerDraft>) => void;
   preview: SchedulePreview;
 }) {
+  const errors = numericErrors(draft);
   const selectedDates = useMemo(
     () => draft.dates.map(civilToLocalNoon),
     [draft.dates],
@@ -298,6 +306,7 @@ export function StepShifts({
           </div>
           <NumberField
             id="plan-duration"
+            error={errors.durationMinutes}
             label="Length (minutes)"
             value={draft.durationMinutes}
             min={1}
@@ -307,6 +316,7 @@ export function StepShifts({
           />
           <NumberField
             id="plan-capacity"
+            error={errors.capacity}
             label="Spots per shift"
             value={draft.capacity}
             min={1}
@@ -314,6 +324,7 @@ export function StepShifts({
           />
           <NumberField
             id="plan-hours"
+            error={errors.hoursValue}
             label="Base credit (hours)"
             value={draft.hoursValue}
             min={0}
@@ -322,6 +333,7 @@ export function StepShifts({
           />
           <NumberField
             id="plan-bonus"
+            error={errors.bonusHours}
             label="Bonus hours"
             value={draft.bonusHours}
             min={0}
