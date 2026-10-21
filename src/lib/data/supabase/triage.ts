@@ -1,10 +1,28 @@
 import type { DataAPI } from "../index";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Opportunity, ResolvedSignup, TriageCard } from "../../types";
 import { buildHoursRequestCards, buildTriageCards } from "../derive";
 import { schoolDateOf, schoolWallClockToInstant } from "../../opportunities";
 import { SignupRow, HoursRequestRow, hoursRequestFromRow } from "./rows";
-import { client, startTriageIndependentReads, logAudit, TriageHistoryRow, triageHistoryEntryFromRow, insertTriageHistory, revertOneTriageEntry, resolveRows, fetchOpportunityRow, fetchActiveSignupRows } from "./helpers";
-import { supabaseDb } from "../supabase";
+import { client, logAudit, TriageHistoryRow, triageHistoryEntryFromRow, insertTriageHistory, revertOneTriageEntry, resolveRows, fetchOpportunityRow, fetchActiveSignupRows } from "./helpers";
+import { db } from "./registry";
+
+/**
+ * Starts the supporting triage reads alongside the core opportunity/signup
+ * source pair. None of these reads depends on another, so starting them before
+ * awaiting the source pair removes a database round-trip layer from a cold
+ * triage load without sharing data between requests or relaxing any
+ * admin-only read.
+ */
+export function startTriageIndependentReads(sb: SupabaseClient) {
+  return {
+    clubs: db().listClubForms(),
+    leaderboard: db().leaderboard(),
+    decided: sb.from("triage_decisions").select("card_id"),
+    snoozed: sb.from("triage_snoozes").select("card_id, until").gt("until", new Date().toISOString()),
+    pendingRequests: db().listHoursRequests({ status: "pending" }),
+  };
+}
 
 export const triageDb: Pick<
   DataAPI,
@@ -17,7 +35,7 @@ export const triageDb: Pick<
     // the table entirely and a populated queue never over-fetches unrelated
     // rows; the scoped read still paginates past PostgREST's 1,000-row cap.
     const independentReads = startTriageIndependentReads(sb);
-    const opportunities = (await supabaseDb.listOpportunities({ includeHidden: true })) as Opportunity[];
+    const opportunities = (await db().listOpportunities({ includeHidden: true })) as Opportunity[];
     const signupRows = opportunities.length > 0
       ? await fetchActiveSignupRows(sb, opportunities.map((opportunity) => opportunity.id))
       : [];
@@ -91,7 +109,7 @@ export const triageDb: Pick<
         return { ok: false, message: "That request is gone." };
       }
       const req = hoursRequestFromRow(data as HoursRequestRow);
-      const { awardedHoursEntryId } = await supabaseDb.resolveHoursRequest({
+      const { awardedHoursEntryId } = await db().resolveHoursRequest({
         requestId, decision: yes ? "approved" : "denied", actor,
       });
       const message = yes
@@ -107,7 +125,7 @@ export const triageDb: Pick<
       const { data, error } = await sb.from("signups").select("student_name").eq("id", signupId).maybeSingle();
       if (error) throw new Error(`signups select failed: ${error.message}`);
       if (!data) return { ok: false, message: "That signup is gone." };
-      await supabaseDb.setAttendance({ signupId, attended: yes, actor });
+      await db().setAttendance({ signupId, attended: yes, actor });
       const message = `${(data as { student_name: string }).student_name} ${yes ? "marked present" : "marked absent"}`;
       const historyId = await insertTriageHistory(sb, session, cardId, decision, message, actor, { kind: "attendance", signupId });
       return { ok: true, message, historyId };

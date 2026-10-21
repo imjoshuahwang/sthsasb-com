@@ -20,11 +20,11 @@ import { hoursDb } from "./supabase/hours";
 import { clubsDb } from "./supabase/clubs";
 import { triageDb } from "./supabase/triage";
 import { adminDb } from "./supabase/admin";
+import { bindSupabaseDb } from "./supabase/registry";
 
 export { NotFoundError, pacificToday } from "./core";
-export {
-  isMissingAccountsStatusColumn, loadAccountStatusRows, setClientForTests, startTriageIndependentReads,
-} from "./supabase/helpers";
+export { loadAccountStatusRows, setClientForTests } from "./supabase/helpers";
+export { startTriageIndependentReads } from "./supabase/triage";
 
 export const supabaseDb: DataAPI = {
   ...accountsDb,
@@ -37,3 +37,5 @@ export const supabaseDb: DataAPI = {
   ...triageDb,
   ...adminDb,
 };
+
+bindSupabaseDb(supabaseDb);
