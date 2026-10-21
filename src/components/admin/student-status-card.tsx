@@ -68,7 +68,7 @@ export function StudentStatusCard({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl bg-muted/20 p-4 ring-1 ring-foreground/10">
+    <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-foreground">Account status</h3>
         <Badge variant={status === "active" ? "secondary" : "destructive"}>{STATUS_LABEL[status]}</Badge>

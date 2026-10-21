@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormErrorSummary } from "@/components/ui/form-feedback";
 import { resetPasswordAction } from "@/app/admin/hours/actions";
+import { useAdminAction } from "@/lib/hooks/use-admin-action";
+import { MIN_PASSWORD_LENGTH, passwordError } from "./student-detail-model";
 
 /** Admin-only; callers gate rendering on session.isAdmin since
  *  resetPasswordAction does too and a staff member would only see a control
@@ -24,7 +26,7 @@ export function PasswordResetCard({ email: fixedEmail }: { email?: string }) {
   const [targetEmail, setTargetEmail] = useState(fixedEmail ?? "");
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const { pending, run } = useAdminAction();
 
   function submit() {
     const email = (fixedEmail ?? targetEmail).trim().toLowerCase();
@@ -32,13 +34,13 @@ export function PasswordResetCard({ email: fixedEmail }: { email?: string }) {
       setFormError("Enter a valid account email.");
       return;
     }
-    if (password.length < 8) {
-      setFormError("Enter a password of at least 8 characters.");
+    const tooShort = passwordError(password);
+    if (tooShort) {
+      setFormError(tooShort);
       return;
     }
     setFormError(null);
-    startTransition(async () => {
-      const result = await resetPasswordAction(email, password);
+    void run(() => resetPasswordAction(email, password)).then((result) => {
       if (!result.ok) {
         setFormError(result.error);
         toast.error(result.error);
@@ -56,7 +58,7 @@ export function PasswordResetCard({ email: fixedEmail }: { email?: string }) {
         event.preventDefault();
         submit();
       }}
-      className="flex flex-col gap-3 rounded-xl bg-muted/20 p-4 ring-1 ring-foreground/10"
+      className="flex flex-col gap-3"
     >
       <div>
         <h3 className="text-sm font-medium text-foreground">Reset password</h3>
@@ -102,10 +104,10 @@ export function PasswordResetCard({ email: fixedEmail }: { email?: string }) {
               if (formError) setFormError(null);
             }}
             placeholder="New password"
-            minLength={8}
+            minLength={MIN_PASSWORD_LENGTH}
             required
             autoComplete="new-password"
-            aria-invalid={formError && password.length < 8 ? true : undefined}
+            aria-invalid={formError && passwordError(password) ? true : undefined}
             aria-describedby="reset-password-error"
             className="h-8 w-48"
           />
