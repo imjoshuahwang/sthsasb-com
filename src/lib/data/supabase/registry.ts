@@ -1,4 +1,4 @@
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 
 // Cross-domain calls (triage resolving an hours request, hours adjusting from a
 // triage card) go through the composed API so they stay overridable in tests.

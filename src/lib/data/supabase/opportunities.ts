@@ -1,4 +1,4 @@
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import { assertCapacity, assertEndsAfterStarts, NotFoundError } from "../core";
 import { OpportunityRow, OpportunityEventRow, oppFromRow } from "./rows";
 import { client, resolveForOpportunity, logAudit, fetchOpportunityRow, withCounts, bulkActiveCounts, attachCounts } from "./helpers";

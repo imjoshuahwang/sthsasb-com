@@ -2,26 +2,9 @@
 // Agent B: implement SupabaseDataAPI with this exact interface and switch the
 // `db` export on process.env.DATA_BACKEND === "supabase". Do not change shapes.
 
-import type { AccountsAPI } from "./api/accounts";
-import type { OpportunitiesAPI } from "./api/opportunities";
-import type { EventsAPI } from "./api/events";
-import type { SeriesAPI } from "./api/series";
-import type { SignupsAPI } from "./api/signups";
-import type { HoursAPI } from "./api/hours";
-import type { ClubsAPI } from "./api/clubs";
-import type { TriageAPI } from "./api/triage";
-import type { AdminAPI } from "./api/admin";
+import type { DataAPI } from "./api";
 
-export interface DataAPI extends
-  AccountsAPI,
-  OpportunitiesAPI,
-  EventsAPI,
-  SeriesAPI,
-  SignupsAPI,
-  HoursAPI,
-  ClubsAPI,
-  TriageAPI,
-  AdminAPI {}
+export type { DataAPI };
 
 /**
  * Which backend serves every read and write. A typo used to fall through to

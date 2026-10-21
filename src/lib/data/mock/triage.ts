@@ -1,5 +1,5 @@
 import type { TriageCard, TriageHistoryEntry } from "../../types";
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import { schoolDateOf } from "../../opportunities";
 import { buildHoursRequestCards, buildTriageCards } from "../derive";
 import { hoursDb } from "./hours";

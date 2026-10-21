@@ -1,4 +1,4 @@
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import type { AccountStatus, OfficerRole, OfficerScope, StudentSummary } from "../../types";
 import { isEarned } from "../derive";
 import { toGradeLevel } from "../../students";

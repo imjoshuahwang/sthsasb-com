@@ -10,7 +10,7 @@
 // Confirmed-vs-waitlist mirrors mock.ts exactly: never stored, always
 // derived from active signups for an opportunity ordered by created_at,
 // capped at capacity. See resolveRows() below.
-import type { DataAPI } from "./index";
+import type { DataAPI } from "./api";
 import { accountsDb } from "./supabase/accounts";
 import { opportunitiesDb } from "./supabase/opportunities";
 import { eventsDb } from "./supabase/events";

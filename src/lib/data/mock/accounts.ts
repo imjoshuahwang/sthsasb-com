@@ -1,5 +1,5 @@
 import type { Account, StudentProfile, StudentSummary } from "../../types";
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import { earnedEntries } from "../derive";
 import { store, log } from "./store";
 

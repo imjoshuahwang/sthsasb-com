@@ -1,5 +1,5 @@
 import type { EventPlan, Opportunity, OpportunityEvent, OpportunitySeries, OpportunityStatus } from "../../types";
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import { daysBetweenSchoolDates, expandSchedule, expandScheduleDates, opportunityScheduleSchema, schoolDateOf, schoolDateSchema, schoolTimeOf, schoolWallClockToInstant, shiftDateBy, shiftTemplateSchema } from "../../opportunities";
 import { planId, store, log } from "./store";
 import { withCounts, planFor, buildShift, templateOf, applyTemplate, earliestScheduleDate } from "./helpers";

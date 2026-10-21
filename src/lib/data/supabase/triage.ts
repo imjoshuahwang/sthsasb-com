@@ -1,4 +1,4 @@
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Opportunity, ResolvedSignup, TriageCard } from "../../types";
 import { buildHoursRequestCards, buildTriageCards } from "../derive";

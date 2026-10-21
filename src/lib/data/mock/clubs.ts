@@ -1,5 +1,5 @@
 import type { Announcement, ClubSubmission, SafeClub, StudentMessage } from "../../types";
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import { NotFoundError, pacificToday } from "../core";
 import { id, store, log } from "./store";
 

@@ -1,4 +1,4 @@
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "../seed/roster";
 import { NotFoundError } from "../core";
 import { AuditRow, TaskRow, MessageRow, PaperworkRow, auditFromRow, taskFromRow, messageFromRow, paperworkFromRow } from "./rows";
