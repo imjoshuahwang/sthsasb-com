@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
   getSession: vi.fn(),
 }));
 
-vi.mock("@/lib/data", () => ({ db: { listOpportunities: state.listOpportunities } }));
+vi.mock("@/lib/data", () => ({ db: { listOpportunities: state.listOpportunities, listPendingStaff: async () => [] } }));
 vi.mock("@/lib/data/admin-cache", () => ({
   getCachedRoster: state.getCachedRoster,
   getCachedTriageCards: state.getCachedTriageCards,
