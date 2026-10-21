@@ -49,7 +49,7 @@ export function TriageDeckGrid({
   const visible = KIND_ORDER.filter((k) => counts[k] > 0);
 
   return (
-    <div className={cn("grid gap-3", GRID_COLS[visible.length] ?? "grid-cols-1")}>
+    <div className={cn("grid gap-x-6", GRID_COLS[visible.length] ?? "grid-cols-1")}>
       {visible.length === 0 ? (
         // Sized to the populated grid, not h-64 — clearing the last card
         // used to make the page grow ~130px. Entrance-only fade (see
@@ -72,13 +72,11 @@ export function TriageDeckGrid({
               key={kind}
               type="button"
               onClick={() => onSelect(kind)}
-              className="animate-in fade-in zoom-in-95 motion-reduce:duration-0 flex flex-col items-start gap-3 rounded-xl border border-border bg-card p-5 text-left shadow-xs transition-[color,background-color,border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-foreground/20 active:scale-[0.98] active:duration-75"
+              className="animate-in fade-in motion-reduce:duration-0 flex min-h-11 flex-col items-start gap-1 border-t border-border py-4 text-left transition-colors duration-200 active:bg-muted [@media(hover:hover)]:hover:bg-muted/60"
             >
-              <div className="flex w-full items-start justify-between gap-2">
+              <div className="flex w-full items-baseline justify-between gap-2">
                 <p className="text-base font-medium text-foreground">{meta.label}</p>
-                <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
-                  {count}
-                </span>
+                <span className="text-sm font-medium tabular-nums text-foreground">{count}</span>
               </div>
               <p className="text-sm text-muted-foreground">{meta.description}</p>
             </button>
