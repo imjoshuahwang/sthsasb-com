@@ -42,3 +42,9 @@ test("contract-db job exists, is non-blocking, and uses no secrets", () => {
   assert.doesNotMatch(contractDb, /secrets\./);
   assert.doesNotMatch(contractDb, /\$\{\{\s*vars\./);
 });
+
+test("contract-db pins setup-cli to a SHA and the Supabase CLI to a fixed version", () => {
+  assert.match(contractDb, /supabase\/setup-cli@[0-9a-f]{40}/);
+  assert.match(contractDb, /^          version: \d+\.\d+\.\d+$/m);
+  assert.doesNotMatch(contractDb, /version: latest/);
+});
