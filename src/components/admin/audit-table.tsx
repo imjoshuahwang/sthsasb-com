@@ -11,6 +11,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { FilterBar } from "@/components/ui/filter-bar";
 import type { AuditEvent } from "@/lib/types";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
@@ -30,6 +32,23 @@ export function auditTimeLabel(at: string, now = new Date()): { relative: string
   };
 }
 
+/** Entity-type filter plus a case-insensitive search over the words a reader
+ *  actually sees: actor (name and email), action, entity and detail. */
+export function filterAudit(
+  events: AuditEvent[],
+  filter: string,
+  query: string,
+  actorLabel: (actor: string) => string,
+): AuditEvent[] {
+  const q = query.trim().toLowerCase();
+  return events.filter((e) => {
+    if (filter !== "all" && entityTypeOf(e.action) !== filter) return false;
+    if (!q) return true;
+    return [actorLabel(e.actor), e.actor, e.action, e.entity, e.detail]
+      .some((field) => String(field ?? "").toLowerCase().includes(q));
+  });
+}
+
 // The page requests a hard-capped page of audit events (see AdminAuditPage);
 // when we get back exactly that many rows there may be more we're not
 // showing, so we surface it rather than let it look like a complete history.
@@ -46,6 +65,7 @@ export function AuditTable({
   actorNames?: Record<string, string>;
 }) {
   const [filter, setFilter] = useState<string>("all");
+  const [query, setQuery] = useState("");
 
   function changeFilter(next: string) {
     if (next !== filter) setFilter(next);
@@ -60,8 +80,10 @@ export function AuditTable({
   }, [events]);
 
   const filtered = useMemo(
-    () => (filter === "all" ? events : events.filter((e) => entityTypeOf(e.action) === filter)),
-    [events, filter],
+    () => filterAudit(events, filter, query, actorLabel),
+    // actorLabel only reads actorNames
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [events, filter, query, actorNames],
   );
 
   // The export keeps the raw email as `actor` and adds the name beside it. A
@@ -78,12 +100,21 @@ export function AuditTable({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-medium text-foreground">Audit log</h2>
         <ExportCsvButton rows={csvRows} filename={`asb-audit-${todayStamp()}.csv`} />
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <FilterBar>
+        <Input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search actor, entity or detail"
+          aria-label="Search the audit log"
+          className="h-11 w-full sm:h-8 sm:w-72"
+        />
+        <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
           onClick={() => changeFilter("all")}
@@ -113,10 +144,11 @@ export function AuditTable({
             {type}
           </button>
         ))}
-      </div>
+        </div>
+      </FilterBar>
 
       <div key={filter} className="t-audit-swap t-m40-audit-filter flex flex-col gap-4">
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted-foreground">
           <span>
             {filtered.length} {filtered.length === 1 ? "event" : "events"}
             {filter !== "all" ? ` (of ${events.length} total)` : ""}
@@ -126,11 +158,11 @@ export function AuditTable({
           )}
         </div>
 
-        <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
+        <div className="max-w-full overflow-x-auto rounded-xl ring-1 ring-foreground/10">
           <Table>
           <TableHeader>
             <TableRow className="bg-muted/40">
-              <TableHead className="min-w-40">Time</TableHead>
+              <TableHead className="min-w-56">Time</TableHead>
               <TableHead className="min-w-48">Actor</TableHead>
               <TableHead className="min-w-24">Type</TableHead>
               <TableHead className="min-w-28">Entity</TableHead>
@@ -143,14 +175,14 @@ export function AuditTable({
                 <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
                   {events.length === 0
                     ? "No activity has been recorded yet. Actions such as attendance and hours changes appear here."
-                    : `No ${filter} activity in these ${events.length} loaded events.`}
+                    : query.trim() ? `Nothing matches "${query.trim()}" in these ${events.length} loaded events.` : `No ${filter} activity in these ${events.length} loaded events.`}
                 </TableCell>
               </TableRow>
             )}
             {filtered.map((e) => (
               <TableRow key={e.id} className="t-m40-audit-row">
-                <TableCell className="text-muted-foreground" title={auditTimeLabel(e.at).exact} aria-label={`${auditTimeLabel(e.at).relative}; exact local time ${auditTimeLabel(e.at).exact}`}>
-                  {auditTimeLabel(e.at).relative}
+                <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums" title={auditTimeLabel(e.at).relative}>
+                  {auditTimeLabel(e.at).exact}
                 </TableCell>
                 {/* Name on screen, email on hover: readable by default, still
                     precise when precision is what you came here for. */}

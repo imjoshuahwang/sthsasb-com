@@ -11,15 +11,16 @@ export function toCsv(rows: Record<string, unknown>[]): string {
   // moment he opens an exported CSV. Only string-typed values get the
   // leading-quote prefix — numeric fields (e.g. a negative hours
   // adjustment) legitimately start with `-` and must not be mangled into
-  // text.
-  const FORMULA_LEADING_CHAR = /^[=+\-@]/;
+  // text. A leading tab or carriage return is guarded too: spreadsheets skip
+  // it and still evaluate the formula behind it.
+  const FORMULA_LEADING_CHAR = /^[=+\-@\t\r]/;
   const esc = (v: unknown) => {
     const isString = typeof v === "string";
     let s = v === null || v === undefined ? "" : String(v);
     if (isString && FORMULA_LEADING_CHAR.test(s)) {
       s = `'${s}`;
     }
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [
     headers.join(","),
