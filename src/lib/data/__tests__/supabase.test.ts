@@ -185,7 +185,7 @@ describe("Supabase data reads", () => {
       if (table === "triage_history" && operation === "select") {
         return {
           data: {
-            id: "history-1", session_id: "session-1", card_id: "att:signup-1",
+            id: "00000000-0000-4000-8000-0000000000a1", session_id: "session-1", card_id: "att:signup-1",
             kind: "attendance", decision: "yes", summary: "Student marked present",
             actor: "admin@sths.org", at: "2026-09-03T12:00:00.000Z",
             reverted_at: null, reverted_by: null,
@@ -204,7 +204,7 @@ describe("Supabase data reads", () => {
     };
 
     await expect(supabaseDb.undoTriageDecision({
-      historyId: "history-1",
+      historyId: "00000000-0000-4000-8000-0000000000a1",
       actor: "admin@sths.org",
     })).rejects.toThrow("hours_entries delete failed: permission denied");
     expect(operations).not.toContain("audit_log:insert");
