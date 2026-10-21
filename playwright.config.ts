@@ -9,7 +9,7 @@ export default defineConfig({
   workers: 1,
   timeout: 120_000,
   reporter: [["list"]],
-  use: { baseURL: `http://localhost:${PORT}` },
+  use: { baseURL: `http://localhost:${PORT}`, timezoneId: "America/Los_Angeles" },
   projects: [
     { name: "phone", use: { browserName: "chromium", viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true } },
     { name: "laptop", use: { browserName: "chromium", viewport: { width: 1280, height: 800 } } },

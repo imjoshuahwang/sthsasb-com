@@ -6,6 +6,7 @@ import type { Announcement, StudentMessage } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 
 const messageTimestampFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Los_Angeles", // school time; keeps server and client text identical
   month: "short",
   day: "numeric",
   hour: "numeric",

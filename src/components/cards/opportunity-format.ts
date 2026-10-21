@@ -5,12 +5,17 @@ import type { OpportunityWithCounts } from "@/lib/types";
 
 // This module is imported by client cards. Native formatters keep date-fns out
 // of their hydration bundle while preserving the app's fixed English labels.
+// timeZone is pinned to school time so the Vercel server (UTC) and any browser
+// render identical text; an unpinned formatter caused hydration error #418.
+const SCHOOL_TIME_ZONE = "America/Los_Angeles";
 const dayFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: SCHOOL_TIME_ZONE,
   weekday: "short",
   month: "short",
   day: "numeric",
 });
 const timeFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: SCHOOL_TIME_ZONE,
   hour: "numeric",
   minute: "2-digit",
 });
@@ -19,8 +24,9 @@ const timeFormatter = new Intl.DateTimeFormat("en-US", {
 export function formatOpportunityWhen(startsAt: string, endsAt: string): string {
   const start = new Date(startsAt);
   const end = new Date(endsAt);
-  const sameDay = start.toDateString() === end.toDateString();
   const datePart = dayFormatter.format(start);
+  // Same school-time day, not the runtime's local day.
+  const sameDay = datePart === dayFormatter.format(end);
   const timePart = sameDay
     ? `${timeFormatter.format(start)}–${timeFormatter.format(end)}`
     : `${timeFormatter.format(start)} – ${dayFormatter.format(end)}, ${timeFormatter.format(end)}`;
