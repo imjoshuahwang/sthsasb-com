@@ -57,7 +57,7 @@ export function OpportunitiesGrid({ plans }: { plans: EventPlan[] }) {
           hint="An event is the thing you plan once — Homecoming setup, Friday workroom — and the shifts are the dates students sign up for."
         />
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col divide-y divide-border border-y border-border">
           {plans.map((plan) => (
             <EventCard key={plan.event.id} plan={plan} />
           ))}

@@ -7,7 +7,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
-import { format } from "date-fns";
+import { shiftDateKey, shiftDayLong, shiftDayShort, shiftTimeRange } from "./planner-format";
 import { CheckIcon, CopyIcon, PencilIcon, RepeatIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -59,12 +59,12 @@ export function EventCard({ plan }: { plan: EventPlan }) {
 
   const when =
     !first ? "No dates yet"
-      : shifts.length === 1 ? format(new Date(first.startsAt), "EEE, MMM d, yyyy")
-      : `${format(new Date(first.startsAt), "MMM d")} – ${format(new Date(last.startsAt), "MMM d, yyyy")}`;
+      : shifts.length === 1 ? shiftDayLong(first.startsAt)
+      : `${shiftDayShort(first.startsAt)} – ${shiftDayLong(last.startsAt)}`;
 
   return (
-    <section className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-sm focus-within:border-primary/40 focus-within:shadow-sm">
-      <header className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border px-3 py-2.5">
+    <section className="flex flex-col py-1">
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-1 py-2.5">
         <EventColorPicker plan={plan} />
         <h3 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
           {plan.event.name}
@@ -93,12 +93,12 @@ export function EventCard({ plan }: { plan: EventPlan }) {
       </header>
 
       {plan.event.welcomeMessage ? (
-        <p className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
+        <p className="px-1 py-2 text-xs text-muted-foreground">
           {plan.event.welcomeMessage}
         </p>
       ) : null}
 
-      <ul className="flex flex-col divide-y divide-border">
+      <ul className="flex flex-col divide-y divide-border border-t border-border">
         {shifts.map((shift) => (
           <ShiftRow key={shift.id} shift={shift} />
         ))}
@@ -108,7 +108,7 @@ export function EventCard({ plan }: { plan: EventPlan }) {
         <CopyEventDialog
           eventId={plan.event.id}
           eventName={plan.event.name}
-          firstDate={first ? format(new Date(first.startsAt), "yyyy-MM-dd") : null}
+          firstDate={first ? shiftDateKey(first.startsAt) : null}
           open={copyOpen}
           onOpenChange={setCopyOpen}
         />
@@ -133,7 +133,7 @@ function ShiftRow({ shift }: { shift: OpportunityWithCounts }) {
   const { pending, run } = useAdminAction();
   const [statusUpdated, setStatusUpdated] = useState(false);
   const signups = shift.confirmedCount + shift.waitlistCount;
-  const dayLabel = format(new Date(shift.startsAt), "MMM d");
+  const dayLabel = shiftDayShort(shift.startsAt);
 
   async function changeStatus(to: OpportunityStatus) {
     setConfirmTo(null);
@@ -143,13 +143,13 @@ function ShiftRow({ shift }: { shift: OpportunityWithCounts }) {
   }
 
   return (
-    <li className={cn("group/shift flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5", pending && "opacity-60")}>
+    <li className={cn("group/shift flex flex-wrap items-center gap-x-3 gap-y-2 px-1 py-2.5", pending && "opacity-60")}>
       <div className="min-w-0 flex-1 basis-40">
         <span className="block truncate text-sm text-foreground">
-          {format(new Date(shift.startsAt), "EEE, MMM d, yyyy")}
+          {shiftDayLong(shift.startsAt)}
         </span>
         <span className="block truncate text-xs text-muted-foreground">
-          {format(new Date(shift.startsAt), "h:mm a")}–{format(new Date(shift.endsAt), "h:mm a")} ·{" "}
+          {shiftTimeRange(shift.startsAt, shift.endsAt)} ·{" "}
           {shift.location}
         </span>
       </div>

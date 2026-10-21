@@ -29,17 +29,13 @@ export function CalendarQrDialog({
 }) {
   // This client-only component first mounts when the launcher is already
   // open. Initialize the URL during that mount instead of waiting for a later
-  // open-state change, or the first visit gets stuck on "Generating…" with no
-  // QR canvas.
+  // open-state change, or the first visit would render the QR canvas with an
+  // empty URL.
   const [url] = useState(() => {
     const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
     return `${configured || window.location.origin}/`;
   });
   const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  function handleOpenChange(next: boolean) {
-    onOpenChange(next);
-  }
 
   function download() {
     const canvas = canvasRef.current;
@@ -61,7 +57,7 @@ export function CalendarQrDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Calendar QR code</DialogTitle>
@@ -71,43 +67,35 @@ export function CalendarQrDialog({
         </DialogHeader>
 
         <div className="flex flex-col items-center gap-3 rounded-lg bg-muted/40 p-6 ring-1 ring-border">
-          {url ? (
-            <div className="rounded-lg bg-white p-3 ring-1 ring-foreground/10">
-              <QRCodeCanvas ref={canvasRef} value={url} size={200} level="M" marginSize={0} />
-            </div>
-          ) : (
-            <div className="size-[200px] animate-pulse rounded-lg bg-foreground/5" />
-          )}
-          <p className="max-w-[240px] truncate text-center font-mono text-xs text-muted-foreground">
-            {url ?? "Generating…"}
-          </p>
+          <div className="rounded-lg bg-white p-3 ring-1 ring-foreground/10">
+            <QRCodeCanvas ref={canvasRef} value={url} size={200} level="M" marginSize={0} />
+          </div>
+          <p className="max-w-[240px] truncate text-center font-mono text-xs text-muted-foreground">{url}</p>
         </div>
 
         <DialogFooter className="sm:justify-center">
-          <Button variant="outline" onClick={download} disabled={!url}>
+          <Button variant="outline" onClick={download}>
             <DownloadIcon />
             Download PNG
           </Button>
-          <Button onClick={print} disabled={!url}>
+          <Button onClick={print}>
             <PrinterIcon />
             Print
           </Button>
         </DialogFooter>
       </DialogContent>
 
-      {url && (
-        // Off-screen on normal display; the @media print block below hides
-        // everything else and un-hides just this subtree, so printing the
-        // whole document effectively prints only the poster.
-        <div
-          id="calendar-qr-print"
-          className="fixed left-[-9999px] top-0 flex flex-col items-center gap-4"
-        >
-          <QRCodeCanvas value={url} size={320} level="M" marginSize={0} />
-          <p className="text-xl font-semibold">Scan for the ASB calendar</p>
-          <p className="font-mono text-sm text-muted-foreground">{url}</p>
-        </div>
-      )}
+      {/* Off-screen on normal display; the @media print block below hides
+          everything else and un-hides just this subtree, so printing the
+          whole document effectively prints only the poster. */}
+      <div
+        id="calendar-qr-print"
+        className="fixed left-[-9999px] top-0 flex flex-col items-center gap-4"
+      >
+        <QRCodeCanvas value={url} size={320} level="M" marginSize={0} />
+        <p className="text-xl font-semibold">Scan for the ASB calendar</p>
+        <p className="font-mono text-sm text-muted-foreground">{url}</p>
+      </div>
       <style>{`
         @media print {
           body * {
