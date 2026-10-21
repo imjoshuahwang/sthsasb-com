@@ -59,3 +59,31 @@ describe("supabase backend writes issue the right queries (recording fake)", () 
     expect(fake.on("audit_log")).toHaveLength(0);
   });
 });
+
+describe("supabase backend rejects ids the mock treats as not-found (no network)", () => {
+  beforeEach(() => { fake.reset(); setClientForTests(fake.client); });
+  afterEach(() => setClientForTests(null));
+
+  it("resolveTriageCard with a non-uuid hoursreq/att/staff id reports ok:false without querying", async () => {
+    for (const cardId of ["hoursreq:nope", "att:nope", "staff:nope"]) {
+      const r = await supabaseDb.resolveTriageCard({ cardId, decision: "yes", actor: "admin" });
+      expect(r.ok).toBe(false);
+    }
+    expect(fake.on("hours_requests", "select")).toHaveLength(0);
+    expect(fake.on("signups", "select")).toHaveLength(0);
+    expect(fake.on("opportunities", "select")).toHaveLength(0);
+  });
+
+  it("undoTriageDecision / undoTriageFrom with a non-uuid history id report ok:false without querying", async () => {
+    expect((await supabaseDb.undoTriageDecision({ historyId: "nope", actor: "admin" })).ok).toBe(false);
+    expect((await supabaseDb.undoTriageFrom({ historyId: "nope", actor: "admin" })).ok).toBe(false);
+    expect(fake.on("triage_history", "select")).toHaveLength(0);
+  });
+
+  it("updateSeries rejects a schedule at occurrence scope, like the mock", async () => {
+    await expect(supabaseDb.updateSeries({
+      seriesId: "s", opportunityId: "o", scope: "occurrence",
+      schedule: { kind: "dates", dates: ["2099-03-02"] }, actor: "admin",
+    })).rejects.toThrow(/schedule change/);
+  });
+});
