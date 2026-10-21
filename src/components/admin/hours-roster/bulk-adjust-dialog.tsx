@@ -12,7 +12,7 @@ import type { StudentHoursRow } from "@/components/admin/student-hours-types";
 import type { BulkFailure } from "./model";
 
 /** Adjusts every selected student, including ones the roster search is hiding. */
-export function BulkAdjustDialog({ students, open, onOpenChange, onDone }: { students: StudentHoursRow[]; open: boolean; onOpenChange: (open: boolean) => void; onDone: (failed: BulkFailure[]) => void }) {
+export function BulkAdjustDialog({ students, hiddenCount, open, onOpenChange, onDone }: { students: StudentHoursRow[]; hiddenCount: number; open: boolean; onOpenChange: (open: boolean) => void; onDone: (failed: BulkFailure[]) => void }) {
   const [delta, setDelta] = useState("");
   const [note, setNote] = useState("");
   const { pending, run } = useAdminAction();
@@ -35,6 +35,7 @@ export function BulkAdjustDialog({ students, open, onOpenChange, onDone }: { stu
       <DialogHeader><DialogTitle>Adjust hours for {students.length} {noun}</DialogTitle><DialogDescription>Applies the same +/- adjustment and note to everyone selected, including anyone the search is hiding.</DialogDescription></DialogHeader>
       <div className="flex flex-col gap-3">
         <div className="flex max-h-28 flex-col gap-1 overflow-y-auto rounded-md bg-muted p-2 text-xs text-muted-foreground">{students.map((student) => <span key={student.email}>{student.displayLabel}</span>)}</div>
+        {hiddenCount > 0 && <p className="text-xs font-medium text-foreground">{hiddenCount} not shown in the current search, still included.</p>}
         <div className="flex flex-col gap-1.5"><Label htmlFor="bulk-hours-delta">Hours</Label><Input id="bulk-hours-delta" type="number" step={0.5} placeholder="+/- hours" value={delta} onChange={(event) => setDelta(event.target.value)} /></div>
         <div className="flex flex-col gap-1.5"><Label htmlFor="bulk-hours-note">Note (optional)</Label><Input id="bulk-hours-note" value={note} onChange={(event) => setNote(event.target.value)} /></div>
       </div>

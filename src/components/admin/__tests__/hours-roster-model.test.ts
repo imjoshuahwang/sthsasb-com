@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { selectionSummary, selectionAfterBulk, selectionLabel } from "../hours-roster/model";
+import { pruneFailed, selectionSummary, selectionAfterBulk, selectionLabel } from "../hours-roster/model";
 
 describe("selectionSummary", () => {
   it("counts selections that the current view does not show", () => {
@@ -25,5 +25,13 @@ describe("selectionAfterBulk", () => {
   });
   it("clears everything when nothing failed", () => {
     expect(selectionAfterBulk([]).size).toBe(0);
+  });
+});
+
+describe("pruneFailed", () => {
+  it("drops failures that are no longer selected", () => {
+    const failed = [{ email: "a@x.org", name: "A" }, { email: "b@x.org", name: "B" }];
+    expect(pruneFailed(failed, new Set(["b@x.org"]))).toEqual([{ email: "b@x.org", name: "B" }]);
+    expect(pruneFailed(failed, new Set())).toEqual([]);
   });
 });

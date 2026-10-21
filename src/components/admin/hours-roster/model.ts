@@ -19,6 +19,11 @@ export function selectionLabel({ total, hidden }: SelectionSummary): string {
 
 export interface BulkFailure { email: string; name: string; error?: string }
 
+/** Failures only count while the student is still selected. */
+export function pruneFailed(failed: readonly BulkFailure[], selected: ReadonlySet<string>): BulkFailure[] {
+  return failed.filter((student) => selected.has(student.email));
+}
+
 /** After a bulk adjust only the students who failed stay selected, ready to retry. */
 export function selectionAfterBulk(failed: readonly BulkFailure[]): Set<string> {
   return new Set(failed.map((student) => student.email));
