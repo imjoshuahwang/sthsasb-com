@@ -1,5 +1,5 @@
 import type { HoursEntry, HoursRequest, Leaderboard } from "../../types";
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import { assertHoursAdjustment, assertHoursRequest } from "../core";
 import { buildLeaderboard, earnedEntries } from "../derive";
 import { accountsDb } from "./accounts";

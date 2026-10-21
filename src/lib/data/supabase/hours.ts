@@ -1,11 +1,11 @@
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import type { HoursEntry, Leaderboard } from "../../types";
 import { assertHoursAdjustment, assertHoursRequest } from "../core";
 import { buildLeaderboard, earnedEntries, isEarned } from "../derive";
 import { HoursRow, HoursRequestRow, hoursFromRow, hoursRequestFromRow } from "./rows";
 import { client, logAudit, touchStudent, fetchAllRows, chunk } from "./helpers";
 import { toGradeLevel } from "../../students";
-import { supabaseDb } from "../supabase";
+import { db } from "./registry";
 
 const EMAIL_CHUNK = 200;
 
@@ -162,7 +162,7 @@ export const hoursDb: Pick<
     const req = hoursRequestFromRow(data as HoursRequestRow);
     let awardedHoursEntryId: string | null = null;
     if (decision === "approved") {
-      const entry = await supabaseDb.adjustHours({
+      const entry = await db().adjustHours({
         studentEmail: req.studentEmail, studentName: req.studentName,
         hours: req.hours, note: req.justification, actor,
       });

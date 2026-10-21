@@ -1,5 +1,5 @@
 import type { Opportunity } from "../../types";
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import { assertCapacity, assertEndsAfterStarts, NotFoundError } from "../core";
 import { id, wrapEvent, store, log } from "./store";
 import { resolve, withCounts } from "./helpers";

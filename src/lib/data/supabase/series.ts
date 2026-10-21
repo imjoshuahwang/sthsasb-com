@@ -1,4 +1,4 @@
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import type { OpportunitySchedule, SchoolDate, ShiftTemplate } from "../../types";
 import { expandSchedule, schoolDateOf, schoolWallClockToInstant } from "../../opportunities";
 import { OpportunityRow, OpportunityEventRow, OpportunitySeriesRow, eventFromRow, seriesFromRow } from "./rows";

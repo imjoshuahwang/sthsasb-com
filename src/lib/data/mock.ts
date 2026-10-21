@@ -2,7 +2,7 @@
 // This is what every page runs on until DATA_BACKEND=supabase exists.
 // Domain methods live in ./mock/*; this file composes them into one DataAPI.
 
-import type { DataAPI } from "./index";
+import type { DataAPI } from "./api";
 import { NotFoundError, pacificToday } from "./core";
 import { accountsDb } from "./mock/accounts";
 import { opportunitiesDb } from "./mock/opportunities";

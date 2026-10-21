@@ -1,0 +1,30 @@
+import type { Opportunity } from "./opportunities";
+
+export type SignupState = "active" | "cancelled_self" | "removed_admin";
+
+export interface Signup {
+  id: string;
+  opportunityId: string;
+  studentEmail: string;
+  studentName: string; // canonical full name from the signed-in account
+  state: SignupState;
+  attended: boolean | null; // null until an admin confirms attendance
+  wantsReminder: boolean;
+  createdAt: string; // click order — decides confirmed vs waitlist
+  stateChangedBy?: string | null;
+  stateReason?: string | null;
+}
+
+// Confirmed vs waitlist is DERIVED, never stored: active signups for an
+// opportunity, ordered by createdAt — the first `capacity` are confirmed,
+// the rest are the waitlist. Cancellations promote automatically.
+export interface ResolvedSignup extends Signup {
+  slot: "confirmed" | "waitlist";
+  position: number; // 1-based within its slot group
+}
+
+export interface OpportunityWithCounts extends Opportunity {
+  confirmedCount: number;
+  waitlistCount: number;
+  spotsLeft: number;
+}

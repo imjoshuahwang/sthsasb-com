@@ -1,5 +1,5 @@
 import type { Signup } from "../../types";
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import { DataRejection } from "../errors";
 import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
 import { id, store, log } from "./store";

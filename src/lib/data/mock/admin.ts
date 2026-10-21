@@ -1,5 +1,5 @@
 import type { AsbMessage, AsbTask, PaperworkItem } from "../../types";
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import { NotFoundError } from "../core";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "../seed/roster";
 import { id, store, log } from "./store";

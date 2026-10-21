@@ -1,4 +1,4 @@
-import type { DataAPI } from "../index";
+import type { DataAPI } from "../api";
 import { NotFoundError, pacificToday } from "../core";
 import { ClubRow, SafeClubRow, AnnouncementRow, StudentMessageRow, studentMessageFromRow, clubFromRow, safeClubFromRow, announcementFromRow } from "./rows";
 import { client, logAudit } from "./helpers";
