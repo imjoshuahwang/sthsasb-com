@@ -105,3 +105,5 @@ There's no cron and no scheduled job. Everything runs on request.
 | 0023 | Transactional staff writes (RPCs) |
 | 0024 | Distributed login throttle |
 | 0026 | Hours-request limits (24h, 1,000 chars, 5 pending) |
+| 0027 | Leaderboard and signup-count RPCs |
+| 0028 | Pending staff status, pre-account roster |

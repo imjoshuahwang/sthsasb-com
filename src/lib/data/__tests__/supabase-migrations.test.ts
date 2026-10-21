@@ -78,8 +78,8 @@ describe("Supabase P0 repair migration", () => {
   });
 });
 
-describe("0026 staff pending status (#102)", () => {
-  const m0026 = readFileSync(resolve(process.cwd(), "supabase/migrations/0026_staff_pending_status.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+describe("0028 staff pending status (#102)", () => {
+  const m0026 = readFileSync(resolve(process.cwd(), "supabase/migrations/0028_staff_pending_status.sql"), "utf8").replace(/^\s*--.*$/gm, "");
   it("widens the status check to include pending without dropping data", () => {
     expect(normalized(m0026)).toContain("check (status in ('active', 'deactivated', 'deleted', 'pending'))");
     expect(m0026).not.toMatch(/drop table|delete from|truncate/i);

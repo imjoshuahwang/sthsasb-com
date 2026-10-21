@@ -20,5 +20,9 @@ async function decide(email: string, status: "active" | "deleted", fallback: str
   }, { guard: () => requireAdmin("Only an ASB admin can approve staff.") });
 }
 
-export const approveStaffAction = (email: string) => decide(email, "active", "Couldn't approve that account.");
-export const rejectStaffAction = (email: string) => decide(email, "deleted", "Couldn't reject that account.");
+export async function approveStaffAction(email: string): Promise<ActionResult> {
+  return decide(email, "active", "Couldn't approve that account.");
+}
+export async function rejectStaffAction(email: string): Promise<ActionResult> {
+  return decide(email, "deleted", "Couldn't reject that account.");
+}
