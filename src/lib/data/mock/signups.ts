@@ -1,7 +1,7 @@
 import type { Signup } from "../../types";
 import type { DataAPI } from "../index";
 import { DataRejection } from "../errors";
-import { NotFoundError } from "../core";
+import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
 import { id, store, log } from "./store";
 import { resolve } from "./helpers";
 
@@ -24,17 +24,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     // live Sign Up button — free hours credit. Both checks are synchronous on
     // purpose; adding an `await` here would reopen the double-signup race the
     // comment above guards against.
-    if (opp.status !== "open") {
-      throw new DataRejection(
-        409,
-        opp.status === "closed"
-          ? "Signups are closed for this event."
-          : "That event isn't open for signups yet.",
-      );
-    }
-    if (new Date(opp.endsAt).getTime() <= Date.now()) {
-      throw new DataRejection(409, "That event has already ended.");
-    }
+    assertSignupOpen(opp);
 
     const existing = s.signups.find(
       (x) => x.opportunityId === opportunityId && x.studentEmail === studentEmail && x.state === "active",
@@ -100,9 +90,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     // a mistake. signups-view.tsx already disables the checkbox, but the action
     // is callable directly — the guard has to be here too. Un-ticking stays
     // allowed at any slot so a past mis-award can still be undone.
-    if (attended && resolve(s, su.opportunityId).find((x) => x.id === signupId)?.slot === "waitlist") {
-      throw new Error("That student is on the waitlist — move them into a confirmed spot before marking attendance.");
-    }
+    assertAttendanceAllowed({ attended, slot: resolve(s, su.opportunityId).find((x) => x.id === signupId)?.slot });
     su.attended = attended;
     const opp = s.opportunities.find((o) => o.id === su.opportunityId);
     // bonusHours is ADDITIVE, never a replacement rate: the gold-star pitch on

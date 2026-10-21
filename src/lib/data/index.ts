@@ -49,7 +49,14 @@ export interface DataAPI {
     input: Omit<Opportunity, "id" | "createdAt" | "eventId" | "bonusHours">
       & { eventId?: string; seriesId?: string | null; bonusHours?: number },
   ): Promise<Opportunity>;
-  updateOpportunity(id: string, patch: Partial<Opportunity>, actor: string): Promise<Opportunity>;
+  /** Lowering capacity below the confirmed count is a 409 DataRejection unless
+   *  `confirmCapacityBelowConfirmed` is set. */
+  updateOpportunity(
+    id: string,
+    patch: Partial<Opportunity>,
+    actor: string,
+    opts?: { confirmCapacityBelowConfirmed?: boolean },
+  ): Promise<Opportunity>;
   deleteOpportunity(id: string, actor: string): Promise<void>;
 
   // --- Parent events, series, and recurrence -------------------------------

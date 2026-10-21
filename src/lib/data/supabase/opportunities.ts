@@ -1,7 +1,7 @@
 import type { DataAPI } from "../index";
-import { assertEndsAfterStarts, NotFoundError } from "../core";
+import { assertCapacity, assertEndsAfterStarts, NotFoundError } from "../core";
 import { OpportunityRow, OpportunityEventRow, oppFromRow } from "./rows";
-import { client, logAudit, fetchOpportunityRow, withCounts, bulkActiveCounts, attachCounts } from "./helpers";
+import { client, resolveForOpportunity, logAudit, fetchOpportunityRow, withCounts, bulkActiveCounts, attachCounts } from "./helpers";
 
 export const opportunitiesDb: Pick<
   DataAPI,
@@ -69,11 +69,15 @@ export const opportunitiesDb: Pick<
     return o;
   },
 
-  async updateOpportunity(id, patch, actor) {
+  async updateOpportunity(id, patch, actor, opts) {
     const sb = client();
     const before = await fetchOpportunityRow(sb, id);
     if (!before) throw new Error("opportunity not found");
     const beforeOpp = oppFromRow(before);
+    if (typeof patch.capacity === "number" && patch.capacity < beforeOpp.capacity) {
+      const confirmedCount = (await resolveForOpportunity(sb, id)).filter((x) => x.slot === "confirmed").length;
+      assertCapacity({ newCapacity: patch.capacity, confirmedCount, confirmed: opts?.confirmCapacityBelowConfirmed });
+    }
     assertEndsAfterStarts(
       "startsAt" in patch ? (patch.startsAt as string) : beforeOpp.startsAt,
       "endsAt" in patch ? (patch.endsAt as string) : beforeOpp.endsAt,

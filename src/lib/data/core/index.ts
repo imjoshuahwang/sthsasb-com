@@ -82,3 +82,87 @@ export function assertEndsAfterStarts(startsAt: string, endsAt: string): void {
     throw new DataRejection(409, "A shift can't end before it starts. Check the start and end times.");
   }
 }
+
+// ---------------------------------------------------------------------------
+// Shared write rules. Both backends call these, so a rule can't exist on one
+// side only. Validation failures are 422, state conflicts are 409.
+// ---------------------------------------------------------------------------
+
+export const HOURS_REQUEST_MAX_HOURS = 24;
+export const HOURS_REQUEST_MAX_JUSTIFICATION = 1000;
+export const HOURS_REQUEST_MAX_PENDING = 5;
+
+/** hours_entries.hours is numeric(6,2); migration 0015 CHECKs the same range. */
+export function assertHoursAdjustment(hours: number): void {
+  if (!Number.isFinite(hours) || Math.abs(hours) > 999) {
+    throw new DataRejection(422, "Hours adjustment must be between -999 and 999.");
+  }
+}
+
+/** Mirrors the limits added in migration 0026. `pendingCount` is the
+ *  student's current pending requests. */
+export function assertHoursRequest(input: { hours: number; justification: string; pendingCount: number }): void {
+  if (!Number.isFinite(input.hours) || input.hours <= 0 || input.hours > HOURS_REQUEST_MAX_HOURS) {
+    throw new DataRejection(422, `A request must be more than 0 and at most ${HOURS_REQUEST_MAX_HOURS} hours.`);
+  }
+  if (input.justification.length > HOURS_REQUEST_MAX_JUSTIFICATION) {
+    throw new DataRejection(422, `Keep the justification under ${HOURS_REQUEST_MAX_JUSTIFICATION} characters.`);
+  }
+  if (input.pendingCount >= HOURS_REQUEST_MAX_PENDING) {
+    throw new DataRejection(409, `You already have ${HOURS_REQUEST_MAX_PENDING} pending requests. Wait for a review before sending another.`);
+  }
+}
+
+/** Signup eligibility: open and not yet ended. */
+export function assertSignupOpen(opp: { status: string; endsAt: string }, now: number = Date.now()): void {
+  if (opp.status !== "open") {
+    throw new DataRejection(
+      409,
+      opp.status === "closed" ? "Signups are closed for this event." : "That event isn't open for signups yet.",
+    );
+  }
+  if (new Date(opp.endsAt).getTime() <= now) {
+    throw new DataRejection(409, "That event has already ended.");
+  }
+}
+
+/** Lowering capacity under the confirmed count bumps people to the waitlist,
+ *  so it needs an explicit confirm. */
+export function assertCapacity(input: { newCapacity: number; confirmedCount: number; confirmed?: boolean }): void {
+  const bumped = input.confirmedCount - input.newCapacity;
+  if (bumped > 0 && !input.confirmed) {
+    throw new DataRejection(
+      409,
+      `Lowering capacity to ${input.newCapacity} moves ${bumped} confirmed ${bumped === 1 ? "student" : "students"} to the waitlist. Confirm to continue.`,
+    );
+  }
+}
+
+/** Waitlist guard: nobody earns hours for a shift they weren't confirmed on.
+ *  Un-ticking stays allowed at any slot. */
+export function assertAttendanceAllowed(input: { attended: boolean; slot: ResolvedSignup["slot"] | undefined }): void {
+  if (input.attended && input.slot === "waitlist") {
+    throw new DataRejection(409, "That student is on the waitlist — move them into a confirmed spot before marking attendance.");
+  }
+}
+
+export type CardRef =
+  | { kind: "hours_request"; id: string }
+  | { kind: "attendance"; id: string }
+  | { kind: "staffing"; id: string }
+  | { kind: "club_review"; id: null };
+
+const CARD_PREFIX = { hours_request: "hoursreq:", attendance: "att:", staffing: "staff:" } as const;
+
+export function encodeCardId(ref: CardRef): string {
+  return ref.kind === "club_review" ? "clubs:pending" : `${CARD_PREFIX[ref.kind]}${ref.id}`;
+}
+
+export function decodeCardId(cardId: string): CardRef | null {
+  if (cardId === "clubs:pending") return { kind: "club_review", id: null };
+  for (const kind of ["hours_request", "attendance", "staffing"] as const) {
+    const p = CARD_PREFIX[kind];
+    if (cardId.startsWith(p) && cardId.length > p.length) return { kind, id: cardId.slice(p.length) };
+  }
+  return null;
+}

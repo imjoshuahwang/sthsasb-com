@@ -1,5 +1,6 @@
 import type { DataAPI } from "../index";
 import type { HoursEntry, Leaderboard } from "../../types";
+import { assertHoursAdjustment, assertHoursRequest } from "../core";
 import { buildLeaderboard, earnedEntries, isEarned } from "../derive";
 import { HoursRow, HoursRequestRow, hoursFromRow, hoursRequestFromRow } from "./rows";
 import { client, logAudit, touchStudent, fetchAllRows, chunk } from "./helpers";
@@ -85,9 +86,7 @@ export const hoursDb: Pick<
     // correction. Mirrored in mock.ts's adjustHours and enforced again in
     // Postgres itself via the CHECK constraint in migration 0015, so no other
     // write path can hand the column a bad value either.
-    if (Math.abs(hours) > 999) {
-      throw new Error("Hours adjustment must be between -999 and 999.");
-    }
+    assertHoursAdjustment(hours);
     const sb = client();
     await touchStudent(sb, studentEmail, studentName);
     const { data, error } = await sb.from("hours_entries").insert({
@@ -118,7 +117,13 @@ export const hoursDb: Pick<
   },
 
   async createHoursRequest({ studentEmail, studentName, hours, justification, voucherNote }) {
+    // Validate the fixed limits before any I/O, then count pending (max 5).
+    assertHoursRequest({ hours, justification, pendingCount: 0 });
     const sb = client();
+    const { data: pending, error: pendingErr } = await sb
+      .from("hours_requests").select("id").eq("student_email", studentEmail).eq("status", "pending");
+    if (pendingErr) throw new Error(`hours_requests lookup failed: ${pendingErr.message}`);
+    assertHoursRequest({ hours, justification, pendingCount: (pending ?? []).length });
     await touchStudent(sb, studentEmail, studentName);
     const { data, error } = await sb.from("hours_requests").insert({
       student_email: studentEmail, student_name: studentName, hours,

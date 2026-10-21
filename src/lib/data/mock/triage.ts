@@ -1,7 +1,7 @@
 import type { TriageCard, TriageHistoryEntry } from "../../types";
 import type { DataAPI } from "../index";
 import { schoolDateOf } from "../../opportunities";
-import { buildTriageCards } from "../derive";
+import { buildHoursRequestCards, buildTriageCards } from "../derive";
 import { hoursDb } from "./hours";
 import { signupsDb } from "./signups";
 import { id, store, log } from "./store";
@@ -25,18 +25,7 @@ export const triageDb: Pick<DataAPI, "listTriageCards" | "resolveTriageCard" | "
     // Hours requests aren't part of derive.ts's buildTriageCards (that stays
     // opportunity/club shaped) — built here and prepended, since like
     // attendance they directly award hours and should be cleared first.
-    const pendingRequests = s.hoursRequests
-      .filter((r) => r.status === "pending")
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    const requestCards: TriageCard[] = pendingRequests.map((r) => ({
-      id: `hoursreq:${r.id}`,
-      kind: "hours_request",
-      question: `${r.studentName} requests +${r.hours}h — ${r.justification}`,
-      context: r.voucherNote ? `Voucher: ${r.voucherNote}` : "No voucher note provided.",
-      meta: `+${r.hours}h`,
-      yesLabel: "Approve",
-      noLabel: "Deny",
-    }));
+    const requestCards = buildHoursRequestCards(s.hoursRequests);
     const now = Date.now();
     return [...requestCards, ...cards].filter((c) => {
       const until = s.triageSnoozedUntil.get(c.id);

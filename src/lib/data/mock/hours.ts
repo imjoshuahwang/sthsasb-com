@@ -1,5 +1,6 @@
 import type { HoursEntry, HoursRequest, Leaderboard } from "../../types";
 import type { DataAPI } from "../index";
+import { assertHoursAdjustment, assertHoursRequest } from "../core";
 import { buildLeaderboard, earnedEntries } from "../derive";
 import { accountsDb } from "./accounts";
 import { id, store, log } from "./store";
@@ -54,9 +55,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     // that ceiling and far past any real volunteer-hours correction. Mirrored
     // in supabase.ts's adjustHours and enforced again in Postgres itself via
     // the CHECK constraint in migration 0015.
-    if (Math.abs(hours) > 999) {
-      throw new Error("Hours adjustment must be between -999 and 999.");
-    }
+    assertHoursAdjustment(hours);
     const s = store();
     const h: HoursEntry = {
       id: id(s, "hr"), studentEmail, studentName, hours,
@@ -74,6 +73,10 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
 
   async createHoursRequest({ studentEmail, studentName, hours, justification, voucherNote }) {
     const s = store();
+    assertHoursRequest({
+      hours, justification,
+      pendingCount: s.hoursRequests.filter((r) => r.status === "pending" && r.studentEmail === studentEmail).length,
+    });
     const req: HoursRequest = {
       id: id(s, "hq"), studentEmail, studentName, hours, justification,
       voucherNote: voucherNote ?? null, status: "pending",
