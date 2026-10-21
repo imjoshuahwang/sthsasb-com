@@ -1,6 +1,8 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import test from "node:test";
+import { test } from "vitest";
 
 const enabled = process.env.SUPABASE_LOCAL_CONCURRENCY === "1";
 const container = "supabase_db_asb-signup";

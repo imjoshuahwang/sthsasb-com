@@ -1,8 +1,10 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import test from "node:test";
-import { checkSchemaContract, extractApplicationContract, extractSupabaseCalls, loadContract } from "../scripts/check-schema-contract.mjs";
-import { assertGeneratedTypes } from "../scripts/generate-schema-types.mjs";
+import { test } from "vitest";
+import { checkSchemaContract, extractApplicationContract, extractSupabaseCalls, loadContract } from "../../../../../scripts/check-schema-contract.mjs";
+import { assertGeneratedTypes } from "../../../../../scripts/generate-schema-types.mjs";
 
 const contract = await loadContract();
 const source = await readFile(contract.applicationSource, "utf8");
@@ -41,7 +43,7 @@ test("schema contract rejects a migration grant drift with its file and required
 });
 
 test("atomic disposable database harness remains opt-in and discoverable", async () => {
-  const harness = await readFile("tests/supabase-atomic-staff-writes.test.mjs", "utf8");
+  const harness = await readFile("src/lib/data/__tests__/legacy/supabase-atomic-staff-writes.test.ts", "utf8");
   const manifest = await readFile("package.json", "utf8");
   assert.match(harness, /SUPABASE_LOCAL_ATOMIC_WRITES/);
   assert.match(harness, /atomic_fault/);

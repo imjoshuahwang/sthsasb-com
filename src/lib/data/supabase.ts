@@ -23,7 +23,7 @@ import { adminDb } from "./supabase/admin";
 
 export { NotFoundError, pacificToday } from "./core";
 export {
-  isMissingAccountsStatusColumn, loadAccountStatusRows, startTriageIndependentReads,
+  isMissingAccountsStatusColumn, loadAccountStatusRows, setClientForTests, startTriageIndependentReads,
 } from "./supabase/helpers";
 
 export const supabaseDb: DataAPI = {

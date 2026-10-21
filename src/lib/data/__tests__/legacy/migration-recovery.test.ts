@@ -1,13 +1,15 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, mkdtempSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
-import { migrationInventory, validateLedger } from "../scripts/migration-recovery.mjs";
+import { test } from "vitest";
+import { migrationInventory, validateLedger } from "../../../../../scripts/migration-recovery.mjs";
 
-const script = new URL("../scripts/migration-recovery.mjs", import.meta.url).pathname;
-const migrationsDirectory = new URL("../supabase/migrations/", import.meta.url).pathname.slice(0, -1);
+const script = new URL("../../../../../scripts/migration-recovery.mjs", import.meta.url).pathname;
+const migrationsDirectory = new URL("../../../../../supabase/migrations/", import.meta.url).pathname.slice(0, -1);
 const fixture = mkdtempSync(join(tmpdir(), "migration-recovery-"));
 const ledger = join(fixture, "ledger.json");
 writeFileSync(ledger, JSON.stringify(migrationInventory().map(({ version }) => version)));

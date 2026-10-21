@@ -7,6 +7,11 @@ import { supabaseDb } from "../supabase";
 
 let cached: SupabaseClient | null = null;
 
+/** Test seam: inject an in-memory fake client (or null to reset). */
+export function setClientForTests(fake: SupabaseClient | null): void {
+  cached = fake;
+}
+
 export function client(): SupabaseClient {
   if (cached) return cached;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

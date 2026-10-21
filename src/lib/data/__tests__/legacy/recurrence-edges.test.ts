@@ -1,3 +1,5 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
 // Wave 4 (Lane Karina) — recurrence edge cases beyond tests/recurrence.test.mjs.
 //
 // The 7 tests in that file cover the happy paths and both DST transitions for a
@@ -8,13 +10,13 @@
 // that legitimately produce nothing at all.
 //
 // Pure module, no database: Node strips the TypeScript natively.
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import {
   expandSchedule, expandScheduleDates, opportunityScheduleSchema,
   schoolWallClockToInstant, schoolTimeOf, schoolDateOf,
-} from "../src/lib/opportunities/schedule.ts";
+} from "@/lib/opportunities/schedule.ts";
 
 const on = (date) => ({ kind: "dates", dates: [date] });
 

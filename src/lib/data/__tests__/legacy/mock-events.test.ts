@@ -1,14 +1,15 @@
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-nocheck -- ported verbatim from plain-node tests (#101); assertions unchanged.
 // Wave 2 (Lane Karina) smoke tests for the in-memory parent-event model.
 // Deliberately narrow: the invariants the work order calls out by name —
 // seed backfill, the legacy createOpportunity path, createEventPlan atomicity,
 // copyEvent's relative timing, updateSeries scoping, and bonus-hour
 // idempotence. Wave 4 owns real coverage.
-import { test, mock } from "node:test";
+import { test, vi } from "vitest";
 // Fixtures use fixed October-December 2026 dates; freeze the clock before them
 // so signUp's "already ended" guard does not time-bomb these tests.
-mock.timers.enable({ apis: ["Date"], now: new Date("2026-10-01T12:00:00Z") });
+vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-01T12:00:00Z") });
 import assert from "node:assert/strict";
-import { register } from "node:module";
 
 // mock.ts and its import chain use extensionless relative specifiers
 // ("../types", "./derive", "../opportunities"). Node's TypeScript stripping
@@ -16,29 +17,7 @@ import { register } from "node:module";
 // so a plain `import` of mock.ts fails with ERR_MODULE_NOT_FOUND. Rather than
 // touching source files that other lanes own, this test registers a tiny
 // in-file resolve hook that tries `.ts` / `/index.ts` before giving up. It
-// affects nothing outside this process.
-const resolver = `
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-export async function resolve(specifier, context, next) {
-  // "server-only" is a Next build-time alias, not a real installed package
-  // (src/lib/data/seed/roster.ts imports it as a guard against a client
-  // bundle pulling in the roster). Plain \`node --test\` cannot resolve it, so
-  // stub it as an empty module rather than weakening the guard in product code.
-  if (specifier === "server-only" || specifier === "client-only") {
-    return { url: "data:text/javascript,", shortCircuit: true };
-  }
-  if (specifier.startsWith(".") && !/\\.[mc]?[jt]sx?$/.test(specifier)) {
-    const base = new URL(specifier, context.parentURL).href;
-    for (const candidate of [base + ".ts", base + "/index.ts", base + ".tsx"]) {
-      try { if (existsSync(fileURLToPath(candidate))) return next(candidate, context); } catch {}
-    }
-  }
-  return next(specifier, context);
-}
-`;
-register("data:text/javascript," + encodeURIComponent(resolver));
-const { mockDb } = await import("../src/lib/data/mock.ts");
+const { mockDb } = await import("@/lib/data/mock.ts");
 
 const ACTOR = "phamm@esuhsd.org";
 
@@ -277,7 +256,7 @@ test("deleteEvent cascades to shifts and signups; earned hours survive unlinked"
 // test compared against an independently-written expectation.
 // ---------------------------------------------------------------------------
 test("weekly schedules include startsOn when it is a selected weekday", async () => {
-  const { expandScheduleDates } = await import("../src/lib/opportunities/schedule.ts");
+  const { expandScheduleDates } = await import("@/lib/opportunities/schedule.ts");
   // 2026-10-06 is a Tuesday; weekday 2 is Tuesday.
   assert.deepEqual(
     expandScheduleDates({ kind: "weekly", interval: 1, weekdays: [2], startsOn: "2026-10-06", endsOn: "2026-10-27" }),
@@ -307,7 +286,7 @@ test("weekly schedules include startsOn when it is a selected weekday", async ()
 // landed on, which is also what the Supabase backend does.
 // ---------------------------------------------------------------------------
 test("copyEvent: the copied rule and the copied shifts can never disagree", async () => {
-  const { expandScheduleDates } = await import("../src/lib/opportunities/schedule.ts");
+  const { expandScheduleDates } = await import("@/lib/opportunities/schedule.ts");
   const schoolDate = (iso) => new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(new Date(iso));
