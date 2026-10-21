@@ -24,3 +24,21 @@ test("release gate remains a least-privilege mock-backend quality check", () => 
     assert.match(workflow, new RegExp(`run: ${command}`));
   }
 });
+
+const contractDb = await readFile(
+  new URL("../../../../../.github/workflows/contract-db.yml", import.meta.url),
+  "utf8",
+);
+
+test("contract-db job exists, is non-blocking, and uses no secrets", () => {
+  assert.match(contractDb, /^  contract-db:$/m);
+  assert.match(contractDb, /^    continue-on-error: true$/m);
+  assert.match(contractDb, /^  workflow_dispatch:$/m);
+  assert.match(contractDb, /^  pull_request:$/m);
+  assert.match(contractDb, /supabase\/setup-cli@/);
+  for (const command of ["supabase start", "npm run test:contract-db", "npm run smoke"]) {
+    assert.ok(contractDb.includes(`run: ${command}`), command);
+  }
+  assert.doesNotMatch(contractDb, /secrets\./);
+  assert.doesNotMatch(contractDb, /\$\{\{\s*vars\./);
+});
