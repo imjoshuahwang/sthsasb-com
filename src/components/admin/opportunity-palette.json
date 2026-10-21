@@ -1,0 +1,10 @@
+{
+  "seed": [
+    { "name": "Navy", "hex": "#2c3e50" },
+    { "name": "Purple", "hex": "#9c36b5" },
+    { "name": "Green", "hex": "#2f9e44" },
+    { "name": "Blue", "hex": "#1971c2" },
+    { "name": "Orange", "hex": "#e8590c" },
+    { "name": "Sky", "hex": "#3b82f6" }
+  ]
+}

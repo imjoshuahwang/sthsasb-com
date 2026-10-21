@@ -5,6 +5,7 @@ import { DEFAULT_SHIFT_LOCATION } from "../../types";
 import type { TriageHistoryRow } from "./helpers";
 import { SEED_CLUBS } from "../seed/clubs";
 import { hoursAgo, seedSchoolShift } from "../seed/dates";
+import { paletteHex } from "../../../components/admin/opportunity-colors";
 import { randomBytes, scryptSync } from "crypto";
 
 // Sync scrypt, matching password.ts's format exactly — used only to seed the
@@ -195,49 +196,49 @@ export function seed(): Store {
     title: "Welcome Week Setup", location: "Quad", category: "Events",
     description: "Tables, canopies and the ASB banner before first bell.",
     ...seedSchoolShift(-3, 7.5, 2.5),
-    capacity: 6, hoursValue: 3, color: "#e8590c", status: "closed",
+    capacity: 6, hoursValue: 3, color: paletteHex("Orange"), status: "closed",
   });
   const tue = op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help: prep for Club Rush, poster hanging, whatever the day needs. Check in with Mr. Pham when you arrive.",
     ...seedSchoolShift(1, 15.5, 2),
-    capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
+    capacity: 8, hoursValue: 2, color: paletteHex("Navy"), status: "open",
   });
   op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
     ...seedSchoolShift(2, 15.5, 2),
-    capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
+    capacity: 8, hoursValue: 2, color: paletteHex("Navy"), status: "open",
   });
   op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
     ...seedSchoolShift(3, 15.5, 2),
-    capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
+    capacity: 8, hoursValue: 2, color: paletteHex("Navy"), status: "open",
   });
   op({
     title: "Club Rush Setup", location: "Quad", category: "Club support",
     description: "Set up tables and signage for Club Rush before lunch. Report to the ASB table at the top of the quad.",
     ...seedSchoolShift(4, 11.5, 1.5),
-    capacity: 12, hoursValue: 1.5, color: "#e8590c", status: "open",
+    capacity: 12, hoursValue: 1.5, color: paletteHex("Orange"), status: "open",
   });
   op({
     title: "HOCO Poster Painting", location: "Room 803", category: "Events",
     description: "Paint hallway posters for Homecoming week. Bring clothes you can get paint on.",
     ...seedSchoolShift(9, 15.5, 2),
-    capacity: 10, hoursValue: 2, color: "#9c36b5", status: "open",
+    capacity: 10, hoursValue: 2, color: paletteHex("Purple"), status: "open",
   });
   const game = op({
     title: "Football Game Concessions", location: "Snack Shack", category: "Athletics",
     description: "Run the snack shack during the home opener. Two shifts rotate; you get a break at halftime.",
     ...seedSchoolShift(0, 15.5, 4),
-    capacity: 6, hoursValue: 4, color: "#2f9e44", status: "open",
+    capacity: 6, hoursValue: 4, color: paletteHex("Green"), status: "open",
   });
   op({
     title: "Homecoming Dance Cleanup", location: "Gym", category: "Events",
     description: "Draft — date pending facilities confirmation.",
     ...seedSchoolShift(30, 15.5, 2),
-    capacity: 15, hoursValue: 2, color: "#1971c2", status: "draft",
+    capacity: 15, hoursValue: 2, color: paletteHex("Blue"), status: "draft",
   });
 
   // Demo students (fake names on purpose — never seed real students).
