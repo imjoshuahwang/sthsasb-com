@@ -3,6 +3,7 @@ import type { HoursEntry, Leaderboard } from "../../types";
 import { buildLeaderboard, earnedEntries, isEarned } from "../derive";
 import { HoursRow, HoursRequestRow, hoursFromRow, hoursRequestFromRow } from "./rows";
 import { client, logAudit, touchStudent, fetchAllRows, chunk } from "./helpers";
+import { toGradeLevel } from "../../students";
 import { supabaseDb } from "../supabase";
 
 const EMAIL_CHUNK = 200;
@@ -100,9 +101,20 @@ export const hoursDb: Pick<
   },
 
   async leaderboard(): Promise<Leaderboard> {
-    // Ranking rules live in derive.ts so mock and Supabase can never drift on
-    // who counts as a student or how a class average is computed.
-    return buildLeaderboard(await supabaseDb.listStudents());
+    // Per-person earned totals are summed in Postgres (migration 0027,
+    // leaderboard_students); ranking rules stay in derive.ts so mock and
+    // Supabase can never drift on who counts as a student or how a class
+    // average is computed.
+    const sb = client();
+    const rows = await fetchAllRows<{ email: string; name: string; grade_level: number | null; total_hours: number | string }>(
+      "leaderboard_students failed",
+      (from, to) => sb.rpc("leaderboard_students").range(from, to),
+    );
+    return buildLeaderboard(rows.map((r) => ({
+      email: r.email, name: r.name, totalHours: Number(r.total_hours),
+      gradeLevel: toGradeLevel(r.grade_level),
+      studentId: null, asbPeriod: null, officerScope: "none", officerRole: null, accountStatus: "none",
+    })));
   },
 
   async createHoursRequest({ studentEmail, studentName, hours, justification, voucherNote }) {

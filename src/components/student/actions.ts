@@ -7,7 +7,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/data";
-import { revalidatePublicOpportunities } from "@/lib/data/public-cache";
+import { revalidatePublicBoardsSwr } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import { publicActionError } from "@/lib/data/errors";
 import type { ResolvedSignup } from "@/lib/types";
@@ -29,7 +29,7 @@ export async function signUpForOpportunity(opportunityId: string): Promise<SignU
     });
     revalidatePath(`/o/${opportunityId}`);
     revalidatePath("/me");
-    revalidatePublicOpportunities();
+    revalidatePublicBoardsSwr();
     return { ok: true, signup };
   } catch (err) {
     return { ok: false, reason: "error", message: publicActionError(err, "Couldn't sign you up.") };
@@ -46,7 +46,7 @@ export async function cancelMySignup(signupId: string, opportunityId: string): P
     await db.cancelSignup({ signupId, actor: session.email, asAdmin: false });
     revalidatePath(`/o/${opportunityId}`);
     revalidatePath("/me");
-    revalidatePublicOpportunities();
+    revalidatePublicBoardsSwr();
     return { ok: true };
   } catch (err) {
     return { ok: false, message: publicActionError(err, "Couldn't cancel that signup.") };

@@ -38,6 +38,10 @@ vi.mock("@supabase/supabase-js", () => ({
       };
       return query;
     },
+    rpc(fn: string) {
+      const run = (from?: number, to?: number) => Promise.resolve(mockState.respond({ table: fn, operation: "rpc", from, to }));
+      return { range: (from: number, to: number) => run(from, to) };
+    },
   }),
 }));
 
@@ -121,7 +125,7 @@ describe("Supabase data reads", () => {
     mockState.respond = ({ table }) => {
       calls.push(table);
       if (table === "opportunities") return { data: calls.filter((call) => call === "opportunities").length === 1 ? opportunity : [opportunity], error: null };
-      if (table === "signups") return { data: [], error: null };
+      if (table === "active_signup_counts") return { data: [], error: null };
       return { data: null, error: null };
     };
 
@@ -130,7 +134,7 @@ describe("Supabase data reads", () => {
     expect(detail?.opportunity.id).toBe("one");
     expect(detail?.siblings).toHaveLength(1);
     expect(detail?.event).toBeNull();
-    expect(calls).toEqual(["opportunities", "opportunities", "signups"]);
+    expect(calls).toEqual(["opportunities", "opportunities", "active_signup_counts"]);
     expect(calls).not.toContain("opportunity_series");
   });
 
@@ -155,7 +159,7 @@ describe("Supabase data reads", () => {
           : [first, hidden, second].filter((shift) => shift.status === "open" || shift.status === "closed"),
         error: null,
       };
-      if (table === "signups") return { data: [{ opportunity_id: "two" }], error: null };
+      if (table === "active_signup_counts") return { data: [{ opportunity_id: "two", active_count: 1 }], error: null };
       if (table === "opportunity_events") return { data: { id: "event-one", name: "Event", welcome_message: "Welcome", category: "Events", default_location: "Room 1", color: "#123456", created_by: "advisor@example.com", created_at: "2026-09-01T00:00:00.000Z" }, error: null };
       return { data: null, error: null };
     };

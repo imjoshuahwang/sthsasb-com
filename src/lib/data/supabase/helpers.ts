@@ -241,12 +241,14 @@ export const VISIBLE_SHIFT_STATUSES: OpportunityStatus[] = ["open", "closed"];
 export async function bulkActiveCounts(sb: SupabaseClient, ids: string[]): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
   if (ids.length === 0) return counts;
-  const rows = await fetchAllRows<{ opportunity_id: string }>("signups count failed", (from, to) => sb
-    .from("signups").select("opportunity_id").in("opportunity_id", ids).eq("state", "active")
-    .order("id", { ascending: true })
-    .range(from, to));
-  for (const r of rows) {
-    counts.set(r.opportunity_id, (counts.get(r.opportunity_id) ?? 0) + 1);
+  // Counted in Postgres (migration 0027): one row per opportunity instead of
+  // one row per active signup.
+  for (const part of chunk(ids, 200)) {
+    const rows = await fetchAllRows<{ opportunity_id: string; active_count: number | string }>(
+      "signups count failed",
+      (from, to) => sb.rpc("active_signup_counts", { p_ids: part }).range(from, to),
+    );
+    for (const r of rows) counts.set(r.opportunity_id, Number(r.active_count));
   }
   return counts;
 }
