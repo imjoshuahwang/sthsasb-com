@@ -4,7 +4,7 @@ import type { Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmis
 import { DEFAULT_SHIFT_LOCATION } from "../../types";
 import type { TriageHistoryRow } from "./helpers";
 import { SEED_CLUBS } from "../seed/clubs";
-import { seedShift } from "../seed/dates";
+import { hoursAgo, seedSchoolShift } from "../seed/dates";
 import { randomBytes, scryptSync } from "crypto";
 
 // Sync scrypt, matching password.ts's format exactly — used only to seed the
@@ -140,7 +140,9 @@ export function seed(): Store {
   // "production") an unset value falls back to the dev-only "asb-dev"; on a
   // deployed preview it does not, because a public preview URL plus a
   // password in this repo would hand out admin. No password, no staff logins.
-  const now = "2026-08-20T09:00:00Z";
+  const clock = new Date();
+  const ago = (h: number) => hoursAgo(h, clock);
+  const now = ago(24 * 14);
   const staffPassword = process.env.MOCK_STAFF_PASSWORD?.trim()
     || (process.env.NODE_ENV === "production" ? null : "asb-dev");
   if (staffPassword) {
@@ -180,7 +182,7 @@ export function seed(): Store {
   const op = (
     o: Omit<Opportunity, "id" | "createdAt" | "createdBy" | "eventId" | "seriesId" | "bonusHours">,
   ): Opportunity => {
-    const createdAt = "2026-08-20T09:00:00Z";
+    const createdAt = ago(24 * 7);
     const parent = wrapEvent(s, { ...o, createdBy: ADMIN, createdAt });
     const full: Opportunity = {
       ...o, id: id(s, "op"), createdBy: ADMIN, createdAt,
@@ -192,49 +194,49 @@ export function seed(): Store {
   const past = op({
     title: "Welcome Week Setup", location: "Quad", category: "Events",
     description: "Tables, canopies and the ASB banner before first bell.",
-    ...seedShift(-3, 14.5, 2.5),
+    ...seedSchoolShift(-3, 7.5, 2.5),
     capacity: 6, hoursValue: 3, color: "#e8590c", status: "closed",
   });
   const tue = op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help: prep for Club Rush, poster hanging, whatever the day needs. Check in with Mr. Pham when you arrive.",
-    ...seedShift(1, 22.5, 2),
+    ...seedSchoolShift(1, 15.5, 2),
     capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
   });
   op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
-    ...seedShift(2, 22.5, 2),
+    ...seedSchoolShift(2, 15.5, 2),
     capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
   });
   op({
     title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
     description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
-    ...seedShift(3, 22.5, 2),
+    ...seedSchoolShift(3, 15.5, 2),
     capacity: 8, hoursValue: 2, color: "#2c3e50", status: "open",
   });
   op({
     title: "Club Rush Setup", location: "Quad", category: "Club support",
     description: "Set up tables and signage for Club Rush before lunch. Report to the ASB table at the top of the quad.",
-    ...seedShift(4, 18.5, 1.5),
+    ...seedSchoolShift(4, 11.5, 1.5),
     capacity: 12, hoursValue: 1.5, color: "#e8590c", status: "open",
   });
   op({
     title: "HOCO Poster Painting", location: "Room 803", category: "Events",
     description: "Paint hallway posters for Homecoming week. Bring clothes you can get paint on.",
-    ...seedShift(9, 22.5, 2),
+    ...seedSchoolShift(9, 15.5, 2),
     capacity: 10, hoursValue: 2, color: "#9c36b5", status: "open",
   });
   const game = op({
     title: "Football Game Concessions", location: "Snack Shack", category: "Athletics",
     description: "Run the snack shack during the home opener. Two shifts rotate; you get a break at halftime.",
-    ...seedShift(0, 19, 4),
+    ...seedSchoolShift(0, 15.5, 4),
     capacity: 6, hoursValue: 4, color: "#2f9e44", status: "open",
   });
   op({
     title: "Homecoming Dance Cleanup", location: "Gym", category: "Events",
     description: "Draft — date pending facilities confirmation.",
-    ...seedShift(30, 5, 2),
+    ...seedSchoolShift(30, 15.5, 2),
     capacity: 15, hoursValue: 2, color: "#1971c2", status: "draft",
   });
 
@@ -261,7 +263,7 @@ export function seed(): Store {
     s.signups.push({
       id: id(s, "su"), opportunityId: game.id, studentEmail: email, studentName: name,
       state: "active", attended: null, wantsReminder: i % 2 === 0,
-      createdAt: `2026-08-21T0${i}:15:00Z`,
+      createdAt: ago(48 - i),
     });
   });
   // The past event's roster is deliberately un-marked: attendance is what the
@@ -270,14 +272,14 @@ export function seed(): Store {
     s.signups.push({
       id: id(s, "su"), opportunityId: past.id, studentEmail: email, studentName: name,
       state: "active", attended: null, wantsReminder: false,
-      createdAt: `2026-08-19T1${i}:00:00Z`,
+      createdAt: ago(96 - i),
     });
   });
   // A couple of signups on the Tuesday shift.
   for (const [email, name] of roster.slice(0, 3)) {
     s.signups.push({
       id: id(s, "su"), opportunityId: tue.id, studentEmail: email, studentName: name,
-      state: "active", attended: null, wantsReminder: false, createdAt: "2026-08-22T16:00:00Z",
+      state: "active", attended: null, wantsReminder: false, createdAt: ago(30),
     });
   }
   // Existing earned hours so My Hours and the leaderboard have shape.
@@ -291,7 +293,7 @@ export function seed(): Store {
   for (const [email, name, hours, note] of earned) {
     s.hours.push({
       id: id(s, "hr"), studentEmail: email, studentName: name, hours, note,
-      source: "admin_manual", createdBy: ADMIN, createdAt: "2026-08-15T20:00:00Z",
+      source: "admin_manual", createdBy: ADMIN, createdAt: ago(24 * 10),
     });
   }
 
@@ -310,14 +312,14 @@ export function seed(): Store {
       submittedBy: c.submittedBy, schoolYear: "2026-27", createdAt: c.createdAt,
       reviewStatus: pending ? "pending" : "approved",
       reviewedBy: pending ? null : ADMIN,
-      reviewedAt: pending ? null : "2026-08-21T12:00:00Z",
+      reviewedAt: pending ? null : ago(40),
     });
   });
 
   const seededAudit: [string, string, string, string, string][] = [
-    ["opportunity.create", "opportunity", game.id, `Created "${game.title}" (${game.capacity} spots)`, "2026-08-20T09:05:00Z"],
-    ["hours.adjust", "hours", "seed", "+9.5h for Casey Nguyen — Summer inventory + orientation", "2026-08-15T20:00:00Z"],
-    ["club.submit", "club", "seed", "Club form filed: Aerospace and Rocketry Club", "2026-08-20T12:00:00Z"],
+    ["opportunity.create", "opportunity", game.id, `Created "${game.title}" (${game.capacity} spots)`, ago(24 * 7 - 1)],
+    ["hours.adjust", "hours", "seed", "+9.5h for Casey Nguyen — Summer inventory + orientation", ago(24 * 10)],
+    ["club.submit", "club", "seed", "Club form filed: Aerospace and Rocketry Club", ago(5)],
   ];
   for (const [action, entity, entityId, detail, at] of seededAudit) {
     s.audit.push({ id: id(s, "au"), actor: ADMIN, action, entity, entityId, detail, at });
@@ -330,16 +332,39 @@ export function seed(): Store {
   ]) {
     s.announcements.push({
       id: id(s, "an"), body, activeUntil: null,
-      createdBy: ADMIN, createdAt: "2026-08-24T16:00:00Z", kind: "info",
+      createdBy: ADMIN, createdAt: ago(20), kind: "info",
     });
   }
   s.tasks.push(
-    { id: id(s, "task"), title: "Confirm spirit-week themes", stage: "backlog", event: "Homecoming", assignee: null, createdBy: ADMIN, createdAt: "2026-08-21T16:00:00Z" },
-    { id: id(s, "task"), title: "Hang HOCO posters", stage: "in_progress", event: "Homecoming", assignee: "Underclassmen team", createdBy: ADMIN, createdAt: "2026-08-22T16:00:00Z" },
-    { id: id(s, "task"), title: "Review rally run of show", stage: "review", event: "Rallies", assignee: "Rally committee", createdBy: ADMIN, createdAt: "2026-08-23T16:00:00Z" },
+    { id: id(s, "task"), title: "Confirm spirit-week themes", stage: "backlog", event: "Homecoming", assignee: null, createdBy: ADMIN, createdAt: ago(70) },
+    { id: id(s, "task"), title: "Hang HOCO posters", stage: "in_progress", event: "Homecoming", assignee: "Underclassmen team", createdBy: ADMIN, createdAt: ago(46) },
+    { id: id(s, "task"), title: "Review rally run of show", stage: "review", event: "Rallies", assignee: "Rally committee", createdBy: ADMIN, createdAt: ago(22) },
   );
-  s.messages.push({ id: id(s, "msg"), channel: "mr-pham", body: "Homecoming poster plan is ready for review.", author: "Gatsby", createdAt: "2026-08-25T18:00:00Z" });
+  s.messages.push({ id: id(s, "msg"), channel: "mr-pham", body: "Homecoming poster plan is ready for review.", author: "Gatsby", createdAt: ago(3) });
+  // A real week has things waiting on Mr. Pham: a pending hours request, a
+  // student note, and paperwork in flight. Fake people only.
+  s.hoursRequests.push({
+    id: id(s, "hq"), studentEmail: "blee34@students.esuhsd.org", studentName: "Bailey Lee", hours: 2,
+    justification: "Helped Ms. Rivera hang spirit-week banners after school.",
+    voucherNote: "Signed slip with Ms. Rivera", status: "pending", createdAt: ago(8),
+    resolvedAt: null, resolvedBy: null,
+  });
+  s.studentMessages.push({
+    id: id(s, "sm"), studentEmail: "atran12@students.esuhsd.org",
+    body: "Hi Alex, you're confirmed for the football concessions. Arrive 15 minutes early and check in at the Snack Shack.",
+    author: "Mr. Pham", createdAt: ago(12), signupId: null,
+  });
+  s.paperwork.push({
+    id: id(s, "pw"), title: "Homecoming dance facilities request", type: "Facilities form",
+    state: "submitted", createdBy: ADMIN, createdAt: ago(26),
+  });
   return s;
+}
+
+/** Restore the seed (tests and the preview's reset). */
+export function resetMockStore(): Store {
+  g.__asbStore = seed();
+  return g.__asbStore;
 }
 
 const g = globalThis as unknown as { __asbStore?: Store };
