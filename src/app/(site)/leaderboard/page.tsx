@@ -4,8 +4,9 @@ import {
   BoardTabs, ClassStandings, LeaderboardStats, OwnRankRow, StaffStats, TopEarners,
   type BoardSide,
 } from "@/components/student/leaderboard-panel";
-import { db, displayName } from "@/lib/data";
+import { displayName } from "@/lib/data";
 import { getCachedPublicLeaderboard } from "@/lib/data/public-cache";
+import { getCachedRoster } from "@/lib/data/admin-cache";
 import { getSession } from "@/lib/auth";
 import { isStudentEmail } from "@/lib/students";
 import { ownRank } from "@/lib/my-hours";
@@ -40,7 +41,7 @@ export default async function LeaderboardPage(props: PageProps<"/leaderboard">) 
   // Staff need the roster for the breakdown; a signed-in student needs it to
   // find their own place when they are outside the top few.
   const isStudent = !!session && isStudentEmail(session.email);
-  const peoplePromise = isStaff || isStudent ? db.listStudents() : Promise.resolve([]);
+  const peoplePromise = isStaff || isStudent ? getCachedRoster() : Promise.resolve([]);
   const [leaderboard, people] = await Promise.all([leaderboardPromise, peoplePromise]);
 
   const mine = isStudent && session
