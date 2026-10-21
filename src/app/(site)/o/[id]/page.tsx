@@ -1,13 +1,22 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Container } from "@/components/shell/container";
-import { Badge } from "@/components/ui/badge";
+import { BackLink } from "@/components/shell/back-link";
 import { SignupButton } from "@/components/cards/signup-button";
 import { formatOpportunityWhen, formatShiftDayTime, spotsLabel } from "@/components/cards/opportunity-format";
-import { BonusBadge } from "@/components/cards/bonus-badge";
+import { BonusBadge, formatHoursNumber } from "@/components/cards/bonus-badge";
 import { db } from "@/lib/data";
 import { getCachedPublicOpportunityDetail } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
+
+function Row({ term, children }: { term: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[7rem_1fr] gap-x-4 py-3 sm:grid-cols-[9rem_1fr]">
+      <dt className="label pt-0.5 text-muted-foreground">{term}</dt>
+      <dd className="text-sm text-foreground">{children}</dd>
+    </div>
+  );
+}
 
 export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">) {
   const { id } = await props.params;
@@ -30,110 +39,81 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
   const isMultiDate = siblings.length > 1;
 
   return (
-    <Container className="max-w-2xl py-10">
-      <Link href="/" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
-        ← Back to opportunities
-      </Link>
+    <Container className="max-w-2xl pt-10">
+      <BackLink href="/">Back to opportunities</BackLink>
 
+      <h1 className="mt-4 text-3xl font-light leading-tight tracking-tight text-foreground">{opportunity.title}</h1>
       {isMultiDate && event ? (
-        <p className="mt-3 text-sm text-muted-foreground">
+        <p className="mt-2 text-sm text-muted-foreground">
           One date of{" "}
-          <Link
-            href={`/#event-${event.id}`}
-            className="font-medium text-foreground underline underline-offset-2 hover:no-underline"
-          >
+          <Link href={`/#event-${event.id}`} className="font-medium text-foreground underline underline-offset-4 hover:no-underline">
             {event.name}
           </Link>{" "}
           · {siblings.length} dates
         </p>
       ) : null}
 
-      <div className="mt-4 overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-        <div className="h-36 w-full sm:h-44" style={{ backgroundColor: opportunity.color }}>
-          {opportunity.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={opportunity.imageUrl} alt="" className="h-full w-full object-cover" />
+      <dl className="mt-6 divide-y divide-border border-y border-border">
+        <Row term="When">{formatOpportunityWhen(opportunity.startsAt, opportunity.endsAt)}</Row>
+        <Row term="Where">{opportunity.location}</Row>
+        <Row term="Credit">
+          {formatHoursNumber(opportunity.hoursValue)}h <BonusBadge bonusHours={opportunity.bonusHours} />
+        </Row>
+        <Row term="Spots">
+          {spotsLabel(opportunity)}
+          <span className="block text-muted-foreground">
+            {opportunity.confirmedCount}/{opportunity.capacity} confirmed
+            {opportunity.waitlistCount > 0 ? ` · ${opportunity.waitlistCount} waiting` : ""}
+          </span>
+        </Row>
+        <Row term="About">
+          <span className="leading-relaxed">{opportunity.description}</span>
+        </Row>
+      </dl>
+
+      {isMultiDate && event ? (
+        <section className="mt-8">
+          <h2 className="label text-muted-foreground">All dates for this event</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Signing up books this date only. To work another date, open it and sign up there too.
+          </p>
+          {event.welcomeMessage && event.welcomeMessage !== opportunity.description ? (
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{event.welcomeMessage}</p>
           ) : null}
-        </div>
+          <ul className="mt-3 divide-y divide-border border-y border-border">
+            {siblings.map((s) =>
+              s.id === opportunity.id ? (
+                <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
+                  <span className="text-sm font-medium text-foreground">{formatShiftDayTime(s.startsAt)}</span>
+                  <span className="label text-muted-foreground">You&rsquo;re viewing this date</span>
+                  <BonusBadge bonusHours={s.bonusHours} />
+                </li>
+              ) : (
+                <li key={s.id}>
+                  <Link href={`/o/${s.id}`} className="focus-ring flex flex-wrap items-center gap-x-3 gap-y-1 py-3 hover:text-primary">
+                    <span className="text-sm text-foreground">{formatShiftDayTime(s.startsAt)}</span>
+                    <span className="text-sm text-muted-foreground">{spotsLabel(s)}</span>
+                    <BonusBadge bonusHours={s.bonusHours} />
+                  </Link>
+                </li>
+              ),
+            )}
+          </ul>
+        </section>
+      ) : null}
 
-        <div className="flex flex-col gap-4 p-6">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">{opportunity.title}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {formatOpportunityWhen(opportunity.startsAt, opportunity.endsAt)}
-            </p>
-            <p className="text-sm text-muted-foreground">{opportunity.location}</p>
-          </div>
-
-          <p className="text-sm leading-relaxed text-foreground">{opportunity.description}</p>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="ghost">{opportunity.hoursValue}h credit</Badge>
-            <BonusBadge bonusHours={opportunity.bonusHours} />
-            <Badge variant={opportunity.spotsLeft > 0 ? "outline" : "secondary"}>
-              {spotsLabel(opportunity)}
-            </Badge>
-            <Badge variant="ghost">
-              {opportunity.confirmedCount}/{opportunity.capacity} confirmed
-              {opportunity.waitlistCount > 0 ? ` · ${opportunity.waitlistCount} waiting` : ""}
-            </Badge>
-          </div>
-
-          <div className="pt-2">
-            <SignupButton
-              opportunityId={opportunity.id}
-              status={opportunity.status}
-              spotsLeft={opportunity.spotsLeft}
-              hoursValue={opportunity.hoursValue}
-              bonusHours={opportunity.bonusHours}
-              hasSession={!!session}
-              existingSignup={mySignup}
-              returnTo={`/o/${opportunity.id}`}
-            />
-          </div>
-
-          {isMultiDate && event ? (
-            <div className="border-t border-border pt-4">
-              <h2 className="text-sm font-medium text-foreground">All dates for this event</h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Signing up above books this date only. To work another date, open it and sign up
-                there too.
-              </p>
-              {event.welcomeMessage && event.welcomeMessage !== opportunity.description ? (
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                  {event.welcomeMessage}
-                </p>
-              ) : null}
-              <ul className="mt-3 flex flex-col gap-1">
-                {siblings.map((s) =>
-                  s.id === opportunity.id ? (
-                    <li
-                      key={s.id}
-                      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-border bg-muted/50 px-3 py-2"
-                    >
-                      <span className="text-sm font-medium text-foreground">
-                        {formatShiftDayTime(s.startsAt)}
-                      </span>
-                      <Badge variant="secondary">You&rsquo;re viewing this date</Badge>
-                      <BonusBadge bonusHours={s.bonusHours} />
-                    </li>
-                  ) : (
-                    <li key={s.id}>
-                      <Link
-                        href={`/o/${s.id}`}
-                        className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-3 py-2 transition-colors hover:bg-muted"
-                      >
-                        <span className="text-sm text-foreground">{formatShiftDayTime(s.startsAt)}</span>
-                        <span className="text-xs text-muted-foreground">{spotsLabel(s)}</span>
-                        <BonusBadge bonusHours={s.bonusHours} />
-                      </Link>
-                    </li>
-                  ),
-                )}
-              </ul>
-            </div>
-          ) : null}
-        </div>
+      <div className="sticky bottom-0 -mx-6 mt-8 border-t border-border bg-background px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <SignupButton
+          opportunityId={opportunity.id}
+          status={opportunity.status}
+          spotsLeft={opportunity.spotsLeft}
+          hoursValue={opportunity.hoursValue}
+          bonusHours={opportunity.bonusHours}
+          hasSession={!!session}
+          existingSignup={mySignup}
+          returnTo={`/o/${opportunity.id}`}
+          className="w-full"
+        />
       </div>
     </Container>
   );
