@@ -7,7 +7,7 @@ type Rpc = keyof PublicSchema["Functions"];
 export const applicationRelations = [
   "accounts", "announcements", "asb_messages", "asb_tasks", "audit_log",
   "club_submissions", "hours_entries", "hours_requests", "opportunities",
-  "opportunity_events", "opportunity_series", "paperwork_items", "signups",
+  "opportunity_events", "opportunity_series", "paperwork_items", "roster", "signups",
   "student_messages", "students", "triage_decisions", "triage_history", "triage_snoozes",
 ] as const satisfies readonly Relation[];
 

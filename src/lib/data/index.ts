@@ -21,6 +21,11 @@ export interface DataAPI {
    *  the active roster; neither touches any signup/hours/audit row, which is
    *  what makes both reversible by setting status back to "active". Callers
    *  own the password-confirmation gate — this just writes the state. */
+  /** True only when a roster row has this email AND this student ID (#102).
+   *  Rows with no ID on file never match. */
+  matchRoster(input: { email: string; studentId: string }): Promise<boolean>;
+  /** Staff accounts awaiting admin approval, oldest first. */
+  listPendingStaff(): Promise<Account[]>;
   setAccountStatus(input: { email: string; status: AccountStatus; actor: string }): Promise<void>;
   /** Permanently removes a student's account and every student-owned record.
    *  This is intentionally distinct from setAccountStatus(): it cannot be

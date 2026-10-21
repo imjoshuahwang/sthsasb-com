@@ -527,6 +527,24 @@ export type Database = {
         }
         Relationships: []
       }
+      roster: {
+        Row: {
+          created_at: string
+          email: string
+          student_id: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          student_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          student_id?: string
+        }
+        Relationships: []
+      }
       signups: {
         Row: {
           attended: boolean | null

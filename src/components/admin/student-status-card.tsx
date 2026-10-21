@@ -15,6 +15,7 @@ const STATUS_LABEL: Record<AccountStatus, string> = {
   active: "Active",
   deactivated: "Deactivated",
   deleted: "Deleted",
+  pending: "Awaiting approval",
 };
 
 /**

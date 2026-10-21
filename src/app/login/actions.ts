@@ -29,6 +29,8 @@ function throttleError(scope: "signin" | "register", t: Throttle): { error: stri
 }
 const addressOf = (h: Headers) => resolveTrustedClientAddress(h) ?? "unknown";
 
+const PENDING_MESSAGE = "Your staff account is awaiting approval. An ASB admin will approve it, then you can sign in.";
+
 export type AuthActionState = { error: string } | undefined;
 
 export async function register(_prev: AuthActionState, formData: FormData): Promise<AuthActionState> {
@@ -87,6 +89,13 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
     const parsed = parseStudentProfile(raw.data);
     if ("error" in parsed) return { error: parsed.error };
     studentProfile = parsed.profile;
+    // School email proof (#102): the email and student ID must both match a
+    // roster row an admin imported. One generic message, so a wrong ID and a
+    // missing person look the same.
+    if (!(await db.matchRoster({ email, studentId: parsed.profile.studentId }))) {
+      recordFailure("register", email, address);
+      return { error: "We couldn't find you on the ASB roster. Check your school email and student ID, or ask ASB staff to add you." };
+    }
   }
 
 
@@ -119,6 +128,13 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
     return duplicate
       ? { error: "This email is already registered. Switch to the Sign in tab to sign in." }
       : { error: "We couldn't create your account. Please try again in a moment." };
+  }
+
+  // New staff wait for an admin to approve them; no session until then.
+  if (newAccount.status === "pending") {
+    await resetLoginThrottlePair("register", email, requestHeaders);
+    clearFailures("register", email, address);
+    return { error: PENDING_MESSAGE };
   }
 
   if (studentProfile) {
@@ -183,6 +199,7 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   // risk. Not a lockout-tracked failure either: this isn't a bad password,
   // and a since-reactivated staffer shouldn't be rate-limited by attempts
   // made while still deactivated.
+  if (account.status === "pending") return { error: PENDING_MESSAGE };
   if (account.status !== "active") {
     return { error: "This account has been deactivated. Contact ASB staff." };
   }

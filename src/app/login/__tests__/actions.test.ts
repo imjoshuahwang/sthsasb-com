@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const loginState = vi.hoisted(() => ({ getAccount: vi.fn(), getStudentProfile: vi.fn(), createAccount: vi.fn(), setCookie: vi.fn(), verifyPassword: vi.fn(), mintSessionCookie: vi.fn(() => "signed-cookie"), deriveRole: vi.fn(), beginThrottle: vi.fn(async () => ({ allowed: true })), resetThrottle: vi.fn(async () => undefined), emitForSubject: vi.fn(), address: vi.fn(() => "192.0.2.1"), verifySession: vi.fn(), getCookie: vi.fn(), bump: vi.fn(async () => undefined), redirect: vi.fn((path: string) => { throw new Error(`NEXT_REDIRECT:${path}`); }) }));
+const loginState = vi.hoisted(() => ({ getAccount: vi.fn(), getStudentProfile: vi.fn(), matchRoster: vi.fn(), createAccount: vi.fn(), setCookie: vi.fn(), verifyPassword: vi.fn(), mintSessionCookie: vi.fn(() => "signed-cookie"), deriveRole: vi.fn(), beginThrottle: vi.fn(async () => ({ allowed: true })), resetThrottle: vi.fn(async () => undefined), emitForSubject: vi.fn(), address: vi.fn(() => "192.0.2.1"), verifySession: vi.fn(), getCookie: vi.fn(), bump: vi.fn(async () => undefined), redirect: vi.fn((path: string) => { throw new Error(`NEXT_REDIRECT:${path}`); }) }));
 vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ set: loginState.setCookie, delete: vi.fn(), get: loginState.getCookie })), headers: vi.fn(async () => new Headers()) }));
 vi.mock("next/navigation", () => ({ redirect: loginState.redirect }));
-vi.mock("@/lib/data", () => ({ db: { createAccount: loginState.createAccount, getAccount: loginState.getAccount, getStudentProfile: loginState.getStudentProfile, bumpSessionGeneration: loginState.bump } }));
+vi.mock("@/lib/data", () => ({ db: { createAccount: loginState.createAccount, getAccount: loginState.getAccount, getStudentProfile: loginState.getStudentProfile, matchRoster: loginState.matchRoster, bumpSessionGeneration: loginState.bump } }));
 vi.mock("@/lib/ops/events", () => ({ emitOperationalEvent: vi.fn(), emitOperationalEventForSubject: loginState.emitForSubject, normalizeOperationalError: () => "unknown" }));
 vi.mock("@/lib/auth", () => ({ allowedStudentDomain: () => "students.esuhsd.org", deriveRole: loginState.deriveRole, isStaffDomainEmail: (email: string) => email.endsWith("@esuhsd.org"), isStudentDomainEmail: (email: string) => email.endsWith("@students.esuhsd.org"), isWellFormedEmail: (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) }));
 vi.mock("@/lib/auth/session", () => ({ mintSessionCookie: loginState.mintSessionCookie, verifySessionCookie: loginState.verifySession, sessionCookieOptions: { httpOnly: true }, SESSION_COOKIE: "asb_session" }));
@@ -78,5 +78,30 @@ describe("sign-in hygiene (#86)", () => {
     const r = await signIn(undefined, form("staff@esuhsd.org", "pw"));
     expect(r?.error).toMatch(/temporarily unavailable/);
     expect(r?.error).not.toMatch(/Too many/);
+  });
+});
+
+describe("school email proof (#102)", () => {
+  function studentForm() { const d = new FormData(); d.set("name", "Kid Student"); d.set("email", "kid@students.esuhsd.org"); d.set("password", "password123"); d.set("inviteCode", ""); d.set("next", ""); d.set("studentId", "12345678"); d.set("gradeLevel", "10"); d.set("asbPeriod", "P1"); d.set("officerScope", "none"); d.set("officerRole", ""); return d; }
+  it("rejects a student whose email and ID are not on the roster, creating nothing", async () => {
+    loginState.deriveRole.mockReturnValue("student"); loginState.matchRoster.mockResolvedValue(false);
+    const r = await register(undefined, studentForm());
+    expect(r?.error).toMatch(/roster/i);
+    expect(loginState.matchRoster).toHaveBeenCalledWith({ email: "kid@students.esuhsd.org", studentId: "12345678" });
+    expect(loginState.createAccount).not.toHaveBeenCalled();
+  });
+  it("does not sign a new pending staff account in", async () => {
+    process.env.ADMIN_SETUP_CODE = "13579"; loginState.deriveRole.mockReturnValue("staff");
+    loginState.createAccount.mockResolvedValue({ sessionGeneration: 1, name: "New Advisor", email: "new@esuhsd.org", status: "pending" });
+    const r = await register(undefined, staffForm("13579"));
+    expect(r?.error).toMatch(/approv/i);
+    expect(loginState.mintSessionCookie).not.toHaveBeenCalled();
+  });
+  it("tells a pending staff account it is awaiting approval at sign-in", async () => {
+    loginState.deriveRole.mockReturnValue("staff");
+    loginState.getAccount.mockResolvedValue({ email: "new@esuhsd.org", name: "N", passwordHash: "h", status: "pending", sessionGeneration: 1 });
+    const r = await signIn(undefined, form("new@esuhsd.org", "password"));
+    expect(r?.error).toMatch(/approv/i);
+    expect(loginState.mintSessionCookie).not.toHaveBeenCalled();
   });
 });

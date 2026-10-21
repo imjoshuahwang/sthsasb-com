@@ -582,7 +582,7 @@ export interface SessionUser {
  *  world (no login, gone from rosters) — it is a soft delete, not a row
  *  purge, specifically so it can be undone. Never derive "kicked out" from
  *  anything else; this field is the only source of truth. */
-export type AccountStatus = "active" | "deactivated" | "deleted";
+export type AccountStatus = "active" | "deactivated" | "deleted" | "pending";
 
 export interface Account {
   email: string;
