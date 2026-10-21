@@ -95,22 +95,22 @@ function StaffRegisterForm({ next, onBack }: { next: string; onBack: () => void 
   );
 }
 
-function RegisterForm({ next }: { next: string }) {
+function RegisterForm({ next, studentDomain }: { next: string; studentDomain: string }) {
   const [showStaff, setShowStaff] = useState(false);
 
   return showStaff
     ? <StaffRegisterForm next={next} onBack={() => setShowStaff(false)} />
-    : <RegisterWizard next={next} onStaffClick={() => setShowStaff(true)} />;
+    : <RegisterWizard next={next} studentDomain={studentDomain} onStaffClick={() => setShowStaff(true)} />;
 }
 
-export function LoginCard({ next }: { next: string }) {
+export function LoginCard({ next, studentDomain }: { next: string; studentDomain: string }) {
   const [mode, setMode] = useState<"signin" | "register">("signin");
   const signingIn = mode === "signin";
 
   return (
     <div className="flex flex-col gap-6">
       <h2 className="text-2xl">{signingIn ? "Sign in" : "Create account"}</h2>
-      {signingIn ? <SignInForm next={next} /> : <RegisterForm next={next} />}
+      {signingIn ? <SignInForm next={next} /> : <RegisterForm next={next} studentDomain={studentDomain} />}
       <button type="button" onClick={() => setMode(signingIn ? "register" : "signin")} className={toggleLink}>
         {signingIn ? "New here? Create an account" : "Already have an account? Sign in"}
       </button>

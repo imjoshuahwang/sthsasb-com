@@ -40,8 +40,6 @@ export const TOTAL_STEPS = 4;
 export const STEP_NUMBER: Record<Step, number> = {
   account: 1, profile: 2, ask_officer: 3, officer_type: 4, role_picker: 4,
 };
-/** Client-side hint only; the server action is still the gate. */
-export const STUDENT_EMAIL_DOMAIN = "students.esuhsd.org";
 const ACCOUNT_FIELDS: BasicsField[] = ["email", "password", "confirmPassword"];
 
 export const BASICS_ERROR_SUMMARY_ID = "registration-basics-error";
@@ -58,11 +56,12 @@ export const BASICS_FIELD_IDS: Record<BasicsField, string> = {
 /** Step 1: the school-domain check lives here so a wrong address fails first. */
 export function validateAccount(
   { email, password, confirmPassword }: { email: string; password: string; confirmPassword: string },
+  studentDomain: string,
 ): BasicsError | null {
   const address = email.trim().toLowerCase();
   if (!address) return { field: "email", message: "Enter your school email." };
-  if (!address.endsWith(`@${STUDENT_EMAIL_DOMAIN}`)) {
-    return { field: "email", message: `Use your school email ending in @${STUDENT_EMAIL_DOMAIN}.` };
+  if (!address.endsWith(`@${studentDomain}`)) {
+    return { field: "email", message: `Use your school email ending in @${studentDomain}.` };
   }
   if (password.length < 8) return { field: "password", message: "Password must be at least 8 characters." };
   if (password !== confirmPassword) return { field: "confirmPassword", message: "Passwords don't match." };
@@ -96,7 +95,8 @@ export function StepCounter({ step }: { step: Step }) {
   return <p className="label text-muted-foreground">Step {STEP_NUMBER[step]} of {TOTAL_STEPS}</p>;
 }
 
-export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffClick: () => void }) {
+/** studentDomain comes from the server (allowedStudentDomain); a client hint only, the action is still the gate. */
+export function RegisterWizard({ next, studentDomain, onStaffClick }: { next: string; studentDomain: string; onStaffClick: () => void }) {
   const [state, action, pending] = useActionState(register, undefined);
   const { ref: shakeRef, shake } = useShake<HTMLDivElement>();
   const flow = useOfficerFlow<LeadStep>(LEAD_STEPS);
@@ -179,7 +179,7 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
           {summary(true)}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wiz-email">School email</Label>
-            <Input id="wiz-email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => { clearFieldError("email"); setEmail(e.target.value); }} aria-invalid={invalid("email")} aria-describedby={describes("email")} placeholder={`atran12@${STUDENT_EMAIL_DOMAIN}`} />
+            <Input id="wiz-email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => { clearFieldError("email"); setEmail(e.target.value); }} aria-invalid={invalid("email")} aria-describedby={describes("email")} placeholder={`atran12@${studentDomain}`} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wiz-password">Password</Label>
@@ -189,7 +189,7 @@ export function RegisterWizard({ next, onStaffClick }: { next: string; onStaffCl
             <Label htmlFor="wiz-confirm-password">Confirm password</Label>
             <Input id="wiz-confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => { clearFieldError("confirmPassword"); setConfirmPassword(e.target.value); }} aria-invalid={invalid("confirmPassword")} aria-describedby={describes("confirmPassword")} minLength={8} maxLength={128} />
           </div>
-          <Button type="button" onClick={() => advance(validateAccount({ email, password, confirmPassword }), "profile")} className="mt-1">Next</Button>
+          <Button type="button" onClick={() => advance(validateAccount({ email, password, confirmPassword }, studentDomain), "profile")} className="mt-1">Next</Button>
           <button type="button" onClick={onStaffClick} className={quietLink}>
             Staff? Sign up here
           </button>

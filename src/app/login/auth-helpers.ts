@@ -10,10 +10,10 @@ import { mintSessionCookie, sessionCookieOptions, SESSION_COOKIE } from "@/lib/a
 import { resolveRedirect } from "@/lib/auth/redirect";
 import { distributedThrottleEnabled } from "@/lib/auth/throttle";
 import { safeEqual } from "@/lib/auth/password";
-import {
-  CLASS_OFFICER_ROLES, EXEC_BOARD_ROLES, GRADE_LEVELS, OFFICER_ROLES,
-  type GradeLevel, type OfficerRole, type OfficerScope, type Role,
-} from "@/lib/types";
+import { parseStudentProfile, type StudentProfileInput } from "@/lib/student-profile";
+
+export { parseStudentProfile, type StudentProfileInput };
+import type { Role } from "@/lib/types";
 
 // P0-2: `72627` was committed to .env.example and is in git history — any
 // deploy still running it is running a code the whole internet can read.
@@ -148,11 +148,6 @@ export const signInSchema = z.object({
   next: stringField,
 });
 
-export type StudentProfileInput = {
-  gradeLevel: GradeLevel; studentId: string; asbPeriod: string;
-  officerScope: OfficerScope; officerRole: OfficerRole | null;
-};
-
 /** Staff/admin invite-code gate. Returns an error message, or null when allowed. */
 export function checkInvite(email: string, address: string, inviteCode: string, needsInviteCode: boolean): string | null {
   if (needsInviteCode) {
@@ -176,45 +171,4 @@ export function checkInvite(email: string, address: string, inviteCode: string, 
     }
   }
   return null;
-}
-
-/** Validates the wizard's student fields. Returns the profile or an error message. */
-export function parseStudentProfile(
-  d: { studentId: string; gradeLevel: string; asbPeriod: string; officerScope: string; officerRole: string },
-): { profile: StudentProfileInput } | { error: string } {
-  const studentId = d.studentId.trim();
-  const gradeLevelNum = Number(d.gradeLevel);
-  const asbPeriod = collapseWhitespace(d.asbPeriod);
-  const officerScope = d.officerScope.trim();
-  const officerRole = d.officerRole.trim();
-
-  if (!/^\d{8}$/.test(studentId)) {
-    return { error: "Student ID must be 8 digits." };
-  }
-  if (!GRADE_LEVELS.includes(gradeLevelNum as GradeLevel)) {
-    return { error: "Select your grade level." };
-  }
-  if (!asbPeriod) {
-    return { error: "Enter your ASB period." };
-  }
-  if (officerScope !== "none" && officerScope !== "class" && officerScope !== "exec_board") {
-    return { error: "Check your officer selection and try again." };
-  }
-  if (officerScope === "none") {
-    if (officerRole) return { error: "Check your officer selection and try again." };
-  } else {
-    const allowedRoles = officerScope === "class" ? CLASS_OFFICER_ROLES : EXEC_BOARD_ROLES;
-    if (!OFFICER_ROLES.includes(officerRole as OfficerRole) || !allowedRoles.includes(officerRole as OfficerRole)) {
-      return { error: "Select your officer role." };
-    }
-  }
-
-  const profile: StudentProfileInput = {
-    gradeLevel: gradeLevelNum as GradeLevel,
-    studentId,
-    asbPeriod,
-    officerScope,
-    officerRole: officerScope === "none" ? null : (officerRole as OfficerRole),
-  };
-  return { profile };
 }

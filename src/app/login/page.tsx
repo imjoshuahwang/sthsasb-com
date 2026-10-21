@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Container } from "@/components/shell/container";
 import { GatsbyWordmark } from "@/components/shell/brand";
-import { getSession } from "@/lib/auth";
+import { allowedStudentDomain, getSession } from "@/lib/auth";
 import { safeNextPath, resolveRedirect } from "@/lib/auth/redirect";
 import { LoginCard } from "./login-card";
 
@@ -42,7 +42,7 @@ export default async function LoginPage(props: PageProps<"/login">) {
         <div className="border-t pt-8">
           {/* Empty string, not "/" — an explicit "/" would override
               role-based redirect for every sign-in with no ?next= at all. */}
-          <LoginCard next={next ?? ""} />
+          <LoginCard next={next ?? ""} studentDomain={allowedStudentDomain()} />
         </div>
       </div>
     </Container>

@@ -18,7 +18,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 async function mount() {
   const container = document.createElement("div");
   document.body.replaceChildren(container);
-  await act(async () => createRoot(container).render(createElement(LoginCard, { next: "" })));
+  await act(async () => createRoot(container).render(createElement(LoginCard, { next: "", studentDomain: "students.esuhsd.org" })));
   return container;
 }
 

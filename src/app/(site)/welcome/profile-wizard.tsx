@@ -13,6 +13,7 @@ import {
   ASB_PERIODS, AskOfficerStep, GRADE_OPTIONS, OfficerTypeStep, RolePickerStep, useOfficerFlow,
 } from "@/components/student/officer-flow";
 import type { GradeLevel, OfficerRole, OfficerScope } from "@/lib/types";
+import { parseStudentProfile } from "@/lib/student-profile";
 import { completeStudentProfile } from "./actions";
 
 // Same step machine and officer branch as RegisterWizard (useOfficerFlow in
@@ -20,13 +21,11 @@ import { completeStudentProfile } from "./actions";
 // already has. Three steps: profile, officer question, officer role.
 const STEP_NUMBER = { profile: 1, ask_officer: 2, officer_type: 3, role_picker: 3 } as const;
 
-/** Mirrors parseStudentProfile (src/app/login/auth-helpers.ts, server-only
- *  because it sits beside next/headers); the action re-validates anyway. */
 function validateProfileFields(gradeLevel: GradeLevel | "", studentId: string, asbPeriod: string): string | null {
-  if (!gradeLevel) return "Select your grade level.";
-  if (!/^\d{8}$/.test(studentId.trim())) return "Student ID must be 8 digits.";
-  if (!asbPeriod) return "Select your ASB period.";
-  return null;
+  const parsed = parseStudentProfile({
+    studentId, gradeLevel: String(gradeLevel), asbPeriod, officerScope: "none", officerRole: "",
+  });
+  return "error" in parsed ? parsed.error : null;
 }
 
 export function ProfileWizard() {

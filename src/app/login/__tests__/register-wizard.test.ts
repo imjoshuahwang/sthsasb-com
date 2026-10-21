@@ -69,7 +69,7 @@ beforeEach(async () => {
   });
   vi.stubGlobal("cancelAnimationFrame", () => undefined);
   await act(async () => {
-    root.render(createElement(RegisterWizard, { next: "", onStaffClick: () => undefined }));
+    root.render(createElement(RegisterWizard, { next: "", studentDomain: "students.esuhsd.org", onStaffClick: () => undefined }));
   });
 });
 
