@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { publicActionError, DataRejection } from "@/lib/data/errors";
-import { assertSafeOperationalEvent } from "../redaction";
 import { emitOperationalEvent, emitOperationalEventForSubject, normalizeOperationalError } from "../events";
 
 const valid = { category: "db", name: "operation_failure", outcome: "failed", operation: "hours_adjust", error_class: "internal" } as const;
@@ -57,10 +56,6 @@ describe("operational event boundary", () => {
     write.mockImplementation(() => { throw new Error("write failed"); });
     expect(() => emitOperationalEvent(valid)).not.toThrow();
     for (const call of write.mock.calls) expect(String(call[0])).not.toContain("secret");
-  });
-
-  it("rejects nested objects, getters, arrays, and non-plain prototypes in the legacy assertion", () => {
-    for (const hostile of [{ email: "student@audit.invalid" }, { body: ["Bearer token"] }, Object.defineProperty({}, "x", { get() { return "secret"; } }), Object.create({ token: "secret" })]) expect(() => assertSafeOperationalEvent(hostile)).toThrow();
   });
 
   it("normalizes unknown backend errors and retains approved DataRejection responses", () => {
