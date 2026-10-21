@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const SETTINGS_TABS = ["appearance", "security", "hotkeys"] as const;
+const SETTINGS_TABS = ["security", "hotkeys"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 function isSettingsTab(value: string | undefined): value is SettingsTab {
@@ -38,35 +38,22 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
   const searchParams = await props.searchParams;
   const rawTab = searchParams.tab;
   const requestedTab = typeof rawTab === "string" ? rawTab : Array.isArray(rawTab) ? rawTab[0] : undefined;
-  const defaultTab: SettingsTab = isSettingsTab(requestedTab) ? requestedTab : "appearance";
+  const defaultTab: SettingsTab = isSettingsTab(requestedTab) ? requestedTab : "security";
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground">Appearance, account, and preferences for this dashboard.</p>
+        <p className="text-sm text-muted-foreground">Account security and keyboard shortcuts for this dashboard.</p>
       </div>
 
       <Tabs defaultValue={defaultTab} orientation="vertical" className="items-start gap-6 sm:flex-row">
         <TabsList variant="line" className="w-full shrink-0 sm:w-40">
-          <TabsTrigger value="appearance">Appearance</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
           <TabsTrigger value="hotkeys">Hotkeys</TabsTrigger>
         </TabsList>
 
         <div className="min-w-0 flex-1">
-          <TabsContent value="appearance" className="t-settings-content">
-            <Card>
-              <CardHeader>
-                <CardTitle>Appearance</CardTitle>
-                <CardDescription>Applies immediately and persists across reloads.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground">Gatsby uses the light Daisy theme.</p>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
           <TabsContent value="security" className="t-settings-content">
             <Card>
               <CardHeader>
