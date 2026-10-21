@@ -62,7 +62,7 @@ export async function restoreStudentAction(email: string, password: string): Pro
  *  member's password AND the student's exact name. The browser disables the
  *  button until the name matches, but this repeats the check against the
  *  current account name so a crafted server-action request cannot bypass it. */
-export async function permanentlyDeleteStudentAction(email: string, confirmedName: string, password = ""): Promise<ActionResult> {
+export async function permanentlyDeleteStudentAction(email: string, confirmedName: string, password: string): Promise<ActionResult> {
   return student("Failed to permanently delete student.", async (session) => {
     await confirmOwnPassword(session.email, password);
     const { normalized, account } = await targetAccount(email);
