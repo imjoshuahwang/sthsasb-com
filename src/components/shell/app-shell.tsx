@@ -29,7 +29,7 @@ export async function AdminShell({
           clipping straight through a heading. Container's own py-6 still
           applies on top of this once lg:pt-0 removes it, so desktop is
           pixel-identical to before. */}
-        <main className="min-w-0 flex-1 pt-14 lg:pt-0">
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pt-14 outline-none lg:pt-0">
           <Container className="py-6"><AdminRouteTransition>{children}</AdminRouteTransition></Container>
         </main>
       </div>

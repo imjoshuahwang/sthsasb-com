@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Container } from "@/components/shell/container";
+import { StatusScreen } from "@/components/shell/status-screen";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -17,22 +17,21 @@ import { Button } from "@/components/ui/button";
  */
 export default function NotFound() {
   return (
-    <Container className="flex flex-col items-center gap-4 py-24 text-center">
-      <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">404</p>
-      <h1 className="text-xl font-semibold tracking-tight text-foreground">
-        There&rsquo;s nothing at this address.
-      </h1>
-      <p className="max-w-md text-sm text-muted-foreground">
-        The link may be out of date, or the thing it pointed at was deleted.
-      </p>
-      <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-        <Button size="sm" nativeButton={false} render={<Link href="/" />}>
-          Browse opportunities
-        </Button>
-        <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/me" />}>
-          My hours
-        </Button>
-      </div>
-    </Container>
+    <StatusScreen
+      eyebrow="404"
+      title="There&rsquo;s nothing at this address."
+      actions={
+        <>
+          <Button size="sm" nativeButton={false} render={<Link href="/" />}>
+            Browse opportunities
+          </Button>
+          <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/me" />}>
+            My hours
+          </Button>
+        </>
+      }
+    >
+      The link may be out of date, or the thing it pointed at was deleted.
+    </StatusScreen>
   );
 }

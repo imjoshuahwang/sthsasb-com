@@ -9,7 +9,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { currentNavLabel, isNavActive } from "@/components/shell/nav-active";
 import { Menu } from "lucide-react";
 import { NAV_ICONS } from "@/components/shell/icons";
 import { cn } from "@/lib/utils";
@@ -49,17 +50,20 @@ export function SidebarShell({
       <nav className="mt-1 flex flex-1 flex-col gap-0.5 overflow-y-auto">
         {items.map((item) => {
           const Icon = NAV_ICONS[item.icon];
-          const active = isActive(pathname, item.href);
+          const active = isNavActive(pathname, item);
           return (
+            <Fragment key={item.href}>
+            {item.section ? (
+              <p className="label mt-3 px-2 pb-1 text-muted-foreground first:mt-0">{item.section}</p>
+            ) : null}
             <Link
-              key={item.href}
               href={item.href}
               // Closes the mobile drawer from the click that navigates, so it
               // never covers the page you just asked for.
               onClick={() => setMobileOpen(false)}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "group relative flex h-10 items-center gap-2.5 rounded-sm px-2 text-sm tracking-[0.01em] transition-colors lg:h-8",
+                "group relative flex h-10 items-center gap-2.5 rounded-sm px-2 text-[13px] uppercase tracking-[0.08em] transition-ui hit lg:h-8",
                 MOTION_CLASS.control,
                 active
                   ? "bg-muted font-medium text-foreground"
@@ -70,6 +74,7 @@ export function SidebarShell({
               {Icon ? <Icon className="size-4 shrink-0" /> : null}
               <span className="truncate">{item.label}</span>
             </Link>
+            </Fragment>
           );
         })}
       </nav>
@@ -96,7 +101,7 @@ export function SidebarShell({
           <Menu className="size-5" />
         </button>
         <Link href={logoHref} className="mx-auto flex items-center [&_img]:h-8">{logo}</Link>
-        <span aria-hidden className="size-11" />
+        <span className="label min-w-11 truncate text-right text-muted-foreground">{currentNavLabel(pathname, items)}</span>
       </header>
 
       <aside
@@ -115,7 +120,3 @@ export function SidebarShell({
 
 /** Exact match for the root of a shell (e.g. "/admin" or "/"); every other
  *  href matches its own subtree. */
-function isActive(pathname: string, href: string): boolean {
-  if (href === "/admin" || href === "/") return pathname === href;
-  return pathname === href || pathname.startsWith(`${href}/`);
-}

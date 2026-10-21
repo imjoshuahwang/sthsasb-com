@@ -1,6 +1,6 @@
 "use client";
 
-import { Container } from "@/components/shell/container";
+import { StatusScreen } from "@/components/shell/status-screen";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -31,32 +31,24 @@ export default function ErrorBoundary({
   retry: () => void;
 }) {
   return (
-    <Container className="flex flex-col items-center gap-4 py-24 text-center">
-      <p className="font-mono text-xs uppercase tracking-widest text-amber-600 ">
-        Something broke
-      </p>
-      <h1 className="text-xl font-semibold tracking-tight text-foreground">
-        This page didn&rsquo;t load.
-      </h1>
-      <p className="max-w-md text-sm text-muted-foreground">
-        The failure is on our side, not yours, and nothing you&rsquo;d already saved was lost —
-        hours, signups and attendance are all recorded before a page renders. Try it again; if it
-        fails twice, the problem won&rsquo;t fix itself and it is worth reporting.
-      </p>
-      <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-        <Button size="sm" onClick={() => retry()}>
-          Try again
-        </Button>
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a hard navigation clears stale RSC identity after sign-out */}
-        <Button size="sm" variant="outline" nativeButton={false} render={<a href="/" />}>
-          Back to opportunities
-        </Button>
-      </div>
-      {error.digest ? (
-        <p className="mt-2 font-mono text-[11px] text-muted-foreground">
-          Reference {error.digest} — quote this if you report it.
-        </p>
-      ) : null}
-    </Container>
+    <StatusScreen
+      eyebrow="Something broke"
+      title="This page didn&rsquo;t load."
+      reference={error.digest}
+      actions={
+        <>
+          <Button size="sm" onClick={() => retry()}>
+            Try again
+          </Button>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a hard navigation clears stale RSC identity after sign-out */}
+          <Button size="sm" variant="outline" nativeButton={false} render={<a href="/" />}>
+            Back to opportunities
+          </Button>
+        </>
+      }
+    >
+      The failure is on our side, not yours, and nothing you&rsquo;d already saved was lost. Try it
+      again; if it fails twice, the problem won&rsquo;t fix itself and it is worth reporting.
+    </StatusScreen>
   );
 }
