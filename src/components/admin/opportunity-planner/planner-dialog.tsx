@@ -22,6 +22,7 @@ import {
   buildSchedule, buildTemplate, detailsComplete, emptyDraft, previewSchedule,
   type PlannerDraft,
 } from "./planner-model";
+import { isDraftDirty, nextHint } from "./planner-guards";
 import { createPlannerDraftRecoveryPersistence, type PlannerDraftRecovery } from "./planner-draft-storage";
 
 const STEPS = [
@@ -56,6 +57,8 @@ export function PlannerDialog({
   const preview = useMemo(() => previewSchedule(draft), [draft]);
 
   const canAdvance = step === 0 ? detailsComplete(draft) : preview.error === null;
+  const hint = canAdvance ? null : nextHint(step, detailsComplete(draft), preview.error);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
   function close() {
     // Closing is recovery, not discard: the launcher unmounts this dialog.
@@ -63,6 +66,7 @@ export function PlannerDialog({
   }
 
   function discardSavedDraft() {
+    setConfirmingDiscard(false);
     // Do not immediately recreate an empty recovery record after clearing.
     recoveryPersistence.clear(window.localStorage);
     setStep(0);
@@ -115,7 +119,7 @@ export function PlannerDialog({
           </p>
         </DialogHeader>
 
-        <ol className="flex flex-wrap items-center gap-1.5" aria-label="Planner steps">
+        <ol className="flex items-center gap-4 border-b border-border" aria-label="Planner steps">
           {STEPS.map((s, i) => (
             <li key={s.title}>
               <button
@@ -126,10 +130,10 @@ export function PlannerDialog({
                 onClick={() => setStep(i)}
                 aria-current={i === step ? "step" : undefined}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition-colors disabled:opacity-50",
+                  "-mb-px border-b-2 py-2 text-xs font-medium transition-colors disabled:opacity-50",
                   i === step
-                    ? "bg-foreground text-background ring-foreground"
-                    : "text-muted-foreground ring-border enabled:hover:bg-muted",
+                    ? "border-foreground text-foreground"
+                    : "border-transparent text-muted-foreground enabled:hover:text-foreground",
                 )}
               >
                 {i + 1}. {s.title}
@@ -144,6 +148,10 @@ export function PlannerDialog({
           {step === 2 && <StepReview draft={draft} preview={preview} />}
         </div>
 
+        {hint ? (
+          <p role="status" className="text-xs text-muted-foreground">{hint}</p>
+        ) : null}
+
         <DialogFooter className="sm:justify-between">
           <div className="flex gap-2">
             <Button
@@ -153,9 +161,24 @@ export function PlannerDialog({
             >
               {step === 0 ? "Close" : "Back"}
             </Button>
-            <Button variant="ghost" disabled={pending} onClick={discardSavedDraft}>
-              Discard saved draft
-            </Button>
+            {confirmingDiscard ? (
+              <>
+                <Button variant="destructive" disabled={pending} onClick={discardSavedDraft}>
+                  Discard draft
+                </Button>
+                <Button variant="ghost" onClick={() => setConfirmingDiscard(false)}>
+                  Keep
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="ghost"
+                disabled={pending}
+                onClick={() => (isDraftDirty(draft) ? setConfirmingDiscard(true) : discardSavedDraft())}
+              >
+                Discard saved draft
+              </Button>
+            )}
           </div>
           {step < STEPS.length - 1 ? (
             <Button disabled={!canAdvance || pending} onClick={() => setStep(step + 1)}>
