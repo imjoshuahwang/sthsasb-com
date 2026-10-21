@@ -9,6 +9,10 @@ export const seriesDb: Pick<
   "updateSeries" | "updateEvent" | "deleteEvent" | "listSeries"
 > = {
   async updateSeries({ seriesId, opportunityId, scope, template, schedule, actor }) {
+    // Same rule and message as the mock.
+    if (scope === "occurrence" && schedule) {
+      throw new Error('A schedule change only means something at "future" or "series" scope.');
+    }
     const sb = client();
     const [serRes, pivot] = await Promise.all([
       sb.from("opportunity_series").select("*").eq("id", seriesId).maybeSingle(),
@@ -53,8 +57,7 @@ export const seriesDb: Pick<
       }).eq("id", opportunityId);
       if (error) throw new Error(`opportunities update failed: ${error.message}`);
       await logAudit(sb, actor, "series.update", "opportunity", opportunityId,
-        `Edited only the ${pivotDate} occurrence of "${series.template.title}" — detached from the series`
-        + (schedule ? " (schedule change ignored at occurrence scope)" : ""));
+        `Edited only the ${pivotDate} occurrence of "${series.template.title}" — detached from the series`);
       const plans = await loadPlans(sb, { eventIds: [series.eventId], includeHidden: true });
       if (!plans[0]) throw new Error("event plan not found after series edit");
       return plans[0];

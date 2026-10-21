@@ -24,6 +24,11 @@ export function startTriageIndependentReads(sb: SupabaseClient) {
   };
 }
 
+// Postgres raises "invalid input syntax for type uuid" for ids like "nope";
+// the mock treats them as not-found, so check before querying.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (id: string) => UUID_RE.test(id);
+
 export const triageDb: Pick<
   DataAPI,
   "listTriageCards" | "resolveTriageCard" | "listTriageHistory" | "undoTriageDecision" | "undoTriageFrom"
@@ -103,6 +108,7 @@ export const triageDb: Pick<
 
     if (cardId.startsWith("hoursreq:")) {
       const requestId = cardId.slice("hoursreq:".length);
+      if (!isUuid(requestId)) return { ok: false, message: "That request is gone." };
       const { data, error } = await sb.from("hours_requests").select("*").eq("id", requestId).maybeSingle();
       if (error) throw new Error(`hours_requests select failed: ${error.message}`);
       if (!data || (data as HoursRequestRow).status !== "pending") {
@@ -122,6 +128,7 @@ export const triageDb: Pick<
 
     if (cardId.startsWith("att:")) {
       const signupId = cardId.slice(4);
+      if (!isUuid(signupId)) return { ok: false, message: "That signup is gone." };
       const { data, error } = await sb.from("signups").select("student_name").eq("id", signupId).maybeSingle();
       if (error) throw new Error(`signups select failed: ${error.message}`);
       if (!data) return { ok: false, message: "That signup is gone." };
@@ -133,6 +140,7 @@ export const triageDb: Pick<
 
     if (cardId.startsWith("staff:")) {
       const oppId = cardId.slice(6);
+      if (!isUuid(oppId)) return { ok: false, message: "That event is gone." };
       const row = await fetchOpportunityRow(sb, oppId);
       if (!row) return { ok: false, message: "That event is gone." };
       const { error } = await sb.from("triage_decisions")
@@ -179,6 +187,7 @@ export const triageDb: Pick<
   },
 
   async undoTriageDecision({ historyId, actor }) {
+    if (!isUuid(historyId)) return { ok: false, message: "That decision is gone." };
     const sb = client();
     const { data, error } = await sb.from("triage_history").select("*").eq("id", historyId).maybeSingle();
     if (error) throw new Error(`triage_history select failed: ${error.message}`);
@@ -187,6 +196,7 @@ export const triageDb: Pick<
   },
 
   async undoTriageFrom({ historyId, actor }) {
+    if (!isUuid(historyId)) return { ok: false, message: "That decision is gone.", revertedCount: 0 };
     const sb = client();
     const { data: anchorRow, error: anchorError } = await sb.from("triage_history")
       .select("at").eq("id", historyId).maybeSingle();
