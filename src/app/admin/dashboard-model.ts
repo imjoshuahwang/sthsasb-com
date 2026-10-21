@@ -99,3 +99,14 @@ export function upcomingUrgency(startsOn: string, now = new Date()): string {
   if (daysAway <= 7) return "This week";
   return format(new Date(`${startsOn}T12:00:00.000Z`), "EEE, MMM d");
 }
+
+/** A fresh install has no events and no students; only then is the guide shown. */
+export function isFirstRun({ opportunityCount, studentCount }: { opportunityCount: number; studentCount: number }): boolean {
+  return opportunityCount === 0 && studentCount === 0;
+}
+
+export const FIRST_RUN_STEPS = [
+  { title: "Post an event", hint: "Create the first volunteer opportunity.", href: "/admin/opportunities", cta: "New event" },
+  { title: "Students sign up", hint: "Share the link; students sign in and pick a shift.", href: "/admin/signups", cta: "See signups" },
+  { title: "Confirm attendance", hint: "After the shift, approve who showed up in Triage.", href: "/admin/triage", cta: "Open triage" },
+] as const;

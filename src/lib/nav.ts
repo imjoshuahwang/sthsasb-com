@@ -34,26 +34,25 @@ export interface NavItem {
 }
 
 export const ADMIN_NAV_ITEMS: NavItem[] = [
-  { href: "/admin", label: "Dashboard", icon: "LayoutDashboard", section: "Overview" },
+  // Grouped by when staff reach for it: Today (what needs doing now), Events
+  // (planning), People (hours rollups), Admin (records and settings).
+  { href: "/admin", label: "Dashboard", icon: "LayoutDashboard", section: "Today" },
   // The retired Gatsby assistant has no navigation item or route.
   { href: "/admin/triage", label: "Triage", icon: "ListChecks" },
-  { href: "/admin/opportunities", label: "Opportunities", icon: "CalendarDays", section: "Plan" },
+  { href: "/admin/opportunities", label: "Opportunities", icon: "CalendarDays", section: "Events" },
   { href: "/admin/signups", label: "Signups", icon: "ClipboardList" },
+  { href: "/admin/calendar", label: "Calendar", icon: "CalendarRange" },
   { href: "/admin/hours", label: "Hours", icon: "Timer", section: "People" },
   // Two sub-tabs of one page, not two pages: /admin/hours already renders a
   // Students/Staff population toggle, and these drive it via ?tab= so each
   // half is linkable. /admin/students stays reachable (Hours rows link into
-  // it) but has no sidebar entry of its own — two items labelled "Students"
-  // pointing at different pages is a worse IA than one.
+  // it) but has no sidebar entry of its own.
   { href: "/admin/hours?tab=students", label: "Students", icon: "Contact", indent: true,
     activeParam: { key: "tab", value: "students", isDefault: true } },
   { href: "/admin/hours?tab=staff", label: "Staff", icon: "Briefcase", indent: true,
     activeParam: { key: "tab", value: "staff" } },
-  // No Clubs entry: clubs aren't needed yet, so the admin-facing club
-  // directory is hidden from the sidebar. /admin/clubs still renders for
-  // anyone who types the URL — this is a nav decision, not access control.
-  { href: "/admin/calendar", label: "Calendar", icon: "CalendarRange", section: "Manage" },
-  { href: "/admin/audit", label: "Audit", icon: "ScrollText" },
+  // No Clubs entry: /admin/clubs still renders for anyone who types the URL.
+  { href: "/admin/audit", label: "Audit", icon: "ScrollText", section: "Admin" },
   { href: "/admin/settings", label: "Settings", icon: "Settings" },
 ];
 

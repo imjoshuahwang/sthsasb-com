@@ -1,15 +1,18 @@
-import { AdminPageSkeleton } from "@/components/admin/admin-page-skeleton";
+import { RuleSkeleton } from "@/components/shell/rule-skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * Navigation skeleton for /admin (the dashboard) and, as the segment's default
- * boundary, for any nested admin route that hasn't got its own loading.tsx.
- *
- * Shaped like the dashboard — title bar, metric row, 3-up panel grid — because
- * that's the page this boundary is hit on most and a generic stack of bars read
- * as "something is broken" rather than "this is about to be the dashboard".
- * The pages navigated to most from here (students, hours, triage) each define
- * their own loading.tsx and never see this one.
+ * Navigation skeleton for /admin and, as the segment's default boundary, any
+ * nested admin route without its own loading.tsx. Hairline rows, not cards.
  */
 export default function AdminLoading() {
-  return <AdminPageSkeleton />;
+  return (
+    <section className="flex flex-col gap-6" aria-label="Loading admin content">
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="h-4 w-64" />
+      </div>
+      <RuleSkeleton rows={6} />
+    </section>
+  );
 }

@@ -9,12 +9,14 @@ import { schoolDateOf } from "@/lib/opportunities/schedule";
 import { AuditBadge } from "@/components/admin/audit-badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
+import { RuleSkeleton } from "@/components/shell/rule-skeleton";
+import { StatTile } from "@/components/shell/stat-tile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/shell/empty-state";
 import { AnnouncementsPanel } from "@/components/admin/announcements-panel";
 import { cn } from "@/lib/utils";
 import { DashboardAuditTime } from "./dashboard-audit-time";
-import { rankContributors, upcomingState } from "./dashboard-model";
+import { FIRST_RUN_STEPS, isFirstRun, rankContributors, upcomingState } from "./dashboard-model";
 
 // Zero-value metrics are dropped, so the surviving tiles have to expand to
 // fill the row — a fixed 4-up grid leaves a dead cell whenever a queue clears.
@@ -44,12 +46,12 @@ export default function AdminDashboardPage() {
         <DashboardHeader />
       </Suspense>
 
-      <Suspense fallback={<Skeleton className="h-20 w-full rounded-xl" />}>
+      <Suspense fallback={<Skeleton className="h-20 w-full" />}>
         <MetricTiles />
       </Suspense>
 
       <Panel title="Announcements" className="t-dashboard-announcement">
-        <Suspense fallback={<PanelFallback rows={3} />}>
+        <Suspense fallback={<RuleSkeleton rows={3} />}>
           <Announcements />
         </Suspense>
       </Panel>
@@ -60,20 +62,20 @@ export default function AdminDashboardPage() {
           under their own timestamp to fit. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel title="Top contributors">
-          <Suspense fallback={<PanelFallback />}>
+          <Suspense fallback={<RuleSkeleton rows={4} />}>
             <TopContributors />
           </Suspense>
         </Panel>
 
         <Panel title="Coming up">
-          <Suspense fallback={<PanelFallback />}>
+          <Suspense fallback={<RuleSkeleton rows={4} />}>
             <ComingUp />
           </Suspense>
         </Panel>
       </div>
 
       <Panel title="Recent changes">
-        <Suspense fallback={<PanelFallback rows={5} />}>
+        <Suspense fallback={<RuleSkeleton rows={5} />}>
           <RecentChanges />
         </Suspense>
       </Panel>
@@ -109,19 +111,24 @@ async function DashboardHeader() {
   );
 }
 
-async function MetricTiles() {
+export async function MetricTiles() {
   const [cards, people] = await Promise.all([triageCards(), students()]);
 
   // Every metric is a count of work waiting. A zero here means nothing to do,
-  // so the card is not rendered at all rather than shown as a proud "0".
+  // so the tile is not rendered at all rather than shown as a proud "0".
+  // Orange (tone "warn") belongs to attendance alone: it is the one deadline.
   const metrics = [
-    { label: "Attendance to confirm", value: cards.filter((c) => c.kind === "attendance").length, href: "/admin/triage", destination: "Review attendance" },
-    { label: "Unstaffed events", value: cards.filter((c) => c.kind === "staffing").length, href: "/admin/triage", destination: "Staff these events" },
-    { label: "Club files to review", value: cards.filter((c) => c.kind === "club_review").length, href: "/admin/triage", destination: "Review club files" },
-    { label: "Students with no hours", value: people.filter((s) => s.totalHours === 0).length, href: "/admin/hours", destination: "Review student hours" },
+    { label: "Attendance to confirm", value: cards.filter((c) => c.kind === "attendance").length, href: "/admin/triage", sub: "Review attendance", tone: "warn" as const },
+    { label: "Unstaffed events", value: cards.filter((c) => c.kind === "staffing").length, href: "/admin/triage", sub: "Staff these events", tone: "default" as const },
+    { label: "Club files to review", value: cards.filter((c) => c.kind === "club_review").length, href: "/admin/triage", sub: "Review club files", tone: "default" as const },
+    { label: "Students with no hours", value: people.filter((s) => s.totalHours === 0).length, href: "/admin/hours", sub: "Review student hours", tone: "default" as const },
   ].filter((m) => m.value > 0);
 
   if (metrics.length === 0) {
+    const opportunities = await db.listOpportunities({ includeHidden: true });
+    if (isFirstRun({ opportunityCount: opportunities.length, studentCount: people.length })) {
+      return <FirstRunGuide />;
+    }
     return (
       <EmptyState
         title="Nothing waiting"
@@ -136,38 +143,29 @@ async function MetricTiles() {
   }
 
   return (
-    <div className={cn("t-content-reveal grid gap-3", METRIC_COLS[metrics.length] ?? "grid-cols-2 lg:grid-cols-4")}>
+    <div className={cn("t-content-reveal grid gap-x-6 gap-y-2", METRIC_COLS[metrics.length] ?? "grid-cols-2 lg:grid-cols-4")}>
       {metrics.map((m) => (
-        <DashboardMetricTile key={m.label} {...m} />
+        <StatTile key={m.label} {...m} />
       ))}
     </div>
   );
 }
 
-/** Destination wording is deliberately in the link, not inferred from a
- * number. A person hovering or tabbing a tile should know what opens next. */
-function DashboardMetricTile({
-  label,
-  value,
-  href,
-  destination,
-}: {
-  label: string;
-  value: number;
-  href: string;
-  destination: string;
-}) {
+/** Three hairline-ruled steps for an empty install; each links to where it happens. */
+function FirstRunGuide() {
   return (
-    <Link
-      href={href}
-      title={`${destination}: ${value} ${label.toLowerCase()}`}
-      aria-label={`${destination}: ${value} ${label.toLowerCase()}`}
-      className="t-dashboard-metric-card t-metric-press block rounded-xl border border-amber-500/30 bg-card p-3.5 shadow-xs transition-[border-color,box-shadow,transform] duration-150 ease-out hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-sm focus-visible:-translate-y-0.5 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-    >
-      <p className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">{label}</p>
-      <p className="t-number-in t-dashboard-metric-number mt-1.5 text-2xl font-semibold tracking-tight text-amber-600 tabular-nums ">{value}</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">{destination}</p>
-    </Link>
+    <ol className="t-content-reveal grid grid-cols-1 gap-x-6 sm:grid-cols-3">
+      {FIRST_RUN_STEPS.map((step, i) => (
+        <li key={step.title} data-step={i + 1} className="border-t border-border py-3.5">
+          <p className="label text-muted-foreground">Step {i + 1}</p>
+          <p className="mt-1.5 font-display text-xl text-foreground">{step.title}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{step.hint}</p>
+          <Link href={step.href} className="mt-2 inline-block text-sm text-primary hover:underline">
+            {step.cta}
+          </Link>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -205,7 +203,7 @@ async function TopContributors() {
             <span className="t-dashboard-rank w-14 shrink-0 text-xs text-muted-foreground" aria-label={entry.tied ? `Tied for rank ${entry.rank}` : `Rank ${entry.rank}`}>
               {entry.tied ? `Tied #${entry.rank}` : `#${entry.rank}`}
             </span>
-            <span className="truncate text-foreground" title={entry.fullName}>{entry.fullName}</span>
+            <Link href={`/admin/students/${encodeURIComponent(entry.email)}`} className="truncate text-foreground hover:underline" title={entry.fullName}>{entry.fullName}</Link>
           </span>
           <span className="shrink-0 text-muted-foreground">{entry.hours}h</span>
         </li>
@@ -242,8 +240,8 @@ function ComingUpRow({ opportunity }: { opportunity: Awaited<ReturnType<typeof d
   const statusTone = state.label === "Unstaffed"
     ? "text-destructive"
     : state.label === "Full" || state.label === "Waitlisted" || state.label === "Closed"
-      ? "text-amber-700 "
-      : "text-emerald-700 ";
+      ? "text-muted-foreground"
+      : "text-primary";
 
   return (
     <li className="t-dashboard-coming-up-row flex gap-3 px-4 py-3 text-sm transition-colors hover:bg-muted/40 focus-within:bg-muted/40">
@@ -266,7 +264,7 @@ function ComingUpRow({ opportunity }: { opportunity: Awaited<ReturnType<typeof d
             aria-valuenow={Math.min(Math.max(opportunity.confirmedCount, 0), Math.max(opportunity.capacity, 1))}
             aria-valuetext={state.capacityLabel}
           >
-            <span className={cn("block h-full rounded-full", state.label === "Unstaffed" ? "bg-destructive" : state.label === "Open" ? "bg-emerald-500" : "bg-amber-500")} style={{ width: `${state.filledPercent}%` }} />
+            <span className={cn("block h-full rounded-full", state.label === "Unstaffed" ? "bg-destructive" : state.label === "Open" ? "bg-primary" : "bg-muted-foreground")} style={{ width: `${state.filledPercent}%` }} />
           </div>
           <span className="shrink-0 tabular-nums text-xs text-muted-foreground">{state.capacityLabel}</span>
         </div>
@@ -297,7 +295,7 @@ function RecentChangeRow({ event }: { event: Awaited<ReturnType<typeof getCached
   return (
     <li className="t-dashboard-audit-row grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-4 py-2.5 text-sm transition-colors hover:bg-muted/40 sm:grid-cols-[7rem_minmax(0,1fr)_auto]">
       <AuditBadge action={event.action} />
-      <span className="line-clamp-2 text-foreground" title={event.detail}>{event.detail}</span>
+      <Link href="/admin/audit" className="line-clamp-2 text-foreground hover:underline" title={event.detail}>{event.detail}</Link>
       <DashboardAuditTime at={event.at} />
     </li>
   );
@@ -315,8 +313,8 @@ async function Announcements() {
  */
 function Panel({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={cn("flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs", className)}>
-      <h2 className="border-b border-border px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+    <section className={cn("flex flex-col border-t border-border", className)}>
+      <h2 className="label py-2.5 text-muted-foreground">
         {title}
       </h2>
       {children}
@@ -328,21 +326,6 @@ function Panel({ title, children, className }: { title: string; children: React.
  *  its own border and just centres in whatever height the row gives it. */
 function PanelEmpty({ title, hint }: { title: string; hint?: string }) {
   return <EmptyState title={title} hint={hint} className="t-dashboard-empty flex-1 justify-center border-0 px-4 py-8" />;
-}
-
-/** Panel chrome is already painted by the time these show, so the fallbacks
- *  are just the rows — same padding and divider rhythm as the real lists, so
- *  nothing shifts when the data lands. */
-function PanelFallback({ rows = 4 }: { rows?: number }) {
-  return (
-    <div className="flex flex-1 flex-col divide-y divide-border">
-      {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="px-4 py-2.5">
-          <Skeleton className="h-4 w-full" />
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function HeaderFallback() {
