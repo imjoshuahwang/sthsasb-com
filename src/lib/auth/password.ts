@@ -2,7 +2,7 @@
 // so the parameters travel with the hash — a future cost bump doesn't break
 // verifying passwords hashed under the old cost.
 
-import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "crypto";
 
 function scryptAsync(password: string, salt: Buffer, keylen: number, options: ScryptOptions): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -50,6 +50,13 @@ export async function verifyPassword(password: string, stored: string): Promise<
   } catch {
     return false;
   }
+}
+
+/** Constant-time string compare for secrets (hashes first so lengths match). */
+export function safeEqual(a: string, b: string): boolean {
+  const ha = createHash("sha256").update(a).digest();
+  const hb = createHash("sha256").update(b).digest();
+  return timingSafeEqual(ha, hb) && a.length === b.length;
 }
 
 /** A fixed, never-matching hash — used so a sign-in against a missing

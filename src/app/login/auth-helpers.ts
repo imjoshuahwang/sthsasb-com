@@ -9,6 +9,7 @@ import { allowedStudentDomain } from "@/lib/auth";
 import { mintSessionCookie, sessionCookieOptions, SESSION_COOKIE } from "@/lib/auth/session";
 import { resolveRedirect } from "@/lib/auth/redirect";
 import { distributedThrottleEnabled } from "@/lib/auth/throttle";
+import { safeEqual } from "@/lib/auth/password";
 import {
   CLASS_OFFICER_ROLES, EXEC_BOARD_ROLES, GRADE_LEVELS, OFFICER_ROLES,
   type GradeLevel, type OfficerRole, type OfficerScope, type Role,
@@ -42,15 +43,21 @@ const KNOWN_LEAKED_SETUP_CODES = new Set(["72627"]);
 type LockoutScope = "signin" | "register";
 const MAX_ATTEMPTS = 10;
 const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+export const THROTTLE_UNAVAILABLE_MESSAGE = "Sign-in is temporarily unavailable. Please try again in a few minutes.";
+export const DUPLICATE_ACCOUNT_MESSAGE = "An account with that email already exists.";
+/** True only for the data layer's duplicate-email error, not any createAccount failure. */
+export const isDuplicateAccountError = (e: unknown) => e instanceof Error && e.message === DUPLICATE_ACCOUNT_MESSAGE;
 const failures = new Map<string, { count: number; resetAt: number }>();
 
-function lockoutKey(scope: LockoutScope, email: string): string {
-  return `${scope}:${email}`;
+// Keyed on email AND address so one attacker cannot lock the real owner out
+// from a different address.
+function lockoutKey(scope: LockoutScope, email: string, address: string): string {
+  return `${scope}:${email}:${address}`;
 }
 
-export function underLockout(scope: LockoutScope, email: string): boolean {
+export function underLockout(scope: LockoutScope, email: string, address: string): boolean {
   if (distributedThrottleEnabled()) return false;
-  const key = lockoutKey(scope, email);
+  const key = lockoutKey(scope, email, address);
   const entry = failures.get(key);
   if (!entry) return false;
   if (Date.now() > entry.resetAt) {
@@ -60,9 +67,9 @@ export function underLockout(scope: LockoutScope, email: string): boolean {
   return entry.count >= MAX_ATTEMPTS;
 }
 
-export function recordFailure(scope: LockoutScope, email: string) {
+export function recordFailure(scope: LockoutScope, email: string, address: string) {
   if (distributedThrottleEnabled()) return;
-  const key = lockoutKey(scope, email);
+  const key = lockoutKey(scope, email, address);
   const now = Date.now();
   const entry = failures.get(key);
   if (!entry || now > entry.resetAt) {
@@ -72,9 +79,9 @@ export function recordFailure(scope: LockoutScope, email: string) {
   }
 }
 
-export function clearFailures(scope: LockoutScope, email: string) {
+export function clearFailures(scope: LockoutScope, email: string, address: string) {
   if (distributedThrottleEnabled()) return;
-  failures.delete(lockoutKey(scope, email));
+  failures.delete(lockoutKey(scope, email, address));
 }
 
 export function collapseWhitespace(s: string): string {
@@ -147,24 +154,24 @@ export type StudentProfileInput = {
 };
 
 /** Staff/admin invite-code gate. Returns an error message, or null when allowed. */
-export function checkInvite(email: string, inviteCode: string, needsInviteCode: boolean): string | null {
+export function checkInvite(email: string, address: string, inviteCode: string, needsInviteCode: boolean): string | null {
   if (needsInviteCode) {
     const setupCode = process.env.ADMIN_SETUP_CODE;
     if (!setupCode) {
-      recordFailure("register", email);
+      recordFailure("register", email, address);
       return "Staff registration is turned off — ask Mr. Pham to set the invite code.";
     }
     // P0-2: refuse the leaked sample code outright in production.
     if (process.env.NODE_ENV === "production" && KNOWN_LEAKED_SETUP_CODES.has(setupCode)) {
-      recordFailure("register", email);
+      recordFailure("register", email, address);
       return "Staff registration is turned off — the invite code needs to be rotated first.";
     }
     if (!inviteCode) {
-      recordFailure("register", email);
+      recordFailure("register", email, address);
       return "Staff accounts need the invite code from Mr. Pham.";
     }
-    if (inviteCode !== setupCode) {
-      recordFailure("register", email);
+    if (!safeEqual(inviteCode, setupCode)) {
+      recordFailure("register", email, address);
       return "That invite code isn't right.";
     }
   }
