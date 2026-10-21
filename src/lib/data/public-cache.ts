@@ -112,6 +112,14 @@ export function revalidatePublicClubs() {
   revalidateTag(PUBLIC_CLUBS_TAG, { expire: 0 });
 }
 
+/** Stale-while-revalidate flavour for signup writes: the next reader gets the
+ *  cached board instantly while a fresh one is built in the background, so a
+ *  class period signing up at once never stampedes the database. */
+export function revalidatePublicBoardsSwr() {
+  revalidateTag(PUBLIC_OPPORTUNITIES_TAG, "max");
+  revalidateTag(PUBLIC_LEADERBOARD_TAG, "max");
+}
+
 export function revalidatePublicBoards() {
   revalidatePublicOpportunities();
   revalidatePublicLeaderboard();

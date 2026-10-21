@@ -7,3 +7,5 @@
 `src/lib/data/database-contract.ts` is the single authoritative application relation/RPC contract and makes that contract satisfy the generated `Database` table/function keys at type-check time. The AST check independently makes the direct calls in `supabase.ts` equal that contract, so a schema type change or new direct relation/RPC cannot merely coexist with the generated artifact.
 
 This is not a PostgreSQL interpreter or a hosted-release proof. Runtime RLS behavior, the hosted ledger, and arbitrary SQL semantics still require disposable behavior tests and the controlled-release procedure. The isolated generation deliberately disables the currently separate seed/reset fixture, and it must be regenerated after the approved Wave-1 migration baseline changes.
+
+Migration 0027 adds two read-only service-role RPCs, `leaderboard_students` (per-person earned hour totals, summed in SQL) and `active_signup_counts` (active signups per opportunity), so the leaderboard and board never page every hours or signup row. Signup and cancel actions revalidate the public board and leaderboard tags stale-while-revalidate (`revalidateTag(tag, "max")`).

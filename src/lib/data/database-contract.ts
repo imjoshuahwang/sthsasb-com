@@ -11,4 +11,4 @@ export const applicationRelations = [
   "student_messages", "students", "triage_decisions", "triage_history", "triage_snoozes",
 ] as const satisfies readonly Relation[];
 
-export const applicationRpcs = ["permanently_delete_student"] as const satisfies readonly Rpc[];
+export const applicationRpcs = ["active_signup_counts", "leaderboard_students", "permanently_delete_student"] as const satisfies readonly Rpc[];

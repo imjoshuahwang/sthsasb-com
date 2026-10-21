@@ -768,6 +768,10 @@ export type Database = {
       }
     }
     Functions: {
+      active_signup_counts: {
+        Args: { p_ids: string[] }
+        Returns: { active_count: number; opportunity_id: string }[]
+      }
       apply_series_schedule_reconciliation: {
         Args: {
           p_actor: string
@@ -808,6 +812,15 @@ export type Database = {
         Returns: number
       }
       display_name: { Args: { full_name: string }; Returns: string }
+      leaderboard_students: {
+        Args: never
+        Returns: {
+          email: string
+          grade_level: number
+          name: string
+          total_hours: number
+        }[]
+      }
       permanently_delete_student: {
         Args: { p_actor: string; p_email: string }
         Returns: undefined
