@@ -17,3 +17,26 @@ export function ownHoursRequests(requests: HoursRequest[], email: string): Hours
 export function sourceLabel(source: string): string {
   return source.replaceAll("_", " ");
 }
+
+/** Progress toward the semester goal, with the sentence a screen reader gets. */
+export function hoursProgress(total: number, goal: number) {
+  const remaining = roundHours(Math.max(0, goal - total));
+  const pct = Math.min(100, Math.round((total / goal) * 100));
+  const head = `${roundHours(total)} of ${goal} hours`;
+  return { pct, remaining, label: remaining === 0 ? `${head}, goal met` : `${head}, ${remaining} to go` };
+}
+
+/** This student's place on the board (ties share a rank), even when they are
+ *  outside the top few. Null when they have no hours or are not on the list. */
+export function ownRank(rows: { email: string; hours: number }[], email: string) {
+  const me = email.trim().toLowerCase();
+  const ranked = rows.filter((r) => r.hours > 0);
+  const mine = ranked.find((r) => r.email.trim().toLowerCase() === me);
+  if (!mine) return null;
+  return { rank: ranked.filter((r) => r.hours > mine.hours).length + 1, hours: mine.hours, of: ranked.length };
+}
+
+/** How many items are newer than the last-seen ISO timestamp. */
+export function unseenCount(items: { at: string }[], seenAt: string | null): number {
+  return seenAt === null ? items.length : items.filter((i) => i.at > seenAt).length;
+}

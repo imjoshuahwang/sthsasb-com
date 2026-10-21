@@ -32,6 +32,7 @@ vi.mock("@/lib/data", () => ({
   db: mocks.db,
   displayName: (name: string) => name,
 }));
+vi.mock("@/lib/data/admin-cache", () => ({ getCachedRoster: () => mocks.db.listStudents() }));
 vi.mock("@/lib/data/public-cache", () => ({
   getCachedPublicBoard: mocks.getCachedPublicBoard,
   getCachedPublicLeaderboard: mocks.getCachedPublicLeaderboard,
