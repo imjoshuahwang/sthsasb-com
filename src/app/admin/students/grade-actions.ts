@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/data";
 import { staffAction, type ActionResult } from "@/lib/actions";
 import { revalidatePublicLeaderboard } from "@/lib/data/public-cache";
-import { revalidateAdmin } from "../revalidate";
+import { revalidateFor } from "../revalidate";
 
 const gradeSchema = z.object({
   email: z.string().email(),
@@ -19,7 +19,7 @@ export async function setStudentGradeAction(
   return staffAction("Couldn't set that grade.", async (session) => {
     const parsed = gradeSchema.parse(input);
     await db.setStudentGrade({ ...parsed, actor: session.email });
-    revalidateAdmin();
+    revalidateFor("admin");
     revalidatePath("/leaderboard");
     revalidatePublicLeaderboard();
   });

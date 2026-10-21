@@ -1,14 +1,12 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { db } from "@/lib/data";
 import { publicActionError } from "@/lib/data/errors";
-import { actionErrorMessage, requireAdmin, requireStaff, type ActionResult } from "@/lib/actions";
-import { revalidatePublicLeaderboard } from "@/lib/data/public-cache";
-import { revalidateAdminAudit, revalidateAdminRoster } from "@/lib/data/admin-cache";
+import { ActionError, requireAdmin, staffAction, type ActionResult } from "@/lib/actions";
 import { hashPassword } from "@/lib/auth/password";
 import type { HoursEntry } from "@/lib/types";
 import { dedupeBulkStudents } from "@/lib/bulk-hours";
+import { revalidateFor } from "../revalidate";
 
 export async function adjustHoursAction(
   studentEmail: string,
@@ -16,32 +14,26 @@ export async function adjustHoursAction(
   hours: number,
   note: string,
 ): Promise<ActionResult<HoursEntry>> {
-  try {
-    const session = await requireStaff();
+  return staffAction("Failed to adjust hours.", async (session) => {
     if (!Number.isFinite(hours) || hours === 0) {
-      return { ok: false, error: "Enter a non-zero number of hours." };
+      throw new ActionError("Enter a non-zero number of hours.");
     }
     const entry = await db.adjustHours({
-      studentEmail,
+      studentEmail: studentEmail.trim().toLowerCase(),
       studentName,
       hours,
       note: note.trim() || undefined,
       actor: session.email,
     });
-    revalidatePath("/admin/hours");
-    revalidatePath("/admin/audit");
-    revalidateAdminRoster();
-    revalidateAdminAudit();
-    revalidatePublicLeaderboard();
-    return { ok: true, data: entry };
-  } catch (e) {
-    return { ok: false, error: actionErrorMessage(e, "Failed to adjust hours.") };
-  }
+    revalidateFor("hours");
+    return entry;
+  });
 }
 
 export interface BulkAdjustSummary {
   successCount: number;
-  failed: { error: string }[];
+  /** Who did not get the hours, so the UI can name them and offer a retry. */
+  failed: { email: string; name: string; error: string }[];
 }
 
 /** Same rule as a single adjustment, applied to a batch. Each student is
@@ -53,19 +45,14 @@ export async function bulkAdjustHoursAction(
   hours: number,
   note: string,
 ): Promise<ActionResult<BulkAdjustSummary>> {
-  try {
-    const session = await requireStaff();
+  return staffAction("Failed to adjust hours.", async (session) => {
     // One row per student: a duplicated email must not award hours twice.
     const students = dedupeBulkStudents(selection);
     if (!Number.isFinite(hours) || hours === 0) {
-      return { ok: false, error: "Enter a non-zero number of hours." };
+      throw new ActionError("Enter a non-zero number of hours.");
     }
-    if (students.length === 0) {
-      return { ok: false, error: "Select at least one student." };
-    }
-    if (students.length > 500) {
-      return { ok: false, error: "Select 500 students or fewer at a time." };
-    }
+    if (students.length === 0) throw new ActionError("Select at least one student.");
+    if (students.length > 500) throw new ActionError("Select 500 students or fewer at a time.");
     const trimmedNote = note.trim() || undefined;
     const failed: BulkAdjustSummary["failed"] = [];
     let successCount = 0;
@@ -80,18 +67,12 @@ export async function bulkAdjustHoursAction(
         });
         successCount++;
       } catch (e) {
-        failed.push({ error: publicActionError(e, "Failed.") });
+        failed.push({ email: student.email, name: student.name, error: publicActionError(e, "Failed.") });
       }
     }
-    revalidatePath("/admin/hours");
-    revalidatePath("/admin/audit");
-    revalidateAdminRoster();
-    revalidateAdminAudit();
-    revalidatePublicLeaderboard();
-    return { ok: true, data: { successCount, failed } };
-  } catch (e) {
-    return { ok: false, error: actionErrorMessage(e, "Failed to adjust hours.") };
-  }
+    revalidateFor("hours");
+    return { successCount, failed };
+  });
 }
 
 // Pham's no-email-infra mitigation: there's no self-serve password reset
@@ -101,20 +82,18 @@ export async function resetPasswordAction(
   email: string,
   newPassword: string,
 ): Promise<ActionResult<void>> {
-  try {
-    const session = await requireAdmin("Only an ASB admin can reset passwords.");
-    const normalized = email.trim().toLowerCase();
-    if (!normalized.includes("@")) return { ok: false, error: "Enter a valid email." };
-    if (newPassword.length < 8 || newPassword.length > 128) {
-      return { ok: false, error: "Password must be 8-128 characters." };
-    }
-    const passwordHash = await hashPassword(newPassword);
-    await db.setAccountPassword({ email: normalized, passwordHash, actor: session.email });
-    revalidatePath("/admin/hours");
-    revalidatePath("/admin/audit");
-    revalidateAdminAudit();
-    return { ok: true, data: undefined };
-  } catch (e) {
-    return { ok: false, error: actionErrorMessage(e, "Failed to reset password.") };
-  }
+  return staffAction(
+    "Failed to reset password.",
+    async (session) => {
+      const normalized = email.trim().toLowerCase();
+      if (!normalized.includes("@")) throw new ActionError("Enter a valid email.");
+      if (newPassword.length < 8 || newPassword.length > 128) {
+        throw new ActionError("Password must be 8-128 characters.");
+      }
+      const passwordHash = await hashPassword(newPassword);
+      await db.setAccountPassword({ email: normalized, passwordHash, actor: session.email });
+      revalidateFor("hours");
+    },
+    { guard: () => requireAdmin("Only an ASB admin can reset passwords.") },
+  );
 }
