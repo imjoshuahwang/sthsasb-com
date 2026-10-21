@@ -29,8 +29,8 @@ export function CalendarQrDialog({
 }) {
   // This client-only component first mounts when the launcher is already
   // open. Initialize the URL during that mount instead of waiting for a later
-  // open-state change, or the first visit gets stuck on "Generating…" with no
-  // QR canvas.
+  // open-state change, or the first visit would render the QR canvas with an
+  // empty URL.
   const [url] = useState(() => {
     const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
     return `${configured || window.location.origin}/`;
@@ -85,19 +85,17 @@ export function CalendarQrDialog({
         </DialogFooter>
       </DialogContent>
 
-      {
-        // Off-screen on normal display; the @media print block below hides
-        // everything else and un-hides just this subtree, so printing the
-        // whole document effectively prints only the poster.
-        <div
-          id="calendar-qr-print"
-          className="fixed left-[-9999px] top-0 flex flex-col items-center gap-4"
-        >
-          <QRCodeCanvas value={url} size={320} level="M" marginSize={0} />
-          <p className="text-xl font-semibold">Scan for the ASB calendar</p>
-          <p className="font-mono text-sm text-muted-foreground">{url}</p>
-        </div>
-      }
+      {/* Off-screen on normal display; the @media print block below hides
+          everything else and un-hides just this subtree, so printing the
+          whole document effectively prints only the poster. */}
+      <div
+        id="calendar-qr-print"
+        className="fixed left-[-9999px] top-0 flex flex-col items-center gap-4"
+      >
+        <QRCodeCanvas value={url} size={320} level="M" marginSize={0} />
+        <p className="text-xl font-semibold">Scan for the ASB calendar</p>
+        <p className="font-mono text-sm text-muted-foreground">{url}</p>
+      </div>
       <style>{`
         @media print {
           body * {
