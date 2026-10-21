@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAdminAction } from "@/lib/hooks/use-admin-action";
 import { removeSignupAction } from "@/app/admin/signups/actions";
 
 const REASONS = [
@@ -28,6 +29,11 @@ const REASONS = [
   { value: "cancelled", label: "Cancelled" },
   { value: "other", label: "Other" },
 ];
+
+/** The server requires the note too; this catches it before the round trip. */
+export function removalNoteError(note: string): string | undefined {
+  return note.trim() ? undefined : "Add a note so the student knows why this changed.";
+}
 
 export function RemoveSignupDialog({
   signupId,
@@ -40,7 +46,9 @@ export function RemoveSignupDialog({
   const [reason, setReason] = useState("no-show");
   const [note, setNote] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [touched, setTouched] = useState(false);
+  const { pending, run } = useAdminAction();
+  const noteError = removalNoteError(note);
 
   // Closing by any path — Cancel, backdrop/Escape (via Dialog's
   // onOpenChange), or a successful submit — should drop the reason back to
@@ -52,32 +60,30 @@ export function RemoveSignupDialog({
       setReason("no-show");
       setNote("");
       setFeedback(null);
+      setTouched(false);
     }
   }
 
   function confirm() {
-    setFeedback("Removing signup…");
-    startTransition(async () => {
-      try {
-        const result = await removeSignupAction(signupId, reason, note);
-        if (!result.ok) {
-          setFeedback(result.error);
-          toast.error(result.error);
-          return;
-        }
-        toast.success(`Removed ${studentName}. The roster has been updated.`);
-        handleOpenChange(false);
-      } catch {
-        const message = "Couldn't remove this signup. Try again.";
-        setFeedback(message);
-        toast.error(message);
+    if (noteError) {
+      setTouched(true);
+      return;
+    }
+    setFeedback(null);
+    void run(() => removeSignupAction(signupId, reason, note.trim())).then((result) => {
+      if (!result.ok) {
+        setFeedback(result.error);
+        toast.error(result.error);
+        return;
       }
+      toast.success(`Removed ${studentName}. The roster has been updated.`);
+      handleOpenChange(false);
     });
   }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button variant="ghost" size="sm" />}>
+      <DialogTrigger render={<Button variant="ghost" className="min-h-11 sm:min-h-8" />}>
         Remove
       </DialogTrigger>
       <DialogContent>
@@ -104,21 +110,23 @@ export function RemoveSignupDialog({
           </Select>
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="remove-note">Note to student</Label>
+          <Label htmlFor="remove-note">Note to student (required)</Label>
           <Textarea
             id="remove-note"
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder="Explain what changed or why this signup was removed."
             required
+            aria-invalid={touched && noteError ? true : undefined}
+            aria-describedby="remove-note-help"
           />
-          <p className="text-xs text-muted-foreground">This appears in the student&apos;s Opportunities tab.</p>
+          <p id="remove-note-help" className={touched && noteError ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>{touched && noteError ? noteError : "This appears in the student's Opportunities tab."}</p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={pending}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={confirm} loading={pending}>
+          <Button variant="destructive" onClick={confirm} loading={pending} disabled={!!noteError && !pending}>
             {pending ? "Removing…" : "Remove"}
           </Button>
         </DialogFooter>

@@ -1,18 +1,22 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { useAdminAction } from "@/lib/hooks/use-admin-action";
 import { EmptyState } from "@/components/shell/empty-state";
 import { createAnnouncementAction, deleteAnnouncementAction } from "@/app/admin/actions";
 import { cn } from "@/lib/utils";
 import type { Announcement, AnnouncementKind } from "@/lib/types";
 import {
   ANNOUNCEMENT_MAX_LENGTH,
+  announcementDomId,
   announcementExpiryText,
+  newAnnouncementIds,
   todayForDateInput,
   validateAnnouncement,
 } from "./announcements-model";
@@ -24,23 +28,14 @@ const KIND_OPTIONS: { value: AnnouncementKind; label: string }[] = [
   { value: "urgent", label: "Urgent" },
 ];
 
-const KIND_STYLES: Record<AnnouncementKind, string> = {
-  info: "bg-blue-500/10 text-blue-700 ",
-  event: "bg-purple-500/10 text-purple-700 ",
-  urgent: "bg-red-500/10 text-red-700 ",
+const KIND_VARIANT: Record<AnnouncementKind, "outline" | "secondary" | "destructive"> = {
+  info: "outline",
+  event: "secondary",
+  urgent: "destructive",
 };
 
 function KindBadge({ kind }: { kind: AnnouncementKind }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium capitalize leading-none",
-        KIND_STYLES[kind],
-      )}
-    >
-      {kind}
-    </span>
-  );
+  return <Badge variant={KIND_VARIANT[kind]}>{kind}</Badge>;
 }
 
 /** The lines that land on the daily deck. Add one, remove one — that's it. */
@@ -49,14 +44,20 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
   const [body, setBody] = useState("");
   const [kind, setKind] = useState<AnnouncementKind>("info");
   const [activeUntil, setActiveUntil] = useState("");
-  const [newlyPostedBody, setNewlyPostedBody] = useState<string | null>(null);
+  const [newIds, setNewIds] = useState<string[]>([]);
+  const knownIds = useRef<string[] | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-  const newlyPostedId = newlyPostedBody === null
-    ? null
-    : announcements.find((announcement) => announcement.body === newlyPostedBody)?.id ?? null;
+  const { pending, run } = useAdminAction();
+
+  // New rows are found by id, so two announcements with the same text cannot
+  // be mistaken for each other.
+  useEffect(() => {
+    const fresh = newAnnouncementIds(knownIds.current, announcements);
+    knownIds.current = announcements.map((a) => a.id);
+    if (fresh.length) setNewIds(fresh);
+  }, [announcements]);
 
   function add() {
     const validated = validateAnnouncement(body, activeUntil);
@@ -66,14 +67,12 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
     }
     const text = validated.text;
     setFormError(null);
-    startTransition(async () => {
-      const result = await createAnnouncementAction(text, activeUntil || null, kind);
+    void run(() => createAnnouncementAction(text, activeUntil || null, kind), "Announcement posted.").then((result) => {
       if (!result.ok) {
         setFormError(result.error);
         toast.error(`Couldn’t post announcement: ${result.error}`);
         return;
       }
-      setNewlyPostedBody(text);
       setBody("");
       setActiveUntil("");
       setKind("info");
@@ -84,8 +83,7 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
 
   function remove(id: string) {
     setRemovingId(id);
-    startTransition(async () => {
-      const result = await deleteAnnouncementAction(id);
+    void run(() => deleteAnnouncementAction(id), "Announcement removed.").then((result) => {
       if (!result.ok) {
         setRemovingId(null);
         toast.error(`Couldn’t remove announcement: ${result.error}`);
@@ -174,9 +172,10 @@ export function AnnouncementsPanel({ announcements }: { announcements: Announcem
           {announcements.map((a) => (
             <li
               key={a.id}
+              id={announcementDomId(a.id)}
               className={cn(
                 "t-announcement-row flex items-center justify-between gap-2 px-3 py-2 text-sm",
-                a.id === newlyPostedId && "t-announcement-enter",
+                newIds.includes(a.id) && "t-announcement-enter",
                 a.id === removingId && "t-announcement-exiting",
               )}
             >

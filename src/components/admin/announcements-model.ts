@@ -38,3 +38,15 @@ export function announcementExpiryText(activeUntil: string) {
 export function todayForDateInput(now = new Date()) {
   return schoolDateOf(now);
 }
+
+/** DOM id and React key come from the record id, never from the body text. */
+export function announcementDomId(id: string) {
+  return `announcement-${id}`;
+}
+
+/** Ids present now but not before. `null` = first render, nothing is "new". */
+export function newAnnouncementIds(previous: string[] | null, current: { id: string }[]) {
+  if (!previous) return [];
+  const seen = new Set(previous);
+  return current.map((a) => a.id).filter((id) => !seen.has(id));
+}

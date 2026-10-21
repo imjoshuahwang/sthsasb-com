@@ -1,20 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
-import { toast } from "sonner";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -23,8 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Opportunity, OpportunityWithCounts, ResolvedSignup } from "@/lib/types";
-import { setAttendanceAction } from "@/app/admin/signups/actions";
-import { RemoveSignupDialog } from "@/components/admin/remove-signup-dialog";
+import { AttendanceRow } from "@/components/admin/attendance-row";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { cn } from "@/lib/utils";
@@ -141,45 +128,26 @@ export function SignupsView({
           />
         )}
 
-        <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
-          <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/40">
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              {activeTab === "waitlist" && <TableHead>Position</TableHead>}
-              <TableHead>Signed up</TableHead>
-              <TableHead>Attended</TableHead>
-              <TableHead className="w-24"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 && (
-              <TableRow>
-                <TableCell
-                  colSpan={activeTab === "waitlist" ? 6 : 5}
-                  className="py-8 text-center text-muted-foreground"
-                >
-                  {!visibleSelectedOpportunity
-                    ? "Choose an opportunity above."
-                    : activeTab === "waitlist"
-                      ? "Nobody is waiting for a spot."
-                      : "No signups yet."}
-                </TableCell>
-              </TableRow>
-            )}
-            {rows.map((s) => (
-              <SignupRow
-                key={s.id}
-                signup={s}
-                hoursValue={visibleSelectedOpportunity?.hoursValue ?? 0}
-                showPosition={activeTab === "waitlist"}
-                demoMode={demoMode}
-              />
-            ))}
-          </TableBody>
-          </Table>
-        </div>
+        <ul className="divide-y divide-border overflow-hidden rounded-xl ring-1 ring-foreground/10">
+          {rows.length === 0 && (
+            <li className="px-3 py-8 text-center text-sm text-muted-foreground">
+              {!visibleSelectedOpportunity
+                ? "Choose an opportunity above."
+                : activeTab === "waitlist"
+                  ? "Nobody is waiting for a spot."
+                  : "No signups yet."}
+            </li>
+          )}
+          {rows.map((s) => (
+            <AttendanceRow
+              key={s.id}
+              signup={s}
+              hoursValue={visibleSelectedOpportunity?.hoursValue ?? 0}
+              showPosition={activeTab === "waitlist"}
+              demoMode={demoMode}
+            />
+          ))}
+        </ul>
       </div>
     </div>
   );
@@ -243,105 +211,5 @@ function RosterTabs({
         })}
       </nav>
     </div>
-  );
-}
-
-function SignupRow({
-  signup,
-  hoursValue,
-  showPosition,
-  demoMode,
-}: {
-  signup: ResolvedSignup;
-  hoursValue: number;
-  showPosition: boolean;
-  demoMode: boolean;
-}) {
-  const [pending, startTransition] = useTransition();
-  const [attendanceUpdated, setAttendanceUpdated] = useState(false);
-  const [confirmingAttendance, setConfirmingAttendance] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const isWaitlisted = signup.slot === "waitlist";
-
-  function toggleAttendance(checked: boolean) {
-    setFeedback(checked ? `Saving attendance and awarding ${hoursValue} hours…` : "Saving attendance…");
-    startTransition(async () => {
-      try {
-        const result = await setAttendanceAction(signup.id, checked);
-        if (!result.ok) {
-          setFeedback(result.error);
-          toast.error(result.error);
-          return;
-        }
-        setAttendanceUpdated(true);
-        window.setTimeout(() => setAttendanceUpdated(false), 500);
-        const message = checked
-          ? `${signup.studentName} attended — +${hoursValue}h awarded.`
-          : `${signup.studentName} marked not attended.`;
-        setFeedback(message);
-        toast.success(message);
-      } catch {
-        const message = "Couldn't update attendance. Try again.";
-        setFeedback(message);
-        toast.error(message);
-      }
-    });
-  }
-
-  function requestAttendance(checked: boolean) {
-    if (checked) {
-      setConfirmingAttendance(true);
-      setFeedback(`Confirm attendance to award ${hoursValue} hours.`);
-      return;
-    }
-    toggleAttendance(false);
-  }
-
-  return (
-    <TableRow className={cn("t-m37-attendance transition-colors duration-150", pending && "t-status-pending opacity-60", attendanceUpdated && "t-status-success bg-emerald-500/10")}>
-      <TableCell className="font-medium">{signup.studentName}</TableCell>
-      <TableCell className="text-muted-foreground">{signup.studentEmail}</TableCell>
-      {showPosition && (
-        <TableCell>
-          <Badge variant="secondary">#{signup.position}</Badge>
-        </TableCell>
-      )}
-      <TableCell className="text-muted-foreground">
-        {format(new Date(signup.createdAt), "MMM d, h:mm a")}
-      </TableCell>
-      <TableCell>
-        <Checkbox
-          checked={!!signup.attended}
-          onCheckedChange={(checked) => { if (!demoMode) requestAttendance(checked === true); }}
-          // A waitlisted student never worked the shift, so awarding hours is
-          // always a mistake — but leave an already-ticked box clickable so a
-          // past mistake can still be undone.
-          disabled={demoMode || pending || (isWaitlisted && !signup.attended)}
-          title={
-            isWaitlisted && !signup.attended
-              ? "Waitlisted — move them into a confirmed spot before marking attendance"
-              : undefined
-          }
-          className="size-5"
-        />
-        {confirmingAttendance ? (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-medium text-foreground">Mark attended and award {hoursValue}h?</span>
-            <Button size="xs" onClick={() => { setConfirmingAttendance(false); toggleAttendance(true); }} disabled={pending}>Confirm</Button>
-            <Button size="xs" variant="outline" onClick={() => { setConfirmingAttendance(false); setFeedback(null); }} disabled={pending}>Cancel</Button>
-          </div>
-        ) : null}
-        <p className={cn("mt-1 text-xs", feedback?.includes("Couldn't") || feedback?.includes("Try again") ? "text-destructive" : "text-muted-foreground")} role="status" aria-live="polite">
-          {feedback}
-        </p>
-      </TableCell>
-      <TableCell>
-        {demoMode ? (
-          <span className="text-xs text-muted-foreground">Demo record</span>
-        ) : (
-          <RemoveSignupDialog signupId={signup.id} studentName={signup.studentName} />
-        )}
-      </TableCell>
-    </TableRow>
   );
 }
