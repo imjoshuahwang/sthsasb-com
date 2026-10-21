@@ -7,7 +7,7 @@ import { client, loadAccountStatusRows, logAudit, touchStudent, fetchAllRows } f
 
 export const accountsDb: Pick<
   DataAPI,
-  "getAccount" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
+  "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
 > = {
   async getAccount(email) {
     const sb = client();
@@ -16,6 +16,16 @@ export const accountsDb: Pick<
     return data ? accountFromRow(data as AccountRow) : null;
   },
 
+  async bumpSessionGeneration(email) {
+    const sb = client();
+    const normalized = email.trim().toLowerCase();
+    const { data, error: readError } = await sb.from("accounts").select("session_generation").eq("email", normalized).maybeSingle();
+    if (readError) throw new Error(`accounts select failed: ${readError.message}`);
+    if (!data) return;
+    const next = ((data as { session_generation: number | null }).session_generation ?? 1) + 1;
+    const { error } = await sb.from("accounts").update({ session_generation: next, updated_at: new Date().toISOString() }).eq("email", normalized);
+    if (error) throw new Error(`accounts update failed: ${error.message}`);
+  },
   async createAccount({ email, name, passwordHash, role }) {
     const sb = client();
     const normalized = email.trim().toLowerCase();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashPassword, verifyPassword } from "../password";
+import { hashPassword, safeEqual, verifyPassword } from "../password";
 
 describe("password hash verification", () => {
   it("accepts only the password used to create a valid hash", async () => {
@@ -18,5 +18,13 @@ describe("password hash verification", () => {
     const hash = "b".repeat(128);
 
     await expect(verifyPassword("anything", `scrypt$1073741824$8$1$${salt}$${hash}`)).resolves.toBe(false);
+  });
+});
+
+describe("safeEqual", () => {
+  it("compares secrets of any length in constant-time form", () => {
+    expect(safeEqual("13579", "13579")).toBe(true);
+    expect(safeEqual("13579", "1357")).toBe(false);
+    expect(safeEqual("", "x")).toBe(false);
   });
 });

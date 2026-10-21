@@ -3,9 +3,16 @@ import type { DataAPI } from "../index";
 import { earnedEntries } from "../derive";
 import { store, log } from "./store";
 
-export const accountsDb: Pick<DataAPI, "getAccount" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
+export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
   async getAccount(email) {
     return store().accounts.get(email.trim().toLowerCase()) ?? null;
+  },
+  async bumpSessionGeneration(email) {
+    const s = store();
+    const normalized = email.trim().toLowerCase();
+    const existing = s.accounts.get(normalized);
+    if (!existing) return;
+    s.accounts.set(normalized, { ...existing, sessionGeneration: existing.sessionGeneration + 1, updatedAt: new Date().toISOString() });
   },
   async createAccount({ email, name, passwordHash, role }) {
     const s = store();

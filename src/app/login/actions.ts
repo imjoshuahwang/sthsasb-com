@@ -9,13 +9,25 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/data";
 import { emitOperationalEvent, emitOperationalEventForSubject, normalizeOperationalError } from "@/lib/ops/events";
 import { allowedStudentDomain, deriveRole, isWellFormedEmail } from "@/lib/auth";
-import { SESSION_COOKIE } from "@/lib/auth/session";
+import { SESSION_COOKIE, verifySessionCookie } from "@/lib/auth/session";
 import { hashPassword, verifyPassword, DUMMY_HASH } from "@/lib/auth/password";
-import { beginLoginThrottle, resetLoginThrottlePair, THROTTLED_MESSAGE } from "@/lib/auth/throttle";
+import { beginLoginThrottle, resetLoginThrottlePair, resolveTrustedClientAddress, THROTTLED_MESSAGE } from "@/lib/auth/throttle";
 import {
-  checkInvite, clearFailures, collapseWhitespace, establishSession, noRoleMessage, parseStudentProfile,
+  checkInvite, clearFailures, collapseWhitespace, establishSession, isDuplicateAccountError, noRoleMessage, parseStudentProfile,
+  THROTTLE_UNAVAILABLE_MESSAGE,
   recordFailure, registerSchema, signInSchema, underLockout, type StudentProfileInput,
 } from "./auth-helpers";
+
+type Throttle = Awaited<ReturnType<typeof beginLoginThrottle>>;
+// A real limit hit reads "too many attempts"; a dead/misconfigured store must
+// not masquerade as that, or users blame themselves for our outage.
+function throttleError(scope: "signin" | "register", t: Throttle): { error: string } | undefined {
+  if (t.allowed) return undefined;
+  if (t.reason !== "limited") return { error: THROTTLE_UNAVAILABLE_MESSAGE };
+  emitOperationalEvent({ category: "auth", name: "throttle", outcome: "throttled", scope, window_s: 900, limit: 10 });
+  return { error: THROTTLED_MESSAGE };
+}
+const addressOf = (h: Headers) => resolveTrustedClientAddress(h) ?? "unknown";
 
 export type AuthActionState = { error: string } | undefined;
 
@@ -51,21 +63,23 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   }
   const requestHeaders = await headers();
   const registerThrottle = await beginLoginThrottle("register", email, requestHeaders);
-  if (!registerThrottle.allowed) { emitOperationalEvent({ category: "auth", name: "throttle", outcome: "throttled", scope: "register", window_s: 900, limit: 10 }); return { error: THROTTLED_MESSAGE }; }
+  const registerBlocked = throttleError("register", registerThrottle);
+  if (registerBlocked) return registerBlocked;
+  const address = addressOf(requestHeaders);
 
   // Registration has its own rate limit, so a roster can't be dialled through
   // quickly — and, because the bucket is separate from sign-in's, failing here
   // can never lock the real owner of the address out of signing in.
-  if (underLockout("register", email)) {
+  if (underLockout("register", email, address)) {
     return { error: "Too many attempts. Try again in 15 minutes." };
   }
 
   const role = deriveRole(email);
   if (!role) {
-    recordFailure("register", email);
+    recordFailure("register", email, address);
     return { error: `Use your @${allowedStudentDomain()} school email.` };
   }
-  const inviteError = checkInvite(email, inviteCode, role === "admin" || role === "staff");
+  const inviteError = checkInvite(email, address, inviteCode, role === "admin" || role === "staff");
   if (inviteError) return { error: inviteError };
 
   let studentProfile: StudentProfileInput | null = null;
@@ -98,10 +112,13 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   let newAccount: Awaited<ReturnType<typeof db.createAccount>>;
   try {
     newAccount = await db.createAccount({ email, name, passwordHash, role });
-  } catch {
-    recordFailure("register", email);
-    emitOperationalEventForSubject({ category: "auth", name: "register_failure", outcome: "failed", reason: "provider_failure" }, email);
-    return { error: "This email is already registered. Switch to the Sign in tab to sign in." };
+  } catch (e) {
+    recordFailure("register", email, address);
+    const duplicate = isDuplicateAccountError(e);
+    emitOperationalEventForSubject({ category: "auth", name: "register_failure", outcome: "failed", reason: duplicate ? "duplicate" : "provider_failure" }, email);
+    return duplicate
+      ? { error: "This email is already registered. Switch to the Sign in tab to sign in." }
+      : { error: "We couldn't create your account. Please try again in a moment." };
   }
 
   if (studentProfile) {
@@ -115,14 +132,14 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
       // /welcome, the route that exists precisely to collect it.
       emitOperationalEventForSubject({ category: "db", name: "operation_failure", outcome: "failed", operation: "student_profile_create", error_class: normalizeOperationalError(e) }, email);
       await resetLoginThrottlePair("register", email, requestHeaders);
-      clearFailures("register", email);
-      await establishSession(email, name, role, next, newAccount.sessionGeneration);
+      clearFailures("register", email, address);
+      await establishSession(newAccount.email, newAccount.name, role, next, newAccount.sessionGeneration);
     }
   }
 
   await resetLoginThrottlePair("register", email, requestHeaders);
-  clearFailures("register", email);
-  await establishSession(email, name, role, next, newAccount.sessionGeneration);
+  clearFailures("register", email, address);
+  await establishSession(newAccount.email, newAccount.name, role, next, newAccount.sessionGeneration);
 }
 
 
@@ -139,11 +156,16 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   const next = raw.data.next || null;
   const genericError = { error: "Incorrect email or password." };
 
-  if (!isWellFormedEmail(email) || !password || password.length > 128) return genericError;
+  if (!isWellFormedEmail(email) || !password || password.length > 128) {
+    emitOperationalEvent({ category: "auth", name: "signin_failure", outcome: "denied", reason: "validation" });
+    return genericError;
+  }
   const requestHeaders = await headers();
   const signinThrottle = await beginLoginThrottle("signin", email, requestHeaders);
-  if (!signinThrottle.allowed) { emitOperationalEvent({ category: "auth", name: "throttle", outcome: "throttled", scope: "signin", window_s: 900, limit: 10 }); return { error: THROTTLED_MESSAGE }; }
-  if (underLockout("signin", email)) {
+  const signinBlocked = throttleError("signin", signinThrottle);
+  if (signinBlocked) return signinBlocked;
+  const address = addressOf(requestHeaders);
+  if (underLockout("signin", email, address)) {
     return { error: "Too many attempts. Try again in 15 minutes." };
   }
 
@@ -152,7 +174,8 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   // time can't be used to enumerate registered emails.
   const passwordOk = await verifyPassword(password, account?.passwordHash ?? DUMMY_HASH);
   if (!account || !passwordOk) {
-    recordFailure("signin", email);
+    recordFailure("signin", email, address);
+    emitOperationalEventForSubject({ category: "auth", name: "signin_failure", outcome: "denied", reason: "invalid_credentials" }, email);
     return genericError;
   }
   // Checked after the password, not before — the account already proved it
@@ -168,13 +191,18 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   const role = deriveRole(account.email);
   if (!role) return { error: noRoleMessage() };
   await resetLoginThrottlePair("signin", email, requestHeaders);
-  clearFailures("signin", email);
+  clearFailures("signin", email, address);
 
   await establishSession(account.email, account.name, role, next, account.sessionGeneration);
 }
 
 export async function signOut(): Promise<void> {
   const jar = await cookies();
+  // Bump the generation so a copied/stolen cookie dies too, not just this one.
+  const who = verifySessionCookie(jar.get(SESSION_COOKIE)?.value);
+  if (who) {
+    try { await db.bumpSessionGeneration(who.email); } catch { /* still sign this browser out */ }
+  }
   jar.delete(SESSION_COOKIE);
   redirect("/login");
 }

@@ -16,6 +16,7 @@ import { supabaseDb } from "./supabase";
 export interface DataAPI {
   getAccount(email: string): Promise<Account | null>;
   /** Fails if the email already has an account — first registration owns it. */
+  bumpSessionGeneration(email: string): Promise<void>;
   createAccount(input: { email: string; name: string; passwordHash: string; role: Role }): Promise<Account>;
   setAccountPassword(input: { email: string; passwordHash: string; actor: string }): Promise<void>;
   /** "deactivated" and "deleted" both block sign-in and drop the account off
