@@ -126,8 +126,12 @@ export const accountsDb: Pick<
 
   async listStudents(): Promise<StudentSummary[]> {
     const sb = client();
-    const [su, hoursRows, st, accountRows] = await Promise.all([
-      sb.from("signups").select("student_email, student_name"),
+    const [signupRows, hoursRows, studentRows, accountRows] = await Promise.all([
+      fetchAllRows<{ student_email: string; student_name: string }>(
+        "signups list failed",
+        (from, to) => sb.from("signups").select("student_email, student_name")
+          .order("id", { ascending: true }).range(from, to),
+      ),
       fetchAllRows<{ student_email: string; student_name: string; hours: string | number; created_at: string }>(
         "hours_entries list failed",
         (from, to) => sb.from("hours_entries")
@@ -135,15 +139,18 @@ export const accountsDb: Pick<
           .order("created_at", { ascending: true }).order("id", { ascending: true })
           .range(from, to),
       ),
-      sb.from("students").select("email, name, grade_level, student_id, asb_period, officer_scope, officer_role"),
+      fetchAllRows<StudentProfileRow>(
+        "students list failed",
+        (from, to) => sb.from("students")
+          .select("email, name, grade_level, student_id, asb_period, officer_scope, officer_role")
+          .order("email", { ascending: true }).range(from, to),
+      ),
       loadAccountStatusRows(sb),
     ]);
-    if (su.error) throw new Error(`signups list failed: ${su.error.message}`);
-    if (st.error) throw new Error(`students list failed: ${st.error.message}`);
     const statuses = new Map<string, AccountStatus>();
     for (const r of accountRows) statuses.set(r.email, r.status ?? "active");
     const known = new Map<string, string>();
-    for (const r of su.data ?? []) known.set(r.student_email, r.student_name);
+    for (const r of signupRows) known.set(r.student_email, r.student_name);
     for (const r of hoursRows) known.set(r.student_email, r.student_name);
     // A freshly registered student with no signups/hours yet is still known
     // via their students row (touchStudent runs at registration) — without
@@ -151,8 +158,8 @@ export const accountsDb: Pick<
     // The roster directory is the authoritative person record. Historical
     // imported hours may have used an email in student_name; do not let that
     // leak onto the public leaderboard when the roster has a real name.
-    for (const r of st.data ?? []) {
-      const profile = r as StudentProfileRow;
+    for (const r of studentRows) {
+      const profile = r;
       known.set(profile.email, profile.name?.trim() || known.get(profile.email) || profile.email);
     }
     const now = Date.now();
@@ -164,7 +171,7 @@ export const accountsDb: Pick<
       totals.set(r.student_email, (totals.get(r.student_email) ?? 0) + Number(r.hours));
     }
     const profiles = new Map<string, StudentProfileRow>();
-    for (const r of st.data ?? []) profiles.set(r.email, r as StudentProfileRow);
+    for (const r of studentRows) profiles.set(r.email, r);
     return [...known.entries()]
       .map(([email, name]) => {
         const row = profiles.get(email);

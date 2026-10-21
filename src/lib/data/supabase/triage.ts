@@ -1,7 +1,7 @@
 import type { DataAPI } from "../index";
 import type { Opportunity, ResolvedSignup, TriageCard } from "../../types";
 import { buildTriageCards } from "../derive";
-import { schoolDateOf } from "../../opportunities";
+import { schoolDateOf, schoolWallClockToInstant } from "../../opportunities";
 import { SignupRow, HoursRequestRow, hoursRequestFromRow } from "./rows";
 import { client, startTriageIndependentReads, logAudit, TriageHistoryRow, triageHistoryEntryFromRow, insertTriageHistory, revertOneTriageEntry, resolveRows, fetchOpportunityRow, fetchActiveSignupRows } from "./helpers";
 import { supabaseDb } from "../supabase";
@@ -33,13 +33,17 @@ export const triageDb: Pick<
         signupsByOpportunity.set(o.id, resolveRows(grouped.get(o.id) ?? [], o.capacity));
       }
     }
-    const [clubs, { classStandings }, decided, snoozed, pendingRequests] = await Promise.all([
-      independentReads.clubs,
-      independentReads.leaderboard,
+    // Clubs and standings only decorate the queue; if either read fails the
+    // rest of the cards (and the hours-request cards) must still load.
+    const [clubsResult, leaderboardResult, decided, snoozed, pendingRequests] = await Promise.all([
+      Promise.allSettled([independentReads.clubs]).then(([r]) => r),
+      Promise.allSettled([independentReads.leaderboard]).then(([r]) => r),
       independentReads.decided,
       independentReads.snoozed,
       independentReads.pendingRequests,
     ]);
+    const clubs = clubsResult.status === "fulfilled" ? clubsResult.value : [];
+    const classStandings = leaderboardResult.status === "fulfilled" ? leaderboardResult.value.classStandings : [];
     if (decided.error) throw new Error(`triage_decisions list failed: ${decided.error.message}`);
     if (snoozed.error) throw new Error(`triage_snoozes list failed: ${snoozed.error.message}`);
     const snoozedIds = new Set((snoozed.data ?? []).map((r) => r.card_id as string));
@@ -83,7 +87,8 @@ export const triageDb: Pick<
     // A fresh decision on a previously-snoozed card clears the snooze so a
     // stale row doesn't linger (harmless — listTriageCards only reads
     // still-future ones — but needless growth for a card that's resolved).
-    await sb.from("triage_snoozes").delete().eq("card_id", cardId);
+    const { error: clearError } = await sb.from("triage_snoozes").delete().eq("card_id", cardId);
+    if (clearError) throw new Error(`triage_snoozes delete failed: ${clearError.message}`);
     const yes = decision === "yes";
 
     if (cardId.startsWith("hoursreq:")) {
@@ -151,9 +156,13 @@ export const triageDb: Pick<
 
   async listTriageHistory() {
     const sb = client();
-    const { data, error } = await sb.from("triage_history").select("*").order("at", { ascending: false });
-    if (error) throw new Error(`triage_history list failed: ${error.message}`);
     const today = schoolDateOf(new Date());
+    // Bound the query to today's school day so the table never grows into an
+    // unbounded read; the in-memory filter below stays as the exact check.
+    const dayStart = schoolWallClockToInstant(today, "00:00").toISOString();
+    const { data, error } = await sb.from("triage_history").select("*")
+      .gte("at", dayStart).order("at", { ascending: false });
+    if (error) throw new Error(`triage_history list failed: ${error.message}`);
     return (data ?? [])
       .filter((r) => schoolDateOf((r as TriageHistoryRow).at) === today)
       .map((r) => triageHistoryEntryFromRow(r as TriageHistoryRow));

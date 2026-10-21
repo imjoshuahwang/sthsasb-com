@@ -2,8 +2,10 @@ import type { DataAPI } from "../index";
 import type { HoursEntry, Leaderboard } from "../../types";
 import { buildLeaderboard, earnedEntries, isEarned } from "../derive";
 import { HoursRow, HoursRequestRow, hoursFromRow, hoursRequestFromRow } from "./rows";
-import { client, logAudit, touchStudent, fetchAllRows } from "./helpers";
+import { client, logAudit, touchStudent, fetchAllRows, chunk } from "./helpers";
 import { supabaseDb } from "../supabase";
+
+const EMAIL_CHUNK = 200;
 
 export const hoursDb: Pick<
   DataAPI,
@@ -28,10 +30,15 @@ export const hoursDb: Pick<
     // filtering as getHours, applied per email after grouping in memory.
     if (emails.length === 0) return new Map();
     const sb = client();
-    const rows = await fetchAllRows<HoursRow>("hours_entries list failed", (from, to) => sb
-      .from("hours_entries").select("*").in("student_email", emails)
-      .order("created_at", { ascending: false }).order("id", { ascending: true })
-      .range(from, to));
+    // Chunked so a big roster never builds an over-long IN (...) URL; each
+    // chunk is paged separately past the 1,000-row cap.
+    const rows: HoursRow[] = [];
+    for (const part of chunk(emails, EMAIL_CHUNK)) {
+      rows.push(...await fetchAllRows<HoursRow>("hours_entries list failed", (from, to) => sb
+        .from("hours_entries").select("*").in("student_email", part)
+        .order("created_at", { ascending: false }).order("id", { ascending: true })
+        .range(from, to)));
+    }
     const now = Date.now();
     const byEmail = new Map<string, HoursEntry[]>();
     for (const r of rows) {
@@ -114,11 +121,13 @@ export const hoursDb: Pick<
 
   async listHoursRequests(opts) {
     const sb = client();
-    let q = sb.from("hours_requests").select("*");
-    if (opts?.status) q = q.eq("status", opts.status);
-    const { data, error } = await q.order("created_at", { ascending: false });
-    if (error) throw new Error(`hours_requests list failed: ${error.message}`);
-    return (data ?? []).map((r) => hoursRequestFromRow(r as HoursRequestRow));
+    const rows = await fetchAllRows<HoursRequestRow>("hours_requests list failed", (from, to) => {
+      let q = sb.from("hours_requests").select("*");
+      if (opts?.status) q = q.eq("status", opts.status);
+      if (opts?.studentEmail) q = q.eq("student_email", opts.studentEmail.trim().toLowerCase());
+      return q.order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, to);
+    });
+    return rows.map(hoursRequestFromRow);
   },
 
   async resolveHoursRequest({ requestId, decision, actor }) {
