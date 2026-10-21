@@ -64,6 +64,10 @@ export const adminDb: Pick<DataAPI, "listAudit" | "listTasks" | "createTask" | "
   // duplicates a person or an hours entry.
   // -------------------------------------------------------------------------
   async importRoster(actor) {
+    // The roster seed is real students; a public preview must never load it.
+    if (process.env.VERCEL_ENV === "preview") {
+      throw new Error("importRoster is refused on a Vercel preview (VERCEL_ENV=preview): the real roster must not load into a public demo.");
+    }
     const s = store();
     let studentsImported = 0, studentsSkipped = 0;
     let staffImported = 0, staffSkipped = 0;

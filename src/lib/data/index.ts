@@ -10,8 +10,6 @@ import type {
   ShiftTemplate, Signup, StudentProfile, StudentSummary, TaskStage, TriageCard, TriageDecision,
   TriageHistoryEntry, StudentMessage,
 } from "../types";
-import { mockDb } from "./mock";
-import { supabaseDb } from "./supabase";
 
 export interface DataAPI {
   getAccount(email: string): Promise<Account | null>;
@@ -301,11 +299,11 @@ export interface DataAPI {
  * Now an unrecognized value refuses to start, and production must say which
  * backend it wants rather than inheriting the dev default.
  */
-function selectBackend(): DataAPI {
+function selectBackend(): "mock" | "supabase" {
   const raw = process.env.DATA_BACKEND;
   const value = (raw ?? "").trim().toLowerCase();
 
-  if (value === "supabase") return supabaseDb;
+  if (value === "supabase") return "supabase";
   if (value === "mock") {
     // Vercel previews (VERCEL_ENV=preview, NODE_ENV=production) may run the
     // mock as a click-through demo; the production deployment never may.
@@ -314,7 +312,7 @@ function selectBackend(): DataAPI {
         'DATA_BACKEND=mock is refused on the Vercel production deployment (VERCEL_ENV=production). Set DATA_BACKEND=supabase; mock is for local dev and preview deployments only.',
       );
     }
-    return mockDb;
+    return "mock";
   }
   if (value === "") {
     if (process.env.NODE_ENV === "production") {
@@ -322,7 +320,7 @@ function selectBackend(): DataAPI {
         'DATA_BACKEND is not set. Production must set it explicitly to "supabase" (or "mock" on a Vercel preview) — refusing to default to the in-memory mock.',
       );
     }
-    return mockDb;
+    return "mock";
   }
   throw new Error(
     `DATA_BACKEND must be "mock" or "supabase" (got ${JSON.stringify(raw)}).`,
@@ -340,10 +338,18 @@ function selectBackend(): DataAPI {
   }
 }
 
-let resolved: DataAPI | null = null;
+let resolved: Promise<DataAPI> | null = null;
 
-function backend(): DataAPI {
-  if (!resolved) resolved = selectBackend();
+/** Imports only the chosen backend, so the mock seed (and its fake roster)
+ *  never ships in a Supabase-backed bundle and Supabase code never loads for
+ *  the mock. */
+function backend(): Promise<DataAPI> {
+  if (!resolved) {
+    const name = selectBackend();
+    resolved = (name === "supabase"
+      ? import("./supabase").then((m) => m.supabaseDb)
+      : import("./mock").then((m) => m.mockDb));
+  }
   return resolved;
 }
 
@@ -353,28 +359,16 @@ function backend(): DataAPI {
  * first request that touches data — loudly, in the logs — instead of quietly
  * serving the in-memory mock and losing every write on the next cold start.
  *
- * The traps below keep the proxy a faithful stand-in for the object it wraps:
- * `get` binds methods so `this` still works, and `has`/`ownKeys`/
- * `getOwnPropertyDescriptor` answer from the real backend rather than from
- * the empty target, so `"signUp" in db` and `Object.keys(db)` behave.
+ * Every DataAPI member is async, so the proxy returns a function that awaits
+ * the lazily imported backend and then calls the real method with `this` bound.
  */
 export const db: DataAPI = new Proxy({} as DataAPI, {
   get(_t, prop: string | symbol) {
-    const impl = backend() as unknown as Record<string | symbol, unknown>;
-    const value = impl[prop];
-    return typeof value === "function" ? value.bind(impl) : value;
-  },
-  has(_t, prop: string | symbol) {
-    return prop in (backend() as object);
-  },
-  ownKeys() {
-    return Reflect.ownKeys(backend() as object);
-  },
-  getOwnPropertyDescriptor(_t, prop: string | symbol) {
-    const desc = Reflect.getOwnPropertyDescriptor(backend() as object, prop);
-    // ownKeys must not report a key the target can't back, so every key the
-    // backend owns is reported configurable.
-    return desc && { ...desc, configurable: true };
+    if (typeof prop === "symbol" || prop === "then") return undefined;
+    return async (...args: unknown[]) => {
+      const impl = (await backend()) as unknown as Record<string, (...a: unknown[]) => unknown>;
+      return impl[prop](...args);
+    };
   },
 });
 
