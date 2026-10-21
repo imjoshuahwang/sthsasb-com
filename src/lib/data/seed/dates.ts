@@ -38,19 +38,22 @@ function pacificWallToUtc(y: number, mo: number, d: number, hour: number): numbe
 }
 
 /**
- * A shift on a school day: `dayOffset` Pacific calendar days from today at
- * `startHourPacific` (fractional hours), never on a weekend. A weekend date
- * rolls forward to Monday for future offsets and back to Friday for today
- * or the past, so past stays past and future stays future.
+ * A shift on a school day: `schoolDayOffset` school days (Mon-Fri, Pacific)
+ * from today at `startHourPacific` (fractional hours). Day 0 is today, or the
+ * last Friday when today is a weekend. Counting school days rather than
+ * calendar days means distinct offsets always land on distinct days.
  */
 export function seedSchoolShift(
-  dayOffset: number, startHourPacific: number, durationHours: number, now: Date = new Date(),
+  schoolDayOffset: number, startHourPacific: number, durationHours: number, now: Date = new Date(),
 ): { startsAt: string; endsAt: string } {
   const t = zoneParts(now.getTime());
-  const day = new Date(Date.UTC(t.y, t.mo - 1, t.d + dayOffset));
-  const dow = day.getUTCDay();
-  if (dow === 6) day.setUTCDate(day.getUTCDate() + (dayOffset > 0 ? 2 : -1));
-  if (dow === 0) day.setUTCDate(day.getUTCDate() + (dayOffset > 0 ? 1 : -2));
+  const day = new Date(Date.UTC(t.y, t.mo - 1, t.d));
+  while (day.getUTCDay() === 0 || day.getUTCDay() === 6) day.setUTCDate(day.getUTCDate() - 1);
+  const step = schoolDayOffset < 0 ? -1 : 1;
+  for (let left = Math.abs(schoolDayOffset); left > 0;) {
+    day.setUTCDate(day.getUTCDate() + step);
+    if (day.getUTCDay() !== 0 && day.getUTCDay() !== 6) left--;
+  }
   const start = pacificWallToUtc(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), startHourPacific);
   return { startsAt: new Date(start).toISOString(), endsAt: new Date(start + durationHours * HOUR_MS).toISOString() };
 }

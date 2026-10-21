@@ -6,6 +6,10 @@ function pacificWeekday(iso: string) {
   return new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short" }).format(new Date(iso));
 }
 
+function pacificClock(iso: string) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+}
+
 async function load(at = NOW) {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(at));
@@ -21,11 +25,27 @@ afterEach(() => {
 });
 
 describe("seed shape: a real school week", () => {
-  it.each([NOW, "2026-10-24T19:00:00Z", "2026-12-06T19:00:00Z"])("every shift falls Mon-Fri in Los Angeles (clock %s)", async (at) => {
+  it.each([
+    NOW, "2026-10-24T19:00:00Z", "2026-12-06T19:00:00Z",
+    "2026-10-24T06:30:00Z", // Fri 23:30 PT, already Saturday in UTC
+    "2026-11-01T19:00:00Z", "2026-03-08T19:00:00Z", // DST edges
+    "2026-10-31T19:00:00Z", "2026-11-02T01:00:00Z",
+  ])("every shift is Mon-Fri at a school hour in Los Angeles, none colliding (clock %s)", async (at) => {
     const { store } = await load(at);
-    for (const o of store().opportunities) {
+    const ops = store().opportunities;
+    for (const o of ops) {
       expect(["Mon", "Tue", "Wed", "Thu", "Fri"]).toContain(pacificWeekday(o.startsAt));
+      expect(["07:30", "11:30", "15:30"]).toContain(pacificClock(o.startsAt));
     }
+    expect(new Set(ops.map((o) => o.startsAt)).size).toBe(ops.length);
+  });
+
+  it("keeps the past shift in the past and open shifts upcoming across a DST change", async () => {
+    const { store } = await load("2026-11-02T01:00:00Z"); // Sun 18:00 PST, day after fall-back
+    const now = Date.parse("2026-11-02T01:00:00Z");
+    const ops = store().opportunities;
+    expect(ops.find((o) => o.status === "closed")!.endsAt < new Date(now).toISOString()).toBe(true);
+    expect(ops.filter((o) => o.status === "open" && o.title !== "Football Game Concessions").every((o) => Date.parse(o.startsAt) > now)).toBe(true);
   });
 
   it("dates createdAt and audit relative to now, never in the future", async () => {
