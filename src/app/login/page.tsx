@@ -2,8 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Container } from "@/components/shell/container";
 import { GatsbyWordmark } from "@/components/shell/brand";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { getSession } from "@/lib/auth";
+import { allowedStudentDomain, getSession } from "@/lib/auth";
 import { safeNextPath, resolveRedirect } from "@/lib/auth/redirect";
 import { LoginCard } from "./login-card";
 
@@ -22,8 +21,8 @@ export default async function LoginPage(props: PageProps<"/login">) {
 
   return (
     <Container className="flex flex-1 items-center justify-center py-16">
-      <Card className="w-full max-w-sm">
-        <CardHeader className="items-center gap-1 text-center">
+      <div className="flex w-full max-w-sm flex-col gap-8">
+        <header className="flex flex-col items-center gap-1 text-center">
           {/* The one and only mark on this screen. login/layout.tsx used to
               render a small copy in a bordered header above the card and this
               slot held a plain-text "Gatsby" echo of it; the header is gone,
@@ -39,13 +38,13 @@ export default async function LoginPage(props: PageProps<"/login">) {
               <GatsbyWordmark priority className="h-14 w-auto sm:h-16" />
             </Link>
           </h1>
-        </CardHeader>
-        <CardContent>
+        </header>
+        <div className="border-t pt-8">
           {/* Empty string, not "/" — an explicit "/" would override
               role-based redirect for every sign-in with no ?next= at all. */}
-          <LoginCard next={next ?? ""} />
-        </CardContent>
-      </Card>
+          <LoginCard next={next ?? ""} studentDomain={allowedStudentDomain()} />
+        </div>
+      </div>
     </Container>
   );
 }

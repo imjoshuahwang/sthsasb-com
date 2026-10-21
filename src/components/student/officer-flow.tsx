@@ -1,6 +1,6 @@
 "use client";
 
-// Shared by RegisterWizard (src/app/(site)/login/register-wizard.tsx) and the
+// Shared by RegisterWizard (src/app/login/register-wizard.tsx) and the
 // /welcome mini wizard (src/app/(site)/welcome/profile-wizard.tsx): the
 // officer-routing branch of the step machine both wizards use.
 //
@@ -10,6 +10,7 @@
 // see a role picker at all. Each wizard owns its own first step (name/email/
 // password/grade/etc for registration; just grade/studentId/asbPeriod for
 // /welcome) and hands off into this shared branch once basics are collected.
+import { useState } from "react";
 import { ChevronLeftIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -30,12 +31,37 @@ export const GRADE_OPTIONS: { value: GradeLevel; label: string }[] = [
   { value: 12, label: "12th grade" },
 ];
 
+export const ASB_PERIODS = ["Period 5", "Period 6"] as const;
+
+const OFFICER_STEPS: OfficerStep[] = ["ask_officer", "officer_type", "role_picker"];
+
+/** The step machine both wizards share: their own lead steps, then the officer
+ *  branch. Owns step, direction (for the slide animation), scope and role. */
+export function useOfficerFlow<Lead extends string>(lead: readonly Lead[]) {
+  const order: (Lead | OfficerStep)[] = [...lead, ...OFFICER_STEPS];
+  const [step, setStep] = useState<Lead | OfficerStep>(lead[0]);
+  const [dir, setDir] = useState<"fwd" | "back">("fwd");
+  const [scope, setScope] = useState<OfficerScope>("none");
+  const [role, setRole] = useState<OfficerRole | "">("");
+
+  function goTo(next: Lead | OfficerStep) {
+    setDir(order.indexOf(next) >= order.indexOf(step) ? "fwd" : "back");
+    setStep(next);
+  }
+  function pickScope(picked: "class" | "exec_board") {
+    setScope(picked);
+    setRole("");
+    goTo("role_picker");
+  }
+  return { step, dir, scope, role, setRole, goTo, pickScope };
+}
+
 export function officerRoleOptions(scope: OfficerScope): OfficerRole[] {
   return scope === "class" ? CLASS_OFFICER_ROLES : EXEC_BOARD_ROLES;
 }
 
 const backLinkClassName =
-  "inline-flex items-center gap-1 self-start text-xs text-muted-foreground hover:underline";
+  "label hit focus-ring transition-ui inline-flex items-center gap-1 self-start text-muted-foreground hover:text-foreground";
 
 function BackLink({ onBack }: { onBack: () => void }) {
   return (

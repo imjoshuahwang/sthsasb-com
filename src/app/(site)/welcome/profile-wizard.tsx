@@ -3,22 +3,30 @@
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { FormErrorSummary } from "@/components/ui/form-feedback";
 import { Label } from "@/components/ui/label";
+import { StudentIdInput } from "@/components/ui/student-id-input";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  AskOfficerStep, GRADE_OPTIONS, OfficerTypeStep, RolePickerStep, type OfficerStep,
+  ASB_PERIODS, AskOfficerStep, GRADE_OPTIONS, OfficerTypeStep, RolePickerStep, useOfficerFlow,
 } from "@/components/student/officer-flow";
 import type { GradeLevel, OfficerRole, OfficerScope } from "@/lib/types";
+import { parseStudentProfile } from "@/lib/student-profile";
 import { completeStudentProfile } from "./actions";
 
-// Same step machine and officer-routing branch as RegisterWizard
-// (src/app/(site)/login/register-wizard.tsx, sharing
-// src/components/student/officer-flow.tsx) minus the fields this student
-// already has — no name/email/password, since they're already signed in.
-type Step = "profile" | OfficerStep;
+// Same step machine and officer branch as RegisterWizard (useOfficerFlow in
+// src/components/student/officer-flow.tsx), minus the fields this student
+// already has. Three steps: profile, officer question, officer role.
+const STEP_NUMBER = { profile: 1, ask_officer: 2, officer_type: 3, role_picker: 3 } as const;
+
+function validateProfileFields(gradeLevel: GradeLevel | "", studentId: string, asbPeriod: string): string | null {
+  const parsed = parseStudentProfile({
+    studentId, gradeLevel: String(gradeLevel), asbPeriod, officerScope: "none", officerRole: "",
+  });
+  return "error" in parsed ? parsed.error : null;
+}
 
 export function ProfileWizard() {
   const [state, action, pending] = useActionState(completeStudentProfile, undefined);
@@ -27,12 +35,11 @@ export function ProfileWizard() {
     if (state?.error) toast.error(state.error);
   }, [state]);
 
-  const [step, setStep] = useState<Step>("profile");
+  const flow = useOfficerFlow<"profile">(["profile"]);
+  const { step, dir, goTo } = flow;
   const [studentId, setStudentId] = useState("");
   const [gradeLevel, setGradeLevel] = useState<GradeLevel | "">("");
   const [asbPeriod, setAsbPeriod] = useState("");
-  const [officerScope, setOfficerScope] = useState<OfficerScope>("none");
-  const [officerRole, setOfficerRole] = useState<OfficerRole | "">("");
   const [profileError, setProfileError] = useState<string | null>(null);
 
   function submit(overrides: { officerScope: OfficerScope; officerRole: OfficerRole | null }) {
@@ -48,17 +55,18 @@ export function ProfileWizard() {
   }
 
   function handleProfileNext() {
-    if (!gradeLevel) return setProfileError("Select your grade.");
-    if (!studentId.trim()) return setProfileError("Enter your student ID.");
-    if (!asbPeriod.trim()) return setProfileError("Enter your ASB period.");
-    setProfileError(null);
-    setStep("ask_officer");
+    const message = validateProfileFields(gradeLevel, studentId, asbPeriod);
+    setProfileError(message);
+    if (!message) goTo("ask_officer");
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
+      <p className="label text-muted-foreground">Step {STEP_NUMBER[step]} of 3</p>
+
       {step === "profile" && (
-        <>
+        <div key="profile" className="t-step flex flex-col gap-4" data-dir={dir}>
+          <FormErrorSummary error={profileError} id="welcome-profile-error" focusOnError={false} />
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wel-grade">Grade</Label>
             <Select value={String(gradeLevel)} onValueChange={(v) => setGradeLevel(Number(v) as GradeLevel)}>
@@ -75,46 +83,55 @@ export function ProfileWizard() {
             </Select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="wel-student-id">Student ID</Label>
-            <Input id="wel-student-id" value={studentId} onChange={(e) => setStudentId(e.target.value)} placeholder="123456" />
+            <Label htmlFor="wel-student-id-0">Student ID</Label>
+            <StudentIdInput id="wel-student-id" value={studentId} onChange={setStudentId} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wel-period">ASB period</Label>
-            <Input id="wel-period" value={asbPeriod} onChange={(e) => setAsbPeriod(e.target.value)} placeholder="Period 4" />
+            <Select value={asbPeriod} onValueChange={(v) => setAsbPeriod(v ?? "")}>
+              <SelectTrigger id="wel-period" className="w-full">
+                <SelectValue placeholder="Select period">{asbPeriod || "Select period"}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {ASB_PERIODS.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </div>
-          {profileError ? <p className="text-xs text-destructive">{profileError}</p> : null}
           <Button type="button" onClick={handleProfileNext} className="mt-1">Next</Button>
-        </>
+        </div>
       )}
 
       {step === "ask_officer" && (
-        <AskOfficerStep
-          pending={pending}
-          pendingLabel="Saving…"
-          onNo={() => submit({ officerScope: "none", officerRole: null })}
-          onYes={() => setStep("officer_type")}
-          onBack={() => setStep("profile")}
-        />
+        <div key="ask_officer" className="t-step flex flex-col gap-4" data-dir={dir}>
+          <AskOfficerStep
+            pending={pending}
+            pendingLabel="Saving…"
+            onNo={() => submit({ officerScope: "none", officerRole: null })}
+            onYes={() => goTo("officer_type")}
+            onBack={() => goTo("profile")}
+          />
+        </div>
       )}
 
       {step === "officer_type" && (
-        <OfficerTypeStep
-          onPick={(scope) => { setOfficerScope(scope); setOfficerRole(""); setStep("role_picker"); }}
-          onBack={() => setStep("ask_officer")}
-        />
+        <div key="officer_type" className="t-step flex flex-col gap-4" data-dir={dir}>
+          <OfficerTypeStep onPick={flow.pickScope} onBack={() => goTo("ask_officer")} />
+        </div>
       )}
 
       {step === "role_picker" && (
-        <RolePickerStep
-          officerScope={officerScope}
-          officerRole={officerRole}
-          setOfficerRole={setOfficerRole}
-          pending={pending}
-          submitLabel="Finish"
-          pendingLabel="Saving…"
-          onSubmit={() => submit({ officerScope, officerRole: officerRole || null })}
-          onBack={() => setStep("officer_type")}
-        />
+        <div key="role_picker" className="t-step flex flex-col gap-4" data-dir={dir}>
+          <RolePickerStep
+            officerScope={flow.scope}
+            officerRole={flow.role}
+            setOfficerRole={flow.setRole}
+            pending={pending}
+            submitLabel="Finish"
+            pendingLabel="Saving…"
+            onSubmit={() => submit({ officerScope: flow.scope, officerRole: flow.role || null })}
+            onBack={() => goTo("officer_type")}
+          />
+        </div>
       )}
     </div>
   );

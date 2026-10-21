@@ -35,9 +35,11 @@ vi.mock("@/components/ui/select", async () => {
     SelectValue: ({ children }: { children: React.ReactNode }) => React.createElement("span", null, children),
   };
 });
-vi.mock("@/components/student/officer-flow", async () => {
+vi.mock("@/components/student/officer-flow", async (importOriginal) => {
   const React = await import("react");
+  const actual = await importOriginal<typeof import("@/components/student/officer-flow")>();
   return {
+    ...actual,
     GRADE_OPTIONS: [{ value: 11, label: "11th grade" }],
     AskOfficerStep: ({ onNo }: { onNo: () => void }) => React.createElement("button", { type: "button", onClick: onNo }, "No"),
     OfficerTypeStep: () => null,
@@ -67,7 +69,7 @@ beforeEach(async () => {
   });
   vi.stubGlobal("cancelAnimationFrame", () => undefined);
   await act(async () => {
-    root.render(createElement(RegisterWizard, { next: "", onStaffClick: () => undefined }));
+    root.render(createElement(RegisterWizard, { next: "", studentDomain: "students.esuhsd.org", onStaffClick: () => undefined }));
   });
 });
 
@@ -86,26 +88,65 @@ async function change(input: HTMLInputElement, value: string) {
   });
 }
 
-async function fillValidBasics() {
-  await change(container.querySelector("#wiz-name")!, "Alex Tran");
-  await click("11th grade");
-  for (const [index, digit] of [..."12345678"].entries()) {
-    await change(container.querySelector(`#wiz-student-id-${index}`)!, digit);
-  }
-  await change(container.querySelector("#wiz-email")!, "alex@students.esuhsd.org");
+async function fillAccount(email = "alex@students.esuhsd.org") {
+  await change(container.querySelector("#wiz-email")!, email);
   await change(container.querySelector("#wiz-password")!, "long-enough");
   await change(container.querySelector("#wiz-confirm-password")!, "long-enough");
+}
+
+async function fillProfile(withId = true) {
+  await change(container.querySelector("#wiz-name")!, "Alex Tran");
+  await click("11th grade");
+  if (withId) {
+    for (const [index, digit] of [..."12345678"].entries()) {
+      await change(container.querySelector(`#wiz-student-id-${index}`)!, digit);
+    }
+  }
   await click("Period 5");
 }
 
+async function fillValidBasics() {
+  await fillAccount();
+  await click("Next");
+  await fillProfile();
+}
+
+describe("RegisterWizard stepped flow", () => {
+  it("shows Step 1 of 4 and checks the school domain before moving on", async () => {
+    expect(container.textContent).toContain("Step 1 of 4");
+    await fillAccount("alex@gmail.com");
+    await click("Next");
+    expect(container.textContent).toContain("Step 1 of 4");
+    expect(container.querySelector("#registration-basics-error")!.textContent).toContain("students.esuhsd.org");
+    expect(document.activeElement).toBe(container.querySelector("#wiz-email"));
+    await change(container.querySelector("#wiz-email")!, "alex@students.esuhsd.org");
+    await click("Next");
+    expect(container.textContent).toContain("Step 2 of 4");
+    expect(container.querySelector("#wiz-name")).not.toBeNull();
+  });
+
+  it("sets autocomplete attributes", async () => {
+    const attr = (id: string) => container.querySelector(id)!.getAttribute("autocomplete");
+    expect(attr("#wiz-email")).toBe("email");
+    expect(attr("#wiz-password")).toBe("new-password");
+    expect(attr("#wiz-confirm-password")).toBe("new-password");
+    await fillAccount();
+    await click("Next");
+    expect(attr("#wiz-name")).toBe("name");
+  });
+
+  it("counts officer steps as 3 and 4 of 4", async () => {
+    await fillValidBasics();
+    await click("Next");
+    expect(container.textContent).toContain("Step 3 of 4");
+  });
+});
+
 describe("RegisterWizard rendered validation behavior", () => {
   it("announces a Student ID error and focuses the described invalid digit", async () => {
-    await change(container.querySelector("#wiz-name")!, "Alex Tran");
-    await click("11th grade");
-    await change(container.querySelector("#wiz-email")!, "alex@students.esuhsd.org");
-    await change(container.querySelector("#wiz-password")!, "long-enough");
-    await change(container.querySelector("#wiz-confirm-password")!, "long-enough");
-    await click("Period 5");
+    await fillAccount();
+    await click("Next");
+    await fillProfile(false);
     await click("Next");
 
     const summary = container.querySelector("#registration-basics-error")!;
@@ -157,6 +198,7 @@ describe("RegisterWizard rendered validation behavior", () => {
 
     await change(container.querySelector("#wiz-email")!, "other@students.esuhsd.org");
     await click("Next");
+    await click("Next");
     await click("No");
 
     const summary = container.querySelector("#registration-basics-error")!;
@@ -183,6 +225,7 @@ describe("RegisterWizard rendered validation behavior", () => {
 
     await change(container.querySelector<HTMLInputElement>("#wiz-email")!, "new@students.esuhsd.org");
     actionState.error = undefined;
+    await click("Next");
     await click("Next");
     await click("No");
     expect(container.querySelector("#registration-basics-error")).toBeNull();

@@ -6,8 +6,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { CardTitle } from "@/components/ui/card";
 import { useShake } from "@/lib/use-shake";
 import { register, signIn, type AuthActionState } from "./actions";
 
@@ -31,6 +29,8 @@ export function useErrorToast(state: AuthActionState, shake?: () => void) {
   }, [state, shake]);
 }
 
+const toggleLink = "label hit focus-ring transition-ui self-start text-muted-foreground hover:text-foreground";
+
 function SignInForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState(signIn, undefined);
   const { ref, shake } = useShake<HTMLFormElement>();
@@ -41,15 +41,18 @@ function SignInForm({ next }: { next: string }) {
       <input type="hidden" name="next" value={next} />
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="signin-email">School email</Label>
-        <Input id="signin-email" name="email" type="email" required placeholder="you@students.esuhsd.org" />
+        <Input id="signin-email" name="email" type="email" autoComplete="email" required placeholder="you@students.esuhsd.org" />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="signin-password">Password</Label>
-        <Input id="signin-password" name="password" type="password" required />
+        <Input id="signin-password" name="password" type="password" autoComplete="current-password" required />
       </div>
       <Button type="submit" loading={pending} className="mt-1">
         {pending ? "Signing in…" : "Sign in"}
       </Button>
+      <p className="text-xs text-muted-foreground">
+        Forgot your password? Ask Mr. Pham in the ASB room and he will reset it for you.
+      </p>
     </form>
   );
 }
@@ -64,15 +67,15 @@ function StaffRegisterForm({ next, onBack }: { next: string; onBack: () => void 
       <input type="hidden" name="next" value={next} />
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="register-name">Full name</Label>
-        <Input id="register-name" name="name" required minLength={2} maxLength={80} placeholder="Alex Tran" />
+        <Input id="register-name" name="name" autoComplete="name" required minLength={2} maxLength={80} placeholder="Alex Tran" />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="register-email">School email</Label>
-        <Input id="register-email" name="email" type="email" required placeholder="you@esuhsd.org" />
+        <Input id="register-email" name="email" type="email" autoComplete="email" required placeholder="you@esuhsd.org" />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="register-password">Password</Label>
-        <Input id="register-password" name="password" type="password" required minLength={8} maxLength={128} />
+        <Input id="register-password" name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} />
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="register-invite">Staff invite code</Label>
@@ -84,46 +87,33 @@ function StaffRegisterForm({ next, onBack }: { next: string; onBack: () => void 
       <button
         type="button"
         onClick={onBack}
-        className="self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
+        className={toggleLink}
       >
-        Student?
+        Student? Back to student sign-up
       </button>
     </form>
   );
 }
 
-function RegisterForm({ next }: { next: string }) {
+function RegisterForm({ next, studentDomain }: { next: string; studentDomain: string }) {
   const [showStaff, setShowStaff] = useState(false);
 
   return showStaff
     ? <StaffRegisterForm next={next} onBack={() => setShowStaff(false)} />
-    : <RegisterWizard next={next} onStaffClick={() => setShowStaff(true)} />;
+    : <RegisterWizard next={next} studentDomain={studentDomain} onStaffClick={() => setShowStaff(true)} />;
 }
 
-export function LoginCard({ next }: { next: string }) {
-  const [tab, setTab] = useState<"signin" | "register">("signin");
+export function LoginCard({ next, studentDomain }: { next: string; studentDomain: string }) {
+  const [mode, setMode] = useState<"signin" | "register">("signin");
+  const signingIn = mode === "signin";
 
   return (
-    <>
-      <CardTitle className="mb-4 text-center text-xl">
-        {tab === "signin" ? "Sign in" : "Create account"}
-      </CardTitle>
-      <Tabs
-        value={tab}
-        onValueChange={(value) => setTab(value === "register" ? "register" : "signin")}
-        className="w-full"
-      >
-        <TabsList animatedIndicator className="w-full">
-          <TabsTrigger value="signin" className="flex-1">Sign in</TabsTrigger>
-          <TabsTrigger value="register" className="flex-1">Create account</TabsTrigger>
-        </TabsList>
-        <TabsContent value="signin" className="pt-4">
-          <SignInForm next={next} />
-        </TabsContent>
-        <TabsContent value="register" className="pt-4">
-          <RegisterForm next={next} />
-        </TabsContent>
-      </Tabs>
-    </>
+    <div className="flex flex-col gap-6">
+      <h2 className="text-2xl">{signingIn ? "Sign in" : "Create account"}</h2>
+      {signingIn ? <SignInForm next={next} /> : <RegisterForm next={next} studentDomain={studentDomain} />}
+      <button type="button" onClick={() => setMode(signingIn ? "register" : "signin")} className={toggleLink}>
+        {signingIn ? "New here? Create an account" : "Already have an account? Sign in"}
+      </button>
+    </div>
   );
 }
