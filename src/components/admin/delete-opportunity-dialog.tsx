@@ -13,14 +13,19 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { deleteShiftWarning } from "@/components/admin/opportunity-planner/planner-guards";
 import { deleteOpportunityAction } from "@/app/admin/actions";
 
 export function DeleteOpportunityDialog({
   opportunityId,
   title,
+  confirmed = 0,
+  waitlist = 0,
 }: {
   opportunityId: string;
   title: string;
+  confirmed?: number;
+  waitlist?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -47,8 +52,7 @@ export function DeleteOpportunityDialog({
         <DialogHeader>
           <DialogTitle>Delete &quot;{title}&quot;?</DialogTitle>
           <DialogDescription>
-            This removes the opportunity for everyone, including students
-            already signed up. This can&apos;t be undone.
+            {deleteShiftWarning(confirmed, waitlist)}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
