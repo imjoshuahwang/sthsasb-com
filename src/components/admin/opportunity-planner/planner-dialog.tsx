@@ -19,9 +19,10 @@ import { StepDetails } from "./step-details";
 import { StepShifts } from "./step-shifts";
 import { StepReview } from "./step-review";
 import {
-  buildSchedule, buildTemplate, createPlannerDraftRecoveryPersistence, detailsComplete, emptyDraft, previewSchedule,
-  type PlannerDraft, type PlannerDraftRecovery,
+  buildSchedule, buildTemplate, detailsComplete, emptyDraft, previewSchedule,
+  type PlannerDraft,
 } from "./planner-model";
+import { createPlannerDraftRecoveryPersistence, type PlannerDraftRecovery } from "./planner-draft-storage";
 
 const STEPS = [
   { title: "Details", blurb: "What this event is." },
