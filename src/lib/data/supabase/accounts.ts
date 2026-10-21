@@ -7,7 +7,7 @@ import { client, loadAccountStatusRows, logAudit, touchStudent, fetchAllRows } f
 
 export const accountsDb: Pick<
   DataAPI,
-  "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
+  "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
 > = {
   async getAccount(email) {
     const sb = client();
@@ -30,7 +30,7 @@ export const accountsDb: Pick<
     const sb = client();
     const normalized = email.trim().toLowerCase();
     const { data, error } = await sb.from("accounts")
-      .insert({ email: normalized, name, password_hash: passwordHash, role })
+      .insert({ email: normalized, name, password_hash: passwordHash, role, status: role === "staff" ? "pending" : "active" })
       .select().single();
     if (error) {
       if (error.code === "23505") throw new Error("An account with that email already exists.");
@@ -57,6 +57,22 @@ export const accountsDb: Pick<
     await logAudit(sb, actor, "account.password_reset", "account", normalized, `Password reset for ${(current as { name: string }).name}`);
   },
 
+  async matchRoster({ email, studentId }) {
+    const id = studentId.trim();
+    if (!id) return false;
+    const { data, error } = await client().from("students").select("student_id")
+      .eq("email", email.trim().toLowerCase()).eq("student_id", id).maybeSingle();
+    if (error) throw new Error(`students select failed: ${error.message}`);
+    return !!data;
+  },
+
+  async listPendingStaff() {
+    const { data, error } = await client().from("accounts").select("*")
+      .eq("role", "staff").eq("status", "pending").order("created_at", { ascending: true });
+    if (error) throw new Error(`accounts select failed: ${error.message}`);
+    return (data as AccountRow[]).map(accountFromRow);
+  },
+
   async setAccountStatus({ email, status, actor }) {
     const sb = client();
     const normalized = email.trim().toLowerCase();
@@ -69,7 +85,7 @@ export const accountsDb: Pick<
     const { error } = await sb.from("accounts")
       .update({ status, updated_at: new Date().toISOString() }).eq("email", normalized);
     if (error) throw new Error(`accounts update failed: ${error.message}`);
-    const verb = status === "active" ? "restored" : status === "deactivated" ? "deactivated" : "deleted";
+    const verb = status === "active" ? (prevStatus === "pending" ? "approved" : "restored") : status === "deactivated" ? "deactivated" : "deleted";
     await logAudit(sb, actor, "account.status", "account", normalized,
       `${(before as { name: string }).name} ${verb} (was ${prevStatus})`);
   },

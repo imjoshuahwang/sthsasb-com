@@ -3,7 +3,7 @@ import type { DataAPI } from "../index";
 import { earnedEntries } from "../derive";
 import { store, log } from "./store";
 
-export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
+export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
   async getAccount(email) {
     return store().accounts.get(email.trim().toLowerCase()) ?? null;
   },
@@ -20,7 +20,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     if (s.accounts.has(normalized)) throw new Error("An account with that email already exists.");
     const now = new Date().toISOString();
     const account: Account = {
-      email: normalized, name, passwordHash, role, sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
+      email: normalized, name, passwordHash, role, sessionGeneration: 1, status: role === "staff" ? "pending" : "active", createdAt: now, updatedAt: now,
     };
     s.accounts.set(normalized, account);
     log(s, normalized, "account.create", "account", normalized, `Account created: ${name}`);
@@ -39,6 +39,14 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     });
     log(s, actor, "account.password_reset", "account", normalized, `Password reset for ${existing.name}`);
   },
+  async matchRoster({ email, studentId }) {
+    const profile = store().studentProfiles.get(email.trim().toLowerCase());
+    return !!profile?.studentId && profile.studentId === studentId.trim();
+  },
+  async listPendingStaff() {
+    return [...store().accounts.values()].filter((a) => a.role === "staff" && a.status === "pending")
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  },
   async setAccountStatus({ email, status, actor }) {
     const s = store();
     const normalized = email.trim().toLowerCase();
@@ -46,7 +54,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     if (!existing) throw new Error("No account found for that email.");
     if (existing.status === status) return; // no-op, nothing to log
     s.accounts.set(normalized, { ...existing, status, updatedAt: new Date().toISOString() });
-    const verb = status === "active" ? "restored" : status === "deactivated" ? "deactivated" : "deleted";
+    const verb = status === "active" ? (existing.status === "pending" ? "approved" : "restored") : status === "deactivated" ? "deactivated" : "deleted";
     log(s, actor, "account.status", "account", normalized, `${existing.name} ${verb} (was ${existing.status})`);
   },
   async permanentlyDeleteStudent({ email, actor }) {
