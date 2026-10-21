@@ -204,7 +204,39 @@ export function AdminClubsTable({ clubs }: { clubs: ClubSubmission[] }) {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
+      {/* Phone: one stacked hairline row per club; the table is md and up. */}
+      <ul data-testid="club-stack" className="flex flex-col border-t border-border md:hidden">
+        {sorted.length === 0 && (
+          <li className="border-b border-border py-6 text-center text-sm text-muted-foreground">
+            {clubs.length === 0 ? "No club forms submitted yet." : "No clubs match this search/filter."}
+          </li>
+        )}
+        {sorted.map((c) => (
+          <li key={c.id} className="flex flex-col gap-1 border-b border-border py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-medium text-foreground">{c.clubName}</span>
+              <span className="label text-muted-foreground">{c.category || "Other"}</span>
+            </div>
+            <span className="text-sm text-muted-foreground">
+              Advisor: {c.advisor1}
+              {c.advisor2 ? `, ${c.advisor2}` : ""}
+            </span>
+            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              President: {c.presidentName}
+              <ContactLink email={c.presidentEmail} label="Contact president" />
+            </span>
+            <span className="text-sm text-muted-foreground">
+              {c.meetingSchedule} · {c.meetingLocation}
+            </span>
+            <span className="text-sm text-muted-foreground">
+              {c.presidentPhone} · {c.presidentEmail}
+            </span>
+            <span className="text-xs text-muted-foreground">{c.schoolYear}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden overflow-hidden rounded-xl ring-1 ring-foreground/10 md:block">
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/40">

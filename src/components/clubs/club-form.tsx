@@ -1,42 +1,16 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { submitClubForm } from "@/app/(site)/clubs/actions";
 import {
+  CLUB_SCHOOL_YEAR,
   initialClubFormState,
   type ClubFormFields,
 } from "@/app/(site)/clubs/club-form-schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-
-type Field = {
-  name: ClubFormFields;
-  label: string;
-  required?: boolean;
-  placeholder?: string;
-  type?: string;
-  autoComplete?: string;
-};
-
-const FIELDS: Field[] = [
-  { name: "clubName", label: "Club name", required: true, placeholder: "e.g. Robotics Club" },
-  { name: "advisor1", label: "Advisor #1", required: true, placeholder: "Full name" },
-  { name: "advisor2", label: "Advisor #2", placeholder: "Full name (if any)" },
-  { name: "presidentName", label: "President name", required: true, placeholder: "Full name" },
-  { name: "presidentPhone", label: "President phone", required: true, placeholder: "(408) 555-0100", type: "tel" },
-  { name: "presidentEmail", label: "President email", required: true, placeholder: "name@students.esuhsd.org", type: "email" },
-  { name: "clubEmail", label: "Club email", placeholder: "optional — a shared club inbox", type: "email" },
-  { name: "socialHandle", label: "Social media handle", placeholder: "optional — @yourclub" },
-  { name: "meetingSchedule", label: "Meeting days & times", required: true, placeholder: "e.g. Every other Wednesday at lunch" },
-  { name: "meetingLocation", label: "Meeting location", required: true, placeholder: "e.g. Room 105" },
-];
+import { CLUB_FIELDS, describedBy, errorId, firstErrorField } from "@/components/clubs/club-form-model";
 
 const emptyValues: Record<ClubFormFields, string> = {
   clubName: "", advisor1: "", advisor2: "", presidentName: "", presidentPhone: "",
@@ -47,37 +21,39 @@ export function ClubForm() {
   const [state, formAction, pending] = useActionState(submitClubForm, initialClubFormState);
   const [editingDuplicate, setEditingDuplicate] = useState(false);
 
+  const errors = state.status === "error" ? state.errors : undefined;
+
+  // Move focus to the first invalid field so a phone user lands on the problem.
+  useEffect(() => {
+    const first = firstErrorField(errors);
+    if (first) document.getElementById(first)?.focus();
+  }, [errors]);
+
   const values = state.values ?? emptyValues;
   const showDuplicateGate = state.status === "duplicate" && !editingDuplicate;
 
   if (showDuplicateGate) {
     return (
-      <Card className="max-w-xl">
-        <CardHeader>
-          <CardTitle>
-            &ldquo;{state.duplicateClubName}&rdquo; already filed for {"2026-27"}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col items-start gap-3">
-            <p className="text-sm text-muted-foreground">
-              A new filing would create a duplicate. Edit the details and use a different club name,
-              or ask ASB staff to update the existing filing.
-            </p>
-            <Button type="button" variant="outline" onClick={() => setEditingDuplicate(true)}>
-              Edit details
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="flex max-w-xl flex-col items-start gap-3 border-y border-border py-6">
+        <h2 className="text-lg">
+          &ldquo;{state.duplicateClubName}&rdquo; already filed for {CLUB_SCHOOL_YEAR}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          A new filing would create a duplicate. Edit the details and use a different club name,
+          or ask ASB staff to update the existing filing.
+        </p>
+        <Button type="button" variant="outline" onClick={() => setEditingDuplicate(true)}>
+          Edit details
+        </Button>
+      </div>
     );
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-6">
+    <form action={formAction} noValidate className="flex flex-col gap-6">
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        {FIELDS.map((field) => {
-          const error = state.status === "error" ? state.errors?.[field.name] : undefined;
+        {CLUB_FIELDS.map((field) => {
+          const error = errors?.[field.name];
           return (
             <div
               key={field.name}
@@ -93,9 +69,17 @@ export function ClubForm() {
                 type={field.type ?? "text"}
                 placeholder={field.placeholder}
                 defaultValue={values[field.name]}
+                autoComplete={field.autoComplete}
+                inputMode={field.inputMode}
+                aria-required={field.required || undefined}
                 aria-invalid={error ? true : undefined}
+                aria-describedby={describedBy(field.name, error)}
               />
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              {error && (
+                <p id={errorId(field.name)} className="text-sm text-destructive">
+                  {error}
+                </p>
+              )}
             </div>
           );
         })}
