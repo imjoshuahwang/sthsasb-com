@@ -24,9 +24,11 @@ export function validateAnnouncement(
 
 export function announcementExpiryText(activeUntil: string) {
   if (!activeUntil) return "No expiry date";
-  const date = new Date(`${activeUntil}T12:00:00`);
+  // Noon UTC formatted in UTC keeps the calendar date fixed in every runtime zone.
+  const date = new Date(`${activeUntil}T12:00:00Z`);
   if (Number.isNaN(date.valueOf())) return "Invalid expiry date";
-  return `Expires after ${new Intl.DateTimeFormat(undefined, {
+  return `Expires after ${new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
     month: "short",
     day: "numeric",
     year: "numeric",
