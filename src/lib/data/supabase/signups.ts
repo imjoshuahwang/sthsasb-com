@@ -1,7 +1,7 @@
 import type { DataAPI } from "../index";
 import type { Opportunity, ResolvedSignup } from "../../types";
 import { DataRejection } from "../errors";
-import { NotFoundError } from "../core";
+import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
 import { OpportunityRow, SignupRow, oppFromRow, signupFromRow } from "./rows";
 import { client, logAudit, resolveRows, fetchOpportunityRow, fetchActiveSignupRows, resolveForOpportunity, touchStudent, fetchAllRows } from "./helpers";
 
@@ -19,17 +19,7 @@ export const signupsDb: Pick<
     const gateRow = await fetchOpportunityRow(sb, opportunityId);
     if (!gateRow) throw new DataRejection(404, "That opportunity no longer exists.");
     const gate = oppFromRow(gateRow);
-    if (gate.status !== "open") {
-      throw new DataRejection(
-        409,
-        gate.status === "closed"
-          ? "Signups are closed for this event."
-          : "That event isn't open for signups yet.",
-      );
-    }
-    if (new Date(gate.endsAt).getTime() <= Date.now()) {
-      throw new DataRejection(409, "That event has already ended.");
-    }
+    assertSignupOpen(gate);
 
     await touchStudent(sb, studentEmail, studentName);
 
@@ -194,9 +184,7 @@ export const signupsDb: Pick<
     // an already-ticked waitlist checkbox clickable for exactly that reason).
     if (attended && su.opportunity_id) {
       const resolved = await resolveForOpportunity(sb, su.opportunity_id);
-      if (resolved.find((x) => x.id === signupId)?.slot === "waitlist") {
-        throw new Error("That student is on the waitlist — move them into a confirmed spot before marking attendance.");
-      }
+      assertAttendanceAllowed({ attended, slot: resolved.find((x) => x.id === signupId)?.slot });
     }
 
     const { error: updErr } = await sb.from("signups").update({ attended }).eq("id", signupId);

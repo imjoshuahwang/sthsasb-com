@@ -4,11 +4,12 @@
 
 import {
   GRADE_LABELS, GRADE_LEVELS,
-  type ClassStanding, type ClubSubmission, type GradeLevel, type Leaderboard,
+  type ClassStanding, type ClubSubmission, type GradeLevel, type HoursRequest, type Leaderboard,
   type Opportunity, type ResolvedSignup, type StaffBoard, type StudentSummary,
   type TriageCard,
 } from "../types";
 import { roundHours } from "../my-hours";
+import { encodeCardId } from "./core";
 import { displayName, isAdminEmail, isStaffEmail, isStudentEmail } from "../students";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -215,4 +216,21 @@ export function buildTriageCards(input: TriageInputs): TriageCard[] {
   }
 
   return cards;
+}
+
+/** Pending hours requests as triage cards, oldest first. Like attendance they
+ *  award hours, so callers prepend them to the deck. */
+export function buildHoursRequestCards(requests: HoursRequest[]): TriageCard[] {
+  return requests
+    .filter((r) => r.status === "pending")
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .map((r) => ({
+      id: encodeCardId({ kind: "hours_request", id: r.id }),
+      kind: "hours_request" as const,
+      question: `${r.studentName} requests +${r.hours}h — ${r.justification}`,
+      context: r.voucherNote ? `Voucher: ${r.voucherNote}` : "No voucher note provided.",
+      meta: `+${r.hours}h`,
+      yesLabel: "Approve",
+      noLabel: "Deny",
+    }));
 }

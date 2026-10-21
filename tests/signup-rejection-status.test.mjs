@@ -129,20 +129,30 @@ test("supabase refuses a signup with the same statuses and messages as the mock"
 
   // Every refusal, in both files. A message that drifts on one side only is a
   // divergence a student would see as two different answers to one question.
-  const expected = [
-    [404, "That opportunity no longer exists."],
+  // The 409s now live once in core (#97) and both backends must call it.
+  const coreSrc = readFileSync(new URL("../src/lib/data/core/index.ts", import.meta.url), "utf8");
+  const shared = [
     [409, "Signups are closed for this event."],
     [409, "That event isn't open for signups yet."],
     [409, "That event has already ended."],
   ];
-  for (const [status, message] of expected) {
-    for (const [name, body] of [["mock", mockSrc], ["supabase", supaSrc]]) {
-      assert.ok(body.includes(message), `${name}.signUp lost the message "${message}"`);
-      assert.ok(
-        new RegExp(`DataRejection\\(\\s*${status}`).test(body),
-        `${name}.signUp has no DataRejection(${status}, ...)`,
-      );
-    }
+  for (const [status, message] of shared) {
+    assert.ok(coreSrc.includes(message), `core lost the message "${message}"`);
+    assert.ok(new RegExp(`DataRejection\\(\\s*${status}`).test(coreSrc), `core has no DataRejection(${status}, ...)`);
+  }
+  for (const [name, body] of [["mock", mockSrc], ["supabase", supaSrc]]) {
+    assert.ok(body.includes("assertSignupOpen("), `${name}.signUp no longer calls the shared assertSignupOpen`);
+  }
+  const notFound = [404, "That opportunity no longer exists."];
+  const expected = [notFound, ...shared];
+  // The 404 stays inline in each backend (not shared), so check both bodies.
+  const [notFoundStatus, notFoundMessage] = notFound;
+  for (const [name, body] of [["mock", mockSrc], ["supabase", supaSrc]]) {
+    assert.ok(body.includes(notFoundMessage), `${name}.signUp lost the message "${notFoundMessage}"`);
+    assert.ok(
+      new RegExp(`DataRejection\\(\\s*${notFoundStatus}`).test(body),
+      `${name}.signUp has no DataRejection(${notFoundStatus}, ...)`,
+    );
   }
 
   // And no refusal left behind as a plain Error, which would be a 500 again.

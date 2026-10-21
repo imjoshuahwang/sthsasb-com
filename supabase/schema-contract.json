@@ -96,6 +96,17 @@
         "public.asb_messages, public.paperwork_items\n  from anon, authenticated",
         "alter function public.display_name(text) set search_path = public, pg_catalog"
       ]
+    },
+    {
+      "file": "supabase/migrations/0026_request_limits.sql",
+      "mustContain": [
+        "check (hours <= 24) not valid",
+        "check (char_length(justification) <= 1000) not valid",
+        "create or replace function public.enforce_hours_requests_pending_cap()",
+        "security definer",
+        "lower(student_email) = lower(new.student_email)",
+        "before insert on public.hours_requests"
+      ]
     }
   ]
 }
