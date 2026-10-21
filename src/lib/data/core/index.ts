@@ -126,6 +126,9 @@ export function assertSignupOpen(opp: { status: string; endsAt: string }, now: n
   }
 }
 
+/** Ends the 409 assertCapacity throws; the admin UI keys its confirm off it. */
+export const CAPACITY_CONFIRM_HINT = "Confirm to continue.";
+
 /** Lowering capacity under the confirmed count bumps people to the waitlist,
  *  so it needs an explicit confirm. */
 export function assertCapacity(input: { newCapacity: number; confirmedCount: number; confirmed?: boolean }): void {
@@ -133,7 +136,7 @@ export function assertCapacity(input: { newCapacity: number; confirmedCount: num
   if (bumped > 0 && !input.confirmed) {
     throw new DataRejection(
       409,
-      `Lowering capacity to ${input.newCapacity} moves ${bumped} confirmed ${bumped === 1 ? "student" : "students"} to the waitlist. Confirm to continue.`,
+      `Lowering capacity to ${input.newCapacity} moves ${bumped} confirmed ${bumped === 1 ? "student" : "students"} to the waitlist. ${CAPACITY_CONFIRM_HINT}`,
     );
   }
 }

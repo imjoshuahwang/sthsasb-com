@@ -21,6 +21,7 @@ end $$;
 create or replace function public.enforce_hours_requests_pending_cap()
 returns trigger
 language plpgsql
+security definer
 set search_path = public, pg_catalog
 as $$
 begin
@@ -28,7 +29,7 @@ begin
     -- Serialize concurrent inserts for the same student.
     perform pg_advisory_xact_lock(hashtext('hours_requests_pending:' || lower(new.student_email)));
     if (select count(*) from public.hours_requests
-         where student_email = new.student_email and status = 'pending') >= 5 then
+         where lower(student_email) = lower(new.student_email) and status = 'pending') >= 5 then
       raise exception 'too many pending hours requests (max 5)' using errcode = 'check_violation';
     end if;
   end if;

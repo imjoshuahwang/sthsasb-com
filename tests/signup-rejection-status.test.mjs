@@ -143,15 +143,16 @@ test("supabase refuses a signup with the same statuses and messages as the mock"
   for (const [name, body] of [["mock", mockSrc], ["supabase", supaSrc]]) {
     assert.ok(body.includes("assertSignupOpen("), `${name}.signUp no longer calls the shared assertSignupOpen`);
   }
-  const expected = [[404, "That opportunity no longer exists."], ...shared];
-  for (const [status, message] of expected.slice(0, 1)) {
-    for (const [name, body] of [["mock", mockSrc], ["supabase", supaSrc]]) {
-      assert.ok(body.includes(message), `${name}.signUp lost the message "${message}"`);
-      assert.ok(
-        new RegExp(`DataRejection\\(\\s*${status}`).test(body),
-        `${name}.signUp has no DataRejection(${status}, ...)`,
-      );
-    }
+  const notFound = [404, "That opportunity no longer exists."];
+  const expected = [notFound, ...shared];
+  // The 404 stays inline in each backend (not shared), so check both bodies.
+  const [notFoundStatus, notFoundMessage] = notFound;
+  for (const [name, body] of [["mock", mockSrc], ["supabase", supaSrc]]) {
+    assert.ok(body.includes(notFoundMessage), `${name}.signUp lost the message "${notFoundMessage}"`);
+    assert.ok(
+      new RegExp(`DataRejection\\(\\s*${notFoundStatus}`).test(body),
+      `${name}.signUp has no DataRejection(${notFoundStatus}, ...)`,
+    );
   }
 
   // And no refusal left behind as a plain Error, which would be a 500 again.
