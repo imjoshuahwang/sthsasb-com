@@ -788,7 +788,10 @@ export type Database = {
     Functions: {
       active_signup_counts: {
         Args: { p_ids: string[] }
-        Returns: { active_count: number; opportunity_id: string }[]
+        Returns: {
+          active_count: number
+          opportunity_id: string
+        }[]
       }
       apply_series_schedule_reconciliation: {
         Args: {
@@ -844,7 +847,12 @@ export type Database = {
         Returns: undefined
       }
       record_login_throttle_success: {
-        Args: { p_key_version: number; p_pair_digest: string; p_scope: string; p_source_digest: string }
+        Args: {
+          p_key_version: number
+          p_pair_digest: string
+          p_scope: string
+          p_source_digest: string
+        }
         Returns: undefined
       }
       reset_login_throttle_pair: {
