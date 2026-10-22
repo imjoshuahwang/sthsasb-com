@@ -31,6 +31,33 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
 
     const student = (p = "stu") => ({ email: email(p), name: uniq("Name ") });
 
+    describe("school calendar", () => {
+      const sampled: [string, string | null][] = [
+        ["2026-08-06", "regular"], ["2026-08-11", "odd"], ["2026-09-07", "no_school"], ["2026-09-08", "odd"],
+        ["2026-11-11", "no_school"], ["2026-12-16", "minimum"], ["2027-01-20", "even"], ["2027-04-30", "no_school"],
+        ["2027-06-03", "minimum"], ["2026-08-08", null],
+      ];
+      it("getSchoolDay agrees with the seed for 10 sampled dates", async () => {
+        for (const [day, type] of sampled) expect((await api.getSchoolDay(day))?.dayType ?? null).toBe(type);
+        const june = await api.listSchoolDays("2027-06-01", "2027-06-03");
+        expect(june.map((d) => d.dayType)).toEqual(["minimum", "minimum", "minimum"]);
+      });
+
+      it("setSchoolDay stores a staff edit and rejects a bad day type", async () => {
+        const saved = await api.setSchoolDay({ day: "2031-03-04", dayType: "minimum", note: "contract", actor: "contract@example.test" });
+        expect(saved).toMatchObject({ day: "2031-03-04", schoolYear: "2030-31", dayType: "minimum", source: "staff" });
+        expect((await api.getSchoolDay("2031-03-04"))?.note).toBe("contract");
+        await expect(api.setSchoolDay({ day: "2031-03-05", dayType: "bogus" as never, actor: "contract@example.test" })).rejects.toThrow();
+      });
+
+      it("settings round-trip and reject a bad hours_goal", async () => {
+        expect((await api.getSettings()).school_year).toBe("2026-27");
+        await api.setSetting({ key: "hours_goal", value: 25, actor: "contract@example.test" });
+        expect((await api.getSettings()).hours_goal).toBe(25);
+        await expect(api.setSetting({ key: "hours_goal", value: 0, actor: "contract@example.test" })).rejects.toThrow();
+      });
+    });
+
     describe("accounts", () => {
       it("createAccount then getAccount round-trips, and duplicates are rejected", async () => {
         const e = email("acct");

@@ -69,6 +69,27 @@ export type Database = {
         }
         Relationships: []
       }
+      app_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          updated_by: string
+          value: Json
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          updated_by: string
+          value: Json
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          updated_by?: string
+          value?: Json
+        }
+        Relationships: []
+      }
       asb_messages: {
         Row: {
           author: string
@@ -685,6 +706,30 @@ export type Database = {
         }
         Relationships: []
       }
+      school_days: {
+        Row: {
+          day: string
+          day_type: string
+          note: string | null
+          school_year: string
+          source: string
+        }
+        Insert: {
+          day: string
+          day_type: string
+          note?: string | null
+          school_year: string
+          source?: string
+        }
+        Update: {
+          day?: string
+          day_type?: string
+          note?: string | null
+          school_year?: string
+          source?: string
+        }
+        Relationships: []
+      }
       signups: {
         Row: {
           attended: boolean | null
@@ -1121,6 +1166,19 @@ export type Database = {
           p_session_id: string
         }
         Returns: Json
+      }
+      set_app_setting: {
+        Args: { p_actor: string; p_key: string; p_value: Json }
+        Returns: undefined
+      }
+      set_school_day: {
+        Args: {
+          p_actor: string
+          p_day: string
+          p_day_type: string
+          p_note: string
+        }
+        Returns: undefined
       }
       set_attendance_atomic: {
         Args: { p_actor: string; p_attended: boolean; p_signup_id: string }
