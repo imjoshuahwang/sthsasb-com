@@ -2,7 +2,7 @@
 
 import type { Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, PaperworkItem, Signup, StudentMessage, StudentProfile } from "../../types";
 import { DEFAULT_SHIFT_LOCATION } from "../../types";
-import { slotSignups } from "../core";
+import { slotSignups, type HoursBatch } from "../core";
 import type { TriageHistoryRow } from "./helpers";
 import type { RosterRecord } from "../core/roster";
 import { SEED_CLUBS } from "../seed/clubs";
@@ -36,6 +36,7 @@ export interface Store {
   opportunities: Opportunity[];
   signups: Signup[];
   hours: HoursEntry[];
+  hoursBatches: Map<string, HoursBatch>;
   hoursRequests: HoursRequest[];
   clubs: ClubSubmission[];
   audit: AuditEvent[];
@@ -156,7 +157,7 @@ export function seed(): Store {
   const s: Store = {
     accounts: new Map(),
     events: [], series: [],
-    opportunities: [], signups: [], hours: [], hoursRequests: [], clubs: [], audit: [],
+    opportunities: [], signups: [], hours: [], hoursBatches: new Map(), hoursRequests: [], clubs: [], audit: [],
     tasks: [], messages: [], paperwork: [],
     announcements: [], studentMessages: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),

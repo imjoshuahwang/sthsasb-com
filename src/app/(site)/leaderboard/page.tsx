@@ -4,12 +4,12 @@ import {
   BoardTabs, ClassStandings, LeaderboardStats, OwnRankRow, StaffStats, TopEarners,
   type BoardSide,
 } from "@/components/student/leaderboard-panel";
-import { displayName } from "@/lib/data";
+import { db, displayName } from "@/lib/data";
 import { getCachedPublicLeaderboard } from "@/lib/data/public-cache";
 import { getCachedRoster } from "@/lib/data/admin-cache";
 import { getSession } from "@/lib/auth";
 import { isStudentEmail } from "@/lib/students";
-import { ownRank } from "@/lib/my-hours";
+import { ownRankFromBoard } from "@/lib/my-hours";
 import { GRADE_LEVELS, GRADE_LABELS, type Leaderboard, type StudentSummary } from "@/lib/types";
 
 /**
@@ -38,18 +38,15 @@ export default async function LeaderboardPage(props: PageProps<"/leaderboard">) 
   const canSeeTeachers = !!session?.isStaff;
   const side: BoardSide = canSeeTeachers ? requestedSide : "students";
   const isStaff = !!session?.isStaff;
-  // Staff need the roster for the breakdown; a signed-in student needs it to
-  // find their own place when they are outside the top few.
+  // Only staff need the roster (for the breakdown). A signed-in student finds
+  // their own place from the cached board's earnerHours plus their own total,
+  // one bounded read instead of the whole roster.
   const isStudent = !!session && isStudentEmail(session.email);
-  const peoplePromise = isStaff || isStudent ? getCachedRoster() : Promise.resolve([]);
-  const [leaderboard, people] = await Promise.all([leaderboardPromise, peoplePromise]);
+  const peoplePromise = isStaff ? getCachedRoster() : Promise.resolve([]);
+  const ownTotalPromise = isStudent && session ? db.getStudentTotal(session.email) : Promise.resolve(0);
+  const [leaderboard, people, ownTotal] = await Promise.all([leaderboardPromise, peoplePromise, ownTotalPromise]);
 
-  const mine = isStudent && session
-    ? ownRank(
-        people.filter((p) => isStudentEmail(p.email)).map((p) => ({ email: p.email, hours: p.totalHours })),
-        session.email,
-      )
-    : null;
+  const mine = isStudent ? ownRankFromBoard(leaderboard.earnerHours, ownTotal) : null;
   const inTop = !!mine && mine.rank <= leaderboard.top.length;
 
   return (

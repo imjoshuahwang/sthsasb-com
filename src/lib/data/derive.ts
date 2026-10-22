@@ -106,6 +106,7 @@ export function buildLeaderboard(people: StudentSummary[]): Leaderboard {
     // four-class race decided by whatever fraction of the roster has a grade.
     gradedStudents: students.filter((s) => s.gradeLevel !== null).length,
     studentCount: students.length,
+    earnerHours: [...earners].map((s) => s.totalHours).sort((a, b) => b - a),
     staff,
   };
 }

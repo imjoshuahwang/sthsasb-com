@@ -18,7 +18,17 @@ export interface HoursAPI {
     studentEmail: string; hours: number; note?: string; actor: string;
     source?: HoursEntry["source"];
   }): Promise<HoursEntry>;
+  /** One batch of the same +/- adjustment for many students, all or nothing.
+   *  The caller makes up `batchId`; sending the same id again replays instead of
+   *  adding the hours twice (`inserted` 0, `entryCount` the batch's original size). Refuses the whole batch if anyone is off the roster. */
+  adjustHoursBulk(input: {
+    batchId: string; emails: string[]; hours: number; note?: string; actor: string;
+  }): Promise<{ batchId: string; inserted: number; entryCount: number; replayed: boolean }>;
+  /** Voids every entry of a batch (entries are never deleted). Once only. */
+  undoHoursBatch(input: { batchId: string; actor: string }): Promise<{ voided: number }>;
   leaderboard(): Promise<Leaderboard>;
+  /** One student's earned total (voided and future-dated rows excluded), 0 if none. */
+  getStudentTotal(email: string): Promise<number>;
   /** A student's self-reported ask for hours ASB didn't track directly.
    *  Lands in the triage deck as a "hours_request" card until resolved. */
   createHoursRequest(input: {

@@ -6,7 +6,7 @@ import { DataRejection } from "../errors";
 
 export type GzCode =
   | "GZ001" | "GZ002" | "GZ003" | "GZ004" | "GZ005"
-  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010";
+  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ021";
 
 type Detail = Record<string, string | number>;
 
@@ -28,6 +28,7 @@ export const GZ_ERRORS: Record<GzCode, { status: number; message: (d?: Detail) =
   GZ008: { status: 400, message: () => "That code didn't work. Ask for a new one." },
   GZ009: { status: 403, message: () => "We can't find you on the roster. See your ASB advisor." },
   GZ010: { status: 409, message: (d) => `${d?.detail ?? "This has signups and credit"}. Archive it instead.` },
+  GZ021: { status: 409, message: () => "Hours can't be deleted. Void the entry instead." },
 };
 
 export function gzRejection(code: GzCode, detail?: Detail): DataRejection {
@@ -40,6 +41,9 @@ export function gzRejection(code: GzCode, detail?: Detail): DataRejection {
  *  is GZ003; 23514 on the confirmed_count check is GZ006. */
 export function mapPostgresError(err: { code?: string | null; message?: string | null }): DataRejection | null {
   const code = err.code ?? "";
+  // Hours batches (0033): an unknown batch and an empty selection.
+  if (code === "P0002") return new DataRejection(404, "That batch does not exist.");
+  if (code === "22023") return new DataRejection(400, "Select at least one student.");
   if (code in GZ_ERRORS) {
     const c = code as GzCode;
     return new DataRejection(GZ_ERRORS[c].status, err.message?.trim() || GZ_ERRORS[c].message());

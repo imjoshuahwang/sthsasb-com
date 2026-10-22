@@ -1,6 +1,6 @@
 import type { DataAPI } from "../api";
 import type { HoursEntry, Leaderboard } from "../../types";
-import { assertHoursAdjustment, assertHoursRequest } from "../core";
+import { assertHoursAdjustment, assertHoursRequest, mapPostgresError, rosterRejection } from "../core";
 import { buildLeaderboard, earnedEntries, isEarned } from "../derive";
 import { HoursRow, HoursRequestRow, hoursFromRow, hoursRequestFromRow } from "./rows";
 import { client, logAudit, touchStudent, resolveStudentName, fetchAllRows, chunk } from "./helpers";
@@ -9,9 +9,15 @@ import { db } from "./registry";
 
 const EMAIL_CHUNK = 200;
 
+/** Same rejections the mock throws: GZ009 (names who), GZ007, P0002, 22023, GZ021. */
+function hoursRpcError(error: { code?: string; message: string; details?: string | null }, fn: string): Error {
+  if (error.code === "GZ009") return rosterRejection(error.details);
+  return mapPostgresError(error) ?? new Error(`${fn} failed: ${error.message}`);
+}
+
 export const hoursDb: Pick<
   DataAPI,
-  "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "leaderboard" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"
+  "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "getStudentTotal" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"
 > = {
   async getHours(studentEmail) {
     const sb = client();
@@ -102,6 +108,22 @@ export const hoursDb: Pick<
     return entry;
   },
 
+  async adjustHoursBulk({ batchId, emails, hours, note, actor }) {
+    assertHoursAdjustment(hours);
+    const { data, error } = await client().rpc("adjust_hours_bulk", {
+      p_batch_id: batchId, p_emails: emails, p_hours: hours, p_note: note ?? "", p_actor: actor,
+    });
+    if (error) throw hoursRpcError(error, "adjust_hours_bulk");
+    const r = data as { inserted: number; entry_count?: number; replayed?: boolean };
+    return { batchId, inserted: r.inserted, entryCount: r.entry_count ?? r.inserted, replayed: r.replayed === true };
+  },
+
+  async undoHoursBatch({ batchId, actor }) {
+    const { data, error } = await client().rpc("undo_hours_batch", { p_batch_id: batchId, p_actor: actor });
+    if (error) throw hoursRpcError(error, "undo_hours_batch");
+    return { voided: (data as { voided: number }).voided };
+  },
+
   async leaderboard(): Promise<Leaderboard> {
     // Per-person earned totals are summed in Postgres (migration 0027,
     // leaderboard_students); ranking rules stay in derive.ts so mock and
@@ -117,6 +139,13 @@ export const hoursDb: Pick<
       gradeLevel: toGradeLevel(r.grade_level),
       studentId: null, asbPeriod: null, officerScope: "none", officerRole: null, accountStatus: "none",
     })));
+  },
+
+  async getStudentTotal(email) {
+    const { data, error } = await client().from("v_student_totals").select("total_hours")
+      .eq("student_email", email.trim().toLowerCase()).maybeSingle();
+    if (error) throw new Error(`v_student_totals select failed: ${error.message}`);
+    return Number((data as { total_hours: number | string | null } | null)?.total_hours ?? 0);
   },
 
   async createHoursRequest({ studentEmail, studentName, hours, justification, voucherNote }) {

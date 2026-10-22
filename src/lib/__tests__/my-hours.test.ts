@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hoursProgress, ownRank, unseenCount } from "../my-hours";
+import { buildLeaderboard } from "../data/derive";
+import { hoursProgress, ownRank, ownRankFromBoard, unseenCount } from "../my-hours";
 
 describe("hoursProgress", () => {
   it("says how many hours are left", () => {
@@ -28,6 +29,27 @@ describe("ownRank", () => {
   it("is null with no hours or not on the list", () => {
     expect(ownRank(rows, "e@students.sths.org")).toBeNull();
     expect(ownRank(rows, "z@students.sths.org")).toBeNull();
+  });
+});
+
+describe("ownRankFromBoard", () => {
+  const people = [10, 7, 7, 1, 0].map((totalHours, i) => ({
+    email: `s${i}@students.esuhsd.org`, name: `S${i}`, totalHours, gradeLevel: null, studentId: null,
+    asbPeriod: null, officerScope: "none" as const, officerRole: null, accountStatus: "none" as const,
+  }));
+  const board = buildLeaderboard(people);
+  it("exposes no emails in the cached board", () => {
+    expect(JSON.stringify(board)).not.toContain("@");
+  });
+  it("matches ownRank for every student, ties share a rank", () => {
+    for (const p of people) {
+      const viaRoster = ownRank(people.map((q) => ({ email: q.email, hours: q.totalHours })), p.email);
+      expect(ownRankFromBoard(board.earnerHours, p.totalHours)).toEqual(viaRoster);
+    }
+    expect(ownRankFromBoard(board.earnerHours, 7)).toEqual({ rank: 2, hours: 7, of: 4 });
+  });
+  it("own rank agrees with the top rows of the board", () => {
+    expect(ownRankFromBoard(board.earnerHours, board.top[0].hours)?.rank).toBe(1);
   });
 });
 
