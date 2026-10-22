@@ -92,6 +92,8 @@ export function describeWriteContract(getApi: () => DataAPI) {
         capacity: 2, hoursValue: 1, color: "#000000", status: "open", createdBy: "admin",
       });
       await api.signUp({ opportunityId: o.id, studentEmail: e });
+      const hr = await api.createHoursRequest({ studentEmail: e, studentName: "Ann", hours: 1, justification: "x" });
+      await api.resolveHoursRequest({ requestId: hr.id, decision: "denied", actor: "admin" });
 
       await expect(api.renameStudentEmail({ oldEmail: e, newEmail: taken, actor: "admin" })).rejects.toThrow();
       await expect(api.renameStudentEmail({ oldEmail: email("ghost"), newEmail: email("n"), actor: "admin" })).rejects.toThrow();
@@ -105,6 +107,8 @@ export function describeWriteContract(getApi: () => DataAPI) {
       expect((await api.getHours(e)).total).toBe(0);
       expect(await api.listSignupsForStudent(next)).toHaveLength(1);
       expect(await api.listSignupsForStudent(e)).toHaveLength(0);
+      expect(await api.listNotifications(next)).toHaveLength(1);
+      expect(await api.listNotifications(e)).toHaveLength(0);
     });
 
     it("permanentlyDeleteStudent removes the account, hours and signups; unknown email rejected", async () => {

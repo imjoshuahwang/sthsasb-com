@@ -111,17 +111,20 @@ export function id(s: Store, prefix: string) {
  *  active signups: what the 0031 counter trigger plus waitlist promotion keep
  *  true. Idempotent, so a waitlist head is promoted exactly once, and callers
  *  run it synchronously after any change to the active set or capacity. */
-export function reslot(s: Store, opportunityId: string): void {
+export function reslot(s: Store, opportunityId: string): Signup[] {
   const opp = s.opportunities.find((o) => o.id === opportunityId);
   const active = s.signups.filter((x) => x.opportunityId === opportunityId && x.state === "active");
   for (const x of active) if (x.seq === undefined) x.seq = s.signupSeq++;
   let confirmed = 0;
+  const promoted: Signup[] = [];
   for (const r of slotSignups(active, opp?.capacity ?? 0)) {
     const su = active.find((x) => x.id === r.id)!;
+    if (su.slot === "waitlist" && r.slot === "confirmed") promoted.push(su);
     su.slot = r.slot;
     if (r.slot === "confirmed") confirmed++;
   }
   s.confirmedCounts.set(opportunityId, confirmed);
+  return promoted;
 }
 
 /** Id for a parent event ("ev") or a series ("sr") — see Store.planSeq. */

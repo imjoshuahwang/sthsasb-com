@@ -174,6 +174,21 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect(await api.listSignupsForOpportunities([])).toEqual([]);
       });
 
+      it("promotion notifies the promoted student once; markNotificationsRead clears it", async () => {
+        const o = await api.createOpportunity(shift({ capacity: 1, title: "Bake sale" }));
+        const [a, b] = [student(), student()];
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+        expect(await api.listNotifications(b.email)).toHaveLength(0);
+        await api.cancelSignup({ signupId: ra.id, actor: a.email });
+        const got = await api.listNotifications(b.email);
+        expect(got).toHaveLength(1);
+        expect(got[0]).toMatchObject({ kind: "promoted", readAt: null, body: expect.stringContaining("Bake sale") });
+        expect(await api.listNotifications(a.email)).toHaveLength(0);
+        await api.markNotificationsRead(b.email);
+        expect((await api.listNotifications(b.email))[0].readAt).toBeTruthy();
+      });
+
       it("signUp rejects an unknown or non-open opportunity", async () => {
         const closed = await api.createOpportunity(shift({ status: "closed" }));
         const s = student();
@@ -310,6 +325,9 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         const r2 = await api.createHoursRequest({ studentEmail: s2.email, studentName: s2.name, hours: 2, justification: "x" });
         expect((await api.resolveHoursRequest({ requestId: r2.id, decision: "denied", actor: "admin" })).awardedHoursEntryId).toBeNull();
         expect((await api.getHours(s2.email)).total).toBe(0);
+
+        expect((await api.listNotifications(s.email)).map((n) => n.kind)).toEqual(["hours_approved"]);
+        expect((await api.listNotifications(s2.email)).map((n) => n.kind)).toEqual(["hours_denied"]);
       });
     });
 

@@ -199,6 +199,8 @@ export const accountsDb: Pick<
     if (requestsError) throw new Error(`hours_requests update failed: ${requestsError.message}`);
     const { error: messagesError } = await sb.from("student_messages").update({ student_email: to }).eq("student_email", from);
     if (messagesError) throw new Error(`student_messages update failed: ${messagesError.message}`);
+    const { error: notificationsError } = await sb.from("notifications").update({ student_email: to }).eq("student_email", from);
+    if (notificationsError) throw new Error(`notifications update failed: ${notificationsError.message}`);
 
     await logAudit(sb, actor, "account.email_change", "account", to, `Email changed from ${from} to ${to}`);
   },

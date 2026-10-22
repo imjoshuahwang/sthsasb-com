@@ -3,6 +3,7 @@ import type { DataAPI } from "../api";
 import { DataRejection } from "../errors";
 import { NotFoundError, assertAttendanceAllowed, assertSlipForSignup, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, overlapRejection } from "../core";
 import { id, store, log, reslot } from "./store";
+import { pushNotification } from "./notifications";
 import { assertRostered, resolve, resolveStudentName } from "./helpers";
 import { slipOnFileFor } from "./slips";
 
@@ -76,7 +77,10 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     su.state = asAdmin ? "removed_admin" : "cancelled_self";
     su.stateChangedBy = actor;
     su.stateReason = reason ?? null;
-    reslot(s, su.opportunityId); // promotes the waitlist head, once
+    // Promotes the waitlist head, once; cancel_signup notifies them in the same step (0042).
+    for (const head of reslot(s, su.opportunityId)) {
+      pushNotification(s, head.studentEmail, "promoted", `A spot opened up. You are confirmed for ${opp.title}.`);
+    }
     if (asAdmin && studentMessage?.trim()) {
       s.studentMessages.unshift({
         id: id(s, "sm"), studentEmail: su.studentEmail, body: studentMessage.trim(), author: actor,
