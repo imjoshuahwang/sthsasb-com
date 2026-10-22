@@ -27,6 +27,17 @@ describe("0033 hours RPCs migration (#158, #167)", () => {
     expect(fn("undo_triage_credit_decision")).toContain("update public.hours_entries set voided_at=now()");
   });
 
+  it("un-tick and undo void live rows; no un-predicated signup_id conflict target remains", () => {
+    const r = fn("resolve_triage_credit_decision");
+    expect(r).toContain("void_reason='attendance unmarked' where signup_id=v_id and voided_at is null");
+    const u = fn("undo_triage_credit_decision");
+    expect(u).toContain("where id=(h.revert_data->>'awardedhoursentryid')::uuid and signup_id=v_id and voided_at is null");
+    expect(u).toContain("where signup_id=v_id and voided_at is null");
+    expect(sql).not.toMatch(/on conflict \(signup_id\) where signup_id is not null do nothing/);
+    // set_attendance_atomic (0023) only delegates to resolve_triage_credit_decision, so it needs no re-creation.
+    expect(sql).not.toContain("set_attendance_atomic");
+  });
+
   it("credit requests insert source request with a unique request_id, in one transaction", () => {
     const f = fn("resolve_triage_credit_decision");
     expect(f).toContain("'request'");
