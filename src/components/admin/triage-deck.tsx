@@ -214,8 +214,7 @@ function TriageDeckContent({
               <span className="text-xs text-muted-foreground">{deckCards.length} left</span>
 
               <p id="triage-keyboard-instructions" className="text-xs text-muted-foreground">
-                Focus the triage card to use Arrow keys: right confirms, left dismisses, up reminds later,
-                and down skips. Enter or Space confirms; you can also use the decision buttons below. Swipe and pointer controls remain available.
+                Arrow keys on the focused card: A or right arrow confirms, left dismisses, up reminds later, down skips.
               </p>
             </>
           )}
