@@ -35,6 +35,22 @@ describe("supabase backend writes issue the right queries (recording fake)", () 
     expect(fake.on("accounts", "update")).toHaveLength(0);
   });
 
+  it("issueResetCode calls issue_reset_code with a bytea hash and returns the expiry", async () => {
+    fake.respondWith((c) => c.kind === "rpc" ? { data: "2099-01-01T00:15:00+00:00" } : undefined);
+    const out = await supabaseDb.issueResetCode({ email: " Ann@Example.Test ", codeHash: new Uint8Array(32).fill(171), actor: "staff@example.test" });
+    expect(fake.on("issue_reset_code", "rpc")[0].payload).toEqual({ p_email: "ann@example.test", p_code_hash: "\\x" + "ab".repeat(32), p_actor: "staff@example.test" });
+    expect(out.expiresAt).toBe("2099-01-01T00:15:00.000Z");
+  });
+
+  it("redeemResetCode maps a false answer to one rejection and true to success", async () => {
+    const args = { email: "ann@example.test", codeHash: new Uint8Array(32), passwordHash: "ph" };
+    fake.respondWith((c) => c.kind === "rpc" ? { data: false } : undefined);
+    await expect(supabaseDb.redeemResetCode(args)).rejects.toMatchObject({ status: 400, message: /didn't work/ });
+    fake.respondWith((c) => c.kind === "rpc" ? { data: true } : undefined);
+    await expect(supabaseDb.redeemResetCode(args)).resolves.toBeUndefined();
+    expect(fake.on("redeem_reset_code", "rpc")[0].payload).toMatchObject({ p_email: "ann@example.test", p_new_password_hash: "ph" });
+  });
+
   it("sendStudentMessage inserts a normalized row into student_messages", async () => {
     fake.respondWith((c) => c.table === "student_messages" && c.op === "insert"
       ? { data: { id: "m1", student_email: "ann@example.test", body: "hi", author: "admin", created_at: new Date().toISOString(), signup_id: null } }

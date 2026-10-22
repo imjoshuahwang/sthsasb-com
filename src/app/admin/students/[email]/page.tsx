@@ -28,7 +28,7 @@ export default async function AdminStudentDetailPage(props: PageProps<"/admin/st
 }
 
 async function StudentDetailContent({ email }: { email: string }) {
-  const [session, roster, { entries, total }, profile, signups] = await Promise.all([
+  const [, roster, { entries, total }, profile, signups] = await Promise.all([
     getSession(),
     db.listStudents(),
     db.getHours(email),
@@ -83,7 +83,7 @@ async function StudentDetailContent({ email }: { email: string }) {
 
       <SectionRule title="Danger zone" tone="danger" className="gap-6">
         <StudentStatusCard email={student.email} status={student.accountStatus ?? "none"} />
-        {session?.isAdmin ? <PasswordResetCard email={student.email} /> : null}
+        <PasswordResetCard email={student.email} />
         <StudentDeleteCard email={student.email} name={student.name} hasAccount={hasAccount} />
       </SectionRule>
     </div>

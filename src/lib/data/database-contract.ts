@@ -11,4 +11,4 @@ export const applicationRelations = [
   "student_messages", "students", "triage_decisions", "triage_history", "triage_snoozes", "v_student_totals",
 ] as const satisfies readonly Relation[];
 
-export const applicationRpcs = ["active_signup_counts", "adjust_hours_bulk", "apply_series_schedule_reconciliation", "leaderboard_students", "permanently_delete_student", "resolve_triage_credit_decision", "set_app_setting", "set_attendance_atomic", "set_school_day", "undo_hours_batch", "undo_triage_credit_decision", "upsert_roster_batch"] as const satisfies readonly Rpc[];
+export const applicationRpcs = ["active_signup_counts", "adjust_hours_bulk", "apply_series_schedule_reconciliation", "issue_reset_code", "leaderboard_students", "permanently_delete_student", "redeem_reset_code", "resolve_triage_credit_decision", "set_app_setting", "set_attendance_atomic", "set_school_day", "undo_hours_batch", "undo_triage_credit_decision", "upsert_roster_batch"] as const satisfies readonly Rpc[];

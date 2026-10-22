@@ -55,7 +55,7 @@ Staff and admin share `/admin`. The admin allowlist holds the destructive action
 | Calendar view | `admin/calendar` | unverified |
 | Signups: mark attendance, remove signup | `admin/signups/actions.ts` | unverified (signup-rejection-status test) |
 | Hours: adjust one student, bulk adjust | `admin/hours/actions.ts` | unverified |
-| Reset student password | `resetPasswordAction` | unverified |
+| Reset student password | `issueResetCodeAction` | unverified |
 | Students list, search, detail page | `admin/students`, `lib/student-search.ts` | works (student-search tests) |
 | Rename / change email / edit profile / set grade | `admin/students/actions.ts`, `setStudentGradeAction` | unverified |
 | Deactivate / restore student | `deactivateStudentAction`, `restoreStudentAction` | unverified |

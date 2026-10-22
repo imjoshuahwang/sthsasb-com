@@ -5,6 +5,12 @@ export interface AccountsAPI {
   /** Fails if the email already has an account — first registration owns it. */
   bumpSessionGeneration(email: string): Promise<void>;
   createAccount(input: { email: string; name: string; passwordHash: string; role: Role }): Promise<Account>;
+  /** Issues a 15-minute single-use reset code for a student, revoking any live
+   *  one. codeHash is the 32-byte HMAC of the code (never the code itself). */
+  issueResetCode(input: { email: string; codeHash: Uint8Array; actor: string }): Promise<{ expiresAt: string }>;
+  /** Redeems a reset code and sets the new password. Rejects with one message
+   *  (DataRejection 400, GZ008) for wrong, expired, used or locked-out codes. */
+  redeemResetCode(input: { email: string; codeHash: Uint8Array; passwordHash: string }): Promise<void>;
   setAccountPassword(input: { email: string; passwordHash: string; actor: string }): Promise<void>;
   /** "deactivated" and "deleted" both block sign-in and drop the account off
    *  the active roster; neither touches any signup/hours/audit row, which is

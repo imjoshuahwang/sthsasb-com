@@ -1,8 +1,8 @@
 "use server";
 
 import { db } from "@/lib/data";
-import { ActionError, requireAdmin, staffAction, type ActionResult } from "@/lib/actions";
-import { hashPassword } from "@/lib/auth/password";
+import { ActionError, staffAction, type ActionResult } from "@/lib/actions";
+import { issueResetCodeForStudent } from "@/lib/auth/reset-codes";
 import type { HoursEntry } from "@/lib/types";
 import { dedupeBulkStudents } from "@/lib/bulk-hours";
 import { revalidateFor } from "../revalidate";
@@ -78,25 +78,16 @@ export async function undoHoursBatchAction(
   });
 }
 
-// Pham's no-email-infra mitigation: there's no self-serve password reset
-// yet (see the deferred list), so a locked-out student has an admin set a
-// new password by hand and relay it to them directly.
-export async function resetPasswordAction(
+/** Any approved staff can issue a one-time reset code for a student. The code
+ *  is returned once, to be read to the student; only its HMAC is stored. */
+export async function issueResetCodeAction(
   email: string,
-  newPassword: string,
-): Promise<ActionResult<void>> {
-  return staffAction(
-    "Failed to reset password.",
-    async (session) => {
-      const normalized = email.trim().toLowerCase();
-      if (!normalized.includes("@")) throw new ActionError("Enter a valid email.");
-      if (newPassword.length < 8 || newPassword.length > 128) {
-        throw new ActionError("Password must be 8-128 characters.");
-      }
-      const passwordHash = await hashPassword(newPassword);
-      await db.setAccountPassword({ email: normalized, passwordHash, actor: session.email });
-      revalidateFor("hours");
-    },
-    { guard: () => requireAdmin("Only an ASB admin can reset passwords.") },
-  );
+): Promise<ActionResult<{ code: string; expiresAt: string }>> {
+  return staffAction("Failed to issue a reset code.", async (session) => {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized.includes("@")) throw new ActionError("Enter a valid email.");
+    const issued = await issueResetCodeForStudent({ email: normalized, actor: session.email });
+    revalidateFor("hours");
+    return issued;
+  });
 }

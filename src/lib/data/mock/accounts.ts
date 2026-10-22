@@ -3,8 +3,12 @@ import type { DataAPI } from "../api";
 import { earnedEntries } from "../derive";
 import { DataRejection, ROSTER_MISSING_MESSAGE } from "../errors";
 import { store, log } from "./store";
+import { RESET_CODE_MAX_ATTEMPTS, RESET_CODE_TTL_MS, resetCodeNoStudent, resetCodeRejected } from "../errors";
 
-export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
+const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
+const live = (r: { usedAt?: number; revokedAt?: number }) => r.usedAt === undefined && r.revokedAt === undefined;
+
+export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "issueResetCode" | "redeemResetCode" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
   async getAccount(email) {
     return store().accounts.get(email.trim().toLowerCase()) ?? null;
   },
@@ -26,6 +30,27 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     s.accounts.set(normalized, account);
     log(s, normalized, "account.create", "account", normalized, `Account created: ${name}`);
     return account;
+  },
+  async issueResetCode({ email, codeHash, actor }) {
+    const s = store();
+    const normalized = email.trim().toLowerCase();
+    if (s.accounts.get(normalized)?.role !== "student") throw resetCodeNoStudent();
+    const now = Date.now();
+    for (const r of s.resetCodes) if (r.email === normalized && live(r)) r.revokedAt = now;
+    s.resetCodes.push({ email: normalized, codeHash: hex(codeHash), issuedBy: actor.trim().toLowerCase(), issuedAt: now, expiresAt: now + RESET_CODE_TTL_MS, attempts: 0 });
+    log(s, actor.trim().toLowerCase(), "account.reset_code_issued", "account", normalized, "Reset code issued");
+    return { expiresAt: new Date(now + RESET_CODE_TTL_MS).toISOString() };
+  },
+  async redeemResetCode({ email, codeHash, passwordHash }) {
+    const s = store();
+    const normalized = email.trim().toLowerCase();
+    const account = s.accounts.get(normalized);
+    const row = s.resetCodes.find((r) => r.email === normalized && live(r));
+    if (!account || account.status !== "active" || account.role !== "student" || !row || row.expiresAt <= Date.now() || row.attempts >= RESET_CODE_MAX_ATTEMPTS) throw resetCodeRejected();
+    if (row.codeHash !== hex(codeHash)) { row.attempts += 1; throw resetCodeRejected(); }
+    row.usedAt = Date.now();
+    s.accounts.set(normalized, { ...account, passwordHash, sessionGeneration: account.sessionGeneration + 1, updatedAt: new Date().toISOString() });
+    log(s, normalized, "account.reset_code_used", "account", normalized, "Password reset with a one-time code");
   },
   async setAccountPassword({ email, passwordHash, actor }) {
     const s = store();

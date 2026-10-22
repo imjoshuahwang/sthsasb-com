@@ -76,3 +76,10 @@ export function rosterFkRejection(error: PgErrorLike): DataRejection | null {
 export function writeError(label: string, error: PgErrorLike): Error {
   return rosterFkRejection(error) ?? new Error(`${label} failed: ${error.message}`);
 }
+
+/** Reset-code rules shared by both backends (migration 0037). One message for
+ *  every failure so a guesser learns nothing (GZ008); GZ009 is "no such student". */
+export const RESET_CODE_TTL_MS = 15 * 60_000;
+export const RESET_CODE_MAX_ATTEMPTS = 5;
+export const resetCodeRejected = () => new DataRejection(400, "That code didn't work. Ask for a new one.");
+export const resetCodeNoStudent = () => new DataRejection(403, "We can't find a student account for that email.");

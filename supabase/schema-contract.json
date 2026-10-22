@@ -128,6 +128,20 @@
         "lower(student_email) = lower(new.student_email)",
         "before insert on public.hours_requests"
       ]
+    },
+    {
+      "file": "supabase/migrations/0037_reset_codes.sql",
+      "mustContain": [
+        "create table if not exists public.reset_codes",
+        "check (octet_length(code_hash) = 32)",
+        "create unique index if not exists reset_codes_one_live_idx",
+        "create or replace function public.issue_reset_code(",
+        "create or replace function public.redeem_reset_code(",
+        "security definer",
+        "set search_path = public, pg_catalog",
+        "revoke all on function public.redeem_reset_code(text, bytea, text) from public, anon, authenticated",
+        "grant execute on function public.redeem_reset_code(text, bytea, text) to service_role"
+      ]
     }
   ]
 }
