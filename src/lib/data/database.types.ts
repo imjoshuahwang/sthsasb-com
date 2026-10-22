@@ -349,10 +349,10 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "hours_entries_student_email_account_fkey"
+            foreignKeyName: "hours_entries_student_email_roster_fkey"
             columns: ["student_email"]
             isOneToOne: false
-            referencedRelation: "accounts"
+            referencedRelation: "roster"
             referencedColumns: ["email"]
           },
         ]
@@ -396,10 +396,10 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "hours_requests_student_email_account_fkey"
+            foreignKeyName: "hours_requests_student_email_roster_fkey"
             columns: ["student_email"]
             isOneToOne: false
-            referencedRelation: "accounts"
+            referencedRelation: "roster"
             referencedColumns: ["email"]
           },
         ]
@@ -639,7 +639,15 @@ export type Database = {
           student_id?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "roster_import_batch_fkey"
+            columns: ["import_batch"]
+            isOneToOne: false
+            referencedRelation: "roster_imports"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       roster_imports: {
         Row: {
@@ -711,10 +719,10 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "signups_student_email_account_fkey"
+            foreignKeyName: "signups_student_email_roster_fkey"
             columns: ["student_email"]
             isOneToOne: false
-            referencedRelation: "accounts"
+            referencedRelation: "roster"
             referencedColumns: ["email"]
           },
         ]
@@ -753,10 +761,10 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "student_messages_student_email_account_fkey"
+            foreignKeyName: "student_messages_student_email_roster_fkey"
             columns: ["student_email"]
             isOneToOne: false
-            referencedRelation: "accounts"
+            referencedRelation: "roster"
             referencedColumns: ["email"]
           },
         ]
@@ -800,10 +808,10 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "students_email_account_fkey"
+            foreignKeyName: "students_email_roster_fkey"
             columns: ["email"]
             isOneToOne: true
-            referencedRelation: "accounts"
+            referencedRelation: "roster"
             referencedColumns: ["email"]
           },
         ]
@@ -900,10 +908,10 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "hours_entries_student_email_account_fkey"
+            foreignKeyName: "hours_entries_student_email_roster_fkey"
             columns: ["student_email"]
             isOneToOne: false
-            referencedRelation: "accounts"
+            referencedRelation: "roster"
             referencedColumns: ["email"]
           },
         ]

@@ -298,5 +298,47 @@ export function describeWriteContract(getApi: () => DataAPI) {
       expect(second.hoursImported).toBe(0);
       expect(second.studentsSkipped).toBe(first.studentsImported + first.studentsSkipped);
     });
+
+    describe("upsertRosterBatch", () => {
+      const run = Date.now() % 1_000_000;
+      const mkRow = (n: number, over: Record<string, unknown> = {}) => ({
+        email: `${uniq("rb")}@students.esuhsd.org`, studentId: String(10_000_000 + run * 10 + n).slice(-9),
+        firstName: "Ro", lastName: "Ster", gradeLevel: 10, ...over,
+      });
+      const call = (rows: ReturnType<typeof mkRow>[], dryRun: boolean, diffHash?: string) =>
+        getApi().upsertRosterBatch({ rows, dryRun, actor: "admin", fileName: "contract.csv", diffHash });
+
+      it("inserts new, updates existing, and a repeat import is a no-op", async () => {
+        const a = mkRow(1), b = mkRow(2);
+        const dry = await call([a, b], true);
+        expect(dry.new).toEqual(expect.arrayContaining([a.email, b.email]));
+        expect(dry.bad).toEqual([]);
+        const first = await call([a, b], false, dry.hash);
+        expect(first.new).toEqual(expect.arrayContaining([a.email, b.email]));
+
+        const again = await call([a, b], true);
+        expect(again.new).not.toContain(a.email);
+        expect(again.changed.map((c) => c.email)).not.toContain(a.email);
+
+        const edited = { ...a, gradeLevel: 11, preferredName: "Roey" };
+        const dry2 = await call([edited, b], true);
+        expect(dry2.changed).toContainEqual({ email: a.email, fields: expect.arrayContaining(["grade_level", "preferred_name"]) });
+        await call([edited, b], false, dry2.hash);
+        const dry3 = await call([edited, b], true);
+        expect(dry3.new).toEqual([]);
+        expect(dry3.changed).toEqual([]);
+        expect(dry3.deactivated).toEqual([]);
+        expect(dry3.unchanged).toBe(2);
+      });
+
+      it("reports bad rows and rejects a stale hash, an unfixed commit and an empty file", async () => {
+        const good = mkRow(3), badRow = mkRow(4, { gradeLevel: 13 });
+        const dry = await call([good, badRow], true);
+        expect(dry.bad).toEqual([{ row: 2, reason: expect.stringMatching(/grade/i) }]);
+        await expect(call([good, badRow], false, dry.hash)).rejects.toMatchObject({ name: "DataRejection", status: 422 });
+        await expect(call([good], false, "stale")).rejects.toMatchObject({ name: "DataRejection", status: 409 });
+        await expect(call([], true)).rejects.toMatchObject({ name: "DataRejection", status: 422 });
+      });
+    });
   });
 }
