@@ -1,9 +1,22 @@
 import type { DataAPI } from "../api";
 import type { Opportunity, ResolvedSignup } from "../../types";
 import { DataRejection } from "../errors";
-import { NotFoundError, assertSignupOpen } from "../core";
+import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
 import { OpportunityRow, SignupRow, oppFromRow, signupFromRow } from "./rows";
 import { callRpc, client, logAudit, resolveRows, fetchOpportunityRow, fetchActiveSignupRows, resolveForOpportunity, touchStudent, resolveStudentName, fetchAllRows } from "./helpers";
+
+/** The waitlist is a derived slot (position vs capacity), which the 0023 RPC's
+ *  state check cannot see, so the guard stays here and mirrors the mock. */
+export async function assertNotWaitlisted(signupId: string) {
+  const sb = client();
+  const { data, error } = await sb.from("signups").select("opportunity_id").eq("id", signupId).maybeSingle();
+  if (error) throw new Error(`signups select failed: ${error.message}`);
+  if (!data) return; // the RPC reports a missing signup itself
+  const oppId = (data as { opportunity_id: string | null }).opportunity_id;
+  if (!oppId) return;
+  const resolved = await resolveForOpportunity(sb, oppId);
+  assertAttendanceAllowed({ attended: true, slot: resolved.find((x) => x.id === signupId)?.slot });
+}
 
 export const signupsDb: Pick<
   DataAPI,
@@ -173,6 +186,7 @@ export const signupsDb: Pick<
   },
 
   async setAttendance({ signupId, attended, actor }) {
+    if (attended) await assertNotWaitlisted(signupId);
     // One transaction in the database (migration 0023): waitlist guard,
     // attendance flag, hours award/removal and audit row commit or roll back
     // together.

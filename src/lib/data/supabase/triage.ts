@@ -6,6 +6,7 @@ import { schoolDateOf, schoolWallClockToInstant } from "../../opportunities";
 import { SignupRow } from "./rows";
 import { callRpc, client, logAudit, TriageHistoryRow, triageHistoryEntryFromRow, insertTriageHistory, revertOneTriageEntry, resolveRows, fetchOpportunityRow, fetchActiveSignupRows } from "./helpers";
 import { db } from "./registry";
+import { assertNotWaitlisted } from "./signups";
 
 /**
  * Starts the supporting triage reads alongside the core opportunity/signup
@@ -123,7 +124,9 @@ export const triageDb: Pick<
     }
 
     if (cardId.startsWith("att:")) {
-      if (!isUuid(cardId.slice(4))) return { ok: false, message: "That signup is gone." };
+      const signupId = cardId.slice(4);
+      if (!isUuid(signupId)) return { ok: false, message: "That signup is gone." };
+      if (yes) await assertNotWaitlisted(signupId);
       return resolveCredit(sb, cardId, decision, actor, session);
     }
 
