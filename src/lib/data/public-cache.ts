@@ -66,7 +66,7 @@ export const getCachedPublicBoard = unstable_cache(
 
 export const getCachedPublicLeaderboard = unstable_cache(
   async () => db.leaderboard(),
-  ["public-leaderboard-v1"],
+  ["public-leaderboard-v2"],
   { tags: [PUBLIC_LEADERBOARD_TAG], revalidate: PUBLIC_CACHE_SECONDS },
 );
 

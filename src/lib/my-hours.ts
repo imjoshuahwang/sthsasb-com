@@ -36,6 +36,13 @@ export function ownRank(rows: { email: string; hours: number }[], email: string)
   return { rank: ranked.filter((r) => r.hours > mine.hours).length + 1, hours: mine.hours, of: ranked.length };
 }
 
+/** Same answer as ownRank, from the identity-free earnerHours list on the cached
+ *  leaderboard plus this student's own total (one bounded query). */
+export function ownRankFromBoard(earnerHours: number[], hours: number) {
+  if (!(hours > 0)) return null;
+  return { rank: earnerHours.filter((h) => h > hours).length + 1, hours, of: earnerHours.length };
+}
+
 /** How many items are newer than the last-seen ISO timestamp. */
 export function unseenCount(items: { at: string }[], seenAt: string | null): number {
   return seenAt === null ? items.length : items.filter((i) => i.at > seenAt).length;

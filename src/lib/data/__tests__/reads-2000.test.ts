@@ -62,17 +62,17 @@ describe("supabase reads past the 1,000-row cap", () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
   });
 
-  it("listStudents returns all 1,001 students, accounts and signups", async () => {
+  it("listStudents returns all 1,001 students and accounts, totals from v_student_totals, never scanning hours or signups", async () => {
     const students = Array.from({ length: 1001 }, (_, i) => ({
       email: emailOf(i), name: `S${i}`, grade_level: null, student_id: null, asb_period: null,
       officer_scope: "none", officer_role: null,
     }));
     const accounts = Array.from({ length: 1001 }, (_, i) => ({ email: emailOf(i), status: i === 1000 ? "deactivated" : "active" }));
-    const signups = Array.from({ length: 1001 }, (_, i) => ({ student_email: emailOf(i), student_name: `S${i}` }));
+    const totals = Array.from({ length: 1001 }, (_, i) => ({ student_email: emailOf(i), student_name: `S${i}`, total_hours: i === 5 ? "2.5" : 1 }));
     state.respond = (call) => {
       if (call.table === "students") return paged(students, call);
       if (call.table === "accounts") return paged(accounts, call);
-      if (call.table === "signups") return paged(signups, call);
+      if (call.table === "v_student_totals") return paged(totals, call);
       return { data: [], error: null };
     };
 
@@ -80,9 +80,22 @@ describe("supabase reads past the 1,000-row cap", () => {
 
     expect(out).toHaveLength(1001);
     expect(out.find((s) => s.email === emailOf(1000))?.accountStatus).toBe("deactivated");
-    for (const table of ["students", "accounts", "signups"]) {
+    expect(out.find((s) => s.email === emailOf(5))?.totalHours).toBe(2.5);
+    expect(out.find((s) => s.email === emailOf(6))?.totalHours).toBe(1);
+    for (const table of ["students", "accounts", "v_student_totals"]) {
       expect(state.calls.some((c) => c.table === table && c.range?.[0] === 1000)).toBe(true);
     }
+    // Query count is bounded by roster pages only, independent of hours/signups rows.
+    expect(state.calls.some((c) => c.table === "hours_entries" || c.table === "signups")).toBe(false);
+    expect(state.calls.length).toBeLessThanOrEqual(8);
+  });
+
+  it("getStudentTotal is one bounded v_student_totals read", async () => {
+    state.respond = () => ({ data: { total_hours: "4.25" }, error: null });
+    expect(await supabaseDb.getStudentTotal(" Me@Students.sths.org ")).toBe(4.25);
+    expect(state.calls).toHaveLength(1);
+    expect(state.calls[0].table).toBe("v_student_totals");
+    expect(state.calls[0].filters).toContainEqual({ kind: "eq", column: "student_email", value: "me@students.sths.org" });
   });
 
   it("getHoursForEmails chunks a big email list and returns every email", async () => {

@@ -1,14 +1,14 @@
 import type { Database } from "./database.types";
 
 type PublicSchema = Database["public"];
-type Relation = keyof PublicSchema["Tables"];
+type Relation = keyof PublicSchema["Tables"] | keyof PublicSchema["Views"];
 type Rpc = keyof PublicSchema["Functions"];
 
 export const applicationRelations = [
   "accounts", "announcements", "asb_messages", "asb_tasks", "audit_log",
   "club_submissions", "hours_entries", "hours_requests", "opportunities",
   "opportunity_events", "opportunity_series", "paperwork_items", "roster", "signups",
-  "student_messages", "students", "triage_decisions", "triage_history", "triage_snoozes",
+  "student_messages", "students", "triage_decisions", "triage_history", "triage_snoozes", "v_student_totals",
 ] as const satisfies readonly Relation[];
 
-export const applicationRpcs = ["active_signup_counts", "apply_series_schedule_reconciliation", "leaderboard_students", "permanently_delete_student", "resolve_triage_credit_decision", "set_attendance_atomic", "undo_triage_credit_decision", "upsert_roster_batch"] as const satisfies readonly Rpc[];
+export const applicationRpcs = ["active_signup_counts", "adjust_hours_bulk", "apply_series_schedule_reconciliation", "leaderboard_students", "permanently_delete_student", "resolve_triage_credit_decision", "set_attendance_atomic", "undo_hours_batch", "undo_triage_credit_decision", "upsert_roster_batch"] as const satisfies readonly Rpc[];

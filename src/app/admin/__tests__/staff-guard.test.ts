@@ -69,7 +69,7 @@ describe("admin actions require staff", () => {
   });
   it("covers a meaningful number of actions", () => {
     // Exact on purpose: update when adding or removing admin actions.
-    expect(ACTIONS.length).toBe(30);
+    expect(ACTIONS.length).toBe(31);
   });
   for (const [label, session] of Object.entries(SESSIONS)) {
     describe(label, () => {

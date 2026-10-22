@@ -1,7 +1,6 @@
 "use server";
 
 import { db } from "@/lib/data";
-import { publicActionError } from "@/lib/data/errors";
 import { ActionError, requireAdmin, staffAction, type ActionResult } from "@/lib/actions";
 import { hashPassword } from "@/lib/auth/password";
 import type { HoursEntry } from "@/lib/types";
@@ -28,22 +27,27 @@ export async function adjustHoursAction(
   });
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export interface BulkAdjustSummary {
+  batchId: string;
   successCount: number;
-  /** Who did not get the hours, so the UI can name them and offer a retry. */
-  failed: { email: string; name: string; error: string }[];
+  /** A retried submit: nothing new was written; successCount is the original batch. */
+  replayed: boolean;
 }
 
-/** Same rule as a single adjustment, applied to a batch. Each student is
- *  written independently so one bad row (e.g. a stale email) can't sink the
- *  rest of the selection — the caller gets back who succeeded and who didn't
- *  instead of an all-or-nothing failure. */
+/** One atomic RPC for the whole selection under a single batch id, so the
+ *  batch can be undone as a unit. A rejection (e.g. someone off the roster)
+ *  refuses everything and names who. */
 export async function bulkAdjustHoursAction(
+  batchId: string,
   selection: { email: string; name: string }[],
   hours: number,
   note: string,
 ): Promise<ActionResult<BulkAdjustSummary>> {
   return staffAction("Failed to adjust hours.", async (session) => {
+    // The client mints the id once per confirm so a retried submit replays in SQL.
+    if (!UUID_RE.test(batchId)) throw new ActionError("Missing batch.");
     // One row per student: a duplicated email must not award hours twice.
     const students = dedupeBulkStudents(selection);
     if (!Number.isFinite(hours) || hours === 0) {
@@ -51,24 +55,26 @@ export async function bulkAdjustHoursAction(
     }
     if (students.length === 0) throw new ActionError("Select at least one student.");
     if (students.length > 500) throw new ActionError("Select 500 students or fewer at a time.");
-    const trimmedNote = note.trim() || undefined;
-    const failed: BulkAdjustSummary["failed"] = [];
-    let successCount = 0;
-    for (const student of students) {
-      try {
-        await db.adjustHours({
-          studentEmail: student.email,
-          hours,
-          note: trimmedNote,
-          actor: session.email,
-        });
-        successCount++;
-      } catch (e) {
-        failed.push({ email: student.email, name: student.name, error: publicActionError(e, "Failed.") });
-      }
-    }
+    const res = await db.adjustHoursBulk({
+      batchId,
+      emails: students.map((student) => student.email),
+      hours,
+      note: note.trim() || undefined,
+      actor: session.email,
+    });
     revalidateFor("hours");
-    return { successCount, failed };
+    return { batchId: res.batchId, successCount: res.entryCount, replayed: res.replayed };
+  });
+}
+
+export async function undoHoursBatchAction(
+  batchId: string,
+): Promise<ActionResult<{ voided: number }>> {
+  return staffAction("Failed to undo.", async (session) => {
+    if (!batchId) throw new ActionError("Missing batch.");
+    const res = await db.undoHoursBatch({ batchId, actor: session.email });
+    revalidateFor("hours");
+    return { voided: res.voided };
   });
 }
 
