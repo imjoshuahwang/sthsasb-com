@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ getSession: vi.fn(), getAccount: vi.fn(), setAccountStatus: vi.fn(async () => undefined) }));
+const m = vi.hoisted(() => ({ getSession: vi.fn(), getAccount: vi.fn(), setAccountStatus: vi.fn(async () => undefined), setSetting: vi.fn(async () => ({})) }));
 vi.mock("@/lib/auth", () => ({ getSession: m.getSession }));
-vi.mock("@/lib/data", () => ({ db: { getAccount: m.getAccount, setAccountStatus: m.setAccountStatus } }));
+vi.mock("@/lib/data", () => ({ db: { getAccount: m.getAccount, setAccountStatus: m.setAccountStatus, setSetting: m.setSetting } }));
 vi.mock("../revalidate", () => ({ revalidateFor: vi.fn() }));
-import { approveStaffAction, rejectStaffAction } from "./actions";
+import { approveStaffAction, rejectStaffAction, setHoursGoalAction } from "./actions";
 
 const pending = { email: "new@esuhsd.org", role: "staff", status: "pending" };
 beforeEach(() => { vi.clearAllMocks(); m.getSession.mockResolvedValue({ email: "boss@esuhsd.org", isStaff: true, isAdmin: true }); m.getAccount.mockResolvedValue(pending); });
@@ -24,5 +24,21 @@ describe("staff approval actions (#102)", () => {
     m.getAccount.mockResolvedValue({ ...pending, status: "active" });
     expect((await rejectStaffAction("new@esuhsd.org")).ok).toBe(false);
     expect(m.setAccountStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe("hours goal action (#144)", () => {
+  it("any staff can set a whole-number goal", async () => {
+    m.getSession.mockResolvedValue({ email: "s@esuhsd.org", isStaff: true, isAdmin: false });
+    expect((await setHoursGoalAction(30)).ok).toBe(true);
+    expect(m.setSetting).toHaveBeenCalledWith({ key: "hours_goal", value: 30, actor: "s@esuhsd.org" });
+  });
+  it("rejects a goal outside 1-500 or a fraction, and non-staff", async () => {
+    expect((await setHoursGoalAction(0)).ok).toBe(false);
+    expect((await setHoursGoalAction(501)).ok).toBe(false);
+    expect((await setHoursGoalAction(2.5)).ok).toBe(false);
+    m.getSession.mockResolvedValue(null);
+    expect((await setHoursGoalAction(30)).ok).toBe(false);
+    expect(m.setSetting).not.toHaveBeenCalled();
   });
 });

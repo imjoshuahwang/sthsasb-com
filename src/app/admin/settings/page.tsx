@@ -7,10 +7,12 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { db } from "@/lib/data";
 import { PendingStaffCard } from "@/components/admin/pending-staff-card";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
+import { HoursGoalCard } from "@/components/admin/hours-goal-card";
+import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { RosterUpload } from "./roster-upload";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const SETTINGS_TABS = ["security", "approvals", "roster", "hotkeys"] as const;
+const SETTINGS_TABS = ["security", "approvals", "roster", "hours", "hotkeys"] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 function isSettingsTab(value: string | undefined): value is SettingsTab {
@@ -43,6 +45,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
   const requestedTab = typeof rawTab === "string" ? rawTab : Array.isArray(rawTab) ? rawTab[0] : undefined;
   const defaultTab: SettingsTab = isSettingsTab(requestedTab) ? requestedTab : "security";
 
+  const hoursGoal = hoursGoalOf(await db.getSettings());
   const pendingStaff = session.isAdmin ? (await db.listPendingStaff()).map((a) => ({ email: a.email, name: a.name })) : [];
 
   return (
@@ -57,6 +60,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
           <TabsTrigger value="security">Security</TabsTrigger>
           <TabsTrigger value="approvals">Approvals</TabsTrigger>
           <TabsTrigger value="roster">Roster</TabsTrigger>
+          <TabsTrigger value="hours">Hours</TabsTrigger>
           <TabsTrigger value="hotkeys">Hotkeys</TabsTrigger>
         </TabsList>
 
@@ -102,6 +106,18 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
             </Card>
           </TabsContent>
 
+          <TabsContent value="hours" className="t-settings-content">
+            <Card>
+              <CardHeader>
+                <CardTitle>Hours goal</CardTitle>
+                <CardDescription>The semester target students see on the board and My Hours.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <HoursGoalCard goal={hoursGoal} />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
           <TabsContent value="hotkeys" className="t-settings-content">
             <Card>
               <CardHeader>
@@ -142,7 +158,7 @@ function SettingsFallback() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2"><Skeleton className="h-7 w-24" /><Skeleton className="h-4 w-80" /></div>
-      <div className="grid gap-6 sm:grid-cols-[10rem_minmax(0,1fr)]"><div className="flex flex-col gap-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></div><Skeleton className="h-52 w-full rounded-xl" /></div>
+      <div className="grid gap-6 sm:grid-cols-[10rem_minmax(0,1fr)]"><div className="flex flex-col gap-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></div><Skeleton className="h-52 w-full rounded-xl" /></div>
       <Skeleton className="h-28 w-full rounded-xl" />
     </div>
   );

@@ -12,6 +12,14 @@ export type SettingKey = (typeof SETTING_KEYS)[number];
 
 export const MAX_DAY_NOTE = 200;
 
+export const DEFAULT_HOURS_GOAL = 25;
+
+/** The semester hours goal staff set, or the default when unset or invalid. */
+export function hoursGoalOf(settings: { hours_goal?: unknown }): number {
+  const v = settings.hours_goal;
+  return typeof v === "number" && Number.isFinite(v) && v >= 1 && v <= 500 ? v : DEFAULT_HOURS_GOAL;
+}
+
 export const isDayType = (v: unknown): v is DayType => typeof v === "string" && (DAY_TYPES as readonly string[]).includes(v);
 export const isSettingKey = (v: unknown): v is SettingKey => typeof v === "string" && (SETTING_KEYS as readonly string[]).includes(v);
 

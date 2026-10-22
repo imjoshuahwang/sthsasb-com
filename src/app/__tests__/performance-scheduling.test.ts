@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     listSignups: vi.fn(),
     listSignupsForStudent: vi.fn(),
     listStudentMessages: vi.fn(),
+    getSettings: vi.fn(),
     getHours: vi.fn(),
     listStudents: vi.fn(),
   },
@@ -125,6 +126,7 @@ beforeEach(() => {
   mocks.db.listSignups.mockResolvedValue([]);
   mocks.db.listSignupsForStudent.mockResolvedValue([]);
   mocks.db.listStudentMessages.mockResolvedValue([]);
+  mocks.db.getSettings.mockResolvedValue({});
   mocks.db.getHours.mockResolvedValue({ entries: [], total: 0 });
   mocks.db.listStudents.mockResolvedValue([]);
   mocks.db.getAccount.mockResolvedValue(null);

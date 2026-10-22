@@ -53,3 +53,15 @@ export async function previewRosterAction(input: unknown) {
 export async function commitRosterAction(input: unknown) {
   return rosterBatch(input, false, "Couldn't import that roster.");
 }
+
+const hoursGoalSchema = z.number().int().min(1).max(500);
+
+/** Any staff: the semester hours goal students see on / and /me. */
+export async function setHoursGoalAction(goal: unknown): Promise<ActionResult> {
+  return staffAction("Couldn't save the hours goal.", async (session) => {
+    const parsed = hoursGoalSchema.safeParse(goal);
+    if (!parsed.success) throw new ActionError("Enter a whole number of hours from 1 to 500.");
+    await db.setSetting({ key: "hours_goal", value: parsed.data, actor: session.email });
+    revalidateFor("admin");
+  });
+}

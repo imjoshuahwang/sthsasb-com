@@ -6,10 +6,8 @@ import { getCachedActiveAnnouncements, getCachedPublicBoard } from "@/lib/data/p
 import { getSession } from "@/lib/auth";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { HoursStrip } from "@/components/cards/hours-strip";
+import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { OpportunityMessageBanner } from "@/components/student/opportunity-message-banner";
-
-// Mirrors the target on My Hours until an admin config value exists.
-const SEMESTER_HOURS_GOAL = 25;
 
 export default async function Home() {
   // Start the public board before resolving the session. A student-specific
@@ -42,9 +40,10 @@ export default async function Home() {
       db.listStudentMessages(session.email),
       getCachedActiveAnnouncements(),
       db.getHours(session.email),
+      db.getSettings(),
     ])
-    : Promise.resolve([[], [], [], { entries: [], total: 0 }] as [never[], never[], never[], { entries: never[]; total: number }]);
-  const [board, [mySignups, messages, announcements, hours]] = await Promise.all([
+    : Promise.resolve([[], [], [], { entries: [], total: 0 }, {}] as [never[], never[], never[], { entries: never[]; total: number }, Record<string, never>]);
+  const [board, [mySignups, messages, announcements, hours, settings]] = await Promise.all([
     boardPromise,
     studentDataPromise,
   ]);
@@ -67,7 +66,7 @@ export default async function Home() {
           Pick a shift, tap Sign Up, and earn service hours.
         </p>
       </header>
-      {session?.role === "student" ? <HoursStrip total={hours.total} goal={SEMESTER_HOURS_GOAL} /> : null}
+      {session?.role === "student" ? <HoursStrip total={hours.total} goal={hoursGoalOf(settings)} /> : null}
       {session?.role === "student" ? <OpportunityMessageBanner messages={messages} announcements={announcements} /> : null}
       <OpportunityBoard
         buckets={buckets}
