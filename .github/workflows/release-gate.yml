@@ -37,7 +37,17 @@ jobs:
       - name: Verify Supabase schema contract
         run: npm run schema:check
       - name: Verify generated Supabase database types
+        id: database-types
+        env:
+          SCHEMA_TYPES_OUT: ${{ runner.temp }}/database.types.ts
         run: npm run schema:types:check
+      - name: Upload generated database types
+        if: failure() && steps.database-types.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: database-types
+          path: ${{ runner.temp }}/database.types.ts
+          if-no-files-found: warn
       - name: Run full test suite
         run: npm test
       - name: Build production application with mock data
