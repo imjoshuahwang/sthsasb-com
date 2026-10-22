@@ -830,6 +830,10 @@ export type Database = {
       }
     }
     Views: {
+      v_student_totals: {
+        Row: { student_email: string | null; student_name: string | null; total_hours: number | null }
+        Relationships: []
+      }
       leaderboard_totals: {
         Row: {
           display_name: string | null
@@ -848,6 +852,14 @@ export type Database = {
       }
     }
     Functions: {
+      adjust_hours_bulk: {
+        Args: { p_actor: string; p_batch_id: string; p_emails: string[]; p_hours: number; p_note: string }
+        Returns: Json
+      }
+      undo_hours_batch: {
+        Args: { p_actor: string; p_batch_id: string }
+        Returns: Json
+      }
       active_signup_counts: {
         Args: { p_ids: string[] }
         Returns: {

@@ -1,12 +1,12 @@
 import type { HoursEntry, HoursRequest, Leaderboard } from "../../types";
 import type { DataAPI } from "../api";
-import { assertHoursAdjustment, assertHoursRequest } from "../core";
+import { assertBatchUndoable, assertHoursAdjustment, assertHoursRequest, planBulkAdjust } from "../core";
 import { buildLeaderboard, earnedEntries } from "../derive";
 import { accountsDb } from "./accounts";
 import { id, store, log } from "./store";
 import { resolveStudentName } from "./helpers";
 
-export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "leaderboard" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"> = {
+export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"> = {
   async getHours(studentEmail) {
     const s = store();
     // "Hours earned" (the label this feeds on /me and /admin/hours) excludes
@@ -68,6 +68,36 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     log(s, actor, "hours.adjust", "hours", h.id,
       `${hours >= 0 ? "+" : ""}${hours}h for ${studentName}${note ? ` — ${note}` : ""}`);
     return h;
+  },
+  async adjustHoursBulk({ batchId, emails, hours, note, actor }) {
+    assertHoursAdjustment(hours);
+    const s = store();
+    // One synchronous mutation, like the RPC's single transaction.
+    const known = new Set<string>([...s.importedPeople.keys(), ...s.accounts.keys(), ...s.signups.map((x) => x.studentEmail), ...s.hours.map((h) => h.studentEmail)]);
+    const plan = planBulkAdjust({ batchId, emails, onRoster: (e) => known.has(e), batches: s.hoursBatches });
+    if (plan.kind === "replay") return { batchId, inserted: 0, replayed: true };
+    const createdAt = new Date().toISOString();
+    for (const email of plan.emails) {
+      s.hours.push({
+        id: id(s, "hr"), studentEmail: email, studentName: resolveStudentName(s, email), hours,
+        note: note ?? null, source: "admin_manual", createdBy: actor, createdAt, batchId,
+      });
+    }
+    s.hoursBatches.set(batchId, { id: batchId, entryCount: plan.emails.length, undoneAt: null });
+    log(s, actor, "hours.bulk_adjust", "hours_batch", batchId, `${hours}h x ${plan.emails.length}`);
+    return { batchId, inserted: plan.emails.length, replayed: false };
+  },
+  async undoHoursBatch({ batchId, actor }) {
+    const s = store();
+    const batch = assertBatchUndoable(s.hoursBatches.get(batchId));
+    const at = new Date().toISOString();
+    let voided = 0;
+    for (const h of s.hours) {
+      if (h.batchId === batchId && !h.voidedAt) { h.voidedAt = at; voided++; }
+    }
+    batch.undoneAt = at;
+    log(s, actor, "hours.batch_undo", "hours_batch", batchId, `Voided ${voided} entries`);
+    return { voided };
   },
   async leaderboard(): Promise<Leaderboard> {
     return buildLeaderboard(await accountsDb.listStudents());

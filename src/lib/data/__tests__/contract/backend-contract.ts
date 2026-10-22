@@ -181,6 +181,38 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
       });
     });
 
+    describe("hours batches", () => {
+      async function rosterPair() {
+        await api.importRoster("admin");
+        const people = (await api.listStudents()).filter((p) => p.email.endsWith("@students.esuhsd.org"));
+        return [people[0].email, people[1].email];
+      }
+
+      it("bulk adjust replays on the same batch id, undoes once, and voided rows leave totals", async () => {
+        const [a, b] = await rosterPair();
+        const before = (await api.getHours(a)).total;
+        const batchId = crypto.randomUUID();
+        const first = await api.adjustHoursBulk({ batchId, emails: [a, b], hours: 2, actor: "admin" });
+        expect(first).toMatchObject({ inserted: 2, replayed: false });
+        const replay = await api.adjustHoursBulk({ batchId, emails: [a, b], hours: 2, actor: "admin" });
+        expect(replay).toMatchObject({ inserted: 0, replayed: true });
+        expect((await api.getHours(a)).total).toBe(before + 2);
+
+        expect(await api.undoHoursBatch({ batchId, actor: "admin" })).toEqual({ voided: 2 });
+        expect((await api.getHours(a)).total).toBe(before);
+        await expect(api.undoHoursBatch({ batchId, actor: "admin" })).rejects.toMatchObject({ status: 409 });
+      });
+
+      it("refuses non-roster emails, an empty list and an unknown batch", async () => {
+        await expect(api.adjustHoursBulk({ batchId: crypto.randomUUID(), emails: [email("ghost")], hours: 1, actor: "admin" }))
+          .rejects.toMatchObject({ status: 403 });
+        await expect(api.adjustHoursBulk({ batchId: crypto.randomUUID(), emails: [], hours: 1, actor: "admin" }))
+          .rejects.toMatchObject({ status: 400 });
+        await expect(api.undoHoursBatch({ batchId: crypto.randomUUID(), actor: "admin" }))
+          .rejects.toMatchObject({ status: 404 });
+      });
+    });
+
     describe("hours requests", () => {
       it("create -> approve grants hours exactly once; deny grants nothing", async () => {
         const s = student();
