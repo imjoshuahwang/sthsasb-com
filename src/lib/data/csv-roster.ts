@@ -65,7 +65,7 @@ export function parseCsv(input: string): ParsedCsv {
         if (c === "\n") line++;
         field += c;
       }
-    } else if (c === '"') {
+    } else if (c === '"' && field === "") {
       inQuotes = true;
     } else if (c === ",") {
       cells.push(field);
@@ -133,20 +133,20 @@ export function missingFields(mapping: RosterMapping): string[] {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function normalizeStudentId(raw: string): string {
+function normalizeStudentId(raw: string): string {
   let s = raw.trim().replace(/^'+/, "").replace(/\s+/g, "");
   s = s.replace(/^(\d+)\.0+$/, "$1");
   return s;
 }
 
-export function parseGrade(raw: string): number | null {
-  const m = /(\d{1,2})/.exec(raw);
+function parseGrade(raw: string): number | null {
+  const m = /^\D*(\d{1,2})\D*$/.exec(raw);
   if (!m) return null;
   const n = Number(m[1]);
   return n >= 9 && n <= 12 ? n : null;
 }
 
-export function splitFullName(raw: string): { firstName: string; lastName: string } | null {
+function splitFullName(raw: string): { firstName: string; lastName: string } | null {
   const s = raw.trim().replace(/\s+/g, " ");
   if (s.includes(",")) {
     const [last, ...first] = s.split(",");

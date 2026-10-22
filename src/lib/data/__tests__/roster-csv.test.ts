@@ -61,6 +61,21 @@ describe("guessMapping", () => {
   });
 });
 
+describe("review fixes", () => {
+  it("rejects grades with extra digits", () => {
+    const r = run(`${HEAD}\na@example.org,100001,A,A,112\nb@example.org,100002,B,B,2025\n`);
+    expect(r.rows).toEqual([]);
+    expect(r.bad).toHaveLength(2);
+  });
+  it("treats a mid-field quote as literal", () => {
+    const p = parseCsv('a,b\n5" tall,x\nnext,y\n');
+    expect(p.rows).toEqual([
+      ['5" tall', "x"],
+      ["next", "y"],
+    ]);
+  });
+});
+
 describe("applyMapping", () => {
   it("builds rows, ignores extra columns, lowercases email", () => {
     const r = run(`${HEAD},Homeroom\n  Ann.Lee@Example.org ,123456,Ann,Lee,10,Rm 4\n`);

@@ -58,7 +58,7 @@ function loadMapping(headers: string[]): RosterMapping {
         const idx = name === undefined ? -1 : headers.findIndex((h) => h.trim().toLowerCase() === name);
         if (idx !== -1) mapping[f] = idx;
       }
-      if (Object.keys(mapping).length > 0) return mapping;
+      if (Object.keys(mapping).length > 0) return { ...guessMapping(headers), ...mapping };
     }
   } catch {
     // storage blocked or corrupt: fall through to the guess
@@ -95,7 +95,14 @@ export function RosterUpload({ preview, commit }: RosterUploadProps) {
     setDone(false);
     setError(null);
     if (!file) return;
-    const p = parseCsv(await file.text());
+    let p: ParsedCsv;
+    try {
+      p = parseCsv(await file.text());
+    } catch {
+      setParsed(null);
+      setError("Could not read that file.");
+      return;
+    }
     if (p.headers.length === 0) {
       setParsed(null);
       setError("That file is empty.");
