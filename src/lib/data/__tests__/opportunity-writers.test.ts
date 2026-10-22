@@ -74,12 +74,13 @@ describe("opportunity writers never carry the counter or slot columns (no networ
   it("createEventPlan bulk insert is allow-listed", async () => {
     fake.respondWith((c) => c.table === "opportunity_events" && c.op === "insert" ? { data: { id: "e2" } } : undefined);
     fake.respondWith((c) => c.table === "opportunity_series" && c.op === "insert" ? { data: SERIES_ROW } : undefined);
-    await supabaseDb.createEventPlan({
+    // The fake has no plan-loading rows, so the writes land and the reload is the one expected rejection.
+    await expect(supabaseDb.createEventPlan({
       event: { name: "E", welcomeMessage: "", category: "", defaultLocation: "L", color: "#111", createdBy: "admin" },
       series: { template, schedule: { kind: "dates", dates: ["2026-10-06"] } },
       shifts: [{ startsAt: "2026-10-08T22:00:00Z", endsAt: "2026-10-09T00:00:00Z", template }],
       status: "open", actor: "admin",
-    }).catch(() => undefined);
+    })).rejects.toThrow("event plan vanished immediately after creation");
     expectOnlyAllowedColumns();
     expect(opportunityPayloads().length).toBe(2);
   });
@@ -108,9 +109,10 @@ describe("capacity CHECK / GZ006 becomes a DataRejection (no network)", () => {
   it("the occurrence update payload is allow-listed", async () => {
     fake.respondWith((c) => c.table === "opportunity_series" ? { data: SERIES_ROW } : undefined);
     fake.respondWith((c) => c.table === "opportunities" && c.op === "select" ? { data: OPP_ROW } : undefined);
-    await supabaseDb.updateSeries({
+    // The fake has no plan-loading rows, so the update lands and the reload is the one expected rejection.
+    await expect(supabaseDb.updateSeries({
       seriesId: "s1", opportunityId: "o1", scope: "occurrence", template: { title: "Solo" }, actor: "admin",
-    }).catch(() => undefined);
+    })).rejects.toThrow("event plan not found after series edit");
     expectOnlyAllowedColumns();
   });
 });
