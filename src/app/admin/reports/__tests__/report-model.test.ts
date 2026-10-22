@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { mockDb } from "@/lib/data/mock";
+import { seedMockRoster } from "@/lib/data/__tests__/seed-roster";
 import type { Opportunity, ResolvedSignup, StudentSummary } from "@/lib/types";
 import { hoursRows, parseFilters, shiftsInScope, signupRows } from "../report-model";
 
@@ -53,5 +55,20 @@ describe("hoursRows", () => {
     ] as StudentSummary[];
     expect(hoursRows(students).map((r) => [r.email, r.hours])).toEqual([["a@x", 1.25], ["b@x", 2.5]]);
     expect(hoursRows(students, 9).map((r) => r.email)).toEqual(["b@x"]);
+  });
+});
+
+describe("hoursRows against the student totals source", () => {
+  it("matches getStudentTotal and the leaderboard source for every fixture student", async () => {
+    delete (globalThis as { __asbStore?: unknown }).__asbStore;
+    for (const [email, hours] of [["r1@students.sths.org", 2.5], ["r2@students.sths.org", 4.25]] as const) {
+      seedMockRoster(email);
+      await mockDb.adjustHours({ studentEmail: email, hours, actor: "a@sths.org" });
+    }
+    const students = await mockDb.listStudents();
+    const rows = hoursRows(students);
+    expect(rows.length).toBeGreaterThan(1);
+    for (const r of rows) expect(r.hours).toBe(Math.round((await mockDb.getStudentTotal(r.email)) * 100) / 100);
+    expect(rows.find((r) => r.email === "r2@students.sths.org")?.hours).toBe(4.25);
   });
 });

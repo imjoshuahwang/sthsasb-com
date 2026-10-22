@@ -1,0 +1,93 @@
+import Link from "next/link";
+import { db } from "@/lib/data";
+import { getCachedRoster } from "@/lib/data/admin-cache";
+import { isStudentEmail } from "@/lib/students";
+import { GRADE_LEVELS } from "@/lib/types";
+import { PageHeader } from "@/components/shell/page-header";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { FilterBar } from "@/components/ui/filter-bar";
+import { ReportsTable, type ReportColumn } from "./reports-table";
+import { REPORT_VIEWS, hoursRows, parseFilters, shiftsInScope, signupRows, type ReportFilters } from "./report-model";
+
+const SELECT_CLASS = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
+
+const SIGNUP_COLUMNS: ReportColumn[] = [
+  { id: "event", label: "Event" }, { id: "shift", label: "Shift" }, { id: "date", label: "Date" },
+  { id: "name", label: "Student" }, { id: "email", label: "Email" }, { id: "grade", label: "Grade" },
+  { id: "status", label: "Status" },
+];
+const HOURS_COLUMNS: ReportColumn[] = [
+  { id: "name", label: "Student" }, { id: "email", label: "Email" }, { id: "grade", label: "Grade" },
+  { id: "hours", label: "Hours", numeric: true },
+];
+
+function viewHref(f: ReportFilters, view: string) {
+  const q = new URLSearchParams({ view });
+  for (const k of ["eventId", "from", "to", "grade"] as const) if (f[k]) q.set(k, String(f[k]));
+  return `/admin/reports?${q}`;
+}
+
+export default async function AdminReportsPage({ searchParams }: PageProps<"/admin/reports">) {
+  const f = parseFilters(await searchParams);
+  const [opps, roster] = await Promise.all([db.listOpportunities({ includeHidden: true }), getCachedRoster()]);
+  const students = roster.filter((s) => isStudentEmail(s.email));
+
+  const events = await db.getEventsByIds([...new Set(opps.map((o) => o.eventId))]);
+  const eventNames = new Map(events.map((e) => [e.id, e.name]));
+
+  let columns = HOURS_COLUMNS;
+  let rows: Record<string, string | number>[];
+  if (f.view === "hours") {
+    rows = hoursRows(students, f.grade);
+  } else {
+    columns = SIGNUP_COLUMNS;
+    const shifts = shiftsInScope(opps, f);
+    const signups = shifts.length ? await db.listSignupsForOpportunities(shifts.map((o) => o.id)) : [];
+    rows = signupRows({
+      view: f.view, shifts, signups, eventNames, grade: f.grade,
+      people: new Map(students.map((s) => [s.email, s])),
+    });
+  }
+  const eventOptions = [...events].sort((a, b) => a.name.localeCompare(b.name));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Reports" />
+      <nav aria-label="Report view" className="flex gap-1">
+        {REPORT_VIEWS.map((v) => (
+          <Link
+            key={v.id}
+            href={viewHref(f, v.id)}
+            aria-current={f.view === v.id ? "page" : undefined}
+            className={buttonVariants({ variant: f.view === v.id ? "default" : "outline", size: "sm" })}
+          >
+            {v.label}
+          </Link>
+        ))}
+      </nav>
+      <form method="get" action="/admin/reports">
+        <input type="hidden" name="view" value={f.view} />
+        <FilterBar>
+          {f.view !== "hours" ? (
+            <>
+              <select name="eventId" defaultValue={f.eventId ?? ""} aria-label="Event" className={SELECT_CLASS}>
+                <option value="">All events</option>
+                {eventOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+              </select>
+              <Input type="date" name="from" defaultValue={f.from} aria-label="From" className="w-40" />
+              <Input type="date" name="to" defaultValue={f.to} aria-label="To" className="w-40" />
+            </>
+          ) : null}
+          <select name="grade" defaultValue={f.grade ?? ""} aria-label="Grade" className={SELECT_CLASS}>
+            <option value="">All grades</option>
+            {GRADE_LEVELS.map((g) => <option key={g} value={g}>Grade {g}</option>)}
+          </select>
+          <Button type="submit" size="sm">Apply</Button>
+          <Link href={`/admin/reports?view=${f.view}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Clear</Link>
+        </FilterBar>
+      </form>
+      <ReportsTable view={f.view} columns={columns} rows={rows} />
+    </div>
+  );
+}
