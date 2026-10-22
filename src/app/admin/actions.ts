@@ -3,13 +3,13 @@
 // re-exported module declares it.
 export type { ActionResult } from "@/lib/actions";
 export {
-  updateOpportunityAction, createOpportunityAction, deleteOpportunityAction,
+  updateOpportunityAction, createOpportunityAction, deleteOpportunityAction, archiveOpportunityAction,
 } from "./opportunities/actions";
 export {
   resolveTriageCardAction, listTriageHistoryAction, undoTriageDecisionAction, undoTriageFromAction,
 } from "./triage/actions";
 export {
-  createEventPlanAction, copyEventAction, updateSeriesAction, updateEventAction, deleteEventAction,
+  createEventPlanAction, copyEventAction, updateSeriesAction, updateEventAction, deleteEventAction, archiveEventAction,
 } from "./calendar/actions";
 export type { EventPlanSummary } from "./calendar/actions";
 export { createAnnouncementAction, deleteAnnouncementAction } from "./announcements-actions";

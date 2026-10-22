@@ -6,7 +6,7 @@ import { callRpc, client, logAudit, fetchOpportunityRow, shiftInsert, templateOf
 
 export const seriesDb: Pick<
   DataAPI,
-  "updateSeries" | "updateEvent" | "deleteEvent" | "listSeries"
+  "updateSeries" | "updateEvent" | "deleteEvent" | "archiveEvent" | "listSeries"
 > = {
   async updateSeries({ seriesId, opportunityId, scope, template, schedule, actor }) {
     // Same rule and message as the mock.
@@ -167,18 +167,15 @@ export const seriesDb: Pick<
 
   async deleteEvent(eventId, actor) {
     const sb = client();
-    const { data, error: readErr } = await sb.from("opportunity_events")
-      .select("name").eq("id", eventId).maybeSingle();
-    if (readErr) throw new Error(`opportunity_events select failed: ${readErr.message}`);
-    if (!data) return;
-    // 0013's cascades do the rest: event -> series and shifts, shifts ->
-    // signups (0001). hours_entries.opportunity_id is `on delete set null`, so
-    // hours already earned survive as unattached credit, exactly as
-    // deleteOpportunity already behaves.
-    const { error } = await sb.from("opportunity_events").delete().eq("id", eventId);
-    if (error) throw new Error(`opportunity_events delete failed: ${error.message}`);
-    await logAudit(sb, actor, "event.delete", "event", eventId,
-      `Deleted event "${(data as { name: string }).name}" and every shift under it`);
+    // delete_event refuses (GZ010) when any shift has attended signups or
+    // hours, removes the unattended signups otherwise, and audits itself.
+    const { error } = await sb.rpc("delete_event", { p_id: eventId, p_actor: actor });
+    if (error) throw rpcFailure("opportunity_events delete", error);
+  },
+
+  async archiveEvent(eventId, actor) {
+    const { error } = await client().rpc("archive_event", { p_id: eventId, p_actor: actor });
+    if (error) throw rpcFailure("opportunity_events archive", error);
   },
 
   async listSeries(eventId) {

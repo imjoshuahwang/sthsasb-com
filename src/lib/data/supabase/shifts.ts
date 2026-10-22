@@ -128,6 +128,7 @@ export async function loadPlans(
   sb: SupabaseClient, opts: { eventIds?: string[]; includeHidden?: boolean },
 ): Promise<EventPlan[]> {
   let eventQuery = sb.from("opportunity_events").select("*");
+  if (!opts.includeHidden) eventQuery = eventQuery.is("archived_at", null);
   if (opts.eventIds) {
     if (opts.eventIds.length === 0) return [];
     eventQuery = eventQuery.in("id", opts.eventIds);
@@ -140,7 +141,7 @@ export async function loadPlans(
   const ids = eventRows.map((e) => e.id);
 
   let shiftQuery = sb.from("opportunities").select("*").in("event_id", ids);
-  if (!opts.includeHidden) shiftQuery = shiftQuery.in("status", VISIBLE_SHIFT_STATUSES);
+  if (!opts.includeHidden) shiftQuery = shiftQuery.in("status", VISIBLE_SHIFT_STATUSES).is("archived_at", null);
   const [seriesRes, shiftRes] = await Promise.all([
     sb.from("opportunity_series").select("*").in("event_id", ids)
       .order("created_at", { ascending: true }),

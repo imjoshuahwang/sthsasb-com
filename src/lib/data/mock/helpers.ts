@@ -4,6 +4,7 @@ import { DataRejection, ROSTER_MISSING_MESSAGE } from "../errors";
 import type { EventPlan, Opportunity, OpportunityEvent, OpportunitySeries, OpportunityStatus, OpportunityWithCounts, ResolvedSignup, SchoolDate, ShiftTemplate, TriageDecision, TriageHistoryEntry } from "../../types";
 import { expandScheduleDates, schoolDateOf, schoolTimeOf, schoolWallClockToInstant } from "../../opportunities";
 import { countsFor, slotSignups, triageKindFromCardId, type TriageRevertData } from "../core";
+import { DataRejection } from "../errors";
 import { type Store, id, log } from "./store";
 
 /** Exactly what each triage decision changed, so undo restores that instead
@@ -119,7 +120,7 @@ export function planFor(s: Store, ev: OpportunityEvent, includeHidden = true): E
       .filter((o) => o.eventId === ev.id)
       // Same visibility rule as listOpportunities, so a student can never see
       // a shift through the event page that the board would have hidden.
-      .filter((o) => (includeHidden ? true : o.status === "open" || o.status === "closed"))
+      .filter((o) => (includeHidden ? true : !o.archivedAt && (o.status === "open" || o.status === "closed")))
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
       .map((o) => withCounts(s, o)),
   };
@@ -216,4 +217,23 @@ export function resolveStudentName(s: Store, email: string): string {
 /** Mock twin of the students/hours/signups/messages roster FKs (0030). */
 export function assertRostered(s: { roster: Map<string, unknown> }, email: string): void {
   if (!s.roster.has(email.trim().toLowerCase())) throw new DataRejection(422, ROSTER_MISSING_MESSAGE);
+}
+
+/** Same refusal and message as the delete_* RPCs (GZ010): attended signups or
+ *  any hours entry on these shifts mean history, so delete is refused. */
+export function assertDeletable(s: Store, shiftIds: Set<string>): void {
+  const attended = s.signups.filter((x) => shiftIds.has(x.opportunityId) && x.attended === true).length;
+  const entries = s.hours.filter((h) => h.opportunityId && shiftIds.has(h.opportunityId));
+  if (attended === 0 && entries.length === 0) return;
+  const total = Math.round(entries.reduce((n, h) => n + h.hours, 0) * 100) / 100;
+  throw new DataRejection(409, `This has ${attended} signups and ${total} h of credit. Archive it instead.`);
+}
+
+/** Archive hides from the student board and closes open shifts; history stays. */
+export function archiveShifts(shifts: Opportunity[]): void {
+  const at = new Date().toISOString();
+  for (const o of shifts) {
+    o.archivedAt = o.archivedAt ?? at;
+    if (o.status === "open") o.status = "closed";
+  }
 }

@@ -31,5 +31,7 @@ export interface SeriesAPI {
   /** Deletes the event, its series, and its shifts. Cascades to signups the
    *  same way deleteOpportunity already does. */
   deleteEvent(eventId: string, actor: string): Promise<void>;
+  /** Hides the event and its shifts from the student board; history is kept. */
+  archiveEvent(eventId: string, actor: string): Promise<void>;
   listSeries(eventId: string): Promise<OpportunitySeries[]>;
 }

@@ -20,5 +20,9 @@ export interface OpportunitiesAPI {
     patch: Partial<Opportunity>,
     actor: string,
   ): Promise<Opportunity>;
+  /** Refused with a 409 DataRejection (GZ010) when the shift has attended signups
+   *  or hours; the message carries the counts and says to archive instead. */
   deleteOpportunity(id: string, actor: string): Promise<void>;
+  /** Hides the shift from the student board and closes it; history is kept. */
+  archiveOpportunity(id: string, actor: string): Promise<void>;
 }

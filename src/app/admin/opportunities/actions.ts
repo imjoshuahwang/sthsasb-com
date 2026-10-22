@@ -80,6 +80,14 @@ export async function createOpportunityAction(
   });
 }
 
+export async function archiveOpportunityAction(id: string): Promise<ActionResult> {
+  return staffAction("Failed to archive opportunity.", async (session) => {
+    await db.archiveOpportunity(id, session.email);
+    revalidateFor("admin");
+    revalidatePublicOpportunities();
+  });
+}
+
 export async function deleteOpportunityAction(id: string): Promise<ActionResult> {
   return staffAction("Failed to delete opportunity.", async (session) => {
     await db.deleteOpportunity(id, session.email);

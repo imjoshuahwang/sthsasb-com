@@ -47,7 +47,7 @@ export const eventsDb: Pick<
     // series or hidden shifts. Counts stay bulked into one request.
     const eventId = row.event_id ?? row.id;
     const { data, error } = await sb.from("opportunities").select("*")
-      .eq("event_id", eventId).in("status", VISIBLE_SHIFT_STATUSES)
+      .eq("event_id", eventId).in("status", VISIBLE_SHIFT_STATUSES).is("archived_at", null)
       .order("starts_at", { ascending: true });
     if (error) throw new Error(`opportunities select failed: ${error.message}`);
     const shiftRows = (data ?? []) as OpportunityRow[];
