@@ -67,4 +67,20 @@ describe("0038 audit triggers migration", () => {
     expect(sql).toContain("set_config('gatsby.purge', 'on', true)");
     expect(sql).toContain("grant execute on function public.permanently_delete_student(text, text) to service_role");
   });
+
+  it("permanently_delete_student uses the conventional search_path", () => {
+    const fn = sql.match(/\$fn\$[\s\S]*?\$fn\$/)?.[0] ?? "";
+    expect(fn).toContain("set search_path = public, pg_catalog");
+    expect(fn).not.toMatch(/set search_path = public\s*\n/);
+  });
+
+  it("purge deletes audit snapshots that hold the student email, after the other deletes", () => {
+    const fn = sql.match(/\$fn\$[\s\S]*?\$fn\$/)?.[0] ?? "";
+    for (const k of ["before", "after"]) {
+      for (const c of ["student_email", "email"]) {
+        expect(fn).toContain(`${k}->>'${c}' = v_email`);
+      }
+    }
+    expect(fn.indexOf("delete from public.audit_log")).toBeGreaterThan(fn.indexOf("delete from public.accounts where email = v_email"));
+  });
 });

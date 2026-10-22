@@ -113,6 +113,7 @@ begin
   if tg_op = 'DELETE' and current_setting('gatsby.purge', true) = 'on' then
     return old;
   end if;
+  -- UPDATE stays blocked even with purge on (intended).
   raise exception 'audit_log is append-only' using errcode = 'GZ020';
 end;
 $$;
@@ -146,12 +147,15 @@ create trigger audit_log_no_truncate
 
 revoke update, delete, truncate on public.audit_log from service_role, anon, authenticated;
 
--- permanently_delete_student: byte-identical to the 0022 body plus ONE first
--- line, perform set_config('gatsby.purge','on',true), so its audit_log delete
--- passes the guard. No other behaviour change. Any later migration that
--- replaces this function (e.g. 0030) MUST keep that set_config line.
+-- permanently_delete_student: the 0022 body plus (a) a first line,
+-- perform set_config('gatsby.purge','on',true), so its audit_log delete passes
+-- the guard, (b) search_path = public, pg_catalog (convention), and (c) an
+-- audit_log delete that also matches snapshots holding the student's email
+-- (cascaded deletes write rows under other entity_ids). Any later migration
+-- that replaces this function (e.g. 0030) MUST keep (a) and (c).
 -- Conditional: if the live definition already mentions gatsby.purge (e.g. 0030
--- ran first), it is left alone.
+-- ran first), it is left alone; otherwise it is replaced, so re-running is a
+-- no-op after the first run.
 do $do$
 begin
   if position('gatsby.purge' in pg_get_functiondef('public.permanently_delete_student(text, text)'::regprocedure)) = 0 then
@@ -163,7 +167,7 @@ create or replace function public.permanently_delete_student(
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_catalog
 as $$
 declare
   v_email text := lower(trim(p_email));
@@ -204,12 +208,17 @@ begin
   delete from public.students where email = v_email;
   delete from public.accounts where email = v_email;
 
+  -- This delete runs LAST: audit rows the row triggers wrote during the deletes
+  -- above (same transaction, so visible here) carry the email in before/after
+  -- and are matched by the email conditions below, so none survive with PII.
   delete from public.audit_log
   where actor = v_email
      or entity_id = v_email
      or entity_id in (select id::text from unnest(v_signup_ids) as ids(id))
      or entity_id in (select id::text from unnest(v_request_ids) as ids(id))
-     or entity_id in (select id::text from unnest(v_hour_ids) as ids(id));
+     or entity_id in (select id::text from unnest(v_hour_ids) as ids(id))
+     or before->>'student_email' = v_email or after->>'student_email' = v_email
+     or before->>'email' = v_email or after->>'email' = v_email;
   insert into public.audit_log (actor, action, entity, entity_id, detail)
   values (p_actor, 'student.permanently_deleted', 'student', 'permanently-deleted',
     'A student record was permanently deleted');
