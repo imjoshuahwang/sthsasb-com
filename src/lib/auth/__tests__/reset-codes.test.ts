@@ -9,6 +9,8 @@ vi.mock("next/navigation", () => ({ redirect: () => { throw new Error("NEXT_REDI
 vi.mock("@/app/admin/revalidate", () => ({ revalidateFor: () => {} }));
 
 import { db } from "@/lib/data";
+import { REQUIRED_ADMIN_EMAILS } from "@/lib/students";
+const ADMIN = REQUIRED_ADMIN_EMAILS[0];
 import { redeemResetCodeForStudent, hashResetCode } from "../reset-codes";
 import { THROTTLED_MESSAGE } from "../throttle";
 import { store } from "@/lib/data/mock/store";
@@ -68,7 +70,7 @@ describe("advisor reset codes", () => {
 
   it("refuses non-students", async () => {
     session.current = staff;
-    expect((await issueResetCodeAction("phamma@esuhsd.org")).ok).toBe(false);
+    expect((await issueResetCodeAction(ADMIN)).ok).toBe(false);
   });
 
   it("stores only an HMAC of the code, never the code", async () => {
