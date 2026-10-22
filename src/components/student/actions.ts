@@ -25,7 +25,6 @@ export async function signUpForOpportunity(opportunityId: string): Promise<SignU
     const signup = await db.signUp({
       opportunityId,
       studentEmail: session.email,
-      studentName: session.name,
     });
     revalidatePath(`/o/${opportunityId}`);
     revalidatePath("/me");

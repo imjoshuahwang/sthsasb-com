@@ -204,3 +204,10 @@ export function applyTemplate(o: Opportunity, patch: Partial<ShiftTemplate>) {
 export function earliestScheduleDate(list: OpportunitySeries[]): SchoolDate | null {
   return list.flatMap((sr) => expandScheduleDates(sr.schedule)).sort()[0] ?? null;
 }
+
+/** The name on file for an email, never a caller-supplied one: the roster
+ *  import first, then the account, then the email itself. */
+export function resolveStudentName(s: Store, email: string): string {
+  const key = email.trim().toLowerCase();
+  return s.importedPeople.get(key)?.trim() || s.accounts.get(key)?.name?.trim() || key;
+}

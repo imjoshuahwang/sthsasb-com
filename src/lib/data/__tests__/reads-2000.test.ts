@@ -136,7 +136,7 @@ describe("supabase reads past the 1,000-row cap", () => {
     };
     await expect(supabaseDb.resolveTriageCard({ cardId: "x", decision: "yes", actor: "a@sths.org" }))
       .rejects.toThrow("snooze delete denied");
-    await expect(supabaseDb.adjustHours({ studentEmail: "a@students.sths.org", studentName: "A", hours: 1, actor: "a@sths.org" }))
+    await expect(supabaseDb.adjustHours({ studentEmail: "a@students.sths.org", hours: 1, actor: "a@sths.org" }))
       .rejects.toThrow("students denied");
   });
 

@@ -3,13 +3,13 @@ import type { Opportunity, ResolvedSignup } from "../../types";
 import { DataRejection } from "../errors";
 import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
 import { OpportunityRow, SignupRow, oppFromRow, signupFromRow } from "./rows";
-import { client, logAudit, resolveRows, fetchOpportunityRow, fetchActiveSignupRows, resolveForOpportunity, touchStudent, fetchAllRows } from "./helpers";
+import { client, logAudit, resolveRows, fetchOpportunityRow, fetchActiveSignupRows, resolveForOpportunity, touchStudent, resolveStudentName, fetchAllRows } from "./helpers";
 
 export const signupsDb: Pick<
   DataAPI,
   "signUp" | "cancelSignup" | "listSignups" | "listSignupsForStudent" | "getSignup" | "setAttendance"
 > = {
-  async signUp({ opportunityId, studentEmail, studentName, wantsReminder }) {
+  async signUp({ opportunityId, studentEmail, wantsReminder }) {
     const sb = client();
 
     // Same eligibility gate as mock.ts, same messages: a finished event, a
@@ -21,6 +21,7 @@ export const signupsDb: Pick<
     const gate = oppFromRow(gateRow);
     assertSignupOpen(gate);
 
+    const studentName = await resolveStudentName(sb, studentEmail);
     await touchStudent(sb, studentEmail, studentName);
 
     const { data: existing, error: existingErr } = await sb

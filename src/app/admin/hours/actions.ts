@@ -10,7 +10,6 @@ import { revalidateFor } from "../revalidate";
 
 export async function adjustHoursAction(
   studentEmail: string,
-  studentName: string,
   hours: number,
   note: string,
 ): Promise<ActionResult<HoursEntry>> {
@@ -20,7 +19,6 @@ export async function adjustHoursAction(
     }
     const entry = await db.adjustHours({
       studentEmail: studentEmail.trim().toLowerCase(),
-      studentName,
       hours,
       note: note.trim() || undefined,
       actor: session.email,
@@ -60,7 +58,6 @@ export async function bulkAdjustHoursAction(
       try {
         await db.adjustHours({
           studentEmail: student.email,
-          studentName: student.name,
           hours,
           note: trimmedNote,
           actor: session.email,

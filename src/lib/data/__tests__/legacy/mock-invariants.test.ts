@@ -31,7 +31,11 @@ const plan = (over) => mockDb.createEventPlan({
   event: { name: "Untitled", welcomeMessage: "", category: "Events", defaultLocation: "Room 803", color: "#111", createdBy: ACTOR },
   status: "open", actor: ACTOR, ...over,
 });
-const student = (n) => ({ studentEmail: `w4s${n}@students.esuhsd.org`, studentName: `Student ${n}` });
+const student = (n) => ({ studentEmail: `w4s${n}@students.esuhsd.org` });
+// Names come from the account, so every fixture student has one.
+for (let n = 0; n < 200; n++) {
+  await mockDb.createAccount({ email: student(n).studentEmail, name: `Student ${n}`, passwordHash: "h", role: "student" });
+}
 
 // ===========================================================================
 // 1. Capacity and the waitlist — DERIVED, never stored (src/lib/types.ts:45)
