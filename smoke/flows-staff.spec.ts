@@ -13,16 +13,35 @@ test("staff attendance: mark attended, then undo", async ({ page, checkA11y }) =
   const mark = page.getByRole("button", { name: "Mark attended" }).filter({ visible: true }).first();
   await expect(mark, "a signup row offers Mark attended").toBeVisible();
   await mark.click();
-  await page.getByRole("button", { name: "Confirm", exact: true }).filter({ visible: true }).first().click();
   const attended = page.getByRole("button", { name: "Attended", exact: true }).filter({ visible: true }).first();
   await expect(attended).toBeVisible();
   await checkA11y("/admin/signups after marking attended");
-  // Undo: an ticked row toggles back without a confirm step.
+  // One tap, no confirm step: a ticked row toggles back the same way.
   await attended.click();
   await expect(page.getByRole("button", { name: "Mark attended" }).filter({ visible: true }).first()).toBeVisible();
 });
 
-test.fixme("staff attendance: mark all present with undo toast (blocked by #150)", async () => {});
+test("staff attendance: mark all present, then undo the whole bulk", async ({ page, checkA11y }) => {
+  await page.goto("/admin/signups");
+  const totals = page.getByTestId("attendance-totals");
+  await expect(totals).toBeVisible();
+  const read = async () => {
+    const m = (await totals.innerText()).match(/(\d+)\/(\d+) attended · ([\d.]+)h/);
+    return m ? { attended: Number(m[1]), total: Number(m[2]), hours: Number(m[3]) } : null;
+  };
+  await expect.poll(read).not.toBeNull();
+  const before = (await read())!;
+  const markAll = page.getByRole("button", { name: "Mark all present" });
+  // The seed always leaves at least one confirmed signup unmarked; fail loudly if not.
+  await expect(markAll).toBeEnabled();
+  await markAll.click();
+  await expect(totals).toHaveText(new RegExp(`^${before.total}/${before.total} attended`));
+  await expect.poll(async () => (await read())?.hours ?? -1).toBeGreaterThanOrEqual(before.hours);
+  await expect(page.getByText(/marked present\./).first()).toBeVisible();
+  await checkA11y("/admin/signups after mark all present");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(totals).toHaveText(`${before.attended}/${before.total} attended · ${before.hours}h`);
+});
 
 test("staff triage: decide a single card, then undo the deck", async ({ page, checkA11y }) => {
   await page.goto("/admin/triage");

@@ -5,7 +5,7 @@ import { NotFoundError, assertAttendanceAllowed, assertCanCancel, assertSignupOp
 import { id, store, log, reslot } from "./store";
 import { resolve, resolveStudentName } from "./helpers";
 
-export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForStudent" | "getSignup" | "setAttendance"> = {
+export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"> = {
   async signUp({ opportunityId, studentEmail, wantsReminder }) {
     const s = store();
     // Always the name on file, never one the caller sent (sync on purpose).
@@ -140,5 +140,15 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
       `${su.studentName}: ${attended
         ? `attended (+${total}h — ${base}h base + ${bonus}h bonus)`
         : "marked not attended"}`);
+  },
+  async setAttendanceMany({ marks, actor }) {
+    // Synchronous per mark; a single store turn, so no other request can
+    // interleave inside the bulk.
+    let applied = 0;
+    for (const m of marks) {
+      try { await signupsDb.setAttendance({ ...m, actor }); } catch (failure) { return { applied, failure }; }
+      applied++;
+    }
+    return { applied };
   },
 };

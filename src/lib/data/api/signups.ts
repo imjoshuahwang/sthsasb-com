@@ -15,4 +15,9 @@ export interface SignupsAPI {
    *  tell "unknown id" apart from "not yours" apart from "already cancelled". */
   getSignup(signupId: string): Promise<Signup | null>;
   setAttendance(input: { signupId: string; attended: boolean; actor: string }): Promise<void>;
+  /** Many attendance marks as one seam (staff bulk mark and undo). Applied in
+   *  order through the same guarded path as setAttendance; the first refusal
+   *  stops the run and is returned as `failure`; earlier marks stay applied,
+   *  `applied` counts them. Can later become a single RPC. */
+  setAttendanceMany(input: { marks: { signupId: string; attended: boolean }[]; actor: string }): Promise<{ applied: number; failure?: unknown }>;
 }

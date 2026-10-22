@@ -20,7 +20,7 @@ export async function assertNotWaitlisted(signupId: string) {
 
 export const signupsDb: Pick<
   DataAPI,
-  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForStudent" | "getSignup" | "setAttendance"
+  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"
 > = {
   async signUp({ opportunityId, studentEmail, wantsReminder }) {
     const sb = client();
@@ -194,4 +194,12 @@ export const signupsDb: Pick<
       { p_signup_id: signupId, p_attended: attended, p_actor: actor }), "set_attendance_atomic", signupId);
   },
 
+  async setAttendanceMany({ marks, actor }) {
+    let applied = 0;
+    for (const m of marks) {
+      try { await signupsDb.setAttendance({ ...m, actor }); } catch (failure) { return { applied, failure }; }
+      applied++;
+    }
+    return { applied };
+  },
 };

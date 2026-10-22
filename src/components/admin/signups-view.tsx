@@ -15,13 +15,17 @@ import { AttendanceRow } from "@/components/admin/attendance-row";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import type { ActionResult } from "@/lib/actions";
+import { Button } from "@/components/ui/button";
+import { setAttendanceManyAction } from "@/app/admin/signups/actions";
 
 type RosterTab = "confirmed" | "waitlist";
 
 export function SignupsView({
   opportunities,
   selectedOpportunity,
-  roster,
+  roster: serverRoster,
 }: {
   opportunities: OpportunityWithCounts[];
   selectedOpportunity: (Opportunity & { confirmedCount: number; waitlistCount: number }) | null;
@@ -29,6 +33,50 @@ export function SignupsView({
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<RosterTab>("confirmed");
+  // Marks shown at once while the server action runs; cleared when it settles.
+  const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
+  const roster = serverRoster.map((s) => (s.id in optimistic ? { ...s, attended: optimistic[s.id] } : s));
+
+  async function apply(
+    marks: { signupId: string; attended: boolean }[], message: string, undoMarks?: typeof marks,
+  ) {
+    if (marks.length === 0) return;
+    setOptimistic((o) => ({ ...o, ...Object.fromEntries(marks.map((m) => [m.signupId, m.attended])) }));
+    const result = await setAttendanceManyAction(marks).catch(
+      (): ActionResult<{ applied: number; error?: string }> => ({ ok: false, error: "Something went wrong. Try again." }),
+    );
+    setOptimistic((o) => {
+      const next = { ...o };
+      for (const m of marks) delete next[m.signupId];
+      return next;
+    });
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    const { applied, error } = result.data;
+    const undo = (done: number) => ({
+      duration: 8000,
+      action: undoMarks && done > 0
+        ? { label: "Undo", onClick: () => void apply(undoMarks.slice(0, done), "Undone.") }
+        : undefined,
+    });
+    if (error) {
+      toast.error(`Marked ${applied} of ${marks.length}. Couldn't mark the rest.`, undo(applied));
+      return;
+    }
+    toast(message, undo(marks.length));
+  }
+
+  function mark(targets: ResolvedSignup[], next: boolean, message: string) {
+    const changing = targets.filter((s) => !!s.attended !== next);
+    void apply(
+      changing.map((s) => ({ signupId: s.id, attended: next })),
+      message,
+      // A never-marked row comes back as "not attended"; null needs set_attendance_bulk (#146).
+      changing.map((s) => ({ signupId: s.id, attended: !!s.attended })),
+    );
+  }
 
   const csvRows = roster.map((s) => ({
     name: s.studentName,
@@ -45,6 +93,9 @@ export function SignupsView({
   // tab that's already selected — fall back instead of stranding the advisor
   // on an empty tab.
   const activeTab: RosterTab = tab === "waitlist" && waitlisted.length === 0 ? "confirmed" : tab;
+  const hoursValue = selectedOpportunity?.hoursValue ?? 0;
+  const attendedCount = confirmed.filter((s) => s.attended).length;
+  const unmarked = confirmed.filter((s) => s.attended === null);
   const rows = activeTab === "confirmed" ? confirmed : waitlisted;
 
   const opportunityLabel = (o: Pick<Opportunity, "title" | "startsAt">) =>
@@ -114,6 +165,31 @@ export function SignupsView({
           </div>
         )}
 
+        {selectedOpportunity && confirmed.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm font-medium tabular-nums" role="status" data-testid="attendance-totals">
+              {attendedCount}/{confirmed.length} attended · {attendedCount * hoursValue}h
+            </p>
+            <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
+              <Button
+                className="min-h-11 flex-1 sm:flex-none"
+                disabled={confirmed.every((s) => s.attended)}
+                onClick={() => mark(confirmed, true, `${confirmed.filter((s) => !s.attended).length} marked present.`)}
+              >
+                Mark all present
+              </Button>
+              <Button
+                variant="outline"
+                className="min-h-11 flex-1 sm:flex-none"
+                disabled={unmarked.length === 0}
+                onClick={() => mark(unmarked, false, `${unmarked.length} marked absent.`)}
+              >
+                Mark rest absent
+              </Button>
+            </div>
+          </div>
+        )}
+
         {selectedOpportunity && (
           <RosterTabs
             active={activeTab}
@@ -137,8 +213,11 @@ export function SignupsView({
             <AttendanceRow
               key={s.id}
               signup={s}
-              hoursValue={selectedOpportunity?.hoursValue ?? 0}
               showPosition={activeTab === "waitlist"}
+              pending={s.id in optimistic}
+              onMark={(row, next) =>
+                mark([row], next, next ? `${row.studentName} attended — +${hoursValue}h.` : `${row.studentName} marked not attended.`)
+              }
             />
           ))}
         </ul>

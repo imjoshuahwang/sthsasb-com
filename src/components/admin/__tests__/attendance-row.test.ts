@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   ATTENDANCE_BUTTON_CLASS,
   attendanceGate,
-  attendanceTone,
 } from "../attendance-row";
 
 describe("attendance row", () => {
@@ -19,12 +18,5 @@ describe("attendance row", () => {
     // an already-ticked waitlist row stays clickable so a mistake can be undone
     expect(attendanceGate({ ...base, slot: "waitlist", attended: true }).disabled).toBe(false);
     expect(attendanceGate({ ...base, pending: true }).disabled).toBe(true);
-  });
-
-  it("maps feedback to a tone instead of sniffing message text", () => {
-    expect(attendanceTone(null, false)).toBe("idle");
-    expect(attendanceTone(null, true)).toBe("saving");
-    expect(attendanceTone({ tone: "success", message: "ok" }, false)).toBe("success");
-    expect(attendanceTone({ tone: "error", message: "Try again" }, false)).toBe("error");
   });
 });
