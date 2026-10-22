@@ -44,4 +44,15 @@ describe("trusted Vercel client address", () => {
     await resetLoginThrottlePair("signin", alpha, input);
     expect(await beginLoginThrottle("signin", alpha, input)).toEqual({ allowed: true });
   });
+  it("does not let successful logins fill the shared source bucket (school NAT, netting proven past the 200 cap)", async () => {
+    process.env.AUTH_THROTTLE_ENABLED = "true"; process.env.AUTH_THROTTLE_HMAC_SECRET = "x".repeat(32);
+    const input = new Headers();
+    for (let i = 0; i < 250; i++) {
+      const email = `nat-student-${i}@example.test`;
+      expect(await beginLoginThrottle("signin", email, input)).toEqual({ allowed: true });
+      await resetLoginThrottlePair("signin", email, input);
+    }
+    for (let i = 0; i < 10; i++) expect(await beginLoginThrottle("signin", "nat-fail@example.test", input)).toEqual({ allowed: true });
+    expect(await beginLoginThrottle("signin", "nat-fail@example.test", input)).toMatchObject({ allowed: false, reason: "limited" });
+  });
 });

@@ -38,7 +38,7 @@ export function distributedThrottleEnabled() { return process.env.AUTH_THROTTLE_
 function reserveMemory(scope: ThrottleScope, email: string, address: TrustedAddress, key: string): ReserveResult {
   const now = Date.now(); const window = now - (now % 900_000); const pair = digest("pair", scope, email, address, key).toString("hex"); const source = digest("source", scope, email, address, key).toString("hex");
   const increment = (kind: string, value: string, limit: number) => { const id = `${kind}:${scope}:${value}`; const old = memoryBuckets.get(id); const next = !old || old.window !== window || old.expires < now ? { count: 1, window, expires: now + 86_400_000 } : { ...old, count: old.count + 1, expires: now + 86_400_000 }; memoryBuckets.set(id, next); return next.count <= limit; };
-  const pairAllowed = increment("pair", pair, 10); const sourceAllowed = increment("source", source, 30);
+  const pairAllowed = increment("pair", pair, 10); const sourceAllowed = increment("source", source, 200);
   return pairAllowed && sourceAllowed ? { allowed: true } : { allowed: false, reason: "limited" };
 }
 // One client per instance, not per sign-in: under Fluid Compute a single
@@ -58,8 +58,15 @@ export async function resetLoginThrottlePair(scope: ThrottleScope, email: string
   if (!distributedThrottleEnabled()) return;
   const key = secret(); const address = resolveTrustedClientAddress(headers);
   if (!key || !address || (process.env.NODE_ENV === "production" && process.env.DATA_BACKEND !== "supabase")) { storeFailure("reset"); return; }
-  if (mockAllowed(process.env)) { memoryBuckets.delete(`pair:${scope}:${digest("pair", scope, email, address, key).toString("hex")}`); return; }
-  try { const { error } = await rpc().rpc("reset_login_throttle_pair", { p_scope: scope, p_pair_digest: digest("pair", scope, email, address, key), p_key_version: 1 }); if (error) throw error; } catch { storeFailure("reset"); }
+  if (mockAllowed(process.env)) {
+    memoryBuckets.delete(`pair:${scope}:${digest("pair", scope, email, address, key).toString("hex")}`);
+    const src = memoryBuckets.get(`source:${scope}:${digest("source", scope, email, address, key).toString("hex")}`);
+    const now = Date.now();
+    // Successes are netted out of the source bucket (same window only, as in SQL), so it counts only failures in effect.
+    if (src && src.count > 0 && src.window === now - (now % 900_000)) src.count -= 1;
+    return;
+  }
+  try { const { error } = await rpc().rpc("record_login_throttle_success", { p_scope: scope, p_pair_digest: digest("pair", scope, email, address, key), p_source_digest: digest("source", scope, email, address, key), p_key_version: 1 }); if (error) throw error; } catch { storeFailure("reset"); }
 }
 export async function clearLoginThrottleForSupport(scope: ThrottleScope, email: string): Promise<boolean> {
   if (!distributedThrottleEnabled()) return true;
