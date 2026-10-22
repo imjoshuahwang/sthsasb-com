@@ -4,7 +4,6 @@ import { DataRejection, ROSTER_MISSING_MESSAGE } from "../errors";
 import type { EventPlan, Opportunity, OpportunityEvent, OpportunitySeries, OpportunityStatus, OpportunityWithCounts, ResolvedSignup, SchoolDate, ShiftTemplate, TriageDecision, TriageHistoryEntry } from "../../types";
 import { expandScheduleDates, schoolDateOf, schoolTimeOf, schoolWallClockToInstant } from "../../opportunities";
 import { countsFor, slotSignups, triageKindFromCardId, type TriageRevertData } from "../core";
-import { DataRejection } from "../errors";
 import { type Store, id, log } from "./store";
 
 /** Exactly what each triage decision changed, so undo restores that instead

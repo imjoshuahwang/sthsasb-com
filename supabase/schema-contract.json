@@ -144,7 +144,7 @@
         ]
     },
     {
-      "file": "supabase/migrations/0034_delete_guards.sql",
+      "file": "supabase/migrations/0041_delete_guards.sql",
       "mustContain": [
         "on delete restrict not valid",
         "create or replace function public.delete_event(",

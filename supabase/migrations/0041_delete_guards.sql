@@ -1,4 +1,4 @@
--- 0034: delete guards (#147, epic #139, ADR 0002). Idempotent; safe before or after 0029-0039.
+-- 0041: delete guards (#147, epic #139, ADR 0002). Idempotent; safe before or after 0029-0040.
 -- History is never deleted: a shift that ever had a signup or hours entry can only be
 -- archived. The foreign keys enforce it; delete_* RPCs give the friendly GZ010 refusal.
 

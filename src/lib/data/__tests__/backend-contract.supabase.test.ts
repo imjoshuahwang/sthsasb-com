@@ -64,8 +64,8 @@ if (enabled) {
   });
 
   // DB-level: the foreign keys themselves refuse deleting a shift with history,
-  // even for a caller that bypasses the delete_* RPCs (0034, ADR 0002).
-  describe("0034 foreign keys (local)", () => {
+  // even for a caller that bypasses the delete_* RPCs (0041, ADR 0002).
+  describe("0041 foreign keys (local)", () => {
     it("deleting a shift that has a signup fails with a foreign key violation", async () => {
       const start = Date.now() + 48 * 3600_000;
       const o = await supabaseDb.createOpportunity({
