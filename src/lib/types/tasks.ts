@@ -1,3 +1,4 @@
+import type { ADVISOR_CHANNEL_ID } from "../../../config/db-literals";
 export type TaskStage = "backlog" | "in_progress" | "review" | "completed";
 
 export interface AsbTask {
@@ -10,8 +11,8 @@ export interface AsbTask {
   createdAt: string;
 }
 
-// "mr-pham" is a legacy DB id (check constraint in 0002_gatsby_manager.sql), not copy; show ADVISOR_LABEL.
-export type MessageChannel = "mr-pham" | "homecoming" | "rallies" | "fundraisers";
+// The advisor channel id is a legacy DB id (config/db-literals.ts), not copy; show ADVISOR_LABEL.
+export type MessageChannel = typeof ADVISOR_CHANNEL_ID | "homecoming" | "rallies" | "fundraisers";
 
 export interface AsbMessage {
   id: string;

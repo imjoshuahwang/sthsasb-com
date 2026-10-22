@@ -1,3 +1,4 @@
+import { REQUIRED_ADMIN_EMAILS_LITERAL } from "../../config/db-literals";
 // Who counts as a student, and who counts as staff. The leaderboard, class
 // standings, and every public ranking run through here — staff accounts
 // (the admin logins, anyone hand-granted hours) are split
@@ -16,7 +17,7 @@ export const STUDENT_ID_REGEX = /^\d{8}$/;
 // This is a product ownership invariant, not an environment default. A set
 // ADMIN_EMAILS value replaces a `??` fallback entirely, so keeping the ASB advisor
 // only in the fallback let a stale production allowlist silently demote him.
-export const REQUIRED_ADMIN_EMAILS = ["phamma@esuhsd.org"];
+export const REQUIRED_ADMIN_EMAILS: string[] = [...REQUIRED_ADMIN_EMAILS_LITERAL];
 
 export function isValidStudentId(studentId: string): boolean {
   return STUDENT_ID_REGEX.test(studentId);
