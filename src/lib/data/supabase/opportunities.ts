@@ -1,16 +1,16 @@
 import type { DataAPI } from "../api";
 import { assertCapacity, assertEndsAfterStarts, NotFoundError } from "../core";
 import { OpportunityRow, OpportunityEventRow, oppFromRow } from "./rows";
-import { client, resolveForOpportunity, logAudit, fetchOpportunityRow, withCounts, bulkActiveCounts, attachCounts } from "./helpers";
+import { rpcFailure, client, resolveForOpportunity, logAudit, fetchOpportunityRow, withCounts, bulkActiveCounts, attachCounts } from "./helpers";
 
 export const opportunitiesDb: Pick<
   DataAPI,
-  "listOpportunities" | "getOpportunity" | "createOpportunity" | "updateOpportunity" | "deleteOpportunity"
+  "listOpportunities" | "getOpportunity" | "createOpportunity" | "updateOpportunity" | "deleteOpportunity" | "archiveOpportunity"
 > = {
   async listOpportunities(opts) {
     const sb = client();
     let q = sb.from("opportunities").select("*");
-    if (!opts?.includeHidden) q = q.in("status", ["open", "closed"]);
+    if (!opts?.includeHidden) q = q.in("status", ["open", "closed"]).is("archived_at", null);
     const { data, error } = await q.order("starts_at", { ascending: true });
     if (error) throw new Error(`opportunities list failed: ${error.message}`);
     const opps = (data ?? []).map((r) => oppFromRow(r as OpportunityRow));
@@ -116,9 +116,14 @@ export const opportunitiesDb: Pick<
     const sb = client();
     const row = await fetchOpportunityRow(sb, id);
     if (!row) throw new NotFoundError(`opportunity ${id} not found`);
-    const { error } = await sb.from("opportunities").delete().eq("id", id);
-    if (error) throw new Error(`opportunities delete failed: ${error.message}`);
-    await logAudit(sb, actor, "opportunity.delete", "opportunity", id, `Deleted "${row.title}"`);
+    // delete_opportunity refuses (GZ010) when history exists and audits itself.
+    const { error } = await sb.rpc("delete_opportunity", { p_id: id, p_actor: actor });
+    if (error) throw rpcFailure("opportunities delete", error);
+  },
+
+  async archiveOpportunity(id, actor) {
+    const { error } = await client().rpc("archive_opportunity", { p_id: id, p_actor: actor });
+    if (error) throw rpcFailure("opportunities archive", error);
   },
 
   // --- Parent events, series, and recurrence -------------------------------

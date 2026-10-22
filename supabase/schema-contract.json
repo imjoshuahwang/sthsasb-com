@@ -141,6 +141,16 @@
         "set search_path = public, pg_catalog",
         "revoke all on function public.redeem_reset_code(text, bytea, text) from public, anon, authenticated",
         "grant execute on function public.redeem_reset_code(text, bytea, text) to service_role"
+        ]
+    },
+    {
+      "file": "supabase/migrations/0041_delete_guards.sql",
+      "mustContain": [
+        "on delete restrict not valid",
+        "create or replace function public.delete_event(",
+        "create or replace function public.delete_opportunity(",
+        "using errcode = 'GZ010'",
+        "opportunities_board_idx"
       ]
     }
   ]

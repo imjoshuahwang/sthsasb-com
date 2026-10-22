@@ -45,11 +45,13 @@ export interface OpportunityRow {
   // reuses the opportunity's uuid), so such a row still resolves to a real
   // parent event once 0015's adoption pass has run.
   event_id: string | null; series_id: string | null; bonus_hours: string | number | null;
+  archived_at?: string | null;
 }
 
 export interface OpportunityEventRow {
   id: string; name: string; welcome_message: string; category: string | null;
   default_location: string; color: string; created_by: string; created_at: string;
+  archived_at?: string | null;
 }
 
 export interface OpportunitySeriesRow {
@@ -148,6 +150,7 @@ export function oppFromRow(r: OpportunityRow): Opportunity {
     eventId: r.event_id ?? r.id,
     seriesId: r.series_id ?? null,
     bonusHours: r.bonus_hours == null ? 0 : num(r.bonus_hours),
+    archivedAt: r.archived_at ?? null,
   };
 }
 
@@ -156,6 +159,7 @@ export function eventFromRow(r: OpportunityEventRow): OpportunityEvent {
     id: r.id, name: r.name, welcomeMessage: r.welcome_message, category: r.category ?? "",
     defaultLocation: r.default_location, color: r.color,
     createdBy: r.created_by, createdAt: r.created_at,
+    archivedAt: r.archived_at ?? null,
   };
 }
 

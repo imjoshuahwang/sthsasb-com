@@ -2,13 +2,13 @@ import type { Opportunity } from "../../types";
 import type { DataAPI } from "../api";
 import { assertCapacity, assertEndsAfterStarts, NotFoundError } from "../core";
 import { id, wrapEvent, store, log, reslot } from "./store";
-import { resolve, withCounts } from "./helpers";
+import { resolve, withCounts, assertDeletable, archiveShifts } from "./helpers";
 
-export const opportunitiesDb: Pick<DataAPI, "listOpportunities" | "getOpportunity" | "createOpportunity" | "updateOpportunity" | "deleteOpportunity"> = {
+export const opportunitiesDb: Pick<DataAPI, "listOpportunities" | "getOpportunity" | "createOpportunity" | "updateOpportunity" | "deleteOpportunity" | "archiveOpportunity"> = {
   async listOpportunities(opts) {
     const s = store();
     return s.opportunities
-      .filter((o) => (opts?.includeHidden ? true : o.status === "open" || o.status === "closed"))
+      .filter((o) => (opts?.includeHidden ? true : !o.archivedAt && (o.status === "open" || o.status === "closed")))
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
       .map((o) => withCounts(s, o));
   },
@@ -60,8 +60,18 @@ export const opportunitiesDb: Pick<DataAPI, "listOpportunities" | "getOpportunit
     const s = store();
     const o = s.opportunities.find((x) => x.id === oid);
     if (!o) throw new NotFoundError(`opportunity ${oid} not found`);
+    assertDeletable(s, new Set([oid]));
+    s.signups = s.signups.filter((x) => x.opportunityId !== oid);
     s.opportunities = s.opportunities.filter((x) => x.id !== oid);
     log(s, actor, "opportunity.delete", "opportunity", oid, `Deleted "${o.title}"`);
+  },
+
+  async archiveOpportunity(oid, actor) {
+    const s = store();
+    const o = s.opportunities.find((x) => x.id === oid);
+    if (!o) return;
+    archiveShifts([o]);
+    log(s, actor, "opportunity.archive", "opportunity", oid, `Archived "${o.title}"`);
   },
 
   // -------------------------------------------------------------------------

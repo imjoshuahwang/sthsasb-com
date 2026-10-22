@@ -2,9 +2,9 @@ import type { EventPlan, Opportunity, OpportunityEvent, OpportunitySeries, Oppor
 import type { DataAPI } from "../api";
 import { daysBetweenSchoolDates, expandSchedule, expandScheduleDates, opportunityScheduleSchema, schoolDateOf, schoolDateSchema, schoolTimeOf, schoolWallClockToInstant, shiftDateBy, shiftTemplateSchema } from "../../opportunities";
 import { planId, store, log } from "./store";
-import { withCounts, planFor, buildShift, templateOf, applyTemplate, earliestScheduleDate } from "./helpers";
+import { assertDeletable, archiveShifts, withCounts, planFor, buildShift, templateOf, applyTemplate, earliestScheduleDate } from "./helpers";
 
-export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getEventPlan" | "getEventPlanForOpportunity" | "getPublicOpportunityDetail" | "createEventPlan" | "copyEvent" | "updateSeries" | "updateEvent" | "deleteEvent" | "listSeries"> = {
+export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getEventPlan" | "getEventPlanForOpportunity" | "getPublicOpportunityDetail" | "createEventPlan" | "copyEvent" | "updateSeries" | "updateEvent" | "deleteEvent" | "archiveEvent" | "listSeries"> = {
   async getEventsByIds(ids) {
     const s = store();
     // Same contract as the Supabase side: deduplicate, skip unknown ids rather
@@ -21,6 +21,7 @@ export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getE
     const s = store();
     const includeHidden = opts?.includeHidden ?? false;
     return s.events
+      .filter((ev) => includeHidden || !ev.archivedAt)
       .map((ev) => planFor(s, ev, includeHidden))
       // An event whose every shift is hidden is itself hidden — otherwise the
       // student board would grow empty cards for drafts they can't open.
@@ -49,7 +50,7 @@ export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getE
     const o = s.opportunities.find((x) => x.id === opportunityId);
     if (!o) return null;
     const siblings = s.opportunities
-      .filter((shift) => shift.eventId === o.eventId && (shift.status === "open" || shift.status === "closed"))
+      .filter((shift) => shift.eventId === o.eventId && !shift.archivedAt && (shift.status === "open" || shift.status === "closed"))
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
       .map((shift) => withCounts(s, shift));
     return {
@@ -291,7 +292,9 @@ export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getE
 
       for (const o of scoped) {
         if (wanted.has(schoolDateOf(o.startsAt))) continue;
-        const hasRoster = s.signups.some((x) => x.opportunityId === o.id && x.state === "active");
+        // Any signup ever, or any hours entry, means history: close, never delete.
+        const hasRoster = s.signups.some((x) => x.opportunityId === o.id)
+          || s.hours.some((h) => h.opportunityId === o.id);
         if (hasRoster) {
           // Cancel and report, never delete. Students are on this date; the
           // shift is closed to further signups and detached from the rule, but
@@ -366,6 +369,7 @@ export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getE
     // along with the event, it just loses its link (opportunityTitle keeps the
     // entry readable on /me).
     const shiftIds = new Set(s.opportunities.filter((o) => o.eventId === eventId).map((o) => o.id));
+    assertDeletable(s, shiftIds);
     const signupCount = s.signups.filter((x) => shiftIds.has(x.opportunityId)).length;
     s.opportunities = s.opportunities.filter((o) => o.eventId !== eventId);
     s.series = s.series.filter((x) => x.eventId !== eventId);
@@ -376,6 +380,14 @@ export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getE
     s.events = s.events.filter((e) => e.id !== eventId);
     log(s, actor, "event.delete", "event", eventId,
       `Deleted "${ev.name}" — ${shiftIds.size} shift(s) and ${signupCount} signup(s) removed with it`);
+  },
+  async archiveEvent(eventId, actor) {
+    const s = store();
+    const ev = s.events.find((e) => e.id === eventId);
+    if (!ev) return;
+    ev.archivedAt = ev.archivedAt ?? new Date().toISOString();
+    archiveShifts(s.opportunities.filter((o) => o.eventId === eventId));
+    log(s, actor, "event.archive", "event", eventId, `Archived event "${ev.name}"`);
   },
   async listSeries(eventId) {
     return store().series

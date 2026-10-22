@@ -515,6 +515,7 @@ export type Database = {
       }
       opportunity_events: {
         Row: {
+          archived_at: string | null
           category: string
           color: string
           created_at: string
@@ -525,6 +526,7 @@ export type Database = {
           welcome_message: string
         }
         Insert: {
+          archived_at?: string | null
           category?: string
           color?: string
           created_at?: string
@@ -535,6 +537,7 @@ export type Database = {
           welcome_message?: string
         }
         Update: {
+          archived_at?: string | null
           category?: string
           color?: string
           created_at?: string
@@ -1038,6 +1041,22 @@ export type Database = {
       }
     }
     Functions: {
+      archive_event: {
+        Args: { p_actor: string; p_id: string }
+        Returns: undefined
+      }
+      archive_opportunity: {
+        Args: { p_actor: string; p_id: string }
+        Returns: undefined
+      }
+      delete_event: {
+        Args: { p_actor: string; p_id: string }
+        Returns: undefined
+      }
+      delete_opportunity: {
+        Args: { p_actor: string; p_id: string }
+        Returns: undefined
+      }
       active_signup_counts: {
         Args: { p_ids: string[] }
         Returns: {

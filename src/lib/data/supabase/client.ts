@@ -1,5 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { DataRejection } from "../errors";
+
 let cached: SupabaseClient | null = null;
 
 /** Test seam: inject an in-memory fake client (or null to reset). */
@@ -19,4 +21,10 @@ export function client(): SupabaseClient {
   }
   cached = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   return cached;
+}
+
+/** Maps a delete_* RPC failure: GZ010 (history exists) is a 409 refusal with
+ *  the counts in its message, same text as the mock; anything else is a failure. */
+export function rpcFailure(what: string, error: { code?: string; message: string }): Error {
+  return error.code === "GZ010" ? new DataRejection(409, error.message) : new Error(`${what} failed: ${error.message}`);
 }

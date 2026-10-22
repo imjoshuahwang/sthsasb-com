@@ -144,6 +144,14 @@ export async function updateEventAction(
   });
 }
 
+export async function archiveEventAction(eventId: string): Promise<ActionResult> {
+  return staffAction("Couldn't archive that event.", async (session) => {
+    await db.archiveEvent(eventId, session.email);
+    revalidateFor("admin");
+    revalidatePublicOpportunities();
+  });
+}
+
 export async function deleteEventAction(eventId: string): Promise<ActionResult> {
   return staffAction("Couldn't delete that event.", async (session) => {
     await db.deleteEvent(eventId, session.email);
