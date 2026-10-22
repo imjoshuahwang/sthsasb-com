@@ -53,5 +53,26 @@ export function rejectionFromPgError(error: { code?: string; message: string }):
   // 23P01: the one-student-no-overlap EXCLUDE on signups (a shift edit can trip it too).
   if (error.code === "23P01") return new DataRejection(409, "You're already signed up for another shift at that time.");
   const status = error.code ? GZ_STATUS[error.code] : undefined;
-  return status === undefined ? null : new DataRejection(status, error.message);
+  if (status === undefined) return rosterFkRejection(error);
+  return new DataRejection(status, error.message);
+}
+
+/** Shown when a student email is not on the roster (0030 makes roster the
+ *  identity table). Mock and Supabase use this exact text. */
+export const ROSTER_MISSING_MESSAGE = "Your email isn't on the ASB roster yet. Ask an ASB officer to add you.";
+
+type PgErrorLike = { code?: string; message: string; details?: string | null };
+
+/** A Postgres FK violation (23503) on a student-email column means the email
+ *  has no roster row. Returns the friendly rejection, else null. */
+export function rosterFkRejection(error: PgErrorLike): DataRejection | null {
+  if (error.code !== "23503") return null;
+  return /roster|email/i.test(`${error.message} ${error.details ?? ""}`)
+    ? new DataRejection(422, ROSTER_MISSING_MESSAGE)
+    : null;
+}
+
+/** Error to throw for a failed write: friendly for a roster FK, else the usual. */
+export function writeError(label: string, error: PgErrorLike): Error {
+  return rosterFkRejection(error) ?? new Error(`${label} failed: ${error.message}`);
 }

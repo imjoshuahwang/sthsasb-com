@@ -1,6 +1,6 @@
 import type { DataAPI } from "../api";
 import type { Opportunity, ResolvedSignup } from "../../types";
-import { DataRejection } from "../errors";
+import { DataRejection, writeError } from "../errors";
 import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
 import { OpportunityRow, SignupRow, oppFromRow, signupFromRow } from "./rows";
 import { callRpc, client, logAudit, resolveRows, fetchOpportunityRow, fetchActiveSignupRows, resolveForOpportunity, touchStudent, resolveStudentName, fetchAllRows } from "./helpers";
@@ -63,7 +63,7 @@ export const signupsDb: Pick<
           if (winnerErr) throw new Error(`signups race-recovery failed: ${winnerErr.message}`);
           signupId = (winner as SignupRow).id;
         } else {
-          throw new Error(`signups insert failed: ${insertErr.message}`);
+          throw writeError("signups insert", insertErr);
         }
       } else {
         signupId = (inserted as SignupRow).id;

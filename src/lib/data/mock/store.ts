@@ -281,6 +281,14 @@ export function seed(): Store {
     ["gsingh22@students.esuhsd.org", "Gia Singh", 9],
     ["hchavez33@students.esuhsd.org", "Hugo Chavez-Reyes", null],
   ];
+  // 0030: every student email hangs off a roster row, demo students included.
+  roster.forEach(([email, name, grade], i) => {
+    const [first, ...rest] = name.split(" ");
+    s.roster.set(email, {
+      email, studentId: String(99000001 + i), firstName: first, lastName: rest.join(" ") || "-",
+      preferredName: null, gradeLevel: grade, active: true, source: "manual", importBatch: null,
+    });
+  });
   for (const [email, , grade] of roster) {
     if (!grade) continue;
     s.studentProfiles.set(email, {

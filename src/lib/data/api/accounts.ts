@@ -13,6 +13,9 @@ export interface AccountsAPI {
   /** True only when a roster row has this email AND this student ID (#102).
    *  Rows with no ID on file never match. */
   matchRoster(input: { email: string; studentId: string }): Promise<boolean>;
+  /** True when a roster row exists for this email (0030: the identity table
+   *  every student-email FK points at). */
+  hasRosterRow(email: string): Promise<boolean>;
   /** Staff accounts awaiting admin approval, oldest first. */
   listPendingStaff(): Promise<Account[]>;
   setAccountStatus(input: { email: string; status: AccountStatus; actor: string }): Promise<void>;

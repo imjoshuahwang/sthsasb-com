@@ -7,6 +7,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/data";
+import { ROSTER_MISSING_MESSAGE } from "@/lib/data/errors";
 import { emitOperationalEvent, emitOperationalEventForSubject, normalizeOperationalError } from "@/lib/ops/events";
 import { allowedStudentDomain, deriveRole, isWellFormedEmail } from "@/lib/auth";
 import { SESSION_COOKIE, verifySessionCookie } from "@/lib/auth/session";
@@ -207,6 +208,11 @@ export async function signIn(_prev: AuthActionState, formData: FormData): Promis
   // (e.g. a pre-lockdown gmail signup) gets a reason, not a student session.
   const role = deriveRole(account.email);
   if (!role) return { error: noRoleMessage() };
+  // 0030: student data hangs off a roster row. An account with none (e.g. a
+  // pre-roster signup) would hit a raw FK error on its first write.
+  if (role === "student" && !(await db.hasRosterRow(account.email))) {
+    return { error: ROSTER_MISSING_MESSAGE };
+  }
   await resetLoginThrottlePair("signin", email, requestHeaders);
   clearFailures("signin", email, address);
 

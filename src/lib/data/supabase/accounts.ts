@@ -1,12 +1,13 @@
 import type { DataAPI } from "../api";
 import type { AccountStatus, OfficerRole, OfficerScope, StudentSummary } from "../../types";
+import { writeError } from "../errors";
 import { toGradeLevel } from "../../students";
 import { AccountRow, StudentProfileRow, accountFromRow } from "./rows";
 import { client, loadAccountStatusRows, logAudit, touchStudent, fetchAllRows } from "./helpers";
 
 export const accountsDb: Pick<
   DataAPI,
-  "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
+  "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
 > = {
   async getAccount(email) {
     const sb = client();
@@ -71,6 +72,12 @@ export const accountsDb: Pick<
     if (fromStudents.error) throw new Error(`students select failed: ${fromStudents.error.message}`);
     if (fromStudents.data) return true;
     return false;
+  },
+
+  async hasRosterRow(email) {
+    const { data, error } = await client().from("roster").select("email").eq("email", email.trim().toLowerCase()).maybeSingle();
+    if (error) throw new Error(`roster select failed: ${error.message}`);
+    return !!data;
   },
 
   async listPendingStaff() {
@@ -237,7 +244,7 @@ export const accountsDb: Pick<
       email: normalized, name, grade_level: gradeLevel, student_id: studentId,
       asb_period: asbPeriod, officer_scope: officerScope, officer_role: resolvedRole,
     }, { onConflict: "email" });
-    if (error) throw new Error(`students profile upsert failed: ${error.message}`);
+    if (error) throw writeError("students profile upsert", error);
     const officerNote = officerScope === "none" ? "" : ` · ${officerScope === "class" ? "class" : "exec board"} ${resolvedRole}`;
     await logAudit(sb, actor, "student.profile", "student", normalized,
       `${name}: grade ${gradeLevel ?? "—"}, ID ${studentId ?? "—"}, ${asbPeriod ?? "no period on file"}${officerNote}`);
@@ -248,7 +255,7 @@ export const accountsDb: Pick<
     const { error } = await sb
       .from("students")
       .upsert({ email, name, grade_level: gradeLevel }, { onConflict: "email" });
-    if (error) throw new Error(`students grade upsert failed: ${error.message}`);
+    if (error) throw writeError("students grade upsert", error);
     await logAudit(sb, actor, "student.grade", "student", email,
       `${name}: ${gradeLevel ? `grade ${gradeLevel}` : "grade cleared"}`);
   },

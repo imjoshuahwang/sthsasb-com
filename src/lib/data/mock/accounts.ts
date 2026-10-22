@@ -3,7 +3,7 @@ import type { DataAPI } from "../api";
 import { earnedEntries } from "../derive";
 import { store, log } from "./store";
 
-export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
+export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
   async getAccount(email) {
     return store().accounts.get(email.trim().toLowerCase()) ?? null;
   },
@@ -40,8 +40,15 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     log(s, actor, "account.password_reset", "account", normalized, `Password reset for ${existing.name}`);
   },
   async matchRoster({ email, studentId }) {
-    const profile = store().studentProfiles.get(email.trim().toLowerCase());
-    return !!profile?.studentId && profile.studentId === studentId.trim();
+    const normalized = email.trim().toLowerCase();
+    const id = studentId.trim();
+    if (!id) return false;
+    const rostered = store().roster.get(normalized);
+    if (rostered?.studentId === id) return true;
+    return store().studentProfiles.get(normalized)?.studentId === id;
+  },
+  async hasRosterRow(email) {
+    return store().roster.has(email.trim().toLowerCase());
   },
   async listPendingStaff() {
     return [...store().accounts.values()].filter((a) => a.role === "staff" && a.status === "pending")

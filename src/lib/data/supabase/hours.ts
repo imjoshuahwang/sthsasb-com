@@ -1,6 +1,7 @@
 import type { DataAPI } from "../api";
 import type { HoursEntry, Leaderboard } from "../../types";
 import { assertHoursAdjustment, assertHoursRequest, mapPostgresError, rosterRejection } from "../core";
+import { writeError } from "../errors";
 import { buildLeaderboard, earnedEntries, isEarned } from "../derive";
 import { HoursRow, HoursRequestRow, hoursFromRow, hoursRequestFromRow } from "./rows";
 import { client, logAudit, touchStudent, resolveStudentName, fetchAllRows, chunk } from "./helpers";
@@ -102,7 +103,7 @@ export const hoursDb: Pick<
       student_email: studentEmail, student_name: studentName, hours,
       note: note ?? null, source: source ?? "admin_manual", created_by: actor,
     }).select().single();
-    if (error) throw new Error(`hours_entries insert failed: ${error.message}`);
+    if (error) throw writeError("hours_entries insert", error);
     const entry = hoursFromRow(data as HoursRow);
     await logAudit(sb, actor, "hours.adjust", "hours", entry.id, `${hours >= 0 ? "+" : ""}${hours}h for ${studentName}${note ? ` — ${note}` : ""}`);
     return entry;
@@ -161,7 +162,7 @@ export const hoursDb: Pick<
       student_email: studentEmail, student_name: studentName, hours,
       justification, voucher_note: voucherNote ?? null, status: "pending",
     }).select().single();
-    if (error) throw new Error(`hours_requests insert failed: ${error.message}`);
+    if (error) throw writeError("hours_requests insert", error);
     const req = hoursRequestFromRow(data as HoursRequestRow);
     await logAudit(sb, studentEmail, "hours_request.create", "hours_request", req.id,
       `${studentName} requested ${hours}h — ${justification}`);
