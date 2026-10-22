@@ -52,7 +52,7 @@ export function triageShortcutDecision(
   if (key === "ArrowLeft") return "no";
   if (key === "ArrowUp") return "remind_later";
   if (key === "ArrowDown") return "defer";
-  if (key === "Enter" || key === " ") return "yes";
+  if (key === "a" || key === "A") return "yes";
   return null;
 }
 
@@ -105,6 +105,8 @@ export function useCardGestures({
   leaving: LeavingCard | null;
   commit: (decision: Decision, onSettled?: () => void) => void;
 }) {
+  const [expandedId, setExpandedId] = useState<string>();
+  const expanded = expandedId !== undefined && expandedId === topId;
   const [dragX, setDragX] = useState(0);
   const [dragY, setDragY] = useState(0);
   // Off mid-drag (the card tracks the pointer with zero lag), on for
@@ -229,9 +231,9 @@ export function useCardGestures({
   const onClick = useCallback(
     (interactive: boolean) => {
       if (!interactive || dragMoved.current) return;
-      choose("yes");
+      setExpandedId((id) => (id === topId ? undefined : topId));
     },
-    [choose],
+    [topId],
   );
 
   // Put keyboard users on the active decision surface after entering a deck
@@ -267,7 +269,7 @@ export function useCardGestures({
   );
 
   return {
-    view: { dragX, dragY, isDragging, activeDecision, dragProgress },
+    view: { expanded, dragX, dragY, isDragging, activeDecision, dragProgress },
     refs: { activeCardRef, emptyStateRef },
     choose,
     on: {

@@ -9,7 +9,7 @@ import { useLocalStorageFlag } from "@/lib/hooks/use-local-storage-flag";
  *  the device: a phone has no right-click or arrow keys, so it says "tap". */
 export function gestureHints(canHover: boolean) {
   return [
-    { icon: ArrowRightIcon, label: "Confirm", hint: canHover ? "swipe right, or click the card" : "swipe right, or tap the card" },
+    { icon: ArrowRightIcon, label: "Confirm", hint: canHover ? "swipe right, or press A" : "swipe right, or tap the button" },
     { icon: ArrowLeftIcon, label: "Dismiss", hint: canHover ? "swipe left, or right-click" : "swipe left, or tap Dismiss" },
     { icon: ArrowUpIcon, label: "Snooze", hint: "swipe up, comes back tomorrow" },
     { icon: ArrowDownIcon, label: "Skip", hint: "swipe down, back of today's queue" },

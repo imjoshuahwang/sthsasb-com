@@ -30,9 +30,7 @@ describe("triage keyboard decision scope", () => {
     }
   });
 
-  it("keeps the primary card action keyboard-operable without intercepting explicit buttons", () => {
-    expect(triageShortcutDecision("Enter", focusedCard)).toBe("yes");
-    expect(triageShortcutDecision(" ", focusedCard)).toBe("yes");
+  it("leaves Enter alone on explicit buttons", () => {
     expect(triageShortcutDecision("Enter", { focusedCard: true, isButton: true })).toBeNull();
   });
 
@@ -46,5 +44,17 @@ describe("triage keyboard decision scope", () => {
     expect(isTriageCardInteractive(true, false)).toBe(true);
     expect(isTriageCardInteractive(true, true)).toBe(false);
     expect(isTriageCardInteractive(false, false)).toBe(false);
+  });
+
+  it("never approves on Enter or Space", () => {
+    for (const key of ["Enter", " "]) {
+      expect(triageShortcutDecision(key, { focusedCard: true })).toBeNull();
+    }
+  });
+
+  it("approves on the A key", () => {
+    expect(triageShortcutDecision("a", { focusedCard: true })).toBe("yes");
+    expect(triageShortcutDecision("A", { focusedCard: true })).toBe("yes");
+    expect(triageShortcutDecision("a", { focusedCard: true, hasModifier: true })).toBeNull();
   });
 });
