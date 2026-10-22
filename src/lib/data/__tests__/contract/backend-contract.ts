@@ -140,12 +140,24 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         const [a, b] = [student(), student()];
         const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
         const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email });
-        await api.setAttendanceMany({ marks: [{ signupId: ra.id, attended: true }, { signupId: rb.id, attended: true }], actor: "admin" });
+        const done = await api.setAttendanceMany({ marks: [{ signupId: ra.id, attended: true }, { signupId: rb.id, attended: true }], actor: "admin" });
+        expect(done).toEqual({ applied: 2 });
         expect((await api.getHours(a.email)).total).toBe(2);
         expect((await api.getHours(b.email)).total).toBe(2);
         await api.setAttendanceMany({ marks: [{ signupId: ra.id, attended: false }, { signupId: rb.id, attended: false }], actor: "admin" });
         expect((await api.getHours(a.email)).total).toBe(0);
         expect((await api.getHours(b.email)).total).toBe(0);
+      });
+
+      it("setAttendanceMany reports the applied count when a later mark is refused", async () => {
+        const o = await api.createOpportunity(shift({ capacity: 1 }));
+        const [a, b] = [student(), student()];
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email }); // waitlisted
+        const r = await api.setAttendanceMany({ marks: [{ signupId: ra.id, attended: true }, { signupId: rb.id, attended: true }], actor: "admin" });
+        expect(r.applied).toBe(1);
+        expect(r.failure).toBeDefined();
+        expect((await api.getHours(a.email)).total).toBeGreaterThan(0);
       });
 
       it("setAttendance(true) refuses a waitlisted student", async () => {

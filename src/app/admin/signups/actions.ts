@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { db } from "@/lib/data";
-import { staffAction, type ActionResult } from "@/lib/actions";
+import { actionErrorMessage, staffAction, type ActionResult } from "@/lib/actions";
 import { revalidatePublicBoards, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { revalidateFor } from "../revalidate";
 
@@ -22,15 +22,13 @@ export async function setAttendanceAction(
 
 export async function setAttendanceManyAction(
   marks: { signupId: string; attended: boolean }[],
-): Promise<ActionResult> {
+): Promise<ActionResult<{ applied: number; error?: string }>> {
   return staffAction("Failed to update attendance.", async (session) => {
-    try {
-      await db.setAttendanceMany({ marks, actor: session.email });
-    } finally {
-      // Partial application is possible, so refresh even on failure.
-      revalidateFor("signups");
-      revalidatePublicBoards();
-    }
+    const { applied, failure } = await db.setAttendanceMany({ marks, actor: session.email });
+    // Partial application is possible, so refresh even on failure.
+    revalidateFor("signups");
+    revalidatePublicBoards();
+    return { applied, error: failure ? actionErrorMessage(failure, "Failed to update attendance.") : undefined };
   });
 }
 

@@ -127,6 +127,15 @@ describe("atomic RPC paths leave no partial write when the RPC fails (no network
     expect(tableWrites()).toHaveLength(0);
   });
 
+  it("setAttendanceMany stops at the first failure and reports how many were applied", async () => {
+    fake.respondWith((c) => c.table === "signups" ? { data: null } : undefined);
+    failRpc("set_attendance_atomic", "boom");
+    const r = await supabaseDb.setAttendanceMany({ marks: [{ signupId: SU, attended: false }, { signupId: "su-2", attended: false }], actor: "admin" });
+    expect(r.applied).toBe(0);
+    expect(r.failure).toBeDefined();
+    expect(fake.on("set_attendance_atomic")).toHaveLength(1);
+  });
+
   it("resolveTriageCard (att and hoursreq) calls resolve_triage_credit_decision only; a failure writes nothing", async () => {
     failRpc("resolve_triage_credit_decision", "boom");
     for (const cardId of [`att:${SU}`, `hoursreq:${SU}`]) {

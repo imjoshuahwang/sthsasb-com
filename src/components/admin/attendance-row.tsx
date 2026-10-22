@@ -5,14 +5,11 @@ import { CheckIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RemoveSignupDialog } from "@/components/admin/remove-signup-dialog";
-import type { ActionFeedback } from "@/lib/hooks/use-admin-action";
 import type { ResolvedSignup } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** 44px minimum tap target on every width: staff take attendance on phones. */
 export const ATTENDANCE_BUTTON_CLASS = "min-h-11 min-w-11 px-3 text-sm";
-
-export type AttendanceTone = "idle" | "saving" | "success" | "error";
 
 export function attendanceGate(input: {
   slot: ResolvedSignup["slot"];
@@ -29,12 +26,6 @@ export function attendanceGate(input: {
   }
   return { disabled: input.pending };
 }
-
-export function attendanceTone(feedback: ActionFeedback | null, pending: boolean): AttendanceTone {
-  if (pending) return "saving";
-  return feedback ? feedback.tone : "idle";
-}
-
 
 /**
  * One signup. Stacked on a phone (name, email, time, then a full-width 44px
@@ -54,14 +45,12 @@ export function AttendanceRow({
 }) {
   const attended = !!signup.attended;
   const gate = attendanceGate({ slot: signup.slot, attended: signup.attended, pending });
-  const tone = attendanceTone(null, pending);
 
   return (
     <li
       className={cn(
         "grid gap-3 px-3 py-3 transition-colors",
         "sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_auto_auto] sm:items-center",
-        tone === "success" && "bg-muted",
         pending && "opacity-60",
       )}
     >
@@ -83,7 +72,14 @@ export function AttendanceRow({
           type="button"
           variant={attended ? "default" : "outline"}
           aria-pressed={attended}
-          className={cn(ATTENDANCE_BUTTON_CLASS, "w-full sm:w-auto")}
+          className={cn(
+            ATTENDANCE_BUTTON_CLASS,
+            "w-full sm:w-auto",
+            // The outline -> default swap otherwise animates through a pale green under white text
+            // (AA contrast failure for a few hundred ms), and the default hover tint (primary/80) is too light.
+            "transition-none",
+            attended && "hover:bg-primary hover:shadow-md",
+          )}
           disabled={gate.disabled}
           title={gate.reason}
           onClick={() => onMark(signup, !attended)}

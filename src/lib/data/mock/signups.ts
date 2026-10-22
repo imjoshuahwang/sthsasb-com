@@ -144,6 +144,11 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
   async setAttendanceMany({ marks, actor }) {
     // Synchronous per mark; a single store turn, so no other request can
     // interleave inside the bulk.
-    for (const m of marks) await signupsDb.setAttendance({ ...m, actor });
+    let applied = 0;
+    for (const m of marks) {
+      try { await signupsDb.setAttendance({ ...m, actor }); } catch (failure) { return { applied, failure }; }
+      applied++;
+    }
+    return { applied };
   },
 };

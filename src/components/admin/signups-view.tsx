@@ -16,6 +16,7 @@ import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import type { ActionResult } from "@/lib/actions";
 import { Button } from "@/components/ui/button";
 import { setAttendanceManyAction } from "@/app/admin/signups/actions";
 
@@ -41,7 +42,9 @@ export function SignupsView({
   ) {
     if (marks.length === 0) return;
     setOptimistic((o) => ({ ...o, ...Object.fromEntries(marks.map((m) => [m.signupId, m.attended])) }));
-    const result = await setAttendanceManyAction(marks).catch(() => ({ ok: false as const, error: "Something went wrong. Try again." }));
+    const result = await setAttendanceManyAction(marks).catch(
+      (): ActionResult<{ applied: number; error?: string }> => ({ ok: false, error: "Something went wrong. Try again." }),
+    );
     setOptimistic((o) => {
       const next = { ...o };
       for (const m of marks) delete next[m.signupId];
@@ -51,12 +54,18 @@ export function SignupsView({
       toast.error(result.error);
       return;
     }
-    toast(message, {
+    const { applied, error } = result.data;
+    const undo = (done: number) => ({
       duration: 8000,
-      action: undoMarks
-        ? { label: "Undo", onClick: () => void apply(undoMarks, "Undone.") }
+      action: undoMarks && done > 0
+        ? { label: "Undo", onClick: () => void apply(undoMarks.slice(0, done), "Undone.") }
         : undefined,
     });
+    if (error) {
+      toast.error(`Marked ${applied} of ${marks.length}. Couldn't mark the rest.`, undo(applied));
+      return;
+    }
+    toast(message, undo(marks.length));
   }
 
   function mark(targets: ResolvedSignup[], next: boolean, message: string) {
@@ -64,7 +73,7 @@ export function SignupsView({
     void apply(
       changing.map((s) => ({ signupId: s.id, attended: next })),
       message,
-      // A row that was never marked comes back as "not attended".
+      // A never-marked row comes back as "not attended"; null needs set_attendance_bulk (#146).
       changing.map((s) => ({ signupId: s.id, attended: !!s.attended })),
     );
   }
