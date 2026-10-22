@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 //
 // Two sources, cheapest first: the cached roster covers every student in a
 // single read the dashboard has usually warmed already, and the few actors it
-// cannot know (Mr. Pham and the other admins, the Gatsby bot) get their own
+// cannot know (the ASB advisor and the other admins, the Gatsby bot) get their own
 // lookup. planActorNames() decides which are which, deduped and capped.
 export default function AdminAuditPage() {
   return (

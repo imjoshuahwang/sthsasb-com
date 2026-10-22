@@ -170,7 +170,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
   async listStudents(): Promise<StudentSummary[]> {
     const s = store();
     // A freshly registered student with no signups or hours yet still has a
-    // profile — without this they'd be invisible to Mr. Pham until their
+    // profile — without this they'd be invisible to the ASB advisor until their
     // first shift, even though registration just collected their student ID
     // and officer seat.
     const known = new Map<string, string>();

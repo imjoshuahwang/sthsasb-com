@@ -1,5 +1,5 @@
 // Free text in the database, same pattern as OpportunityCategory, so Mr.
-// Pham can add a bucket without a deploy — CLUB_CATEGORIES is only the
+// The ASB advisor can add a bucket without a deploy — CLUB_CATEGORIES is only the
 // ordering/taxonomy hint for the admin filter tabs (see clubs-table.tsx).
 export const CLUB_CATEGORIES = ["Volunteer", "Academic", "Gaming", "Writing", "Diplomacy", "Other"] as const;
 export type ClubCategory = (typeof CLUB_CATEGORIES)[number] | (string & {});
@@ -22,7 +22,7 @@ export interface ClubSubmission {
   submittedBy: string;
   schoolYear: string; // "2026-27"
   createdAt: string;
-  /** Set by the triage deck. "pending" until Mr. Pham approves or defers it. */
+  /** Set by the triage deck. "pending" until the ASB advisor approves or defers it. */
   reviewStatus: ClubReviewStatus;
   reviewedBy?: string | null;
   reviewedAt?: string | null;

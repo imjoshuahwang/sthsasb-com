@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { mockDb } from "../mock";
 import { seedMockRoster } from "./seed-roster";
+import { REQUIRED_ADMIN_EMAILS } from "@/lib/students";
+const ADMIN = REQUIRED_ADMIN_EMAILS[0];
 
 describe("permanentlyDeleteStudent", () => {
   it("removes the account and every student-owned mock record", async () => {
@@ -9,17 +11,17 @@ describe("permanentlyDeleteStudent", () => {
     await mockDb.createAccount({ email, name: "Mistaken Registration", passwordHash: "test", role: "student" });
     await mockDb.setStudentProfile({
       email, name: "Mistaken Registration", gradeLevel: 10, studentId: "12345678", asbPeriod: null,
-      officerScope: "none", officerRole: null, actor: "phamma@esuhsd.org",
+      officerScope: "none", officerRole: null, actor: ADMIN,
     });
     await mockDb.sendStudentMessage({
-      studentEmail: email, body: "Please see ASB.", author: "phamma@esuhsd.org",
+      studentEmail: email, body: "Please see ASB.", author: ADMIN,
     });
     await mockDb.createHoursRequest({
       studentEmail: email, studentName: "Mistaken Registration", hours: 1,
       justification: "Entered by mistake.", voucherNote: null,
     });
 
-    await mockDb.permanentlyDeleteStudent({ email, actor: "phamma@esuhsd.org" });
+    await mockDb.permanentlyDeleteStudent({ email, actor: ADMIN });
 
     expect(await mockDb.getAccount(email)).toBeNull();
     expect(await mockDb.getStudentProfile(email)).toBeNull();

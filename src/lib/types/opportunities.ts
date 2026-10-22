@@ -1,7 +1,7 @@
 export type OpportunityStatus = "draft" | "scheduled" | "open" | "closed" | "archived";
 
 // Category drives the tab strip on the opportunity board. Free text in the
-// database so Mr. Pham can add one without a deploy; CATEGORIES is only the
+// database so the ASB advisor can add one without a deploy; CATEGORIES is only the
 // ordering hint for tabs whose category is known.
 export const CATEGORIES = ["Events", "Athletics", "Club support", "Workroom", "Fundraising"] as const;
 export type OpportunityCategory = (typeof CATEGORIES)[number] | (string & {});
@@ -24,7 +24,7 @@ export interface Opportunity {
   createdAt: string;
   /** The parent OpportunityEvent this dated shift belongs to. An Opportunity
    *  IS one shift occurrence — one date, one roster, one signup target — and
-   *  the event is the thing Mr. Pham thinks of ("Homecoming setup"). Every
+   *  the event is the thing the ASB advisor thinks of ("Homecoming setup"). Every
    *  row has one: migration 0013 backfills a single-shift parent event for
    *  every opportunity that predates the model, so `id` (and every foreign
    *  key pointing at it, notably signups.opportunity_id) never moved. */

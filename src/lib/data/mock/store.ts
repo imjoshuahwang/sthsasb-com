@@ -1,3 +1,4 @@
+import { ADVISOR_CHANNEL_ID } from "../../../../config/db-literals";
 // In-memory store: one singleton on globalThis.__asbStore, reseeded on cold start.
 
 import type { Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, PaperworkItem, Signup, StudentMessage, StudentProfile } from "../../types";
@@ -11,6 +12,7 @@ import type { SchoolDay } from "../api/calendar";
 import { hoursAgo, seedSchoolShift } from "../seed/dates";
 import { paletteHex } from "../../../components/admin/opportunity-colors";
 import { randomBytes, scryptSync } from "crypto";
+import { REQUIRED_ADMIN_EMAILS } from "../../students";
 
 // Sync scrypt, matching password.ts's format exactly — used only to seed the
 // two dev admin accounts at module load, where an async hash would require
@@ -31,7 +33,7 @@ export interface Store {
   accounts: Map<string, Account>;
   /** Reset codes (migration 0037). Mirrors public.reset_codes. */
   resetCodes: ResetCodeRow[];
-  /** The plan Mr. Pham thinks of ("Homecoming setup"). Mirrors
+  /** The plan the ASB advisor thinks of ("Homecoming setup"). Mirrors
    *  `public.opportunity_events` from migration 0013. Every Opportunity points
    *  at exactly one of these; the seed below wraps each of its shifts in its
    *  own single-shift event, which is precisely what the migration's backfill
@@ -161,7 +163,7 @@ export function wrapEvent(
   return ev;
 }
 
-export const ADMIN = "phamma@esuhsd.org";
+export const ADMIN = REQUIRED_ADMIN_EMAILS[0];
 export const DEMO_STUDENT = "atran12@students.esuhsd.org";
 /** Documented demo-only fallback (see .env.example); students are unprivileged. */
 export const DEMO_STUDENT_PASSWORD = "asb-demo-student";
@@ -195,11 +197,11 @@ export function seed(): Store {
     const staffHash = seedPasswordHash(staffPassword);
     const adminEmails = new Set((process.env.ADMIN_EMAILS ?? "")
       .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
-    adminEmails.add(ADMIN); // Mr. Pham always gets a seeded admin login.
+    adminEmails.add(ADMIN); // The advisor always gets a seeded admin login.
     if (!process.env.ADMIN_EMAILS) adminEmails.add("imjoshuahwang@gmail.com");
     for (const email of adminEmails) {
       s.accounts.set(email, {
-        email, name: email === ADMIN ? "Mr. Pham" : email === "imjoshuahwang@gmail.com" ? "Joshua Hwang" : email.split("@")[0],
+        email, name: email === ADMIN ? "ASB Advisor" : email === "imjoshuahwang@gmail.com" ? "Joshua Hwang" : email.split("@")[0],
         passwordHash: staffHash, role: "admin", sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
       });
     }
@@ -244,20 +246,20 @@ export function seed(): Store {
     capacity: 6, hoursValue: 3, color: paletteHex("Orange"), status: "closed",
   });
   const tue = op({
-    title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
-    description: "General ASB workroom help: prep for Club Rush, poster hanging, whatever the day needs. Check in with Mr. Pham when you arrive.",
+    title: "After-School Help", location: "Room 803", category: "Workroom",
+    description: "General ASB workroom help: prep for Club Rush, poster hanging, whatever the day needs. Check in with the ASB advisor when you arrive.",
     ...seedSchoolShift(1, 15.5, 2),
     capacity: 8, hoursValue: 2, color: paletteHex("Navy"), status: "open",
   });
   op({
-    title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
-    description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
+    title: "After-School Help", location: "Room 803", category: "Workroom",
+    description: "General ASB workroom help. Check in with the ASB advisor when you arrive.",
     ...seedSchoolShift(2, 15.5, 2),
     capacity: 8, hoursValue: 2, color: paletteHex("Navy"), status: "open",
   });
   op({
-    title: "After-School Help — Mr. Pham", location: "Room 803", category: "Workroom",
-    description: "General ASB workroom help. Check in with Mr. Pham when you arrive.",
+    title: "After-School Help", location: "Room 803", category: "Workroom",
+    description: "General ASB workroom help. Check in with the ASB advisor when you arrive.",
     ...seedSchoolShift(3, 15.5, 2),
     capacity: 8, hoursValue: 2, color: paletteHex("Navy"), status: "open",
   });
@@ -401,8 +403,8 @@ export function seed(): Store {
     { id: id(s, "task"), title: "Hang HOCO posters", stage: "in_progress", event: "Homecoming", assignee: "Underclassmen team", createdBy: ADMIN, createdAt: ago(46) },
     { id: id(s, "task"), title: "Review rally run of show", stage: "review", event: "Rallies", assignee: "Rally committee", createdBy: ADMIN, createdAt: ago(22) },
   );
-  s.messages.push({ id: id(s, "msg"), channel: "mr-pham", body: "Homecoming poster plan is ready for review.", author: "Gatsby", createdAt: ago(3) });
-  // A real week has things waiting on Mr. Pham: a pending hours request, a
+  s.messages.push({ id: id(s, "msg"), channel: ADVISOR_CHANNEL_ID, body: "Homecoming poster plan is ready for review.", author: "Gatsby", createdAt: ago(3) });
+  // A real week has things waiting on the ASB advisor: a pending hours request, a
   // student note, and paperwork in flight. Fake people only.
   s.hoursRequests.push({
     id: id(s, "hq"), studentEmail: "blee34@students.esuhsd.org", studentName: "Bailey Lee", hours: 2,
@@ -413,7 +415,7 @@ export function seed(): Store {
   s.studentMessages.push({
     id: id(s, "sm"), studentEmail: "atran12@students.esuhsd.org",
     body: "Hi Alex, you're confirmed for the football concessions. Arrive 15 minutes early and check in at the Snack Shack.",
-    author: "Mr. Pham", createdAt: ago(12), signupId: null,
+    author: "ASB Advisor", createdAt: ago(12), signupId: null,
   });
   s.paperwork.push({
     id: id(s, "pw"), title: "Homecoming dance facilities request", type: "Facilities form",
