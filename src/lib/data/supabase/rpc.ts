@@ -1,7 +1,7 @@
-import { DataRejection } from "../errors";
+import { DataRejection, rosterFkRejection } from "../errors";
 import { NotFoundError } from "../core";
 
-type RpcResult = PromiseLike<{ data: unknown; error: { message: string } | null }>;
+type RpcResult = PromiseLike<{ data: unknown; error: { code?: string; message: string; details?: string | null } | null }>;
 
 /** Settles a migration-0023 RPC (pass `sb.rpc("name", args)` with a literal
  *  name so the schema contract can check it) and maps its raised errors to the
@@ -9,6 +9,7 @@ type RpcResult = PromiseLike<{ data: unknown; error: { message: string } | null 
 export async function callRpc<T>(call: RpcResult, fn: string, signupId?: string): Promise<T> {
   const { data, error } = await call;
   if (error) {
+    if (rosterFkRejection(error)) throw rosterFkRejection(error);
     if (/on the waitlist/.test(error.message)) throw new DataRejection(409, error.message);
     if (signupId && /signup is gone/.test(error.message)) throw new NotFoundError(`signup ${signupId} not found`);
     // Series reconciliation raises plain messages the mock throws verbatim.

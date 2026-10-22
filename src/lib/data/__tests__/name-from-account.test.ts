@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mockDb } from "../mock";
 import { supabaseDb, setClientForTests } from "../supabase";
+import { rosterOnWrite } from "./seed-roster";
 import { createFakeSupabase } from "./fake-supabase";
 
 // A caller can no longer choose the name a signup or hours entry is filed
 // under: the data layer resolves it from the roster, then the account.
+rosterOnWrite(mockDb);
 const forged = { studentName: "Forged Name" };
 
 describe("mock backend takes names from the account", () => {

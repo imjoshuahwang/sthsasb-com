@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const loginState = vi.hoisted(() => ({ getAccount: vi.fn(), getStudentProfile: vi.fn(), matchRoster: vi.fn(), createAccount: vi.fn(), setCookie: vi.fn(), verifyPassword: vi.fn(), mintSessionCookie: vi.fn(() => "signed-cookie"), deriveRole: vi.fn(), beginThrottle: vi.fn(async () => ({ allowed: true })), resetThrottle: vi.fn(async () => undefined), emitForSubject: vi.fn(), address: vi.fn(() => "192.0.2.1"), verifySession: vi.fn(), getCookie: vi.fn(), bump: vi.fn(async () => undefined), redirect: vi.fn((path: string) => { throw new Error(`NEXT_REDIRECT:${path}`); }) }));
+const loginState = vi.hoisted(() => ({ getAccount: vi.fn(), getStudentProfile: vi.fn(), matchRoster: vi.fn(), hasRosterRow: vi.fn(async () => true), createAccount: vi.fn(), setCookie: vi.fn(), verifyPassword: vi.fn(), mintSessionCookie: vi.fn(() => "signed-cookie"), deriveRole: vi.fn(), beginThrottle: vi.fn(async () => ({ allowed: true })), resetThrottle: vi.fn(async () => undefined), emitForSubject: vi.fn(), address: vi.fn(() => "192.0.2.1"), verifySession: vi.fn(), getCookie: vi.fn(), bump: vi.fn(async () => undefined), redirect: vi.fn((path: string) => { throw new Error(`NEXT_REDIRECT:${path}`); }) }));
 vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ set: loginState.setCookie, delete: vi.fn(), get: loginState.getCookie })), headers: vi.fn(async () => new Headers()) }));
 vi.mock("next/navigation", () => ({ redirect: loginState.redirect }));
-vi.mock("@/lib/data", () => ({ db: { createAccount: loginState.createAccount, getAccount: loginState.getAccount, getStudentProfile: loginState.getStudentProfile, matchRoster: loginState.matchRoster, bumpSessionGeneration: loginState.bump } }));
+vi.mock("@/lib/data", () => ({ db: { createAccount: loginState.createAccount, getAccount: loginState.getAccount, getStudentProfile: loginState.getStudentProfile, matchRoster: loginState.matchRoster, hasRosterRow: loginState.hasRosterRow, bumpSessionGeneration: loginState.bump } }));
 vi.mock("@/lib/ops/events", () => ({ emitOperationalEvent: vi.fn(), emitOperationalEventForSubject: loginState.emitForSubject, normalizeOperationalError: () => "unknown" }));
 vi.mock("@/lib/auth", () => ({ allowedStudentDomain: () => "students.esuhsd.org", deriveRole: loginState.deriveRole, isStaffDomainEmail: (email: string) => email.endsWith("@esuhsd.org"), isStudentDomainEmail: (email: string) => email.endsWith("@students.esuhsd.org"), isWellFormedEmail: (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) }));
 vi.mock("@/lib/auth/session", () => ({ mintSessionCookie: loginState.mintSessionCookie, verifySessionCookie: loginState.verifySession, sessionCookieOptions: { httpOnly: true }, SESSION_COOKIE: "asb_session" }));
@@ -25,6 +25,20 @@ describe("register (staff with ADMIN_SETUP_CODE)", () => {
   it("creates the account and signs the staffer straight into /admin", async () => { await expect(register(undefined, staffForm("13579"))).rejects.toThrow("NEXT_REDIRECT:/admin"); expect(loginState.createAccount).toHaveBeenCalledWith(expect.objectContaining({ email: "new@esuhsd.org", role: "staff" })); expect(loginState.mintSessionCookie).toHaveBeenCalledWith({ email: "new@esuhsd.org", name: "New Advisor", profileComplete: true, sessionGeneration: 1 }); });
   it("rejects a wrong or missing invite code without creating an account", async () => { await expect(register(undefined, staffForm("00000"))).resolves.toEqual({ error: "That invite code isn't right." }); await expect(register(undefined, staffForm(""))).resolves.toEqual({ error: "Staff accounts need the invite code from Mr. Pham." }); expect(loginState.createAccount).not.toHaveBeenCalled(); });
   it("is turned off when ADMIN_SETUP_CODE is unset", async () => { delete process.env.ADMIN_SETUP_CODE; await expect(register(undefined, staffForm("13579"))).resolves.toEqual({ error: "Staff registration is turned off — ask Mr. Pham to set the invite code." }); expect(loginState.createAccount).not.toHaveBeenCalled(); });
+});
+describe("student sign-in needs a roster row (#245)", () => {
+  it("refuses a student account with no roster row and mints no cookie", async () => {
+    loginState.deriveRole.mockReturnValue("student"); loginState.hasRosterRow.mockResolvedValueOnce(false);
+    loginState.getAccount.mockResolvedValue({ email: "kid@students.esuhsd.org", name: "Kid", passwordHash: "hash", status: "active", sessionGeneration: 1 });
+    await expect(signIn(undefined, form("kid@students.esuhsd.org", "password"))).resolves.toEqual({ error: "Your email isn't on the ASB roster yet. Ask an ASB officer to add you." });
+    expect(loginState.mintSessionCookie).not.toHaveBeenCalled();
+  });
+  it("does not ask the roster about staff", async () => {
+    loginState.deriveRole.mockReturnValue("staff"); loginState.hasRosterRow.mockResolvedValue(false);
+    loginState.getAccount.mockResolvedValue({ email: "s@esuhsd.org", name: "S", passwordHash: "hash", status: "active", sessionGeneration: 1 });
+    await expect(signIn(undefined, form("s@esuhsd.org", "password"))).rejects.toThrow("NEXT_REDIRECT");
+    expect(loginState.hasRosterRow).not.toHaveBeenCalled();
+  });
 });
 describe("addresses with no role (fail closed)", () => {
   const NO_ROLE = { error: "That email isn't a school address, so it can't sign in. Use your @students.esuhsd.org or district email." };

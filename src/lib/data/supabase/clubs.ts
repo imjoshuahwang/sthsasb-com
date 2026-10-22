@@ -1,4 +1,5 @@
 import type { DataAPI } from "../api";
+import { writeError } from "../errors";
 import { NotFoundError, pacificToday } from "../core";
 import { ClubRow, SafeClubRow, AnnouncementRow, StudentMessageRow, studentMessageFromRow, clubFromRow, safeClubFromRow, announcementFromRow } from "./rows";
 import { client, logAudit } from "./helpers";
@@ -101,7 +102,7 @@ export const clubsDb: Pick<
     const { data, error } = await sb.from("student_messages").insert({
       student_email: studentEmail.trim().toLowerCase(), body: body.trim(), author, signup_id: signupId ?? null,
     }).select().single();
-    if (error) throw new Error(`student message insert failed: ${error.message}`);
+    if (error) throw writeError("student message insert", error);
     const message = studentMessageFromRow(data as StudentMessageRow);
     await logAudit(sb, author, "student.message", "student", message.studentEmail,
       `Sent note to ${message.studentEmail}`);

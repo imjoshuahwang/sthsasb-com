@@ -18,6 +18,8 @@ import { readFileSync } from "node:fs";
 // Same resolve hook as the other mock tests: extensionless relative
 
 const { mockDb } = await import("@/lib/data/mock.ts");
+const { rosterOnWrite } = await import("../seed-roster");
+rosterOnWrite(mockDb);
 const { DataRejection, isDataRejection } = await import("@/lib/data/errors.ts");
 
 const ACTOR = "phamm@esuhsd.org";

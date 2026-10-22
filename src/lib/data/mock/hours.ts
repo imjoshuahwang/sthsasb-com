@@ -4,7 +4,7 @@ import { assertBatchUndoable, assertHoursAdjustment, assertHoursRequest, planBul
 import { buildLeaderboard, earnedEntries } from "../derive";
 import { accountsDb } from "./accounts";
 import { id, store, log } from "./store";
-import { resolveStudentName } from "./helpers";
+import { assertRostered, resolveStudentName } from "./helpers";
 
 export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "getStudentTotal" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"> = {
   async getHours(studentEmail) {
@@ -58,6 +58,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     // the CHECK constraint in migration 0015.
     assertHoursAdjustment(hours);
     const s = store();
+    assertRostered(s, studentEmail);
     const studentName = resolveStudentName(s, studentEmail);
     const h: HoursEntry = {
       id: id(s, "hr"), studentEmail, studentName, hours,
@@ -111,6 +112,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
 
   async createHoursRequest({ studentEmail, studentName, hours, justification, voucherNote }) {
     const s = store();
+    assertRostered(s, studentEmail);
     assertHoursRequest({
       hours, justification,
       pendingCount: s.hoursRequests.filter((r) => r.status === "pending" && r.studentEmail === studentEmail).length,

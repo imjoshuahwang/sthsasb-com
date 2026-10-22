@@ -14,6 +14,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/data";
+import { isDataRejection } from "@/lib/data/errors";
 import { getSession } from "@/lib/auth";
 import { roleHomePath } from "@/lib/auth/redirect";
 import { isValidStudentId } from "@/lib/students";
@@ -86,16 +87,21 @@ export async function completeStudentProfile(
     }
   }
 
-  await db.setStudentProfile({
-    email: session.email,
-    name: session.name,
-    gradeLevel: gradeLevelNum as GradeLevel,
-    studentId,
-    asbPeriod,
-    officerScope,
-    officerRole: officerScope === "none" ? null : (officerRole as OfficerRole),
-    actor: session.email,
-  });
+  try {
+    await db.setStudentProfile({
+      email: session.email,
+      name: session.name,
+      gradeLevel: gradeLevelNum as GradeLevel,
+      studentId,
+      asbPeriod,
+      officerScope,
+      officerRole: officerScope === "none" ? null : (officerRole as OfficerRole),
+      actor: session.email,
+    });
+  } catch (err) {
+    if (isDataRejection(err)) return { error: err.message };
+    throw err;
+  }
 
   // Re-mint now that the profile actually exists, so the cookie stops
   // saying "incomplete" for the rest of its 30-day life — see the file-top

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { mockDb } from "../mock";
+import { seedMockRoster } from "./seed-roster";
 
 describe("permanentlyDeleteStudent", () => {
   it("removes the account and every student-owned mock record", async () => {
     const email = `permanent-delete-${Date.now()}@students.sths.org`;
+    seedMockRoster(email);
     await mockDb.createAccount({ email, name: "Mistaken Registration", passwordHash: "test", role: "student" });
     await mockDb.setStudentProfile({
       email, name: "Mistaken Registration", gradeLevel: 10, studentId: "12345678", asbPeriod: null,
