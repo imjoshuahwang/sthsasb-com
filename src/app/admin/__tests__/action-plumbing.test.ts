@@ -18,7 +18,7 @@ vi.mock("@/lib/data/public-cache", () => ({
   revalidatePublicLeaderboard: vi.fn(), revalidatePublicOpportunities: vi.fn(), revalidatePublicBoards: vi.fn(),
 }));
 
-import { bulkAdjustHoursAction } from "../hours/actions";
+import { bulkAdjustHoursAction, undoHoursBatchAction } from "../hours/actions";
 import { permanentlyDeleteStudentAction, restoreStudentAction, renameStudentAction } from "../students/actions";
 import { resolveTriageCardAction } from "../triage/actions";
 import { revalidateFor } from "../revalidate";
@@ -61,12 +61,47 @@ describe("target email", () => {
 });
 
 describe("bulk adjust", () => {
-  it("returns failed students by email and name", async () => {
-    s.db.adjustHours = vi.fn(async ({ studentEmail }: { studentEmail: string }) => {
-      if (studentEmail === "bad@x.org") throw new Error("boom");
-    });
-    const r = await bulkAdjustHoursAction([{ email: "ok@x.org", name: "Ok" }, { email: "Bad@x.org", name: "Bad" }], 1, "");
-    expect(r).toMatchObject({ ok: true, data: { successCount: 1, failed: [{ email: "bad@x.org", name: "Bad" }] } });
+  it("makes one RPC call with one batch id and returns it", async () => {
+    s.db.adjustHoursBulk = vi.fn(async ({ batchId }: { batchId: string }) => ({ batchId, inserted: 2, replayed: false }));
+    const r = await bulkAdjustHoursAction([{ email: "ok@x.org", name: "Ok" }, { email: "Bad@x.org", name: "Bad" }, { email: "ok@x.org", name: "Ok" }], 1, " hi ");
+    expect(s.db.adjustHoursBulk).toHaveBeenCalledTimes(1);
+    expect(s.db.adjustHours).toBeUndefined();
+    const arg = s.db.adjustHoursBulk.mock.calls[0][0];
+    expect(arg).toMatchObject({ emails: ["ok@x.org", "bad@x.org"], hours: 1, note: "hi", actor: "staff@esuhsd.org" });
+    expect(arg.batchId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(r).toMatchObject({ ok: true, data: { batchId: arg.batchId, successCount: 2 } });
+  });
+  it("uses a fresh batch id per submission", async () => {
+    s.db.adjustHoursBulk = vi.fn(async ({ batchId }: { batchId: string }) => ({ batchId, inserted: 1, replayed: false }));
+    await bulkAdjustHoursAction([{ email: "a@x.org", name: "A" }], 1, "");
+    await bulkAdjustHoursAction([{ email: "a@x.org", name: "A" }], 1, "");
+    const [x, y] = s.db.adjustHoursBulk.mock.calls.map((c) => c[0].batchId);
+    expect(x).not.toBe(y);
+  });
+  it("surfaces a rejection and rejects non-staff", async () => {
+    s.db.adjustHoursBulk = vi.fn(async () => { throw new DataRejection(400, "Not on the roster: z@x.org"); });
+    expect(await bulkAdjustHoursAction([{ email: "z@x.org", name: "Z" }], 1, "")).toEqual({ ok: false, error: "Not on the roster: z@x.org" });
+    s.getSession.mockResolvedValue({ isStaff: false, isAdmin: false, email: "k@x.org", name: "K" });
+    s.db.adjustHoursBulk.mockClear();
+    expect((await bulkAdjustHoursAction([{ email: "z@x.org", name: "Z" }], 1, "")).ok).toBe(false);
+    expect(s.db.adjustHoursBulk).not.toHaveBeenCalled();
+  });
+});
+
+describe("undo hours batch", () => {
+  it("calls undo with the batch id and reports voided", async () => {
+    s.db.undoHoursBatch = vi.fn(async () => ({ voided: 3 }));
+    const r = await undoHoursBatchAction("b-1");
+    expect(s.db.undoHoursBatch).toHaveBeenCalledWith({ batchId: "b-1", actor: "staff@esuhsd.org" });
+    expect(r).toEqual({ ok: true, data: { voided: 3 } });
+  });
+  it("surfaces a rejection and rejects non-staff", async () => {
+    s.db.undoHoursBatch = vi.fn(async () => { throw new DataRejection(400, "Already undone."); });
+    expect(await undoHoursBatchAction("b-1")).toEqual({ ok: false, error: "Already undone." });
+    s.getSession.mockResolvedValue({ isStaff: false, isAdmin: false, email: "k@x.org", name: "K" });
+    s.db.undoHoursBatch.mockClear();
+    expect((await undoHoursBatchAction("b-1")).ok).toBe(false);
+    expect(s.db.undoHoursBatch).not.toHaveBeenCalled();
   });
 });
 
