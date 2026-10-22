@@ -10,7 +10,8 @@ export interface AsbTask {
   createdAt: string;
 }
 
-export type MessageChannel = "advisor" | "homecoming" | "rallies" | "fundraisers";
+// "mr-pham" is a legacy DB id (check constraint in 0002_gatsby_manager.sql), not copy; show ADVISOR_LABEL.
+export type MessageChannel = "mr-pham" | "homecoming" | "rallies" | "fundraisers";
 
 export interface AsbMessage {
   id: string;

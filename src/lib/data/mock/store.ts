@@ -402,7 +402,7 @@ export function seed(): Store {
     { id: id(s, "task"), title: "Hang HOCO posters", stage: "in_progress", event: "Homecoming", assignee: "Underclassmen team", createdBy: ADMIN, createdAt: ago(46) },
     { id: id(s, "task"), title: "Review rally run of show", stage: "review", event: "Rallies", assignee: "Rally committee", createdBy: ADMIN, createdAt: ago(22) },
   );
-  s.messages.push({ id: id(s, "msg"), channel: "advisor", body: "Homecoming poster plan is ready for review.", author: "Gatsby", createdAt: ago(3) });
+  s.messages.push({ id: id(s, "msg"), channel: "mr-pham", body: "Homecoming poster plan is ready for review.", author: "Gatsby", createdAt: ago(3) });
   // A real week has things waiting on the ASB advisor: a pending hours request, a
   // student note, and paperwork in flight. Fake people only.
   s.hoursRequests.push({
