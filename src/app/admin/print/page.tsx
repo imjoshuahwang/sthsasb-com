@@ -15,6 +15,7 @@ const PRINT_CSS = `
 @media print {
   aside, header { display: none !important; }
   main { padding: 0 !important; }
+  main > div { max-width: none !important; margin: 0 !important; padding: 0 !important; }
   .print-page { break-after: page; }
   .print-page:last-child { break-after: auto; }
   thead { display: table-header-group; }

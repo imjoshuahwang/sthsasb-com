@@ -104,6 +104,19 @@ test("staff CSV download from the audit log and hours roster", async ({ page, ch
   }
 });
 
+test("staff print report hides the shell and starts at the left edge (#159)", async ({ page }) => {
+  await page.setViewportSize({ width: 701, height: 900 }); // Letter minus 0.6in margins
+  await page.goto("/admin/print");
+  const table = page.locator("table").first();
+  await expect(table).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("aside")).toBeHidden();
+  await expect(page.locator("header")).toBeHidden();
+  const box = (await table.boundingBox())!;
+  expect(box.x, "no leftover shell offset").toBe(0);
+  expect(box.x + box.width, "table is not clipped").toBeLessThanOrEqual(701);
+});
+
 test.fixme("staff roster upload with column mapping and dry-run (blocked by #142)", async () => {});
 test.fixme("staff tables grid with weekly LTA done/not done (blocked by #152)", async () => {});
 test.fixme("staff advisor-issued one-time reset code (blocked by #160)", async () => {});
