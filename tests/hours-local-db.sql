@@ -3,7 +3,7 @@
 do $$
 declare
   e text := 'hours-proof-' || gen_random_uuid()::text || '@example.invalid';
-  b uuid := gen_random_uuid(); r jsonb; n int; hit boolean; t numeric; eid uuid;
+  b uuid := gen_random_uuid(); r jsonb; n int; hit boolean; t numeric; eid uuid; oid uuid; sid uuid; hid uuid;
 begin
   insert into public.accounts (email, name, password_hash) values (e, 'Hours Proof', 'x');
   insert into public.roster (email, student_id) values (e, 'proof-' || substr(e, 13, 8));
@@ -56,7 +56,48 @@ begin
   if n <> 2 then raise exception 'purge delete removed % rows, expected 2', n; end if;
   perform set_config('gatsby.purge', 'off', true);
 
-  -- Attendance un-tick voids rather than deletes: exercise set_attendance_atomic on a synthetic signup
-  -- by hand (needs an event/opportunity fixture); the guard above already makes a delete impossible.
+  -- Tick -> un-tick -> re-tick via the 0033 credit RPCs: void never delete, partial unique index allows a fresh live entry.
+  insert into public.opportunities (title, starts_at, ends_at, capacity, hours_value, status, created_by)
+    values ('Hours Proof Event', now() - interval '2 hours', now() - interval '1 hour', 5, 3, 'closed', 'hours-proof') returning id into oid;
+  insert into public.signups (opportunity_id, student_email, student_name) values (oid, e, 'Hours Proof') returning id into sid;
+  r := public.resolve_triage_credit_decision('att:' || sid, 'yes', 'hours-proof', 'hours-proof-session');
+  if not (r->>'ok')::boolean then raise exception 'tick failed: %', r; end if;
+  select count(*) into n from public.hours_entries where signup_id = sid and voided_at is null;
+  if n <> 1 then raise exception 'tick: expected 1 live entry, got %', n; end if;
+  select total_hours into t from public.v_student_totals where student_email = e;
+  if t is distinct from 3 then raise exception 'tick: total % <> 3', t; end if;
+  select id into eid from public.hours_entries where signup_id = sid and voided_at is null;
+
+  r := public.resolve_triage_credit_decision('att:' || sid, 'no', 'hours-proof', 'hours-proof-session');
+  if not (r->>'ok')::boolean then raise exception 'un-tick failed: %', r; end if;
+  select count(*) into n from public.hours_entries where id = eid and voided_at is not null and voided_by = 'hours-proof';
+  if n <> 1 then raise exception 'un-tick: entry was not kept as voided'; end if;
+  select count(*) into n from public.hours_entries where signup_id = sid;
+  if n <> 1 then raise exception 'un-tick: expected 1 row total (void, not delete), got %', n; end if;
+  if exists (select 1 from public.v_student_totals where student_email = e) then raise exception 'un-tick: voided hours still counted'; end if;
+
+  r := public.resolve_triage_credit_decision('att:' || sid, 'yes', 'hours-proof', 'hours-proof-session');
+  if not (r->>'ok')::boolean then raise exception 're-tick failed: %', r; end if;
+  select count(*) into n from public.hours_entries where signup_id = sid;
+  if n <> 2 then raise exception 're-tick: expected 2 rows (1 voided + 1 new), got %', n; end if;
+  select count(*) into n from public.hours_entries where signup_id = sid and voided_at is null and id <> eid;
+  if n <> 1 then raise exception 're-tick: expected 1 NEW live entry, got %', n; end if;
+  select total_hours into t from public.v_student_totals where student_email = e;
+  if t is distinct from 3 then raise exception 're-tick: total % <> 3 (counted once)', t; end if;
+
+  -- undo of the re-tick decision voids the new entry too (undo_triage_credit_decision)
+  select id into hid from public.triage_history where card_id = 'att:' || sid order by at desc, id desc limit 1;
+  r := public.undo_triage_credit_decision(hid, 'hours-proof');
+  if not (r->>'ok')::boolean then raise exception 'triage undo failed: %', r; end if;
+  select count(*) into n from public.hours_entries where signup_id = sid and voided_at is null;
+  if n <> 0 then raise exception 'triage undo: % live entries remain', n; end if;
+  select count(*) into n from public.hours_entries where signup_id = sid;
+  if n <> 2 then raise exception 'triage undo: rows deleted, % left', n; end if;
+
+  -- DELETE of a credit entry is still blocked
+  hit := false;
+  begin delete from public.hours_entries where signup_id = sid; exception when sqlstate 'GZ021' then hit := true; end;
+  if not hit then raise exception 'DELETE on credit entries not blocked'; end if;
+
   raise exception 'HOURS PROOF PASSED (rolled back on purpose)';
 end $$;
