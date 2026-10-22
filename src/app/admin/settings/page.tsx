@@ -66,20 +66,11 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
               <CardHeader>
                 <CardTitle>Security</CardTitle>
                 <CardDescription>
-                  {session.isAdmin
-                    ? "Reset any account's password from here — no self-serve reset exists yet."
-                    : "Admin-only. Sign in as an admin to reset a locked-out account's password."}
+                  Issue a one-time code for a locked-out student. Read it to them; it works once for 15 minutes.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                {session.isAdmin ? (
-                  <PasswordResetCard />
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    You&apos;re signed in as staff, not admin, so this control isn&apos;t shown —
-                    it would only error if it were.
-                  </p>
-                )}
+                <PasswordResetCard />
               </CardContent>
             </Card>
           </TabsContent>

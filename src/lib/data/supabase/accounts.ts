@@ -6,7 +6,7 @@ import { AccountRow, StudentProfileRow, accountFromRow } from "./rows";
 import { resetCodeNoStudent, resetCodeRejected } from "../errors";
 import { client, loadAccountStatusRows, logAudit, touchStudent, fetchAllRows } from "./helpers";
 
-const toBytea = (b: Uint8Array) => `\\x${Buffer.from(b).toString("hex")}`;
+const toBytea = (b: Uint8Array) => `\\x${[...b].map((x) => x.toString(16).padStart(2, "0")).join("")}`;
 
 export const accountsDb: Pick<
   DataAPI,

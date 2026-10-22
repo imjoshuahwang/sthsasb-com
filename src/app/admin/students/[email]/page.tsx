@@ -28,7 +28,7 @@ export default async function AdminStudentDetailPage(props: PageProps<"/admin/st
 }
 
 async function StudentDetailContent({ email }: { email: string }) {
-  const [session, roster, { entries, total }, profile, signups] = await Promise.all([
+  const [, roster, { entries, total }, profile, signups] = await Promise.all([
     getSession(),
     db.listStudents(),
     db.getHours(email),

@@ -43,6 +43,32 @@ export function describeWriteContract(getApi: () => DataAPI) {
       await expect(api.setAccountPassword({ email: email("ghost"), passwordHash: "x", actor: "admin" })).rejects.toThrow();
     });
 
+    it("reset codes: redeem once, reuse and wrong codes share one rejection, 5 wrong attempts lock, parallel issues leave one live code", async () => {
+      const api = getApi();
+      const h = (n: number) => new Uint8Array(32).fill(n);
+      const rejected = { status: 400, message: /didn't work/ };
+      const e = await mk();
+      await api.issueResetCode({ email: e, codeHash: h(1), actor: "staff@example.test" });
+      await api.redeemResetCode({ email: e, codeHash: h(1), passwordHash: "reset-hash" });
+      const used = (await api.getAccount(e))!;
+      expect(used.passwordHash).toBe("reset-hash");
+      await expect(api.redeemResetCode({ email: e, codeHash: h(1), passwordHash: "again" })).rejects.toMatchObject(rejected);
+      expect((await api.getAccount(e))!.passwordHash).toBe("reset-hash");
+
+      await api.issueResetCode({ email: e, codeHash: h(2), actor: "staff@example.test" });
+      for (let i = 0; i < 5; i++) await expect(api.redeemResetCode({ email: e, codeHash: h(9), passwordHash: "x" })).rejects.toMatchObject(rejected);
+      await expect(api.redeemResetCode({ email: e, codeHash: h(2), passwordHash: "x" })).rejects.toMatchObject(rejected);
+
+      await Promise.all([
+        api.issueResetCode({ email: e, codeHash: h(3), actor: "a@example.test" }),
+        api.issueResetCode({ email: e, codeHash: h(4), actor: "b@example.test" }),
+      ]);
+      const outcomes = await Promise.allSettled([3, 4].map((n) => api.redeemResetCode({ email: e, codeHash: h(n), passwordHash: `p${n}` })));
+      expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
+
+      await expect(api.issueResetCode({ email: email("ghost"), codeHash: h(5), actor: "a" })).rejects.toThrow();
+    });
+
     it("setAccountName renames the account", async () => {
       const api = getApi();
       const e = await mk("Old Name");

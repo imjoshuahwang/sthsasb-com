@@ -629,6 +629,50 @@ export type Database = {
         }
         Relationships: []
       }
+      reset_codes: {
+        Row: {
+          attempts: number
+          code_hash: string
+          email: string
+          expires_at: string
+          id: string
+          issued_at: string
+          issued_by: string
+          revoked_at: string | null
+          used_at: string | null
+        }
+        Insert: {
+          attempts?: number
+          code_hash: string
+          email: string
+          expires_at: string
+          id?: string
+          issued_at?: string
+          issued_by: string
+          revoked_at?: string | null
+          used_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          issued_at?: string
+          issued_by?: string
+          revoked_at?: string | null
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reset_codes_email_fkey"
+            columns: ["email"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["email"]
+          },
+        ]
+      }
       roster: {
         Row: {
           active: boolean
@@ -1131,6 +1175,9 @@ export type Database = {
       gz_signup_result: {
         Args: { p_sig: Database["public"]["Tables"]["signups"]["Row"] }
         Returns: Json
+      issue_reset_code: {
+        Args: { p_actor: string; p_code_hash: string; p_email: string }
+        Returns: string
       }
       leaderboard_students: {
         Args: never
@@ -1153,6 +1200,10 @@ export type Database = {
           p_source_digest: string
         }
         Returns: undefined
+        }
+      redeem_reset_code: {
+        Args: { p_code_hash: string; p_email: string; p_new_password_hash: string }
+        Returns: boolean
       }
       reset_login_throttle_pair: {
         Args: { p_key_version: number; p_pair_digest: string; p_scope: string }

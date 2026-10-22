@@ -16,10 +16,7 @@ import { useAdminAction } from "@/lib/hooks/use-admin-action";
  *   - `email` given (the student detail page's usage): target is fixed and
  *     shown as text, matching the original per-student card.
  *   - `email` omitted (the /admin/settings usage): target is a free-text
- *     field, since settings has no student in scope — this is the same
- *     resetPasswordAction underneath, just reachable for any account
- *     (staff included) from one general-purpose place instead of only from
- *     a specific student's page. */
+ *     student email field, since settings has no student in scope. */
 export function PasswordResetCard({ email: fixedEmail }: { email?: string }) {
   const [targetEmail, setTargetEmail] = useState(fixedEmail ?? "");
   const [formError, setFormError] = useState<string | null>(null);
