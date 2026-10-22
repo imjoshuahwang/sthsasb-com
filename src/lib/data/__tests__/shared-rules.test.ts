@@ -83,10 +83,11 @@ describe("core rules", () => {
     }
   });
 
-  it("assertCapacity needs explicit confirmation to drop below confirmed signups", () => {
+  it("assertCapacity always refuses dropping below confirmed signups", () => {
     expect(() => assertCapacity({ newCapacity: 5, confirmedCount: 5 })).not.toThrow();
-    expect(() => assertCapacity({ newCapacity: 2, confirmedCount: 5, confirmed: true })).not.toThrow();
-    expect(rejection(() => assertCapacity({ newCapacity: 2, confirmedCount: 5 })).status).toBe(409);
+    const r = rejection(() => assertCapacity({ newCapacity: 2, confirmedCount: 5, confirmed: true }));
+    expect(r.status).toBe(409);
+    expect(r.message).toBe("5 people are confirmed. Remove someone before lowering the spots to 2.");
   });
 
   it("assertAttendanceAllowed blocks marking a waitlisted student present with 409", () => {
@@ -134,7 +135,7 @@ describe("mock backend uses the shared rules", () => {
     expect(isDataRejection(e)).toBe(true);
   });
 
-  it("lowering capacity below confirmed requires confirmation", async () => {
+  it("lowering capacity below confirmed is refused even when confirmed", async () => {
     const o = await mockDb.createOpportunity({
       title: "T", description: "d", location: "l", category: "c",
       startsAt: "2031-01-01T10:00:00.000Z", endsAt: "2031-01-01T12:00:00.000Z",
@@ -146,8 +147,8 @@ describe("mock backend uses the shared rules", () => {
     }
     const e = await mockDb.updateOpportunity(o.id, { capacity: 1 }, "t").catch((x) => x);
     expect(isDataRejection(e) && e.status).toBe(409);
-    const done = await mockDb.updateOpportunity(o.id, { capacity: 1 }, "t", { confirmCapacityBelowConfirmed: true });
-    expect(done.capacity).toBe(1);
+    const again = await mockDb.updateOpportunity(o.id, { capacity: 1 }, "t", { confirmCapacityBelowConfirmed: true }).catch((x) => x);
+    expect(isDataRejection(again) && again.status).toBe(409);
   });
 });
 

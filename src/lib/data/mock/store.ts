@@ -2,6 +2,7 @@
 
 import type { Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, PaperworkItem, Signup, StudentMessage, StudentProfile } from "../../types";
 import { DEFAULT_SHIFT_LOCATION } from "../../types";
+import { slotSignups } from "../core";
 import type { TriageHistoryRow } from "./helpers";
 import { SEED_CLUBS } from "../seed/clubs";
 import { hoursAgo, seedSchoolShift } from "../seed/dates";
@@ -76,11 +77,32 @@ export interface Store {
    *  signups, audit rows and hours entries all reference those ids. A second
    *  counter keeps every pre-existing id byte-identical. */
   planSeq: number;
+  /** Next signups.seq (mirrors the 0031 identity column). */
+  signupSeq: number;
+  /** opportunities.confirmed_count per opportunity id (mirrors 0031). */
+  confirmedCounts: Map<string, number>;
 }
 
 export function id(s: Store, prefix: string) {
   s.seq += 1;
   return `${prefix}_${s.seq.toString(36).padStart(4, "0")}`;
+}
+
+/** Recompute stored slot/seq and confirmed_count for one opportunity from its
+ *  active signups: what the 0031 counter trigger plus waitlist promotion keep
+ *  true. Idempotent, so a waitlist head is promoted exactly once, and callers
+ *  run it synchronously after any change to the active set or capacity. */
+export function reslot(s: Store, opportunityId: string): void {
+  const opp = s.opportunities.find((o) => o.id === opportunityId);
+  const active = s.signups.filter((x) => x.opportunityId === opportunityId && x.state === "active");
+  for (const x of active) if (x.seq === undefined) x.seq = s.signupSeq++;
+  let confirmed = 0;
+  for (const r of slotSignups(active, opp?.capacity ?? 0)) {
+    const su = active.find((x) => x.id === r.id)!;
+    su.slot = r.slot;
+    if (r.slot === "confirmed") confirmed++;
+  }
+  s.confirmedCounts.set(opportunityId, confirmed);
 }
 
 /** Id for a parent event ("ev") or a series ("sr") — see Store.planSeq. */
@@ -133,7 +155,7 @@ export function seed(): Store {
     tasks: [], messages: [], paperwork: [],
     announcements: [], studentMessages: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
-    seq: 1000, planSeq: 2000,
+    seq: 1000, planSeq: 2000, signupSeq: 1, confirmedCounts: new Map(),
   };
   // Seeded logins, so localhost and Vercel previews are click-through without
   // registering. Mock backend only — never happens against Supabase.
@@ -359,6 +381,7 @@ export function seed(): Store {
     id: id(s, "pw"), title: "Homecoming dance facilities request", type: "Facilities form",
     state: "submitted", createdBy: ADMIN, createdAt: ago(26),
   });
+  for (const o of s.opportunities) reslot(s, o.id);
   return s;
 }
 

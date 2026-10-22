@@ -4,6 +4,9 @@
 
 import type { Opportunity, OpportunityWithCounts, ResolvedSignup, Signup, TriageCard } from "../../types";
 import { DataRejection } from "../errors";
+import { gzRejection } from "./signups";
+
+export * from "./signups";
 
 /** Raised by a write action when its target row doesn't exist, so callers
  *  can tell "nothing to do" (a real 404) apart from an unstructured 500.
@@ -126,18 +129,11 @@ export function assertSignupOpen(opp: { status: string; endsAt: string }, now: n
   }
 }
 
-/** Ends the 409 assertCapacity throws; the admin UI keys its confirm off it. */
-export const CAPACITY_CONFIRM_HINT = "Confirm to continue.";
-
-/** Lowering capacity under the confirmed count bumps people to the waitlist,
- *  so it needs an explicit confirm. */
-export function assertCapacity(input: { newCapacity: number; confirmedCount: number; confirmed?: boolean }): void {
-  const bumped = input.confirmedCount - input.newCapacity;
-  if (bumped > 0 && !input.confirmed) {
-    throw new DataRejection(
-      409,
-      `Lowering capacity to ${input.newCapacity} moves ${bumped} confirmed ${bumped === 1 ? "student" : "students"} to the waitlist. ${CAPACITY_CONFIRM_HINT}`,
-    );
+/** Capacity can never drop below the confirmed count: there is no confirm or
+ *  auto-demotion path. The admin removes someone first (GZ006). */
+export function assertCapacity(input: { newCapacity: number; confirmedCount: number; /** @deprecated ignored: there is no confirm path */ confirmed?: boolean }): void {
+  if (input.confirmedCount > input.newCapacity) {
+    throw gzRejection("GZ006", { confirmed: input.confirmedCount, spots: input.newCapacity });
   }
 }
 

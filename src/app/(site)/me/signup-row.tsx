@@ -6,11 +6,16 @@ import { Button } from "@/components/ui/button";
 import { cancelMySignup } from "@/components/student/actions";
 import { formatOpportunityWhen } from "@/components/cards/opportunity-format";
 import { BonusBadge } from "@/components/cards/bonus-badge";
+import { canCancel } from "@/lib/data/core/signups";
 import type { Opportunity, ResolvedSignup } from "@/lib/types";
 
 export function SignupRow({ signup }: { signup: ResolvedSignup & { opportunity: Opportunity } }) {
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
+  const [now] = useState(() => Date.now());
+  const cancellable = canCancel({
+    asStaff: false, attended: signup.attended, startsAt: signup.opportunity.startsAt, now,
+  });
 
   return (
     <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -48,6 +53,8 @@ export function SignupRow({ signup }: { signup: ResolvedSignup & { opportunity: 
               {pending ? "Cancelling…" : "Yes, cancel"}
             </Button>
           </span>
+        ) : !cancellable ? (
+          <span className="text-xs text-muted-foreground">Ask your ASB advisor</span>
         ) : (
           <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
             Cancel
