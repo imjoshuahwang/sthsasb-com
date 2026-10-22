@@ -1,6 +1,5 @@
 import type { DataAPI } from "../api";
 import type { AccountStatus, OfficerRole, OfficerScope, StudentSummary } from "../../types";
-import { isEarned } from "../derive";
 import { toGradeLevel } from "../../students";
 import { AccountRow, StudentProfileRow, accountFromRow } from "./rows";
 import { client, loadAccountStatusRows, logAudit, touchStudent, fetchAllRows } from "./helpers";
@@ -160,19 +159,13 @@ export const accountsDb: Pick<
 
   async listStudents(): Promise<StudentSummary[]> {
     const sb = client();
-    const [signupRows, hoursRows, studentRows, accountRows] = await Promise.all([
-      fetchAllRows<{ student_email: string; student_name: string }>(
-        "signups list failed",
-        (from, to) => sb.from("signups").select("student_email, student_name")
-          .order("id", { ascending: true }).range(from, to),
-      ),
-      fetchAllRows<{ student_email: string; student_name: string; hours: string | number; created_at: string }>(
-        "hours_entries list failed",
-        (from, to) => sb.from("hours_entries")
-          .select("student_email, student_name, hours, created_at")
-          .is("voided_at", null)
-          .order("created_at", { ascending: true }).order("id", { ascending: true })
-          .range(from, to),
+    // Totals come from v_student_totals (voided and not-yet-earned rows are
+    // excluded in SQL), so no signups/hours_entries row is ever paged here.
+    const [totalRows, studentRows, accountRows] = await Promise.all([
+      fetchAllRows<{ student_email: string; student_name: string | null; total_hours: string | number | null }>(
+        "v_student_totals list failed",
+        (from, to) => sb.from("v_student_totals").select("student_email, student_name, total_hours")
+          .order("student_email", { ascending: true }).range(from, to),
       ),
       fetchAllRows<StudentProfileRow>(
         "students list failed",
@@ -185,8 +178,11 @@ export const accountsDb: Pick<
     const statuses = new Map<string, AccountStatus>();
     for (const r of accountRows) statuses.set(r.email, r.status ?? "active");
     const known = new Map<string, string>();
-    for (const r of signupRows) known.set(r.student_email, r.student_name);
-    for (const r of hoursRows) known.set(r.student_email, r.student_name);
+    const totals = new Map<string, number>();
+    for (const r of totalRows) {
+      if (r.student_name) known.set(r.student_email, r.student_name);
+      totals.set(r.student_email, Number(r.total_hours ?? 0));
+    }
     // A freshly registered student with no signups/hours yet is still known
     // via their students row (touchStudent runs at registration) — without
     // this they'd be invisible until their first shift.
@@ -196,14 +192,6 @@ export const accountsDb: Pick<
     for (const r of studentRows) {
       const profile = r;
       known.set(profile.email, profile.name?.trim() || known.get(profile.email) || profile.email);
-    }
-    const now = Date.now();
-    const totals = new Map<string, number>();
-    // A scheduled-but-not-worked row (a future created_at) can't rank a
-    // student — see isEarned in derive.ts.
-    for (const r of hoursRows) {
-      if (!isEarned(r.created_at, now)) continue;
-      totals.set(r.student_email, (totals.get(r.student_email) ?? 0) + Number(r.hours));
     }
     const profiles = new Map<string, StudentProfileRow>();
     for (const r of studentRows) profiles.set(r.email, r);

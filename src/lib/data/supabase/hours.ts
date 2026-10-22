@@ -17,7 +17,7 @@ function hoursRpcError(error: { code?: string; message: string; details?: string
 
 export const hoursDb: Pick<
   DataAPI,
-  "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"
+  "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "getStudentTotal" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"
 > = {
   async getHours(studentEmail) {
     const sb = client();
@@ -139,6 +139,13 @@ export const hoursDb: Pick<
       gradeLevel: toGradeLevel(r.grade_level),
       studentId: null, asbPeriod: null, officerScope: "none", officerRole: null, accountStatus: "none",
     })));
+  },
+
+  async getStudentTotal(email) {
+    const { data, error } = await client().from("v_student_totals").select("total_hours")
+      .eq("student_email", email.trim().toLowerCase()).maybeSingle();
+    if (error) throw new Error(`v_student_totals select failed: ${error.message}`);
+    return Number((data as { total_hours: number | string | null } | null)?.total_hours ?? 0);
   },
 
   async createHoursRequest({ studentEmail, studentName, hours, justification, voucherNote }) {

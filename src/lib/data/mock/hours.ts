@@ -6,7 +6,7 @@ import { accountsDb } from "./accounts";
 import { id, store, log } from "./store";
 import { resolveStudentName } from "./helpers";
 
-export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"> = {
+export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "getStudentTotal" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"> = {
   async getHours(studentEmail) {
     const s = store();
     // "Hours earned" (the label this feeds on /me and /admin/hours) excludes
@@ -98,6 +98,11 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     batch.undoneAt = at;
     log(s, actor, "hours.batch_undo", "hours_batch", batchId, `Voided ${voided} entries`);
     return { voided };
+  },
+  async getStudentTotal(email) {
+    const me = email.trim().toLowerCase();
+    return earnedEntries(store().hours.filter((h) => h.studentEmail === me && !h.voidedAt), Date.now())
+      .reduce((t, h) => t + h.hours, 0);
   },
   async leaderboard(): Promise<Leaderboard> {
     return buildLeaderboard(await accountsDb.listStudents());

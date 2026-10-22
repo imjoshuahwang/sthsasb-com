@@ -94,6 +94,10 @@ export interface Leaderboard {
    *  school the standings actually represent instead of implying all of it. */
   gradedStudents: number;
   studentCount: number;
+  /** Every earning student's total, highest first, with no identity attached.
+   *  Safe to cache publicly; a student's own rank is the count above their own
+   *  total, so it always agrees with the board. */
+  earnerHours: number[];
   /** The staff side of the same board — teachers ranked among themselves.
    *  Separate fields, never merged into the student numbers above: staff hold
    *  ~90% of all logged hours, so one combined list is a list of teachers. */

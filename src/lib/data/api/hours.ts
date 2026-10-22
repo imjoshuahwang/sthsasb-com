@@ -27,6 +27,8 @@ export interface HoursAPI {
   /** Voids every entry of a batch (entries are never deleted). Once only. */
   undoHoursBatch(input: { batchId: string; actor: string }): Promise<{ voided: number }>;
   leaderboard(): Promise<Leaderboard>;
+  /** One student's earned total (voided and future-dated rows excluded), 0 if none. */
+  getStudentTotal(email: string): Promise<number>;
   /** A student's self-reported ask for hours ASB didn't track directly.
    *  Lands in the triage deck as a "hours_request" card until resolved. */
   createHoursRequest(input: {
