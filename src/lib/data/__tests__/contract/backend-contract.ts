@@ -52,8 +52,8 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
 
       it("settings round-trip and reject a bad hours_goal", async () => {
         expect((await api.getSettings()).school_year).toBe("2026-27");
-        await api.setSetting({ key: "hours_goal", value: 25, actor: "contract@example.test" });
-        expect((await api.getSettings()).hours_goal).toBe(25);
+        await api.setSetting({ key: "hours_goal", value: 30, actor: "contract@example.test" });
+        expect((await api.getSettings()).hours_goal).toBe(30);
         await expect(api.setSetting({ key: "hours_goal", value: 0, actor: "contract@example.test" })).rejects.toThrow();
       });
     });
