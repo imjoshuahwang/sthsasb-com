@@ -127,29 +127,38 @@ export type Database = {
         Row: {
           action: string
           actor: string
+          after: Json | null
           at: string
+          before: Json | null
           detail: string
           entity: string
           entity_id: string
           id: string
+          source: string
         }
         Insert: {
           action: string
           actor: string
+          after?: Json | null
           at?: string
+          before?: Json | null
           detail: string
           entity: string
           entity_id: string
           id?: string
+          source?: string
         }
         Update: {
           action?: string
           actor?: string
+          after?: Json | null
           at?: string
+          before?: Json | null
           detail?: string
           entity?: string
           entity_id?: string
           id?: string
+          source?: string
         }
         Relationships: []
       }
@@ -788,7 +797,10 @@ export type Database = {
     Functions: {
       active_signup_counts: {
         Args: { p_ids: string[] }
-        Returns: { active_count: number; opportunity_id: string }[]
+        Returns: {
+          active_count: number
+          opportunity_id: string
+        }[]
       }
       apply_series_schedule_reconciliation: {
         Args: {
@@ -844,7 +856,12 @@ export type Database = {
         Returns: undefined
       }
       record_login_throttle_success: {
-        Args: { p_key_version: number; p_pair_digest: string; p_scope: string; p_source_digest: string }
+        Args: {
+          p_key_version: number
+          p_pair_digest: string
+          p_scope: string
+          p_source_digest: string
+        }
         Returns: undefined
       }
       reset_login_throttle_pair: {
