@@ -22,8 +22,15 @@ function seedPasswordHash(password: string): string {
   return `scrypt$${N}$${r}$${p}$${salt.toString("hex")}$${key.toString("hex")}`;
 }
 
+export interface ResetCodeRow {
+  email: string; codeHash: string; issuedBy: string; issuedAt: number; expiresAt: number;
+  attempts: number; usedAt?: number; revokedAt?: number;
+}
+
 export interface Store {
   accounts: Map<string, Account>;
+  /** Reset codes (migration 0037). Mirrors public.reset_codes. */
+  resetCodes: ResetCodeRow[];
   /** The plan Mr. Pham thinks of ("Homecoming setup"). Mirrors
    *  `public.opportunity_events` from migration 0013. Every Opportunity points
    *  at exactly one of these; the seed below wraps each of its shifts in its
@@ -162,6 +169,7 @@ export const DEMO_STUDENT_PASSWORD = "asb-demo-student";
 export function seed(): Store {
   const s: Store = {
     accounts: new Map(),
+    resetCodes: [],
     events: [], series: [],
     opportunities: [], signups: [], hours: [], hoursBatches: new Map(), hoursRequests: [], clubs: [], audit: [],
     tasks: [], messages: [], paperwork: [],

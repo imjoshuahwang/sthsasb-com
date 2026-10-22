@@ -3,11 +3,14 @@ import type { AccountStatus, OfficerRole, OfficerScope, StudentSummary } from ".
 import { writeError } from "../errors";
 import { toGradeLevel } from "../../students";
 import { AccountRow, StudentProfileRow, accountFromRow } from "./rows";
+import { resetCodeNoStudent, resetCodeRejected } from "../errors";
 import { client, loadAccountStatusRows, logAudit, touchStudent, fetchAllRows } from "./helpers";
+
+const toBytea = (b: Uint8Array) => `\\x${Buffer.from(b).toString("hex")}`;
 
 export const accountsDb: Pick<
   DataAPI,
-  "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
+  "getAccount" | "bumpSessionGeneration" | "createAccount" | "issueResetCode" | "redeemResetCode" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
 > = {
   async getAccount(email) {
     const sb = client();
@@ -42,6 +45,24 @@ export const accountsDb: Pick<
     return account;
   },
 
+  async issueResetCode({ email, codeHash, actor }) {
+    const { data, error } = await client().rpc("issue_reset_code", {
+      p_email: email.trim().toLowerCase(), p_code_hash: toBytea(codeHash), p_actor: actor,
+    });
+    if (error) {
+      if (error.code === "GZ009") throw resetCodeNoStudent();
+      throw new Error(`reset code issue failed: ${error.message}`);
+    }
+    return { expiresAt: new Date(data as string).toISOString() };
+  },
+  // The RPC answers false (not an exception) so the wrong-attempt counter commits.
+  async redeemResetCode({ email, codeHash, passwordHash }) {
+    const { data, error } = await client().rpc("redeem_reset_code", {
+      p_email: email.trim().toLowerCase(), p_code_hash: toBytea(codeHash), p_new_password_hash: passwordHash,
+    });
+    if (error) throw new Error(`reset code redeem failed: ${error.message}`);
+    if (data !== true) throw resetCodeRejected();
+  },
   async setAccountPassword({ email, passwordHash, actor }) {
     const sb = client();
     const normalized = email.trim().toLowerCase();
