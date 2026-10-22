@@ -51,6 +51,7 @@ async function HoursReport() {
   const rows = roster
     .filter(({ email }) => isStudentEmail(email))
     .map(({ email, name, gradeLevel }) => ({
+      email,
       name: properName(name),
       gradeLevel,
       total: Math.round((totals.get(email)?.total ?? 0) * 100) / 100,
@@ -72,7 +73,7 @@ async function HoursReport() {
             </thead>
             <tbody>
               {list.map((r) => (
-                <tr key={r.name}>
+                <tr key={r.email}>
                   <td className={td}>{r.name}</td>
                   <td className={td}>{r.gradeLevel ?? ""}</td>
                   <td className={`${td} text-right tabular-nums`}>{r.total}</td>

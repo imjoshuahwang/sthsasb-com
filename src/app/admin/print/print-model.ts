@@ -2,7 +2,7 @@ import type { GradeLevel } from "@/lib/types";
 
 export const DEFAULT_HOURS_GOAL = 25; // until #144 lands a staff-set goal
 
-export type ReportRow = { name: string; gradeLevel: GradeLevel | null; total: number };
+export type ReportRow = { email: string; name: string; gradeLevel: GradeLevel | null; total: number };
 export type GradePage = { grade: GradeLevel | null; rows: ReportRow[] };
 
 /** One page per grade (9-12, then ungraded); names sorted within a page. */
