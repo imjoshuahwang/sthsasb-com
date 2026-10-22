@@ -17,6 +17,12 @@ export interface HoursEntry {
    *  historical instead of rendering it like a fresh one. Absent/false on
    *  every entry earned the normal way. */
   historical?: boolean;
+  /** Ledger links (migration 0029). A voided entry is excluded from every total and list. */
+  batchId?: string | null;
+  requestId?: string | null;
+  voidedAt?: string | null;
+  voidedBy?: string | null;
+  voidReason?: string | null;
 }
 
 export interface AuditEvent {

@@ -98,6 +98,17 @@
       ]
     },
     {
+      "file": "supabase/migrations/0029_btree_gist_and_ledger_columns.sql",
+      "mustContain": [
+        "create extension if not exists btree_gist",
+        "create table if not exists public.hours_batches",
+        "add column if not exists batch_id uuid",
+        "add column if not exists voided_at timestamptz",
+        "create unique index if not exists hours_entries_signup_id_live_unique_idx",
+        "check (hours <> 0) not valid"
+      ]
+    },
+    {
       "file": "supabase/migrations/0026_request_limits.sql",
       "mustContain": [
         "check (hours <= 24) not valid",

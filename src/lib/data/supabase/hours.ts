@@ -17,6 +17,7 @@ export const hoursDb: Pick<
     const sb = client();
     const rows = await fetchAllRows<HoursRow>("hours_entries list failed", (from, to) => sb
       .from("hours_entries").select("*").eq("student_email", studentEmail)
+      .is("voided_at", null)
       .order("created_at", { ascending: false }).order("id", { ascending: true })
       .range(from, to));
     // "Hours earned" (the label this feeds on /me and /admin/hours) excludes
@@ -38,6 +39,7 @@ export const hoursDb: Pick<
     for (const part of chunk(emails, EMAIL_CHUNK)) {
       rows.push(...await fetchAllRows<HoursRow>("hours_entries list failed", (from, to) => sb
         .from("hours_entries").select("*").in("student_email", part)
+        .is("voided_at", null)
         .order("created_at", { ascending: false }).order("id", { ascending: true })
         .range(from, to)));
     }
@@ -61,7 +63,7 @@ export const hoursDb: Pick<
   async getHoursReport({ start, end }) {
     const sb = client();
     const rows = await fetchAllRows<HoursRow>("hours_entries report failed", (from, to) => sb
-      .from("hours_entries").select("*")
+      .from("hours_entries").select("*").is("voided_at", null)
       .gte("created_at", start).lte("created_at", end)
       .order("created_at", { ascending: false }).order("id", { ascending: true })
       .range(from, to));

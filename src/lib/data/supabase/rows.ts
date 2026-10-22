@@ -71,6 +71,8 @@ export interface HoursRow {
   hours: string | number; source: HoursEntry["source"]; note: string | null;
   created_by: string; created_at: string;
   historical?: boolean | null;
+  batch_id?: string | null; request_id?: string | null;
+  voided_at?: string | null; voided_by?: string | null; void_reason?: string | null;
 }
 
 export interface HoursRequestRow {
@@ -188,6 +190,8 @@ export function hoursFromRow(r: HoursRow): HoursEntry {
     signupId: r.signup_id, opportunityId: r.opportunity_id, opportunityTitle: r.opportunity_title,
     hours: num(r.hours), source: r.source, note: r.note, createdBy: r.created_by, createdAt: r.created_at,
     historical: r.historical ?? false,
+    batchId: r.batch_id ?? null, requestId: r.request_id ?? null,
+    voidedAt: r.voided_at ?? null, voidedBy: r.voided_by ?? null, voidReason: r.void_reason ?? null,
   };
 }
 
