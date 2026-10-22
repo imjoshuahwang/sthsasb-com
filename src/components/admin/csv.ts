@@ -2,6 +2,8 @@
 // builds a CSV string from the rows already loaded on the page and downloads
 // it via an object URL.
 
+import { SCHOOL_TIME_ZONE } from "@/lib/types/schedule";
+
 export function toCsv(rows: Record<string, unknown>[]): string {
   if (!rows.length) return "";
   const headers = Object.keys(rows[0]);
@@ -29,9 +31,13 @@ export function toCsv(rows: Record<string, unknown>[]): string {
   return lines.join("\n");
 }
 
+// Excel guesses the legacy codepage without a BOM and mangles accented names.
+export function withBom(csv: string): string {
+  return `﻿${csv}`;
+}
+
 export function downloadCsv(filename: string, rows: Record<string, unknown>[]) {
-  const csv = toCsv(rows);
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const blob = new Blob([withBom(toCsv(rows))], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -42,6 +48,11 @@ export function downloadCsv(filename: string, rows: Record<string, unknown>[]) {
   URL.revokeObjectURL(url);
 }
 
-export function todayStamp(): string {
-  return new Date().toISOString().slice(0, 10);
+const stampFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: SCHOOL_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit",
+});
+
+/** YYYY-MM-DD in school time; UTC is already tomorrow after 5 pm Pacific. */
+export function todayStamp(now: Date = new Date()): string {
+  return stampFmt.format(now);
 }

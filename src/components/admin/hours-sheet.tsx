@@ -114,7 +114,7 @@ export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
   return <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-3"><h2 className="text-base font-medium text-foreground">Hours</h2><div className="relative inline-grid grid-cols-2 rounded-lg border border-border bg-muted/40 p-[3px]"><span aria-hidden="true" className="t-hours-population-indicator" style={{ transform: `translateX(${population === "students" ? 0 : 100}%)` }} />{(["students", "staff"] as const).map((next) => <button key={next} type="button" onClick={() => setPopulation(next)} aria-pressed={population === next} className={cn("relative z-[1] rounded-md px-3 py-1 text-sm capitalize transition-colors", population === next ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>{next} ({counts[next]})</button>)}</div></div>
-      <ExportCsvButton rows={csvRows} filename={`asb-hours-${population}-${todayStamp()}.csv`} />
+      <ExportCsvButton rows={csvRows} filename={`asb-hours-${population}-${todayStamp()}.csv`} printHref="/admin/print" />
     </div>
 
     <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/20 p-3">

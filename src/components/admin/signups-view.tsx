@@ -149,6 +149,7 @@ export function SignupsView({
         </div>
         <ExportCsvButton
           rows={csvRows}
+          printHref={`/admin/print?view=signin&opportunityId=${selectedOpportunity?.id ?? ""}`}
           filename={`asb-signups-${selectedOpportunity?.id ?? "none"}-${todayStamp()}.csv`}
         />
       </div>
