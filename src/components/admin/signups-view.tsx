@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
+import { schoolMonthDay } from "@/lib/school-format";
 import {
   Select,
   SelectContent,
@@ -99,7 +99,7 @@ export function SignupsView({
   const rows = activeTab === "confirmed" ? confirmed : waitlisted;
 
   const opportunityLabel = (o: Pick<Opportunity, "title" | "startsAt">) =>
-    `${o.title} — ${format(new Date(o.startsAt), "MMM d")}`;
+    `${o.title} — ${schoolMonthDay(o.startsAt)}`;
   const selectedLabel = selectedOpportunity ? opportunityLabel(selectedOpportunity) : "";
 
   return (

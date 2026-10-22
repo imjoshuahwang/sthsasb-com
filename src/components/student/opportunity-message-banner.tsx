@@ -5,18 +5,9 @@ import { ChevronDown } from "lucide-react";
 import type { Announcement, AnnouncementKind, StudentMessage } from "@/lib/types";
 import { unseenCount } from "@/lib/my-hours";
 import { Button } from "@/components/ui/button";
+import { schoolMonthDayTime } from "@/lib/school-format";
 
-const messageTimestampFormatter = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/Los_Angeles", // school time; keeps server and client text identical
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
-export function formatMessageTimestamp(at: string): string {
-  return messageTimestampFormatter.format(new Date(at));
-}
+export { schoolMonthDayTime as formatMessageTimestamp };
 
 const SEEN_KEY = "sasb-messages-seen-at";
 const seenListeners = new Set<() => void>();
@@ -80,7 +71,7 @@ export function OpportunityMessageBanner({
               <li key={update.id} className={`border-l-2 py-3 pl-3 ${KIND_RULE[update.tone]}`}>
                 <p className="label text-muted-foreground">{update.label}</p>
                 <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{update.body}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{formatMessageTimestamp(update.at)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{schoolMonthDayTime(update.at)}</p>
               </li>
             ))}
           </ul>

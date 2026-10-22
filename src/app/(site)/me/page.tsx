@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { format } from "date-fns";
+import { schoolMonthDayYear } from "@/lib/school-format";
 import { Container } from "@/components/shell/container";
 import { db } from "@/lib/data";
 import { getSession } from "@/lib/auth";
@@ -41,7 +41,7 @@ export default async function MyHoursPage() {
   // bonus shift, in which case nothing renders.
   const bonusEarned = entries.reduce((sum, h) => sum + (parseBonusNote(h.note)?.bonus ?? 0), 0);
 
-  const dateOf = (iso: string) => format(new Date(iso), "MMM d, yyyy");
+  const dateOf = schoolMonthDayYear;
 
   return (
     <Container className="flex flex-col gap-10 py-10">

@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { schoolMonthDayTime } from "@/lib/school-format";
 import type { ResolvedSignup, Opportunity } from "@/lib/types";
 import { RemoveSignupDialog } from "@/components/admin/remove-signup-dialog";
 
@@ -8,7 +8,7 @@ export function StudentSignupsPanel({ signups }: { signups: (ResolvedSignup & { 
       <div className="border-b border-border px-4 py-3"><h3 className="text-sm font-medium text-foreground">Active signups</h3><p className="text-xs text-muted-foreground">Removing a signup requires a note for the student.</p></div>
       {signups.length === 0 ? <p className="px-4 py-6 text-sm text-muted-foreground">No active signups.</p> : <ul className="divide-y divide-border">
         {signups.map((signup) => <li key={signup.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div><p className="text-sm font-medium text-foreground">{signup.opportunity.title}</p><p className="text-xs text-muted-foreground">{format(new Date(signup.opportunity.startsAt), "MMM d, h:mm a")} · {signup.slot === "confirmed" ? "Confirmed" : `Waitlist #${signup.position}`}</p></div>
+          <div><p className="text-sm font-medium text-foreground">{signup.opportunity.title}</p><p className="text-xs text-muted-foreground">{schoolMonthDayTime(signup.opportunity.startsAt)} · {signup.slot === "confirmed" ? "Confirmed" : `Waitlist #${signup.position}`}</p></div>
           <RemoveSignupDialog signupId={signup.id} studentName={signup.studentName} />
         </li>)}
       </ul>}
