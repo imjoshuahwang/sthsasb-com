@@ -604,10 +604,10 @@ export type Database = {
           created_at: string
           display_name: string | null
           email: string
-          first_name: string | null
+          first_name: string
           grade_level: number | null
           import_batch: string | null
-          last_name: string | null
+          last_name: string
           preferred_name: string | null
           source: string
           student_id: string
@@ -616,11 +616,12 @@ export type Database = {
         Insert: {
           active?: boolean
           created_at?: string
+          display_name?: string | null
           email: string
-          first_name?: string | null
+          first_name: string
           grade_level?: number | null
           import_batch?: string | null
-          last_name?: string | null
+          last_name: string
           preferred_name?: string | null
           source?: string
           student_id: string
@@ -629,11 +630,12 @@ export type Database = {
         Update: {
           active?: boolean
           created_at?: string
+          display_name?: string | null
           email?: string
-          first_name?: string | null
+          first_name?: string
           grade_level?: number | null
           import_batch?: string | null
-          last_name?: string | null
+          last_name?: string
           preferred_name?: string | null
           source?: string
           student_id?: string
@@ -1017,7 +1019,13 @@ export type Database = {
         Returns: Json
       }
       upsert_roster_batch: {
-        Args: { p_actor: string; p_diff_hash?: string; p_dry_run: boolean; p_file_name: string; p_rows: Json }
+        Args: {
+          p_actor: string
+          p_diff_hash?: string
+          p_dry_run: boolean
+          p_file_name: string
+          p_rows: Json
+        }
         Returns: Json
       }
     }
