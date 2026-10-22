@@ -77,29 +77,23 @@ test.fixme("staff triage deck passes axe (#170: contrast + label-content-name-mi
 
 test.fixme("staff triage: bulk approve in the hours-request deck (blocked by #157)", async () => {});
 
-test("staff bulk hours: adjust two students, then reverse", async ({ page, checkA11y }) => {
+test("staff bulk hours: confirm step, apply to two students, then one-click undo", async ({ page, checkA11y }) => {
   await page.goto("/admin/hours");
   const boxes = page.getByRole("checkbox", { name: /^Select (?!all)/i }).filter({ visible: true });
   await expect(boxes.first()).toBeVisible();
-  const select = async () => {
-    await boxes.nth(0).click();
-    await boxes.nth(1).click();
-  };
-  const adjust = async (hours: string, note: string) => {
-    await select();
-    await page.getByRole("button", { name: "Adjust hours" }).click();
-    await page.getByLabel("Hours", { exact: true }).fill(hours);
-    await page.getByLabel(/^Note/).fill(note);
-    await checkA11y("bulk adjust dialog");
-    await page.getByRole("button", { name: /^Adjust 2 / }).click();
-    await expect(page.getByText(/for 2 students/).first()).toBeVisible();
-  };
-  await adjust("1", "smoke bulk");
-  await page.reload();
-  await adjust("-1", "smoke bulk reverse");
+  await boxes.nth(0).click();
+  await boxes.nth(1).click();
+  await page.getByRole("button", { name: "Adjust hours" }).click();
+  await page.getByLabel("Hours", { exact: true }).fill("1");
+  await page.getByLabel(/^Note/).fill("smoke bulk");
+  await checkA11y("bulk adjust dialog");
+  await page.getByRole("button", { name: /^Adjust 2 / }).click();
+  await expect(page.getByRole("heading", { name: "Add +1h to 2 people?" })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm +1h for 2" }).click();
+  await expect(page.getByRole("heading", { name: "+1h applied to 2 people" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Undid 2 adjustments").first()).toBeVisible();
 });
-
-test.fixme("staff bulk hours: confirm step and one-click undo (blocked by #158)", async () => {});
 
 test("staff CSV download from the audit log and hours roster", async ({ page, checkA11y }) => {
   for (const path of ["/admin/hours", "/admin/opportunities"]) {

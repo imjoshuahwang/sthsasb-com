@@ -19,6 +19,7 @@ export function BulkAdjustDialog({ students, hiddenCount, open, onOpenChange, on
 
   const [confirming, setConfirming] = useState(false);
   const [batchId, setBatchId] = useState<string | null>(null);
+  const [appliedCount, setAppliedCount] = useState(0);
   const [attemptId, setAttemptId] = useState<string | null>(null);
   const hours = Number(delta);
   const signed = `${hours >= 0 ? "+" : ""}${hours}h`;
@@ -39,7 +40,7 @@ export function BulkAdjustDialog({ students, hiddenCount, open, onOpenChange, on
     const result = await run(() => bulkAdjustHoursAction(attemptId, students.map((student) => ({ email: student.email, name: student.name })), hours, note));
     if (!result.ok) { toast.error(result.error); return; }
     toast.success(`${result.data.replayed ? "Already applied: " : ""}${signed} for ${result.data.successCount} student${result.data.successCount === 1 ? "" : "s"}`);
-    setBatchId(result.data.batchId); setAttemptId(null); onDone([]);
+    setBatchId(result.data.batchId); setAppliedCount(result.data.successCount); setAttemptId(null); onDone([]);
   }
 
   async function undo() {
@@ -53,7 +54,7 @@ export function BulkAdjustDialog({ students, hiddenCount, open, onOpenChange, on
   const noun = students.length === 1 ? "person" : "people";
   return <Dialog open={open} onOpenChange={close}>
     <DialogContent>
-      <DialogHeader><DialogTitle>{batchId ? `${signed} applied to ${students.length} ${noun}` : confirming ? `Add ${signed} to ${students.length} ${noun}?` : `Adjust hours for ${students.length} ${noun}`}</DialogTitle>{!batchId && !confirming && <DialogDescription>Applies the same +/- adjustment and note to everyone selected, including anyone the search is hiding.</DialogDescription>}</DialogHeader>
+      <DialogHeader><DialogTitle>{batchId ? `${signed} applied to ${appliedCount} ${appliedCount === 1 ? "person" : "people"}` : confirming ? `Add ${signed} to ${students.length} ${noun}?` : `Adjust hours for ${students.length} ${noun}`}</DialogTitle>{!batchId && !confirming && <DialogDescription>Applies the same +/- adjustment and note to everyone selected, including anyone the search is hiding.</DialogDescription>}</DialogHeader>
       {!batchId && !confirming && <div className="flex flex-col gap-3">
         <div tabIndex={0} role="region" aria-label="Selected students" className="flex max-h-28 flex-col gap-1 overflow-y-auto rounded-md bg-muted p-2 text-xs text-muted-foreground">{students.map((student) => <span key={student.email}>{student.displayLabel}</span>)}</div>
         {hiddenCount > 0 && <p className="text-xs font-medium text-foreground">{hiddenCount} not shown in the current search, still included.</p>}
