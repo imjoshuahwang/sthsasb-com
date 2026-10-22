@@ -20,9 +20,13 @@ create table if not exists public.app_settings (
 );
 
 alter table public.app_settings drop constraint if exists app_settings_key_check;
+delete from public.app_settings
+  where key = 'school_email_domain'
+    and exists (select 1 from public.app_settings where key = 'student_email_domain');
+update public.app_settings set key = 'student_email_domain' where key = 'school_email_domain';
 alter table public.app_settings
   add constraint app_settings_key_check
-  check (key in ('hours_goal', 'school_year', 'advisor_label', 'bell_times', 'school_email_domain'));
+  check (key in ('hours_goal', 'school_year', 'advisor_label', 'bell_times', 'student_email_domain'));
 
 -- One CASE so the type test always runs before the cast it protects.
 alter table public.app_settings drop constraint if exists app_settings_value_check;

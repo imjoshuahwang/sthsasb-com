@@ -1171,6 +1171,10 @@ export type Database = {
         Args: { p_actor: string; p_key: string; p_value: Json }
         Returns: undefined
       }
+      set_attendance_atomic: {
+        Args: { p_actor: string; p_attended: boolean; p_signup_id: string }
+        Returns: undefined
+      }
       set_school_day: {
         Args: {
           p_actor: string
@@ -1178,10 +1182,6 @@ export type Database = {
           p_day_type: string
           p_note: string
         }
-        Returns: undefined
-      }
-      set_attendance_atomic: {
-        Args: { p_actor: string; p_attended: boolean; p_signup_id: string }
         Returns: undefined
       }
       set_attendance_bulk: {

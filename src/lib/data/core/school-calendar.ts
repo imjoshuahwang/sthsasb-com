@@ -7,7 +7,7 @@ import { DataRejection } from "../errors";
 export const DAY_TYPES = ["regular", "odd", "even", "minimum", "no_school"] as const;
 export type DayType = (typeof DAY_TYPES)[number];
 
-export const SETTING_KEYS = ["hours_goal", "school_year", "advisor_label", "bell_times", "school_email_domain"] as const;
+export const SETTING_KEYS = ["hours_goal", "school_year", "advisor_label", "bell_times", "student_email_domain"] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
 export const MAX_DAY_NOTE = 200;
