@@ -41,7 +41,7 @@ vi.mock("@supabase/supabase-js", () => ({
     },
     rpc(fn: string) {
       const run = (from?: number, to?: number) => Promise.resolve(mockState.respond({ table: fn, operation: "rpc", from, to }));
-      return { range: (from: number, to: number) => run(from, to) };
+      return { range: (from: number, to: number) => run(from, to), then: (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => run().then(res, rej) };
     },
   }),
 }));
@@ -178,7 +178,7 @@ describe("Supabase data reads", () => {
     expect(calls).not.toContain("opportunity_series");
   });
 
-  it("does not report an attendance undo as successful when deleting its hours fails", async () => {
+  it("does not report an attendance undo as successful when the undo RPC fails", async () => {
     const operations: string[] = [];
     mockState.respond = ({ table, operation }) => {
       operations.push(`${table}:${operation}`);
@@ -197,7 +197,7 @@ describe("Supabase data reads", () => {
       if (table === "signups" && operation === "select") {
         return { data: { student_name: "Student", attended: true }, error: null };
       }
-      if (table === "hours_entries" && operation === "delete") {
+      if (table === "undo_triage_credit_decision") {
         return { data: null, error: { message: "permission denied" } };
       }
       return { data: null, error: null };
@@ -206,7 +206,7 @@ describe("Supabase data reads", () => {
     await expect(supabaseDb.undoTriageDecision({
       historyId: "00000000-0000-4000-8000-0000000000a1",
       actor: "admin@sths.org",
-    })).rejects.toThrow("hours_entries delete failed: permission denied");
+    })).rejects.toThrow("undo_triage_credit_decision failed: permission denied");
     expect(operations).not.toContain("audit_log:insert");
     expect(operations).not.toContain("triage_history:update");
   });

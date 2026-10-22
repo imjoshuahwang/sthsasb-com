@@ -3,8 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Opportunity, ResolvedSignup, TriageCard } from "../../types";
 import { buildHoursRequestCards, buildTriageCards } from "../derive";
 import { schoolDateOf, schoolWallClockToInstant } from "../../opportunities";
-import { SignupRow, HoursRequestRow, hoursRequestFromRow } from "./rows";
-import { client, logAudit, TriageHistoryRow, triageHistoryEntryFromRow, insertTriageHistory, revertOneTriageEntry, resolveRows, fetchOpportunityRow, fetchActiveSignupRows } from "./helpers";
+import { SignupRow } from "./rows";
+import { callRpc, client, logAudit, TriageHistoryRow, triageHistoryEntryFromRow, insertTriageHistory, revertOneTriageEntry, resolveRows, fetchOpportunityRow, fetchActiveSignupRows } from "./helpers";
 import { db } from "./registry";
 
 /**
@@ -28,6 +28,16 @@ export function startTriageIndependentReads(sb: SupabaseClient) {
 // the mock treats them as not-found, so check before querying.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (id: string) => UUID_RE.test(id);
+
+async function resolveCredit(
+  sb: SupabaseClient, cardId: string, decision: string, actor: string, session: string,
+) {
+  const r = await callRpc<{ ok: boolean; message: string; history_id?: string }>(sb.rpc("resolve_triage_credit_decision",
+    { p_card_id: cardId, p_decision: decision, p_actor: actor, p_session_id: session }), "resolve_triage_credit_decision");
+  return r.ok
+    ? { ok: true as const, message: r.message, historyId: r.history_id as string }
+    : { ok: false as const, message: r.message };
+}
 
 export const triageDb: Pick<
   DataAPI,
@@ -109,33 +119,12 @@ export const triageDb: Pick<
     if (cardId.startsWith("hoursreq:")) {
       const requestId = cardId.slice("hoursreq:".length);
       if (!isUuid(requestId)) return { ok: false, message: "That request is gone." };
-      const { data, error } = await sb.from("hours_requests").select("*").eq("id", requestId).maybeSingle();
-      if (error) throw new Error(`hours_requests select failed: ${error.message}`);
-      if (!data || (data as HoursRequestRow).status !== "pending") {
-        return { ok: false, message: "That request is gone." };
-      }
-      const req = hoursRequestFromRow(data as HoursRequestRow);
-      const { awardedHoursEntryId } = await db().resolveHoursRequest({
-        requestId, decision: yes ? "approved" : "denied", actor,
-      });
-      const message = yes
-        ? `+${req.hours}h approved for ${req.studentName}` : `Denied request from ${req.studentName}`;
-      const historyId = await insertTriageHistory(
-        sb, session, cardId, decision, message, actor, { kind: "hours_request", requestId, awardedHoursEntryId },
-      );
-      return { ok: true, message, historyId };
+      return resolveCredit(sb, cardId, decision, actor, session);
     }
 
     if (cardId.startsWith("att:")) {
-      const signupId = cardId.slice(4);
-      if (!isUuid(signupId)) return { ok: false, message: "That signup is gone." };
-      const { data, error } = await sb.from("signups").select("student_name").eq("id", signupId).maybeSingle();
-      if (error) throw new Error(`signups select failed: ${error.message}`);
-      if (!data) return { ok: false, message: "That signup is gone." };
-      await db().setAttendance({ signupId, attended: yes, actor });
-      const message = `${(data as { student_name: string }).student_name} ${yes ? "marked present" : "marked absent"}`;
-      const historyId = await insertTriageHistory(sb, session, cardId, decision, message, actor, { kind: "attendance", signupId });
-      return { ok: true, message, historyId };
+      if (!isUuid(cardId.slice(4))) return { ok: false, message: "That signup is gone." };
+      return resolveCredit(sb, cardId, decision, actor, session);
     }
 
     if (cardId.startsWith("staff:")) {
