@@ -116,11 +116,37 @@ create trigger audit_log_append_only
   before update or delete on public.audit_log
   for each row execute function public.guard_audit_log_append_only();
 
+create or replace function public.guard_audit_log_no_truncate()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_catalog
+as $$
+begin
+  raise exception 'audit_log is append-only' using errcode = 'GZ020';
+end;
+$$;
+
+alter function public.guard_audit_log_no_truncate() owner to postgres;
+revoke all on function public.guard_audit_log_no_truncate() from public, anon, authenticated, service_role;
+
+drop trigger if exists audit_log_no_truncate on public.audit_log;
+create trigger audit_log_no_truncate
+  before truncate on public.audit_log
+  for each statement execute function public.guard_audit_log_no_truncate();
+
 revoke update, delete, truncate on public.audit_log from service_role, anon, authenticated;
 
--- permanently_delete_student (body from 0022) now raises the purge flag for
--- this transaction so its audit_log delete passes the guard, and also removes
--- trigger-written rows whose before/after snapshots mention the student.
+-- permanently_delete_student: byte-identical to the 0022 body plus ONE first
+-- line, perform set_config('gatsby.purge','on',true), so its audit_log delete
+-- passes the guard. No other behaviour change. Any later migration that
+-- replaces this function (e.g. 0030) MUST keep that set_config line.
+-- Conditional: if the live definition already mentions gatsby.purge (e.g. 0030
+-- ran first), it is left alone.
+do $do$
+begin
+  if position('gatsby.purge' in pg_get_functiondef('public.permanently_delete_student(text, text)'::regprocedure)) = 0 then
+    execute $fn$
 create or replace function public.permanently_delete_student(
   p_email text,
   p_actor text
@@ -128,7 +154,7 @@ create or replace function public.permanently_delete_student(
 returns void
 language plpgsql
 security definer
-set search_path = public, pg_catalog
+set search_path = public
 as $$
 declare
   v_email text := lower(trim(p_email));
@@ -137,7 +163,9 @@ declare
   v_hour_ids uuid[];
 begin
   perform set_config('gatsby.purge', 'on', true);
-
+  -- Lock the parent before taking child snapshots. New child writes acquire a
+  -- foreign-key key-share lock; they either finish before these snapshots or
+  -- wait until the account is deleted and then fail their FK check.
   perform 1 from public.accounts where email = v_email for update;
   if not found then
     raise exception 'No account found for that email.';
@@ -172,14 +200,16 @@ begin
      or entity_id = v_email
      or entity_id in (select id::text from unnest(v_signup_ids) as ids(id))
      or entity_id in (select id::text from unnest(v_request_ids) as ids(id))
-     or entity_id in (select id::text from unnest(v_hour_ids) as ids(id))
-     or position(v_email in coalesce(before::text, '')) > 0
-     or position(v_email in coalesce(after::text, '')) > 0;
+     or entity_id in (select id::text from unnest(v_hour_ids) as ids(id));
   insert into public.audit_log (actor, action, entity, entity_id, detail)
   values (p_actor, 'student.permanently_deleted', 'student', 'permanently-deleted',
     'A student record was permanently deleted');
 end;
 $$;
+    $fn$;
+  end if;
+end
+$do$;
 
 revoke all on function public.permanently_delete_student(text, text) from public;
 revoke all on function public.permanently_delete_student(text, text) from anon, authenticated;

@@ -50,6 +50,17 @@ describe("0038 audit triggers migration", () => {
     expect(sql).toContain("revoke update, delete, truncate on public.audit_log from service_role, anon, authenticated");
   });
 
+  it("blocks TRUNCATE on audit_log", () => {
+    expect(sql).toContain("before truncate on public.audit_log");
+    expect(sql).toContain("for each statement");
+  });
+
+  it("only patches permanently_delete_student when it does not already set gatsby.purge", () => {
+    expect(sql).toMatch(/if position\('gatsby\.purge' in pg_get_functiondef\('public\.permanently_delete_student\(text, text\)'::regprocedure\)\) = 0 then/);
+    expect(sql).not.toContain("position(v_email");
+    expect(sql).toMatch(/\$fn\$[\s\S]*perform set_config\('gatsby\.purge', 'on', true\)[\s\S]*\$fn\$/);
+  });
+
   it("permanently_delete_student sets the purge flag so it can still delete audit rows", () => {
     expect(sql).toContain("set_config('gatsby.purge', 'on', true)");
     expect(sql).toContain("grant execute on function public.permanently_delete_student(text, text) to service_role");
