@@ -109,6 +109,16 @@
       ]
     },
     {
+      "file": "supabase/migrations/0033_hours_rpcs.sql",
+      "mustContain": [
+        "create or replace function public.adjust_hours_bulk",
+        "create or replace function public.undo_hours_batch",
+        "create or replace view public.v_student_totals",
+        "create trigger hours_entries_ledger_guard before update or delete on public.hours_entries",
+        "before insert or update of status on public.hours_requests"
+      ]
+    },
+    {
       "file": "supabase/migrations/0026_request_limits.sql",
       "mustContain": [
         "check (hours <= 24) not valid",
