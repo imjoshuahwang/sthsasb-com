@@ -1,7 +1,7 @@
 import type { DataAPI } from "../api";
 import { assertCapacity, assertEndsAfterStarts, NotFoundError } from "../core";
 import { OpportunityRow, OpportunityEventRow, oppFromRow } from "./rows";
-import { rpcFailure, client, resolveForOpportunity, logAudit, fetchOpportunityRow, withCounts, bulkActiveCounts, attachCounts } from "./helpers";
+import { opportunityWrite, type OpportunityWrite, writeFailure, rpcFailure, client, resolveForOpportunity, logAudit, fetchOpportunityRow, withCounts, bulkActiveCounts, attachCounts } from "./helpers";
 
 export const opportunitiesDb: Pick<
   DataAPI,
@@ -51,13 +51,13 @@ export const opportunitiesDb: Pick<
       eventId = (evData as OpportunityEventRow).id;
     }
 
-    const { data, error } = await sb.from("opportunities").insert({
+    const { data, error } = await sb.from("opportunities").insert(opportunityWrite({
       title: input.title, description: input.description, location: input.location,
       category: input.category ?? "", starts_at: input.startsAt, ends_at: input.endsAt, capacity: input.capacity,
       hours_value: input.hoursValue, color: input.color, image_url: input.imageUrl ?? null,
       status: input.status, publish_at: input.publishAt ?? null, created_by: input.createdBy,
       event_id: eventId, series_id: input.seriesId ?? null, bonus_hours: input.bonusHours ?? 0,
-    }).select().single();
+    })).select().single();
     if (error) {
       // Compensate the wrapper event we just minted; without this a failed
       // shift insert leaves a childless event on the planner screen.
@@ -83,7 +83,7 @@ export const opportunitiesDb: Pick<
       "endsAt" in patch ? (patch.endsAt as string) : beforeOpp.endsAt,
     );
 
-    const dbPatch: Record<string, unknown> = {};
+    const dbPatch: OpportunityWrite = {};
     if ("title" in patch) dbPatch.title = patch.title;
     if ("description" in patch) dbPatch.description = patch.description;
     if ("location" in patch) dbPatch.location = patch.location;
@@ -101,8 +101,8 @@ export const opportunitiesDb: Pick<
     if ("seriesId" in patch) dbPatch.series_id = patch.seriesId;
     if ("bonusHours" in patch) dbPatch.bonus_hours = patch.bonusHours;
 
-    const { data, error } = await sb.from("opportunities").update(dbPatch).eq("id", id).select().single();
-    if (error) throw new Error(`opportunities update failed: ${error.message}`);
+    const { data, error } = await sb.from("opportunities").update(opportunityWrite(dbPatch)).eq("id", id).select().single();
+    if (error) throw writeFailure("opportunities update", error);
     const after = oppFromRow(data as OpportunityRow);
 
     const changed = Object.keys(patch).filter(
