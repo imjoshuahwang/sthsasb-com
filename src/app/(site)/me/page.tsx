@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { EmptyState } from "@/components/shell/empty-state";
 import { schoolMonthDayYear } from "@/lib/school-format";
 import { Container } from "@/components/shell/container";
 import { db } from "@/lib/data";
@@ -82,7 +83,15 @@ export default async function MyHoursPage() {
       <section className="flex flex-col gap-2">
         <h2 className="label text-muted-foreground">Hours history</h2>
         {entries.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No hours logged yet.</p>
+          <EmptyState
+            title="No hours yet"
+            hint="Sign up for a shift and your hours land here once it is marked."
+            action={
+              <Link href="/" className="text-sm text-foreground underline underline-offset-2 hover:no-underline">
+                Browse opportunities
+              </Link>
+            }
+          />
         ) : (
           <ul className="divide-y divide-border border-y border-border">
             {entries.map((h) => {
@@ -91,7 +100,7 @@ export default async function MyHoursPage() {
                 <li key={h.id} className="flex items-start justify-between gap-4 py-3">
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-                      {h.opportunityTitle ?? h.note ?? "—"}
+                      {h.opportunityTitle ?? h.note ?? "Hours entry"}
                       {h.historical ? <HistoricalBadge /> : null}
                       {split ? <BonusBadge bonusHours={split.bonus} /> : null}
                     </p>
@@ -117,9 +126,15 @@ export default async function MyHoursPage() {
       <section className="flex flex-col gap-2">
         <h2 className="label text-muted-foreground">My signups</h2>
         {upcoming.length === 0 ? (
-          <Link href="/" className="text-sm text-foreground underline underline-offset-2 hover:no-underline">
-            Browse opportunities
-          </Link>
+          <EmptyState
+            title="Nothing coming up"
+            hint="Find a shift that fits your week."
+            action={
+              <Link href="/" className="text-sm text-foreground underline underline-offset-2 hover:no-underline">
+                Browse opportunities
+              </Link>
+            }
+          />
         ) : (
           <div className="divide-y divide-border border-y border-border">
             {upcoming.map((s) => (
