@@ -89,6 +89,7 @@ test("staff bulk hours: confirm step, apply to two students, then one-click undo
   await checkA11y("bulk adjust dialog");
   await page.getByRole("button", { name: /^Adjust 2 / }).click();
   await expect(page.getByRole("heading", { name: "Add +1h to 2 people?" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Selected students" })).toBeVisible();
   await page.getByRole("button", { name: "Confirm +1h for 2" }).click();
   await expect(page.getByRole("heading", { name: "+1h applied to 2 people" })).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();

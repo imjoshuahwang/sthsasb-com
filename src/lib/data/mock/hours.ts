@@ -73,6 +73,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     assertHoursAdjustment(hours);
     const s = store();
     // One synchronous mutation, like the RPC's single transaction.
+    // The mock seeds students without a roster import, so anyone it knows counts as rostered.
     const known = new Set<string>([...s.importedPeople.keys(), ...s.accounts.keys(), ...s.signups.map((x) => x.studentEmail), ...s.hours.map((h) => h.studentEmail)]);
     const plan = planBulkAdjust({ batchId, emails, onRoster: (e) => known.has(e), batches: s.hoursBatches });
     if (plan.kind === "replay") return { batchId, inserted: 0, entryCount: plan.entryCount, replayed: true };

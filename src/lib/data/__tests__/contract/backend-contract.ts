@@ -203,6 +203,15 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         await expect(api.undoHoursBatch({ batchId, actor: "admin" })).rejects.toMatchObject({ status: 409 });
       });
 
+      it("audits the bulk adjust and its undo against the batch id", async () => {
+        const [a, b] = await rosterPair();
+        const batchId = crypto.randomUUID();
+        await api.adjustHoursBulk({ batchId, emails: [a, b], hours: 1, actor: "admin" });
+        await api.undoHoursBatch({ batchId, actor: "admin" });
+        const forBatch = (await api.listAudit(20)).filter((e) => e.entityId === batchId).map((e) => e.action);
+        expect(forBatch).toEqual(expect.arrayContaining(["hours.bulk_adjust", "hours.batch_undo"]));
+      });
+
       it("refuses non-roster emails, an empty list and an unknown batch", async () => {
         await expect(api.adjustHoursBulk({ batchId: crypto.randomUUID(), emails: [email("ghost")], hours: 1, actor: "admin" }))
           .rejects.toMatchObject({ status: 403 });
