@@ -216,7 +216,7 @@ test("setAttendance: awards base + bonus exactly once, however many times it is 
   assert.match(audit.detail, /\+5h — 2h base \+ 3h bonus/);
 });
 
-test("deleteEvent cascades to shifts and signups; earned hours survive unlinked", async () => {
+test("deleteEvent is refused once credit exists (GZ010); archiveEvent hides it and keeps hours", async () => {
   const plan = await mockDb.createEventPlan({
     event: { name: "Doomed cleanup", welcomeMessage: "", category: "Events", defaultLocation: "Gym", color: "#111", createdBy: ACTOR },
     shifts: [{ startsAt: "2026-12-18T23:00:00Z", endsAt: "2026-12-19T01:00:00Z", template: template({ title: "Doomed cleanup", bonusHours: 0 }) }],
@@ -227,13 +227,13 @@ test("deleteEvent cascades to shifts and signups; earned hours survive unlinked"
   await mockDb.setAttendance({ signupId: su.id, attended: true, actor: ACTOR });
   const total = (await mockDb.getHours(email)).total;
 
-  await mockDb.deleteEvent(plan.event.id, ACTOR);
-  assert.equal(await mockDb.getEventPlan(plan.event.id), null);
-  assert.equal(await mockDb.getOpportunity(plan.shifts[0].id), null);
-  assert.equal(await mockDb.getSignup(su.id), null, "signups cascade with the shift");
-  const hours = await mockDb.getHours(email);
-  assert.equal(hours.total, total, "earned credit is never deleted with the event");
-  assert.equal(hours.entries.find((h) => h.signupId === su.id).opportunityId, null, "on delete set null");
+  await assert.rejects(mockDb.deleteEvent(plan.event.id, ACTOR), /1 signups and 2 h of credit\. Archive it instead/);
+  assert.ok(await mockDb.getOpportunity(plan.shifts[0].id), "refused delete leaves the shift");
+
+  await mockDb.archiveEvent(plan.event.id, ACTOR);
+  assert.equal((await mockDb.listOpportunities()).some((o) => o.id === plan.shifts[0].id), false, "archived shift leaves the board");
+  assert.ok(await mockDb.getSignup(su.id), "history stays");
+  assert.equal((await mockDb.getHours(email)).total, total, "earned credit is never deleted with the event");
 });
 
 // ---------------------------------------------------------------------------

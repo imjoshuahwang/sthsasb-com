@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { supabaseDb } from "../supabase";
+import { client } from "../supabase/client";
 import { describeBackendContract } from "./contract/backend-contract";
 import { assertLocalSupabaseUrl } from "./contract/local-supabase-guard";
 
@@ -59,6 +60,25 @@ if (enabled) {
       await supabaseDb.permanentlyDeleteStudent({ email: e, actor: "admin" });
       expect(count().every((n) => n === 0)).toBe(true);
       expect(psql(`select count(*) from public.roster where email = '${e}'`)).toEqual(["0"]);
+    });
+  });
+
+  // DB-level: the foreign keys themselves refuse deleting a shift with history,
+  // even for a caller that bypasses the delete_* RPCs (0034, ADR 0002).
+  describe("0034 foreign keys (local)", () => {
+    it("deleting a shift that has a signup fails with a foreign key violation", async () => {
+      const start = Date.now() + 48 * 3600_000;
+      const o = await supabaseDb.createOpportunity({
+        title: `FK ${start}`, description: "d", location: "Gym", category: "",
+        startsAt: new Date(start).toISOString(), endsAt: new Date(start + 3600_000).toISOString(),
+        capacity: 2, hoursValue: 1, color: "#336699", status: "open", createdBy: "contract@example.test",
+      });
+      const email = `fk${start}@example.test`;
+      await supabaseDb.createAccount({ email, name: "Fk", passwordHash: "h", role: "student" });
+      await supabaseDb.signUp({ opportunityId: o.id, studentEmail: email, studentName: "Fk" });
+      const { error } = await client().from("opportunities").delete().eq("id", o.id);
+      expect(error?.code).toBe("23503");
+      expect(await supabaseDb.getOpportunity(o.id)).not.toBeNull();
     });
   });
 } else {

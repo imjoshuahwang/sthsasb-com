@@ -2,7 +2,7 @@ import type { DataAPI } from "../api";
 import type { OpportunitySchedule, SchoolDate, ShiftTemplate } from "../../types";
 import { expandSchedule, schoolDateOf, schoolWallClockToInstant } from "../../opportunities";
 import { OpportunityRow, OpportunityEventRow, OpportunitySeriesRow, eventFromRow, seriesFromRow } from "./rows";
-import { callRpc, client, logAudit, fetchOpportunityRow, shiftInsert, templateOfRow, loadPlans } from "./helpers";
+import { rpcFailure, callRpc, client, logAudit, fetchOpportunityRow, shiftInsert, templateOfRow, loadPlans } from "./helpers";
 
 export const seriesDb: Pick<
   DataAPI,

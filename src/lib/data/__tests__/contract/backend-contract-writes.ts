@@ -265,6 +265,56 @@ export function describeWriteContract(getApi: () => DataAPI) {
     });
   });
 
+  describe("delete guards (#147)", () => {
+    const shiftIn = (api: DataAPI) => {
+      const start = Date.now() + 48 * 3600_000;
+      return api.createOpportunity({
+        title: uniq("Guard "), description: "d", location: "Gym", category: "",
+        startsAt: new Date(start).toISOString(), endsAt: new Date(start + 2 * 3600_000).toISOString(),
+        capacity: 3, hoursValue: 2, color: "#336699", status: "open", createdBy: "contract@example.test",
+      });
+    };
+    const plan = (api: DataAPI) => api.createEventPlan({
+      event: eventInput(), series: { template: template({ hoursValue: 2 }), schedule: { kind: "dates", dates: DATES } },
+      status: "open", actor: "admin",
+    });
+    const attend = async (api: DataAPI, opportunityId: string) => {
+      const s = await api.signUp({ opportunityId, studentEmail: email("g"), studentName: "Gee" });
+      await api.setAttendance({ signupId: s.id, attended: true, actor: "admin" });
+    };
+    const refused = (p: Promise<unknown>) =>
+      expect(p).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/1 signups and 2 h of credit\. Archive it instead/) });
+
+    it("deleteOpportunity is refused (409, GZ010 counts) once attended or credited; archive hides it and keeps hours", async () => {
+      const api = getApi();
+      const o = await shiftIn(api);
+      await attend(api, o.id);
+      await refused(api.deleteOpportunity(o.id, "admin"));
+      expect(await api.getOpportunity(o.id)).not.toBeNull();
+      await api.archiveOpportunity(o.id, "admin");
+      expect((await api.listOpportunities()).map((x) => x.id)).not.toContain(o.id);
+      expect((await api.listOpportunities({ includeHidden: true })).map((x) => x.id)).toContain(o.id);
+    });
+
+    it("deleteEvent is refused with history; archiveEvent hides the event and its shifts", async () => {
+      const api = getApi();
+      const p = await plan(api);
+      await attend(api, p.shifts[0].id);
+      await refused(api.deleteEvent(p.event.id, "admin"));
+      await api.archiveEvent(p.event.id, "admin");
+      expect((await api.listEventPlans()).map((x) => x.event.id)).not.toContain(p.event.id);
+      expect((await api.listOpportunities()).map((x) => x.id)).not.toContain(p.shifts[0].id);
+    });
+
+    it("a shift with only unattended signups still deletes", async () => {
+      const api = getApi();
+      const o = await shiftIn(api);
+      await api.signUp({ opportunityId: o.id, studentEmail: email("g"), studentName: "Gee" });
+      await api.deleteOpportunity(o.id, "admin");
+      expect(await api.getOpportunity(o.id)).toBeNull();
+    });
+  });
+
   describe("triage, messages, import", () => {
     const resolveTwo = async (api: DataAPI) => {
       const s1 = { studentEmail: email("t1"), studentName: "T One" };
