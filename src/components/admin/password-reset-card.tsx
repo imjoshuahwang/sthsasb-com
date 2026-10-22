@@ -45,16 +45,12 @@ export function PasswordResetCard({ email: fixedEmail }: { email?: string }) {
     <form noValidate onSubmit={(event) => { event.preventDefault(); submit(); }} className="flex flex-col gap-3">
       <div>
         <h3 className="text-sm font-medium text-foreground">Reset password</h3>
-        <p className="text-xs text-muted-foreground">
-          Get a one-time code for a locked-out student and read it to them. It works once for 15
-          minutes; they enter it at /login/reset and choose a new password.
-        </p>
       </div>
       <FormErrorSummary id="reset-password-error" error={formError} />
       <div className="flex flex-wrap items-end gap-2">
         {fixedEmail ? null : (
           <div className="flex flex-col gap-1">
-            <Label htmlFor="reset-email" className="text-xs">Student email (required)</Label>
+            <Label htmlFor="reset-email" className="text-xs">Student email</Label>
             <Input
               id="reset-email"
               type="email"
@@ -74,7 +70,6 @@ export function PasswordResetCard({ email: fixedEmail }: { email?: string }) {
       {issued ? (
         <p className="text-sm text-foreground" role="status">
           Code for {issued.email}: <strong className="font-mono text-lg tracking-widest">{issued.code}</strong>
-          {" "}(shown once, expires in 15 minutes)
         </p>
       ) : null}
     </form>
