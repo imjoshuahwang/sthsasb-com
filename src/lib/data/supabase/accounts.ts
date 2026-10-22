@@ -170,6 +170,7 @@ export const accountsDb: Pick<
         "hours_entries list failed",
         (from, to) => sb.from("hours_entries")
           .select("student_email, student_name, hours, created_at")
+          .is("voided_at", null)
           .order("created_at", { ascending: true }).order("id", { ascending: true })
           .range(from, to),
       ),
