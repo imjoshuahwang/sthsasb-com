@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { mockDb } from "../mock";
+import { store } from "../mock/store";
 import { seedMockRoster } from "./seed-roster";
 
 beforeEach(() => { delete (globalThis as { __asbStore?: unknown }).__asbStore; });
@@ -16,6 +17,17 @@ describe("school email proof (#102), mock backend", () => {
     seedMockRoster("noid@students.esuhsd.org", "55555555");
     await mockDb.setStudentProfile({ email: "noid@students.esuhsd.org", name: "No Id", gradeLevel: 9, studentId: null, asbPeriod: null, officerScope: "none", officerRole: null, actor: "admin" });
     expect(await mockDb.matchRoster({ email: "noid@students.esuhsd.org", studentId: "12345678" })).toBe(false);
+  });
+  it("rosterIdentity gives the short name, full name and grade for an email and ID that agree (#162)", async () => {
+    seedMockRoster("maya@students.esuhsd.org", "12345678");
+    const row = store().roster.get("maya@students.esuhsd.org")!;
+    Object.assign(row, { firstName: "Maya", lastName: "Torres", gradeLevel: 10 });
+    expect(await mockDb.rosterIdentity({ email: "Maya@students.esuhsd.org", studentId: "12345678" }))
+      .toEqual({ fullName: "Maya Torres", shortName: "Maya T.", gradeLevel: 10 });
+    Object.assign(row, { preferredName: "May" });
+    expect((await mockDb.rosterIdentity({ email: "maya@students.esuhsd.org", studentId: "12345678" }))?.shortName).toBe("May T.");
+    expect(await mockDb.rosterIdentity({ email: "maya@students.esuhsd.org", studentId: "87654321" })).toBeNull();
+    expect(await mockDb.rosterIdentity({ email: "other@students.esuhsd.org", studentId: "12345678" })).toBeNull();
   });
   it("new staff accounts are pending; students and admins are active", async () => {
     const staff = await mockDb.createAccount({ email: "new@esuhsd.org", name: "N", passwordHash: "h", role: "staff" });
