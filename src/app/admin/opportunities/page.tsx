@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { db } from "@/lib/data";
 import { OpportunitiesGrid } from "@/components/admin/opportunities-grid";
+import { loadDayTypes } from "@/components/admin/opportunity-planner/load-day-types";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // Events with their shifts, not a flat shift list. `includeHidden` because
@@ -14,8 +15,8 @@ export default function AdminOpportunitiesPage() {
 }
 
 async function OpportunitiesContent() {
-  const plans = await db.listEventPlans({ includeHidden: true });
-  return <OpportunitiesGrid plans={plans} />;
+  const [plans, dayTypes] = await Promise.all([db.listEventPlans({ includeHidden: true }), loadDayTypes()]);
+  return <OpportunitiesGrid plans={plans} dayTypes={dayTypes} />;
 }
 
 function OpportunitiesFallback() {

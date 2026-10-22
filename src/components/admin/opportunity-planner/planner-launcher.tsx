@@ -9,6 +9,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { DayType } from "@/lib/data/core/school-calendar";
 import { readPlannerDraftRecovery, type PlannerDraftRecovery } from "./planner-draft-storage";
 
 const PlannerDialog = dynamic(
@@ -16,7 +17,7 @@ const PlannerDialog = dynamic(
   { ssr: false },
 );
 
-export function NewEventButton({ label = "New event" }: { label?: string }) {
+export function NewEventButton({ label = "New event", dayTypes }: { label?: string; dayTypes?: Record<string, DayType> }) {
   const [open, setOpen] = useState(false);
   const [recovery, setRecovery] = useState<PlannerDraftRecovery | null>(null);
 
@@ -33,7 +34,7 @@ export function NewEventButton({ label = "New event" }: { label?: string }) {
         {label}
       </Button>
       {/* Mounted only after the first click, so the chunk is fetched then too. */}
-      {open ? <PlannerDialog open={open} onOpenChange={setOpen} recovery={recovery} /> : null}
+      {open ? <PlannerDialog open={open} onOpenChange={setOpen} recovery={recovery} dayTypes={dayTypes} /> : null}
     </>
   );
 }

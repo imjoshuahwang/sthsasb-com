@@ -6,6 +6,7 @@ import { db } from "@/lib/data";
 import { CalendarQrLauncher } from "@/components/admin/calendar-qr-launcher";
 import { MonthCalendar, type CalendarEntry } from "@/components/admin/month-calendar";
 import { NewEventButton } from "@/components/admin/opportunity-planner/planner-launcher";
+import { NewEventButtonWithCalendar } from "@/components/admin/opportunity-planner/load-day-types";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { schoolDateOf, schoolDateSchema } from "@/lib/opportunities/schedule";
 import { cn } from "@/lib/utils";
@@ -44,7 +45,9 @@ export default function AdminCalendarPage({ searchParams }: { searchParams: Cale
         <h1 className="text-base font-medium text-foreground">Calendar</h1>
         <div className="flex items-center gap-2">
           <CalendarQrLauncher />
-          <NewEventButton />
+          <Suspense fallback={<NewEventButton />}>
+            <NewEventButtonWithCalendar />
+          </Suspense>
         </div>
       </div>
       <Suspense fallback={<CalendarFallback />}>

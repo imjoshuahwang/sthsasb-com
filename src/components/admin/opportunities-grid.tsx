@@ -8,13 +8,14 @@
 
 import { schoolDateOf } from "@/lib/opportunities/schedule";
 import { EmptyState } from "@/components/shell/empty-state";
+import type { DayType } from "@/lib/data/core/school-calendar";
 import type { EventPlan } from "@/lib/types";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { EventCard } from "@/components/admin/opportunity-planner/event-card";
 import { NewEventButton } from "@/components/admin/opportunity-planner/planner-launcher";
 
-export function OpportunitiesGrid({ plans }: { plans: EventPlan[] }) {
+export function OpportunitiesGrid({ plans, dayTypes }: { plans: EventPlan[]; dayTypes?: Record<string, DayType> }) {
   const csvRows = plans.flatMap((plan) =>
     plan.shifts.map((o) => ({
       event: plan.event.name,
@@ -47,7 +48,7 @@ export function OpportunitiesGrid({ plans }: { plans: EventPlan[] }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ExportCsvButton rows={csvRows} filename={`asb-opportunities-${todayStamp()}.csv`} />
-          <NewEventButton />
+          <NewEventButton dayTypes={dayTypes} />
         </div>
       </div>
 
