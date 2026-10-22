@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { toCsv } from "../csv";
+import { todayStamp, toCsv, withBom } from "../csv";
+
+describe("download shape", () => {
+  it("todayStamp is the Pacific date at 17:30 Pacific (already tomorrow in UTC)", () => {
+    expect(todayStamp(new Date("2026-10-22T00:30:00Z"))).toBe("2026-10-21");
+    expect(todayStamp(new Date("2026-01-15T01:30:00Z"))).toBe("2026-01-14");
+  });
+
+  it("withBom starts with the UTF-8 BOM", () => {
+    expect(withBom("a\n1").charCodeAt(0)).toBe(0xfeff);
+    expect(withBom("a\n1").slice(1)).toBe("a\n1");
+  });
+});
 
 describe("toCsv formula guard", () => {
   it.each(["=1+1", "+1", "-1x", "@SUM", "\tcmd", "\rcmd"])("neutralises %j", (v) => {
