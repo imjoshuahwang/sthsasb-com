@@ -117,6 +117,16 @@ describe("atomic RPC paths leave no partial write when the RPC fails (no network
       .rejects.toMatchObject({ name: "NotFoundError", status: 404 });
   });
 
+  it("setAttendanceMany calls set_attendance_atomic once per signup, in order, and nothing else", async () => {
+    fake.respondWith((c) => c.table === "signups" ? { data: null } : undefined);
+    await supabaseDb.setAttendanceMany({ marks: [{ signupId: SU, attended: false }, { signupId: "su-2", attended: false }], actor: "admin" });
+    expect(fake.on("set_attendance_atomic").map((c) => c.payload)).toEqual([
+      { p_signup_id: SU, p_attended: false, p_actor: "admin" },
+      { p_signup_id: "su-2", p_attended: false, p_actor: "admin" },
+    ]);
+    expect(tableWrites()).toHaveLength(0);
+  });
+
   it("resolveTriageCard (att and hoursreq) calls resolve_triage_credit_decision only; a failure writes nothing", async () => {
     failRpc("resolve_triage_credit_decision", "boom");
     for (const cardId of [`att:${SU}`, `hoursreq:${SU}`]) {

@@ -20,6 +20,20 @@ export async function setAttendanceAction(
   });
 }
 
+export async function setAttendanceManyAction(
+  marks: { signupId: string; attended: boolean }[],
+): Promise<ActionResult> {
+  return staffAction("Failed to update attendance.", async (session) => {
+    try {
+      await db.setAttendanceMany({ marks, actor: session.email });
+    } finally {
+      // Partial application is possible, so refresh even on failure.
+      revalidateFor("signups");
+      revalidatePublicBoards();
+    }
+  });
+}
+
 export async function removeSignupAction(
   signupId: string,
   reason: string,

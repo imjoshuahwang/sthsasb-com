@@ -1,14 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import { format } from "date-fns";
-import { toast } from "sonner";
 import { CheckIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { setAttendanceAction } from "@/app/admin/signups/actions";
 import { RemoveSignupDialog } from "@/components/admin/remove-signup-dialog";
-import { useAdminAction, type ActionFeedback } from "@/lib/hooks/use-admin-action";
+import type { ActionFeedback } from "@/lib/hooks/use-admin-action";
 import type { ResolvedSignup } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -38,12 +35,6 @@ export function attendanceTone(feedback: ActionFeedback | null, pending: boolean
   return feedback ? feedback.tone : "idle";
 }
 
-const TONE_TEXT: Record<AttendanceTone, string> = {
-  idle: "text-muted-foreground",
-  saving: "text-muted-foreground",
-  success: "text-forest",
-  error: "text-destructive",
-};
 
 /**
  * One signup. Stacked on a phone (name, email, time, then a full-width 44px
@@ -51,33 +42,19 @@ const TONE_TEXT: Record<AttendanceTone, string> = {
  */
 export function AttendanceRow({
   signup,
-  hoursValue,
   showPosition,
+  pending,
+  onMark,
 }: {
   signup: ResolvedSignup;
-  hoursValue: number;
   showPosition: boolean;
+  pending: boolean;
+  /** One tap, no confirm: the parent applies it and offers an undo toast. */
+  onMark: (signup: ResolvedSignup, next: boolean) => void;
 }) {
-  const { pending, run, feedback } = useAdminAction();
-  const [confirming, setConfirming] = useState(false);
   const attended = !!signup.attended;
   const gate = attendanceGate({ slot: signup.slot, attended: signup.attended, pending });
-  const tone = attendanceTone(feedback, pending);
-
-  function save(next: boolean) {
-    const message = next
-      ? `${signup.studentName} attended — +${hoursValue}h awarded.`
-      : `${signup.studentName} marked not attended.`;
-    void run(() => setAttendanceAction(signup.id, next), message).then((result) => {
-      if (result.ok) toast.success(message);
-      else toast.error(result.error);
-    });
-  }
-
-  function request() {
-    if (attended) save(false);
-    else setConfirming(true);
-  }
+  const tone = attendanceTone(null, pending);
 
   return (
     <li
@@ -109,7 +86,7 @@ export function AttendanceRow({
           className={cn(ATTENDANCE_BUTTON_CLASS, "w-full sm:w-auto")}
           disabled={gate.disabled}
           title={gate.reason}
-          onClick={request}
+          onClick={() => onMark(signup, !attended)}
         >
           {attended && <CheckIcon aria-hidden />}
           {attended ? "Attended" : "Mark attended"}
@@ -118,28 +95,6 @@ export function AttendanceRow({
       <div className="flex items-center sm:justify-end">
         <RemoveSignupDialog signupId={signup.id} studentName={signup.studentName} />
       </div>
-      {confirming && (
-        <div className="flex flex-wrap items-center gap-2 text-sm sm:col-span-full">
-          <span className="font-medium">Mark attended and award {hoursValue}h?</span>
-          <Button
-            className="min-h-11 sm:min-h-8"
-            disabled={pending}
-            onClick={() => { setConfirming(false); save(true); }}
-          >
-            Confirm
-          </Button>
-          <Button variant="outline" className="min-h-11 sm:min-h-8" disabled={pending} onClick={() => setConfirming(false)}>
-            Cancel
-          </Button>
-        </div>
-      )}
-      <p
-        className={cn("min-h-4 text-xs sm:col-span-full", TONE_TEXT[tone], !(feedback || pending) && "hidden")}
-        role="status"
-        aria-live="polite"
-      >
-        {pending ? (attended ? "Saving attendance…" : `Saving attendance and awarding ${hoursValue} hours…`) : feedback?.message}
-      </p>
     </li>
   );
 }

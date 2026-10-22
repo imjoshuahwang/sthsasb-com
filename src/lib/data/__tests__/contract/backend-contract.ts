@@ -135,6 +135,19 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect((await api.getHours(s.email)).total).toBe(0);
       });
 
+      it("setAttendanceMany marks every row once and a second call restores them", async () => {
+        const o = await api.createOpportunity(shift({ hoursValue: 2, capacity: 3 }));
+        const [a, b] = [student(), student()];
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+        await api.setAttendanceMany({ marks: [{ signupId: ra.id, attended: true }, { signupId: rb.id, attended: true }], actor: "admin" });
+        expect((await api.getHours(a.email)).total).toBe(2);
+        expect((await api.getHours(b.email)).total).toBe(2);
+        await api.setAttendanceMany({ marks: [{ signupId: ra.id, attended: false }, { signupId: rb.id, attended: false }], actor: "admin" });
+        expect((await api.getHours(a.email)).total).toBe(0);
+        expect((await api.getHours(b.email)).total).toBe(0);
+      });
+
       it("setAttendance(true) refuses a waitlisted student", async () => {
         const o = await api.createOpportunity(shift({ capacity: 1 }));
         const [a, b] = [student(), student()];
