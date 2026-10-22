@@ -3,7 +3,6 @@
 import { ArrowLeftIcon, CheckIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { EASE_OUT_CSS } from "@/lib/ease";
 import { cn } from "@/lib/utils";
-import { DEMO_TRIAGE_CARDS, useDemoMode } from "@/components/admin/admin-experience";
 import { KIND_META, TriageDeckGrid } from "@/components/admin/triage-deck-grid";
 import { decisionRing, isTriageCardInteractive, useCardGestures } from "@/components/admin/use-card-gestures";
 import { EXIT_MS, useTriageQueue } from "@/components/admin/use-triage-queue";
@@ -36,15 +35,11 @@ export function TriageDeck({
   /** One-line hints ("X" looks similar to "Y") surfaced on club_review cards. */
   clubDuplicateHints?: string[];
 }) {
-  const { enabled: demoMode } = useDemoMode();
-  const isDemoDeck = demoMode && stackKind === "triage";
   return (
     <TriageDeckContent
-      key={isDemoDeck ? "demo" : "live"}
-      initialCards={isDemoDeck ? DEMO_TRIAGE_CARDS : initialCards}
+      initialCards={initialCards}
       stackKind={stackKind}
       clubDuplicateHints={clubDuplicateHints}
-      isDemoDeck={isDemoDeck}
     />
   );
 }
@@ -53,14 +48,12 @@ function TriageDeckContent({
   initialCards,
   stackKind = "triage",
   clubDuplicateHints = [],
-  isDemoDeck,
 }: {
   initialCards: TriageCard[];
   stackKind?: "triage" | "gatsby-suggestion";
   clubDuplicateHints?: string[];
-  isDemoDeck: boolean;
 }) {
-  const queue = useTriageQueue({ initialCards, stackKind, isDemoDeck });
+  const queue = useTriageQueue({ initialCards, stackKind });
   const { top, deckCards, leaving, showGrid, selectedKind, reduce } = queue;
   const { view: v, refs: { activeCardRef, emptyStateRef }, on, choose } = useCardGestures({
     hasTop: Boolean(top),

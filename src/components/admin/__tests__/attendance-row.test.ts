@@ -11,14 +11,13 @@ describe("attendance row", () => {
     expect(ATTENDANCE_BUTTON_CLASS).toContain("min-w-11");
   });
 
-  it("gates attendance: waitlisted unticked, demo and pending are locked", () => {
-    const base = { slot: "confirmed" as const, attended: null, demoMode: false, pending: false };
+  it("gates attendance: waitlisted unticked and pending are locked", () => {
+    const base = { slot: "confirmed" as const, attended: null, pending: false };
     expect(attendanceGate(base).disabled).toBe(false);
     expect(attendanceGate({ ...base, slot: "waitlist" }).disabled).toBe(true);
     expect(attendanceGate({ ...base, slot: "waitlist" }).reason).toMatch(/Waitlisted/);
     // an already-ticked waitlist row stays clickable so a mistake can be undone
     expect(attendanceGate({ ...base, slot: "waitlist", attended: true }).disabled).toBe(false);
-    expect(attendanceGate({ ...base, demoMode: true }).disabled).toBe(true);
     expect(attendanceGate({ ...base, pending: true }).disabled).toBe(true);
   });
 

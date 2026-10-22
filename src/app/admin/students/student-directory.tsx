@@ -14,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { GRADE_LABELS, type AccountStatus, type GradeLevel } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { DEMO_STUDENTS, useDemoMode } from "@/components/admin/admin-experience";
 
 type DirectoryRow = {
   email: string;
@@ -31,22 +30,20 @@ export function StudentDirectory({
   students: DirectoryRow[];
   initialFilter: "all" | "no-hours";
 }) {
-  const { enabled: demoMode } = useDemoMode();
   const [query, setQuery] = useState("");
   // Sorting the whole roster is intentionally deferred: the field itself
   // updates immediately even when a larger imported roster takes a moment to
   // filter and order, instead of making each keystroke feel sticky.
   const deferredQuery = useDeferredValue(query);
   const [zeroHoursOnly, setZeroHoursOnly] = useState(initialFilter === "no-hours");
-  const visibleStudents = demoMode ? DEMO_STUDENTS : students;
 
   const filtered = useMemo(() => {
     const q = deferredQuery.trim().toLowerCase();
-    return visibleStudents
+    return students
       .filter((s) => (zeroHoursOnly ? s.totalHours === 0 : true))
       .filter((s) => (q ? s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q) : true))
       .sort((a, b) => b.totalHours - a.totalHours || a.name.localeCompare(b.name));
-  }, [visibleStudents, deferredQuery, zeroHoursOnly]);
+  }, [students, deferredQuery, zeroHoursOnly]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -93,13 +90,9 @@ export function StudentDirectory({
               <TableRow key={s.email}>
                 <TableCell className="font-medium">
                   <span className="flex items-center gap-1.5">
-                    {demoMode ? (
-                      <span>{s.name}</span>
-                    ) : (
-                      <Link href={`/admin/students/${encodeURIComponent(s.email)}`} className="hover:underline">
-                        {s.name}
-                      </Link>
-                    )}
+                    <Link href={`/admin/students/${encodeURIComponent(s.email)}`} className="hover:underline">
+                      {s.name}
+                    </Link>
                     {s.accountStatus && s.accountStatus !== "active" && s.accountStatus !== "none" ? (
                       <Badge variant="destructive">
                         {s.accountStatus === "deactivated" ? "Deactivated" : "Deleted"}

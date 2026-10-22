@@ -15,7 +15,6 @@ import { AttendanceRow } from "@/components/admin/attendance-row";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { cn } from "@/lib/utils";
-import { DEMO_OPPORTUNITIES, DEMO_SIGNUPS, useDemoMode } from "@/components/admin/admin-experience";
 
 type RosterTab = "confirmed" | "waitlist";
 
@@ -28,14 +27,10 @@ export function SignupsView({
   selectedOpportunity: (Opportunity & { confirmedCount: number; waitlistCount: number }) | null;
   roster: ResolvedSignup[];
 }) {
-  const { enabled: demoMode } = useDemoMode();
   const router = useRouter();
   const [tab, setTab] = useState<RosterTab>("confirmed");
-  const visibleOpportunities = demoMode ? DEMO_OPPORTUNITIES : opportunities;
-  const visibleSelectedOpportunity = demoMode ? DEMO_OPPORTUNITIES[0] : selectedOpportunity;
-  const visibleRoster = demoMode ? DEMO_SIGNUPS : roster;
 
-  const csvRows = visibleRoster.map((s) => ({
+  const csvRows = roster.map((s) => ({
     name: s.studentName,
     email: s.studentEmail,
     slot: s.slot,
@@ -44,8 +39,8 @@ export function SignupsView({
     attended: s.attended === null ? "" : s.attended ? "yes" : "no",
   }));
 
-  const confirmed = visibleRoster.filter((s) => s.slot === "confirmed");
-  const waitlisted = visibleRoster.filter((s) => s.slot === "waitlist");
+  const confirmed = roster.filter((s) => s.slot === "confirmed");
+  const waitlisted = roster.filter((s) => s.slot === "waitlist");
   // Picking a different opportunity can empty the waitlist under a Waitlist
   // tab that's already selected — fall back instead of stranding the advisor
   // on an empty tab.
@@ -54,22 +49,22 @@ export function SignupsView({
 
   const opportunityLabel = (o: Pick<Opportunity, "title" | "startsAt">) =>
     `${o.title} — ${format(new Date(o.startsAt), "MMM d")}`;
-  const selectedLabel = visibleSelectedOpportunity ? opportunityLabel(visibleSelectedOpportunity) : "";
+  const selectedLabel = selectedOpportunity ? opportunityLabel(selectedOpportunity) : "";
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-64 max-w-full sm:max-w-md">
           <Select
-            value={visibleSelectedOpportunity?.id ?? ""}
-            onValueChange={(id) => { if (!demoMode) router.push(`/admin/signups?opportunityId=${id}`); }}
+            value={selectedOpportunity?.id ?? ""}
+            onValueChange={(id) => router.push(`/admin/signups?opportunityId=${id}`)}
           >
             <SelectTrigger
               className="w-full"
               title={selectedLabel || undefined}
             >
               <SelectValue placeholder="Choose an opportunity">
-                {visibleSelectedOpportunity ? selectedLabel : "Choose an opportunity"}
+                {selectedOpportunity ? selectedLabel : "Choose an opportunity"}
               </SelectValue>
             </SelectTrigger>
             {/* select.tsx's ItemText is flex-1 + shrink-0 (a native <select>'s
@@ -79,7 +74,7 @@ export function SignupsView({
                 spilling past the popup edge. title= keeps the full label
                 reachable on hover, same as the trigger above. */}
             <SelectContent className="max-w-sm">
-              {visibleOpportunities.map((o) => (
+              {opportunities.map((o) => (
                 <SelectItem
                   key={o.id}
                   value={o.id}
@@ -102,24 +97,24 @@ export function SignupsView({
         </div>
         <ExportCsvButton
           rows={csvRows}
-          filename={`asb-signups-${visibleSelectedOpportunity?.id ?? "none"}-${todayStamp()}.csv`}
+          filename={`asb-signups-${selectedOpportunity?.id ?? "none"}-${todayStamp()}.csv`}
         />
       </div>
 
-      <div key={visibleSelectedOpportunity?.id ?? "none"} className="t-signups-swap flex flex-col gap-4">
-        {visibleSelectedOpportunity && (
+      <div key={selectedOpportunity?.id ?? "none"} className="t-signups-swap flex flex-col gap-4">
+        {selectedOpportunity && (
           <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
             <span>
-              {visibleSelectedOpportunity.confirmedCount}/{visibleSelectedOpportunity.capacity} confirmed
+              {selectedOpportunity.confirmedCount}/{selectedOpportunity.capacity} confirmed
             </span>
-            {visibleSelectedOpportunity.waitlistCount > 0 && (
-              <span>· {visibleSelectedOpportunity.waitlistCount} waitlisted</span>
+            {selectedOpportunity.waitlistCount > 0 && (
+              <span>· {selectedOpportunity.waitlistCount} waitlisted</span>
             )}
-            <span>· {visibleSelectedOpportunity.location}</span>
+            <span>· {selectedOpportunity.location}</span>
           </div>
         )}
 
-        {visibleSelectedOpportunity && (
+        {selectedOpportunity && (
           <RosterTabs
             active={activeTab}
             onChange={setTab}
@@ -131,7 +126,7 @@ export function SignupsView({
         <ul className="divide-y divide-border overflow-hidden rounded-xl ring-1 ring-foreground/10">
           {rows.length === 0 && (
             <li className="px-3 py-8 text-center text-sm text-muted-foreground">
-              {!visibleSelectedOpportunity
+              {!selectedOpportunity
                 ? "Choose an opportunity above."
                 : activeTab === "waitlist"
                   ? "Nobody is waiting for a spot."
@@ -142,9 +137,8 @@ export function SignupsView({
             <AttendanceRow
               key={s.id}
               signup={s}
-              hoursValue={visibleSelectedOpportunity?.hoursValue ?? 0}
+              hoursValue={selectedOpportunity?.hoursValue ?? 0}
               showPosition={activeTab === "waitlist"}
-              demoMode={demoMode}
             />
           ))}
         </ul>

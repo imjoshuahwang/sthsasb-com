@@ -11,7 +11,6 @@ import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { cn } from "@/lib/utils";
 import { createRosterIndex, searchRoster, visibleRosterSearchResults } from "@/lib/student-search";
-import { DEMO_HOURS_STUDENTS, useDemoMode } from "@/components/admin/admin-experience";
 import type { StudentHoursRow } from "@/components/admin/student-hours-types";
 import { BulkAdjustDialog } from "./hours-roster/bulk-adjust-dialog";
 import { SelectionBar } from "./hours-roster/selection-bar";
@@ -25,7 +24,6 @@ function getResultDescription(count: number, query: string, selected: boolean) {
 
 /** Canonical staff-only roster browse surface at /admin/hours?tab=students. */
 export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
-  const { enabled: demoMode } = useDemoMode();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [failed, setFailed] = useState<BulkFailure[]>([]);
@@ -40,15 +38,14 @@ export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const population: Population = searchParams.get("tab") === "staff" ? "staff" : "students";
-  const visibleStudents = demoMode ? DEMO_HOURS_STUDENTS : students;
-  const shownPopulation = useMemo(() => visibleStudents.filter((student) => population === "students" ? student.isStudent : !student.isStudent), [visibleStudents, population]);
+  const shownPopulation = useMemo(() => students.filter((student) => population === "students" ? student.isStudent : !student.isStudent), [students, population]);
   const rosterIndex = useMemo(() => createRosterIndex(shownPopulation), [shownPopulation]);
   const matches = useMemo(() => searchRoster(rosterIndex, deferredQuery), [rosterIndex, deferredQuery]);
   const visibleMatches = useMemo(() => visibleRosterSearchResults(matches), [matches]);
   const hasQuery = deferredQuery.trim().length > 0;
   const selectedResultExists = selectedResultEmail !== null && matches.some((match) => match.item.email === selectedResultEmail);
   const rows = useMemo(() => sortRows(selectedResultExists ? matches.filter((match) => match.item.email === selectedResultEmail) : matches, sort.key, sort.direction, hasQuery), [hasQuery, matches, selectedResultEmail, selectedResultExists, sort]);
-  const counts = { students: visibleStudents.filter((student) => student.isStudent).length, staff: visibleStudents.filter((student) => !student.isStudent).length };
+  const counts = { students: students.filter((student) => student.isStudent).length, staff: students.filter((student) => !student.isStudent).length };
   const allShownSelected = rows.length > 0 && rows.every(({ item }) => selected.has(item.email));
   const someShownSelected = rows.some(({ item }) => selected.has(item.email));
   const selectedStudents = shownPopulation.filter((student) => selected.has(student.email));
@@ -128,9 +125,9 @@ export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
       {hasQuery && visibleMatches.length > 0 && <ul id={resultListId} role="listbox" aria-label="Roster search results" className="max-w-xl overflow-hidden rounded-lg border border-border bg-background shadow-sm">{visibleMatches.map((match, index) => <li key={match.item.email} id={`${resultListId}-${index}`} role="option" aria-selected={activeResult === index}><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => selectSearchResult(match)} className={cn("flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none", activeResult === index && "bg-muted")}><span className="min-w-0"><span className="block truncate font-medium">{highlightText(match.item.displayLabel, query)}</span><span className="block truncate text-xs text-muted-foreground">{highlightText(match.item.email, query)}</span></span><span className="shrink-0 text-xs text-muted-foreground">{match.rank === 3 ? "Close match" : "Open"}</span></button></li>)}</ul>}
     </div>
 
-    {selectedStudents.length > 0 && !demoMode && <SelectionBar summary={summary} failed={liveFailed} onClear={() => { setSelected(new Set()); setFailed([]); }} onAdjust={() => setBulkDialogOpen(true)} />}
+    {selectedStudents.length > 0 && <SelectionBar summary={summary} failed={liveFailed} onClear={() => { setSelected(new Set()); setFailed([]); }} onAdjust={() => setBulkDialogOpen(true)} />}
 
-    {shownPopulation.length === 0 ? <EmptyRoster population={population} /> : rows.length === 0 ? <NoSearchResults query={deferredQuery} onClear={clearSearch} /> : <><div className="hidden overflow-hidden rounded-xl ring-1 ring-foreground/10 md:block"><Table><TableHeader><TableRow className="bg-muted/40"><TableHead className="w-8">{!demoMode && <Checkbox checked={allShownSelected} indeterminate={!allShownSelected && someShownSelected} onCheckedChange={toggleSelectAll} aria-label={`Select all visible ${population}`} />}</TableHead><TableHead className="w-10"><span className="sr-only">Expand hours history</span></TableHead><SortableHead label="Name" column="name" sort={sort} onSort={chooseSort} /><SortableHead label="Email" column="email" sort={sort} onSort={chooseSort} /><SortableHead label="Grade" column="grade" sort={sort} onSort={chooseSort} /><SortableHead label="Total hours" column="total" sort={sort} onSort={chooseSort} className="text-right" /></TableRow></TableHeader><TableBody>{rows.map((match) => <DesktopRosterRows key={match.item.email} match={match} query={query} open={expanded.has(match.item.email)} onToggle={() => toggle(match.item.email)} selected={selected.has(match.item.email)} onToggleSelect={() => toggleSelect(match.item.email)} demoMode={demoMode} />)}</TableBody></Table></div><div className="flex flex-col border-t border-border md:hidden">{!demoMode && <label className="flex min-h-11 items-center gap-0 border-b border-border text-sm font-medium"><span className="flex w-11 shrink-0 items-center justify-center"><Checkbox checked={allShownSelected} indeterminate={!allShownSelected && someShownSelected} onCheckedChange={toggleSelectAll} aria-label={`Select all visible ${population}`} /></span>Select all {rows.length} shown</label>}{rows.map((match) => <MobileRosterCard key={match.item.email} match={match} query={query} open={expanded.has(match.item.email)} onToggle={() => toggle(match.item.email)} selected={selected.has(match.item.email)} onToggleSelect={() => toggleSelect(match.item.email)} demoMode={demoMode} />)}</div></>}
+    {shownPopulation.length === 0 ? <EmptyRoster population={population} /> : rows.length === 0 ? <NoSearchResults query={deferredQuery} onClear={clearSearch} /> : <><div className="hidden overflow-hidden rounded-xl ring-1 ring-foreground/10 md:block"><Table><TableHeader><TableRow className="bg-muted/40"><TableHead className="w-8"><Checkbox checked={allShownSelected} indeterminate={!allShownSelected && someShownSelected} onCheckedChange={toggleSelectAll} aria-label={`Select all visible ${population}`} /></TableHead><TableHead className="w-10"><span className="sr-only">Expand hours history</span></TableHead><SortableHead label="Name" column="name" sort={sort} onSort={chooseSort} /><SortableHead label="Email" column="email" sort={sort} onSort={chooseSort} /><SortableHead label="Grade" column="grade" sort={sort} onSort={chooseSort} /><SortableHead label="Total hours" column="total" sort={sort} onSort={chooseSort} className="text-right" /></TableRow></TableHeader><TableBody>{rows.map((match) => <DesktopRosterRows key={match.item.email} match={match} query={query} open={expanded.has(match.item.email)} onToggle={() => toggle(match.item.email)} selected={selected.has(match.item.email)} onToggleSelect={() => toggleSelect(match.item.email)} />)}</TableBody></Table></div><div className="flex flex-col border-t border-border md:hidden"><label className="flex min-h-11 items-center gap-0 border-b border-border text-sm font-medium"><span className="flex w-11 shrink-0 items-center justify-center"><Checkbox checked={allShownSelected} indeterminate={!allShownSelected && someShownSelected} onCheckedChange={toggleSelectAll} aria-label={`Select all visible ${population}`} /></span>Select all {rows.length} shown</label>{rows.map((match) => <MobileRosterCard key={match.item.email} match={match} query={query} open={expanded.has(match.item.email)} onToggle={() => toggle(match.item.email)} selected={selected.has(match.item.email)} onToggleSelect={() => toggleSelect(match.item.email)} />)}</div></>}
     <BulkAdjustDialog students={selectedStudents} hiddenCount={summary.hidden} open={bulkDialogOpen} onOpenChange={setBulkDialogOpen} onDone={(next) => { setFailed(next); setSelected(selectionAfterBulk(next)); }} />
   </div>;
 }
