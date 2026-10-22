@@ -8,7 +8,7 @@ export function StatusScreen({
   actions,
   reference,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   children?: React.ReactNode;
   actions?: React.ReactNode;
@@ -16,7 +16,7 @@ export function StatusScreen({
 }) {
   return (
     <Container className="flex flex-col items-center gap-4 py-24 text-center">
-      <p className="label text-muted-foreground">{eyebrow}</p>
+      {eyebrow ? <p className="label text-muted-foreground">{eyebrow}</p> : null}
       <h1 className="text-2xl">{title}</h1>
       {children ? <div className="max-w-md text-sm text-muted-foreground">{children}</div> : null}
       {actions ? <div className="mt-1 flex flex-wrap items-center justify-center gap-2">{actions}</div> : null}

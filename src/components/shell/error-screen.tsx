@@ -17,7 +17,6 @@ export function ErrorScreen({
 }) {
   return (
     <StatusScreen
-      eyebrow="Something broke"
       title="This page didn’t load."
       reference={error.digest}
       actions={
@@ -31,9 +30,6 @@ export function ErrorScreen({
           </Button>
         </>
       }
-    >
-      That one&rsquo;s on us. Your hours and signups are safe. Try again; if it keeps happening, tell Mr. Pham
-      the reference below.
-    </StatusScreen>
+    />
   );
 }

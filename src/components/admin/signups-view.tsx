@@ -212,13 +212,6 @@ export function SignupsView({
                       ? "Nobody is waiting"
                       : "No signups yet"
                 }
-                hint={
-                  !selectedOpportunity
-                    ? "Pick one above to see who signed up."
-                    : activeTab === "waitlist"
-                      ? "Everyone who signed up has a spot."
-                      : "Students will show up here as they sign up."
-                }
               />
             </li>
           )}

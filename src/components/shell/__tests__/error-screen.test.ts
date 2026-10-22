@@ -15,5 +15,6 @@ describe("shared error screen", () => {
     const src = read("src/components/shell/error-screen.tsx");
     expect(src).toContain("retry()");
     expect(src).toContain("homeHref");
+    expect(src).toContain("reference={error.digest}");
   });
 });

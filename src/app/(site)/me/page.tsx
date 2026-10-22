@@ -85,12 +85,6 @@ export default async function MyHoursPage() {
         {entries.length === 0 ? (
           <EmptyState
             title="No hours yet"
-            hint="Sign up for a shift and your hours land here once it is marked."
-            action={
-              <Link href="/" className="text-sm text-foreground underline underline-offset-2 hover:no-underline">
-                Browse opportunities
-              </Link>
-            }
           />
         ) : (
           <ul className="divide-y divide-border border-y border-border">
@@ -128,7 +122,6 @@ export default async function MyHoursPage() {
         {upcoming.length === 0 ? (
           <EmptyState
             title="Nothing coming up"
-            hint="Find a shift that fits your week."
             action={
               <Link href="/" className="text-sm text-foreground underline underline-offset-2 hover:no-underline">
                 Browse opportunities

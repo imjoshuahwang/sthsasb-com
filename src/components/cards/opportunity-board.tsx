@@ -128,7 +128,7 @@ export function OpportunityBoard({ buckets, hasSession, mySignups, eventNames }:
 
       <div role="tabpanel" id="board-panel" aria-labelledby={`board-tab-${tabs.indexOf(tab)}`}>
         {visible.length === 0 ? (
-          <EmptyState title="Nothing open this week" hint="Check another tab, or come back soon for new shifts." />
+          <EmptyState title="Nothing open this week" />
         ) : (
           <ul className="divide-y divide-border">
             {cells.map((cell) =>
