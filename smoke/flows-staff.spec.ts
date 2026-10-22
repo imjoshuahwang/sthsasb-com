@@ -1,0 +1,107 @@
+import { expect, login, STAFF, test } from "./fixtures";
+
+// Mock state lives in the server process and is shared by the phone and laptop
+// projects, so every flow restores what it changed and asserts relatively.
+
+test.beforeEach(async ({ page }) => {
+  await login(page, STAFF);
+});
+
+test("staff attendance: mark attended, then undo", async ({ page, checkA11y }) => {
+  await page.goto("/admin/signups");
+  await expect(page.locator("main")).toBeVisible();
+  const mark = page.getByRole("button", { name: "Mark attended" }).filter({ visible: true }).first();
+  await expect(mark, "a signup row offers Mark attended").toBeVisible();
+  await mark.click();
+  await page.getByRole("button", { name: "Confirm", exact: true }).filter({ visible: true }).first().click();
+  const attended = page.getByRole("button", { name: "Attended", exact: true }).filter({ visible: true }).first();
+  await expect(attended).toBeVisible();
+  await checkA11y("/admin/signups after marking attended");
+  // Undo: an ticked row toggles back without a confirm step.
+  await attended.click();
+  await expect(page.getByRole("button", { name: "Mark attended" }).filter({ visible: true }).first()).toBeVisible();
+});
+
+test.fixme("staff attendance: mark all present with undo toast (blocked by #150)", async () => {});
+
+test("staff triage: decide a single card, then undo the deck", async ({ page, checkA11y }) => {
+  await page.goto("/admin/triage");
+  await checkA11y("/admin/triage grid");
+  await page.goto("/admin/triage");
+  const kinds = page.locator("main button").filter({ hasText: /\d/ }).filter({ hasNot: page.locator("svg") });
+  await expect(kinds.first(), "triage shows a deck with cards").toBeVisible();
+  await kinds.first().click();
+  const left = page.getByText(/\d+ left/);
+  await expect(left).toBeVisible();
+  const before = Number((await left.innerText()).match(/\d+/)![0]);
+  await page.getByRole("button", { name: "Remind later" }).filter({ visible: true }).first().click();
+  if (before >= 2) {
+    // The deck stays open, so its session history offers an undo.
+    await expect(left).toHaveText(new RegExp(`^${before - 1} left`));
+    const undo = page.getByRole("button", { name: "Undo this deck" });
+    await expect(undo).toBeVisible();
+    await undo.click();
+    await expect(left).toHaveText(new RegExp(`^${before} left`));
+  } else {
+    await expect(page.getByText(/Queue clear/).first()).toBeVisible();
+  }
+});
+
+// Real violations in app code (see the #170 comment): faded stacked back cards fail
+// color-contrast, and the top card's aria-label does not contain its visible text
+// (label-content-name-mismatch). Fixing needs a deck redesign, beyond a test id.
+test.fixme("staff triage deck passes axe (#170: contrast + label-content-name-mismatch)", async ({ page, checkA11y }) => {
+  await page.goto("/admin/triage");
+  await page.locator("main button").filter({ hasText: /\d/ }).first().click();
+  await checkA11y("/admin/triage deck");
+});
+
+test.fixme("staff triage: bulk approve in the hours-request deck (blocked by #157)", async () => {});
+
+test("staff bulk hours: adjust two students, then reverse", async ({ page, checkA11y }) => {
+  await page.goto("/admin/hours");
+  const boxes = page.getByRole("checkbox", { name: /^Select (?!all)/i }).filter({ visible: true });
+  await expect(boxes.first()).toBeVisible();
+  const select = async () => {
+    await boxes.nth(0).click();
+    await boxes.nth(1).click();
+  };
+  const adjust = async (hours: string, note: string) => {
+    await select();
+    await page.getByRole("button", { name: "Adjust hours" }).click();
+    await page.getByLabel("Hours", { exact: true }).fill(hours);
+    await page.getByLabel(/^Note/).fill(note);
+    await checkA11y("bulk adjust dialog");
+    await page.getByRole("button", { name: /^Adjust 2 / }).click();
+    await expect(page.getByText(/for 2 students/).first()).toBeVisible();
+  };
+  await adjust("1", "smoke bulk");
+  await page.reload();
+  await adjust("-1", "smoke bulk reverse");
+});
+
+test.fixme("staff bulk hours: confirm step and one-click undo (blocked by #158)", async () => {});
+
+test("staff CSV download from the audit log and hours roster", async ({ page, checkA11y }) => {
+  for (const path of ["/admin/hours", "/admin/opportunities"]) {
+    await page.goto(path);
+    const btn = page.getByRole("button", { name: "Export CSV" }).filter({ visible: true }).first();
+    await expect(btn).toBeEnabled();
+    // /admin/hours axe is the fixme below.
+    if (path !== "/admin/hours") await checkA11y(path);
+    const [download] = await Promise.all([page.waitForEvent("download"), btn.click()]);
+    expect(download.suggestedFilename()).toMatch(/^asb-.*\.csv$/);
+  }
+});
+
+test.fixme("staff roster upload with column mapping and dry-run (blocked by #142)", async () => {});
+test.fixme("staff tables grid with weekly LTA done/not done (blocked by #152)", async () => {});
+test.fixme("staff advisor-issued one-time reset code (blocked by #160)", async () => {});
+
+// Real violations in /admin/hours (see #170 comment): aria-conditional-attr on rows,
+// aria-required-attr on #hours-roster-search, button-name on unlabeled buttons.
+test.fixme("staff hours roster passes axe (#170: aria + button-name)", async ({ page, checkA11y }) => {
+  await login(page, STAFF);
+  await page.goto("/admin/hours");
+  await checkA11y("/admin/hours");
+});
