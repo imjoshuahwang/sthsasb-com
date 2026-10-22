@@ -9,12 +9,12 @@ import "server-only";
 // (VS_Custom_Activity_List_Report_2026-08-25.csv) on 2026-08-26.
 //
 // Encoded as tuples to keep the file compact:
-//   PEOPLE:  [email, fullName]
+//   PEOPLE:  [email, fullName, studentId?]  (the district export has no ID, so those rows are reported bad)
 //   ENTRIES: [email, fullName, hours, activityTitle, isoDate]
 // Hours are bucketed into semesters at read time — see src/lib/semester.ts.
 // Nothing here is invented; every row came from the export.
 
-export const SEED_STUDENTS: [string, string][] = [
+export const SEED_STUDENTS: [string, string, string?][] = [
   ["akinokeilani3519@students.esuhsd.org", "Keilani Akino"],
   ["almodovarjayden1109@students.esuhsd.org", "Jayden Almodovar"],
   ["alvaradosophia8544@students.esuhsd.org", "Sophia Alvarado"],

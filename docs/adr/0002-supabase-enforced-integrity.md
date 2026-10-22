@@ -8,7 +8,7 @@ About 200 students sign up from phones at the same instant; 1-2 staff mark atten
 
 ## Decision
 
-Every integrity rule lives in Postgres (constraint, trigger, or `SECURITY DEFINER` RPC with pinned `search_path`, execute granted to `service_role` only). App code and the mock mirror the rules only for friendly copy and parity. Errors use SQLSTATE class `GZ` (GZ001-GZ010) mapped to `DataRejection`. Josh's three answers:
+Every integrity rule lives in Postgres (constraint, trigger, or `SECURITY DEFINER` RPC with pinned `search_path`, execute granted to `service_role` only). App code and the mock mirror the rules only for friendly copy and parity. Errors use SQLSTATE class `GZ` (GZ001-GZ010, plus GZ011 below) mapped to `DataRejection`. Josh's three answers:
 
 1. Lockdown: yes. Once every writer is an RPC, `service_role` becomes SELECT-only on the integrity-critical tables (signups, hours_entries, hours_batches, roster, reset_codes, audit_log, and the counter columns on opportunities). It ships as the last migration, `0039`, alone, because its rollback is a single grant.
 2. Hours ledger: void, never delete. Undo, un-tick and batch undo set `voided_at`, `voided_by`, `void_reason`; a guard trigger blocks other updates and all deletes unless `gatsby.purge` is set, which only `permanently_delete_student` does. Totals read one view, `v_student_totals`, that skips voided rows.
@@ -22,3 +22,7 @@ Every integrity rule lives in Postgres (constraint, trigger, or `SECURITY DEFINE
 - Staff must remove or move people before shrinking a shift. Series reconciliation must handle GZ006 rather than demote.
 - The database guarantees consistency, not identity: it cannot tell that `p_email` is the signed-in student. The server session stays the proof.
 - Mock and Supabase must stay in parity per table; backend-contract runs the same scenarios and error codes on both, and pgTAP plus a parallel-connection test prove the guarantees on the local Supabase stack in CI.
+
+## Addendum (#141)
+
+The `GZ` range extends to GZ011: a roster file that is malformed, empty, or has bad rows (migration 0030, `upsert_roster_batch`), mapped to HTTP 422 in `errors.ts`. GZ001-GZ010 are unchanged.

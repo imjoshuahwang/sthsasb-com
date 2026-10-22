@@ -291,12 +291,70 @@ export function describeWriteContract(getApi: () => DataAPI) {
     it("importRoster is repeatable: the second run imports nothing new", async () => {
       const api = getApi();
       const first = await api.importRoster("admin");
-      expect(first.studentsImported + first.studentsSkipped).toBeGreaterThan(0);
+      // District seed has no student IDs: every seed student is a bad row, none imported.
+      expect(first.studentsImported).toBe(0);
+      expect(first.studentsSkipped).toBe(0);
+      expect(first.studentsBad).toHaveLength(77);
       const second = await api.importRoster("admin");
       expect(second.studentsImported).toBe(0);
       expect(second.staffImported).toBe(0);
       expect(second.hoursImported).toBe(0);
-      expect(second.studentsSkipped).toBe(first.studentsImported + first.studentsSkipped);
+      expect(second.studentsSkipped).toBe(0);
+      expect(second.studentsBad).toHaveLength(77);
+    });
+
+    // The district seed carries no student IDs, so importRoster must report those
+    // students as bad rows instead of writing a made-up ID. The real Supabase
+    // roster_student_id_check rejects any ID that is not 5-9 digits.
+    it("importRoster reports students without a valid ID as bad rows and writes none of them", async () => {
+      const api = getApi();
+      const r = await api.importRoster("admin");
+      expect(r.studentsBad).toHaveLength(77);
+      for (const b of r.studentsBad) expect(b.reason).toMatch(/student id/i);
+      expect(r.errors).toEqual([]);
+      expect(r.studentsImported).toBe(0);
+    });
+
+    describe("upsertRosterBatch", () => {
+      const run = Date.now() % 1_000_000;
+      const mkRow = (n: number, over: Record<string, unknown> = {}) => ({
+        email: `${uniq("rb")}@students.esuhsd.org`, studentId: String(10_000_000 + run * 10 + n).slice(-9),
+        firstName: "Ro", lastName: "Ster", gradeLevel: 10, ...over,
+      });
+      const call = (rows: ReturnType<typeof mkRow>[], dryRun: boolean, diffHash?: string) =>
+        getApi().upsertRosterBatch({ rows, dryRun, actor: "admin", fileName: "contract.csv", diffHash });
+
+      it("inserts new, updates existing, and a repeat import is a no-op", async () => {
+        const a = mkRow(1), b = mkRow(2);
+        const dry = await call([a, b], true);
+        expect(dry.new).toEqual(expect.arrayContaining([a.email, b.email]));
+        expect(dry.bad).toEqual([]);
+        const first = await call([a, b], false, dry.hash);
+        expect(first.new).toEqual(expect.arrayContaining([a.email, b.email]));
+
+        const again = await call([a, b], true);
+        expect(again.new).not.toContain(a.email);
+        expect(again.changed.map((c) => c.email)).not.toContain(a.email);
+
+        const edited = { ...a, gradeLevel: 11, preferredName: "Roey" };
+        const dry2 = await call([edited, b], true);
+        expect(dry2.changed).toContainEqual({ email: a.email, fields: expect.arrayContaining(["grade_level", "preferred_name"]) });
+        await call([edited, b], false, dry2.hash);
+        const dry3 = await call([edited, b], true);
+        expect(dry3.new).toEqual([]);
+        expect(dry3.changed).toEqual([]);
+        expect(dry3.deactivated).toEqual([]);
+        expect(dry3.unchanged).toBe(2);
+      });
+
+      it("reports bad rows and rejects a stale hash, an unfixed commit and an empty file", async () => {
+        const good = mkRow(3), badRow = mkRow(4, { gradeLevel: 13 });
+        const dry = await call([good, badRow], true);
+        expect(dry.bad).toEqual([{ row: 2, reason: expect.stringMatching(/grade/i) }]);
+        await expect(call([good, badRow], false, dry.hash)).rejects.toMatchObject({ name: "DataRejection", status: 422 });
+        await expect(call([good], false, "stale")).rejects.toMatchObject({ name: "DataRejection", status: 409 });
+        await expect(call([], true)).rejects.toMatchObject({ name: "DataRejection", status: 422 });
+      });
     });
   });
 }

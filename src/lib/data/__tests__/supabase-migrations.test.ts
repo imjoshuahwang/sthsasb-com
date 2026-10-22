@@ -129,3 +129,57 @@ describe("0029 btree_gist and ledger columns (#158)", () => {
   });
 });
 
+describe("0030 roster identity (#141)", () => {
+  const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/0030_roster_identity.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+  const n = normalized(sql);
+  const cols = ["students_email", "signups_student_email", "hours_entries_student_email", "hours_requests_student_email", "student_messages_student_email"];
+
+  it("repoints every child foreign key to the roster, NOT VALID then VALIDATE", () => {
+    expect(n).toContain("references public.roster (email) on update cascade on delete restrict not valid");
+    expect(n).toContain("validate constraint %I");
+    for (const c of cols) expect(sql).toContain(`'${c}_roster_fkey'`);
+  });
+
+  it("drops all five 0022 account foreign keys in the same file", () => {
+    for (const c of cols) expect(sql).toContain(`'${c}_account_fkey'`);
+    expect(n).toContain("drop constraint if exists %I");
+  });
+
+  it("rewrites permanently_delete_student around the roster row", () => {
+    expect(n).toContain("create or replace function public.permanently_delete_student(");
+    expect(n).toContain("from public.roster where email = v_email for update");
+    expect(n).toContain("delete from public.roster where email = v_email;");
+    expect(n).toContain("grant execute on function public.permanently_delete_student(text, text) to service_role;");
+  });
+
+  it("locks down upsert_roster_batch", () => {
+    const fn = n.slice(n.indexOf("create or replace function public.upsert_roster_batch("));
+    expect(fn).toContain("security definer");
+    expect(fn).toContain("set search_path = public, pg_catalog");
+    expect(n).toMatch(/revoke all on function public\.upsert_roster_batch\([^)]*\) from public, anon, authenticated;/);
+    expect(n).toMatch(/grant execute on function public\.upsert_roster_batch\([^)]*\) to service_role;/);
+  });
+
+  it("does not sweep every public function or table (no global hygiene)", () => {
+    expect(n).not.toContain("from pg_proc");
+    expect(n).not.toContain("force row level security");
+    expect(n).not.toContain("alter function public.display_name");
+    expect(n).not.toMatch(/for \w+ in select [^;]*from pg_class/);
+  });
+
+  it("sets search_path and grants on every function it creates", () => {
+    const created = [...n.matchAll(/create or replace function (public\.\w+)\(/g)].map((m) => m[1]);
+    expect(created).toEqual(expect.arrayContaining(["public.upsert_roster_batch", "public.permanently_delete_student"]));
+    for (const f of new Set(created)) {
+      const body = n.slice(n.indexOf(`create or replace function ${f}(`));
+      const head = body.slice(0, body.indexOf("$$"));
+      expect(head, f).toContain("set search_path = public, pg_catalog");
+      expect(n, f).toMatch(new RegExp(`revoke all on function ${f.replace(".", "\\.")}\\([^)]*\\) from public, anon, authenticated;`));
+      expect(n, f).toMatch(new RegExp(`grant execute on function ${f.replace(".", "\\.")}\\([^)]*\\) to service_role;`));
+    }
+  });
+
+  it("states its apply order relative to 0029 and 0033", () => {
+    expect(readFileSync(resolve(process.cwd(), "supabase/migrations/0030_roster_identity.sql"), "utf8")).toContain("Apply after 0029 and before 0033");
+  });
+});

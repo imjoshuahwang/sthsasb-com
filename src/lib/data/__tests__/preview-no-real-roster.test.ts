@@ -48,6 +48,8 @@ describe("mock importRoster on preview", () => {
     vi.stubEnv("VERCEL_ENV", "");
     const db = await freshMock();
     const r = await db.importRoster("phamma@esuhsd.org");
-    expect(r.studentsImported).toBeGreaterThan(0);
+    expect(r.studentsImported).toBe(0);
+    expect(r.studentsBad).toHaveLength(77);
+    expect(new Set(r.studentsBad.map((b) => b.reason))).toEqual(new Set(["Missing student ID"]));
   });
 });

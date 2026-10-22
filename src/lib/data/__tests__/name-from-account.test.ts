@@ -30,6 +30,7 @@ describe("supabase backend takes names from the account", () => {
 
   it("adjustHours files the entry under the roster name, not a forged one", async () => {
     fake.respondWith((c) => {
+      if (c.table === "roster" && c.op === "select") return { data: { email: "r@s.org" } };
       if (c.table === "students" && c.op === "select") return { data: { name: "Roster Name" } };
       if (c.table === "hours_entries" && c.op === "insert") {
         return { data: { id: "h1", student_email: "r@s.org", student_name: "Roster Name", hours: 1, note: null, source: "admin_manual", created_by: "t", created_at: new Date().toISOString() } };
