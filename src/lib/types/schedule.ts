@@ -54,6 +54,8 @@ export interface OpportunityEvent {
   color: string; // card band color inherited by shifts
   createdBy: string;
   createdAt: string;
+  /** Set when staff archived the event: hidden from the student board, history kept. */
+  archivedAt?: string | null;
 }
 
 /**
