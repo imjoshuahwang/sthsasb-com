@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/shell/empty-state";
 import { schoolMonthDayYear } from "@/lib/school-format";
 import { Container } from "@/components/shell/container";
 import { db } from "@/lib/data";
+import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { getSession } from "@/lib/auth";
 import { HistoricalBadge } from "@/components/historical-badge";
 import { BonusBadge, formatHoursNumber, parseBonusNote } from "@/components/cards/bonus-badge";
@@ -12,18 +13,15 @@ import { SignupRow } from "./signup-row";
 import { RequestHoursForm } from "./request-hours-form";
 import { sourceLabel } from "@/lib/my-hours";
 
-// Hardcoded for now — the semester hour target will come from an admin
-// config value once that surface exists, rather than being fixed here.
-const SEMESTER_HOURS_GOAL = 25;
-
 export default async function MyHoursPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/me");
 
-  const [{ entries, total }, mySignups, myRequests] = await Promise.all([
+  const [{ entries, total }, mySignups, myRequests, settings] = await Promise.all([
     db.getHours(session.email),
     db.listSignupsForStudent(session.email),
     db.listHoursRequests({ studentEmail: session.email }),
+    db.getSettings(),
   ]);
 
   // This Server Component runs fresh per request (no "use cache" on this
@@ -49,7 +47,7 @@ export default async function MyHoursPage() {
       <h1 className="text-2xl">My Hours</h1>
 
       <section className="flex flex-col gap-3">
-        <HoursProgress total={total} goal={SEMESTER_HOURS_GOAL} />
+        <HoursProgress total={total} goal={hoursGoalOf(settings)} />
         {bonusEarned > 0 ? (
           <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <BonusBadge bonusHours={bonusEarned} />

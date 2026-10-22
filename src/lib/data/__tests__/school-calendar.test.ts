@@ -2,7 +2,17 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildSchoolDaySeed, schoolDaySeedValuesSql, SEED_SETTINGS } from "../core/school-calendar-seed";
-import { MAX_DAY_NOTE, validateSchoolDayInput, validateSetting } from "../core/school-calendar";
+import { DEFAULT_HOURS_GOAL, hoursGoalOf, MAX_DAY_NOTE, validateSchoolDayInput, validateSetting } from "../core/school-calendar";
+
+describe("hoursGoalOf (#144)", () => {
+  it("reads the stored goal and defaults to 25", () => {
+    expect(DEFAULT_HOURS_GOAL).toBe(25);
+    expect(hoursGoalOf({})).toBe(25);
+    expect(hoursGoalOf({ hours_goal: 30 })).toBe(30);
+    expect(hoursGoalOf({ hours_goal: "30" })).toBe(25);
+    expect(hoursGoalOf({ hours_goal: 0 })).toBe(25);
+  });
+});
 
 const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/0035_settings_calendar.sql"), "utf8");
 const seed = buildSchoolDaySeed();
