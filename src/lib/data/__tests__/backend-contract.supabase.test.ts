@@ -75,7 +75,7 @@ if (enabled) {
       });
       const email = `fk${start}@example.test`;
       await supabaseDb.createAccount({ email, name: "Fk", passwordHash: "h", role: "student" });
-      await supabaseDb.signUp({ opportunityId: o.id, studentEmail: email, studentName: "Fk" });
+      await supabaseDb.signUp({ opportunityId: o.id, studentEmail: email });
       const { error } = await client().from("opportunities").delete().eq("id", o.id);
       expect(error?.code).toBe("23503");
       expect(await supabaseDb.getOpportunity(o.id)).not.toBeNull();

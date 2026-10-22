@@ -279,7 +279,7 @@ export function describeWriteContract(getApi: () => DataAPI) {
       status: "open", actor: "admin",
     });
     const attend = async (api: DataAPI, opportunityId: string) => {
-      const s = await api.signUp({ opportunityId, studentEmail: email("g"), studentName: "Gee" });
+      const s = await api.signUp({ opportunityId, studentEmail: email("g") });
       await api.setAttendance({ signupId: s.id, attended: true, actor: "admin" });
     };
     const refused = (p: Promise<unknown>) =>
@@ -309,7 +309,7 @@ export function describeWriteContract(getApi: () => DataAPI) {
     it("a shift with only unattended signups still deletes", async () => {
       const api = getApi();
       const o = await shiftIn(api);
-      await api.signUp({ opportunityId: o.id, studentEmail: email("g"), studentName: "Gee" });
+      await api.signUp({ opportunityId: o.id, studentEmail: email("g") });
       await api.deleteOpportunity(o.id, "admin");
       expect(await api.getOpportunity(o.id)).toBeNull();
     });
