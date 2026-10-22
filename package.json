@@ -14,7 +14,8 @@
     "schema:check": "node scripts/check-schema-contract.mjs",
     "schema:generate": "node scripts/generate-schema-types.mjs",
     "schema:types:check": "node scripts/generate-schema-types.mjs --check",
-    "smoke": "playwright test"
+    "smoke": "playwright test",
+    "test:db-integrity": "node scripts/run-db-integrity.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
@@ -45,6 +46,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.2",
     "jsdom": "^30.0.1",
+    "pg": "^8.23.1",
     "shadcn": "^4.19.0",
     "supabase": "2.117.0",
     "tailwindcss": "^4",

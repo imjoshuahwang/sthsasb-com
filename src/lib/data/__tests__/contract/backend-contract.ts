@@ -183,9 +183,15 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
 
     describe("hours batches", () => {
       async function rosterPair() {
-        await api.importRoster("admin");
-        const people = (await api.listStudents()).filter((p) => p.email.endsWith("@students.esuhsd.org"));
-        return [people[0].email, people[1].email];
+        const run = Date.now() % 1_000_000;
+        const tag = crypto.randomUUID().slice(0, 8);
+        const rows = [1, 2].map((n) => ({
+          email: `hb${tag}${n}@students.esuhsd.org`, studentId: String(10_000_000 + run * 10 + n).slice(-9),
+          firstName: "Ro", lastName: "Ster", gradeLevel: 10,
+        }));
+        const dry = await api.upsertRosterBatch({ rows, dryRun: true, actor: "admin", fileName: "hb.csv" });
+        await api.upsertRosterBatch({ rows, dryRun: false, actor: "admin", fileName: "hb.csv", diffHash: dry.hash });
+        return [rows[0].email, rows[1].email];
       }
 
       it("bulk adjust replays on the same batch id, undoes once, and voided rows leave totals", async () => {

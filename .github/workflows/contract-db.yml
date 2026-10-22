@@ -32,6 +32,10 @@ jobs:
         run: supabase start
       - name: Run contract suite on local Supabase
         run: npm run test:contract-db
+      - name: Run DB integrity proofs
+        run: node --test tests/db-integrity.test.mjs
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
 
   smoke:
     name: Smoke flows on mock backend

@@ -50,6 +50,8 @@ export function publicActionError(error: unknown, fallback: string): string {
 const GZ_STATUS: Record<string, number> = { GZ007: 409, GZ009: 404, GZ011: 422 };
 
 export function rejectionFromPgError(error: { code?: string; message: string }): DataRejection | null {
+  // 23P01: the one-student-no-overlap EXCLUDE on signups (a shift edit can trip it too).
+  if (error.code === "23P01") return new DataRejection(409, "You're already signed up for another shift at that time.");
   const status = error.code ? GZ_STATUS[error.code] : undefined;
   return status === undefined ? null : new DataRejection(status, error.message);
 }
