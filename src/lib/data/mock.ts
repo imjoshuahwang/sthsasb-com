@@ -14,6 +14,7 @@ import { clubsDb } from "./mock/clubs";
 import { triageDb } from "./mock/triage";
 import { adminDb } from "./mock/admin";
 import { calendarDb } from "./mock/calendar";
+import { notificationsDb } from "./mock/notifications";
 
 export { NotFoundError, pacificToday };
 export { DEMO_STUDENT, DEMO_STUDENT_PASSWORD } from "./mock/store";
@@ -29,4 +30,5 @@ export const mockDb: DataAPI = {
   ...adminDb,
   ...calendarDb,
   ...slipsDb,
+  ...notificationsDb,
 };

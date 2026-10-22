@@ -1,6 +1,6 @@
 // In-memory store: one singleton on globalThis.__asbStore, reseeded on cold start.
 
-import type { Account, Announcement, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, Signup, StudentMessage, StudentProfile } from "../../types";
+import type { Account, Announcement, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, Notification, Signup, StudentMessage, StudentProfile } from "../../types";
 import { DEFAULT_SHIFT_LOCATION } from "../../types";
 import { slotSignups, type HoursBatch } from "../core";
 import type { TriageHistoryRow } from "./helpers";
@@ -52,6 +52,8 @@ export interface Store {
   audit: AuditEvent[];
   announcements: Announcement[];
   studentMessages: StudentMessage[];
+  /** Mirrors public.notifications (0042). */
+  notifications: Notification[];
   /** Mirrors public.school_days (0035), keyed by local date; seeded from the same module as the SQL. */
   schoolDays: Map<string, SchoolDay>;
   /** Mirrors public.app_settings (0035). */
@@ -170,7 +172,7 @@ export function seed(): Store {
     resetCodes: [],
     events: [], series: [],
     opportunities: [], signups: [], hours: [], hoursBatches: new Map(), hoursRequests: [], clubs: [], audit: [],
-    announcements: [], studentMessages: [], studentProfiles: new Map(), triageDecisions: new Map(),
+    announcements: [], studentMessages: [], notifications: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
     roster: new Map(), rosterImports: [],
     schoolDays: new Map(buildSchoolDaySeed().map((d) => [d.day, d])),
