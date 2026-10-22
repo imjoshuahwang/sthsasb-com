@@ -4,6 +4,7 @@ import { getCachedRoster } from "@/lib/data/admin-cache";
 import { planActorNames } from "@/lib/audit-actors";
 import { properName } from "@/lib/students";
 import { AuditTable } from "@/components/admin/audit-table";
+import { auditTimeLabel } from "./audit-time";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // An audit row stores its actor as an email, because at write time that is the
@@ -36,7 +37,10 @@ async function AuditContent() {
     if (account?.name) names[account.email.trim().toLowerCase()] = properName(account.name);
   }
 
-  return <AuditTable events={events} actorNames={names} />;
+  const now = new Date();
+  const timeLabels = Object.fromEntries(events.map((e) => [e.id, auditTimeLabel(e.at, now)]));
+
+  return <AuditTable events={events} actorNames={names} timeLabels={timeLabels} />;
 }
 
 function AuditFallback() {
