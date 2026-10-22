@@ -143,7 +143,8 @@ function TriageDeckContent({
                       ref={interactive ? activeCardRef : undefined}
                       role={interactive ? "button" : undefined}
                       tabIndex={interactive ? 0 : undefined}
-                      aria-label={interactive ? `Triage card: ${card.question}` : undefined}
+                      aria-hidden={interactive ? undefined : true}
+                      inert={!interactive}
                       aria-describedby={interactive ? "triage-keyboard-instructions" : undefined}
                       aria-expanded={interactive ? v.expanded : undefined}
                       className={cn(

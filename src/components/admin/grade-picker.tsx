@@ -44,7 +44,7 @@ export function GradePicker({
       onValueChange={(v) => change((v as string) ?? NO_GRADE)}
       disabled={pending}
     >
-      <SelectTrigger size="sm" className={className ?? "h-7 w-32"}>
+      <SelectTrigger size="sm" className={className ?? "h-7 w-32"} aria-label={`${gradeLevel ? GRADE_LABELS[gradeLevel] : "No grade"}, grade for ${name || email}`}>
         <SelectValue>{gradeLevel ? GRADE_LABELS[gradeLevel] : "No grade"}</SelectValue>
       </SelectTrigger>
       <SelectContent>

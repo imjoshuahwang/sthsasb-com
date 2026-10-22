@@ -66,10 +66,7 @@ test("staff triage: decide a single card, then undo the deck", async ({ page, ch
   }
 });
 
-// Real violations in app code (see the #170 comment): faded stacked back cards fail
-// color-contrast, and the top card's aria-label does not contain its visible text
-// (label-content-name-mismatch). Fixing needs a deck redesign, beyond a test id.
-test.fixme("staff triage deck passes axe (#170: contrast + label-content-name-mismatch)", async ({ page, checkA11y }) => {
+test("staff triage deck passes axe (#170: contrast + label-content-name-mismatch)", async ({ page, checkA11y }) => {
   await page.goto("/admin/triage");
   await page.locator("main button").filter({ hasText: /\d/ }).first().click();
   await checkA11y("/admin/triage deck");
@@ -101,8 +98,7 @@ test("staff CSV download from the audit log and hours roster", async ({ page, ch
     await page.goto(path);
     const btn = page.getByRole("button", { name: "Export CSV" }).filter({ visible: true }).first();
     await expect(btn).toBeEnabled();
-    // /admin/hours axe is the fixme below.
-    if (path !== "/admin/hours") await checkA11y(path);
+    await checkA11y(path);
     const [download] = await Promise.all([page.waitForEvent("download"), btn.click()]);
     expect(download.suggestedFilename()).toMatch(/^asb-.*\.csv$/);
   }
@@ -112,10 +108,7 @@ test.fixme("staff roster upload with column mapping and dry-run (blocked by #142
 test.fixme("staff tables grid with weekly LTA done/not done (blocked by #152)", async () => {});
 test.fixme("staff advisor-issued one-time reset code (blocked by #160)", async () => {});
 
-// Real violations in /admin/hours (see #170 comment): aria-conditional-attr on rows,
-// aria-required-attr on #hours-roster-search, button-name on unlabeled buttons.
-test.fixme("staff hours roster passes axe (#170: aria + button-name)", async ({ page, checkA11y }) => {
-  await login(page, STAFF);
+test("staff hours roster passes axe (#170: aria + button-name)", async ({ page, checkA11y }) => {
   await page.goto("/admin/hours");
   await checkA11y("/admin/hours");
 });
