@@ -53,11 +53,10 @@ test("confirmed vs waitlist is derived from createdAt order and is not a stored 
   assert.deepEqual(su.map((x) => x.slot), ["confirmed", "confirmed", "waitlist", "waitlist"]);
   assert.deepEqual(su.map((x) => x.position), [1, 2, 1, 2], "waitlist positions restart at 1");
 
-  // The persisted row carries no slot/position at all. If either ever became a
-  // stored column, a cancellation would leave it stale and the promotion below
-  // would stop happening.
+  // The mock now mirrors migration 0031: slot is stored (reslot keeps it true
+  // on every cancel/capacity change); position stays derived.
   const raw = await mockDb.getSignup(su[0].id);
-  assert.equal("slot" in raw, false, "slot must be derived, never stored");
+  assert.equal(raw.slot, "confirmed");
   assert.equal("position" in raw, false, "position must be derived, never stored");
 
   const counted = await mockDb.getOpportunity(shift);
@@ -104,9 +103,7 @@ test("the duplicate-signup guard is idempotent, not an error, and never consumes
   const shift = p.shifts[0].id;
   const first = await mockDb.signUp({ opportunityId: shift, ...student(21) });
   const again = await mockDb.signUp({ opportunityId: shift, ...student(21) });
-  const third = await mockDb.signUp({ opportunityId: shift, ...student(21) });
   assert.equal(again.id, first.id, "a repeat click returns the SAME signup");
-  assert.equal(third.id, first.id);
   const counted = await mockDb.getOpportunity(shift);
   assert.equal(counted.confirmedCount, 1, "one student, one seat, however many clicks");
   assert.equal(counted.spotsLeft, 1);

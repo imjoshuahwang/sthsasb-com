@@ -17,7 +17,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { CAPACITY_CONFIRM_HINT } from "@/lib/data/core";
 import { updateOpportunityAction, updateSeriesAction } from "@/app/admin/actions";
 import { schoolTimeOf } from "@/lib/opportunities/schedule";
 import type { OpportunityWithCounts, SeriesEditScope } from "@/lib/types";
@@ -64,27 +63,16 @@ export function EditShiftDialog({
 
   function submit() {
     startTransition(async () => {
-      // Series edits never hit the capacity rule (updateSeries doesn't call
-      // assertCapacity), so only the one-off save needs a confirm retry.
-      const saveOne = (confirmCapacityBelowConfirmed: boolean) =>
-        updateOpportunityAction(
-          shift.id,
-          { title, location, capacity, hoursValue, bonusHours },
-          { confirmCapacityBelowConfirmed },
-        );
-      let result = inSeries
+      // Lowering spots under the confirmed count is always refused by the
+      // server (GZ006): the admin removes someone first, so no confirm retry.
+      const result = inSeries
         ? await updateSeriesAction({
             seriesId: shift.seriesId as string,
             opportunityId: shift.id,
             scope: scope as SeriesEditScope,
             template: { title, location, startTime, durationMinutes, capacity, hoursValue, bonusHours },
           })
-        : await saveOne(false);
-      // Lowering spots under the confirmed count waitlists students: show the
-      // server's message and retry only if the admin agrees.
-      if (!inSeries && !result.ok && result.error.endsWith(CAPACITY_CONFIRM_HINT) && window.confirm(result.error)) {
-        result = await saveOne(true);
-      }
+        : await updateOpportunityAction(shift.id, { title, location, capacity, hoursValue, bonusHours });
       if (!result.ok) {
         toast.error(result.error);
         return;

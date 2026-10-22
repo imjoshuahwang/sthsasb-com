@@ -1,7 +1,7 @@
 import type { Opportunity } from "../../types";
 import type { DataAPI } from "../api";
 import { assertCapacity, assertEndsAfterStarts, NotFoundError } from "../core";
-import { id, wrapEvent, store, log } from "./store";
+import { id, wrapEvent, store, log, reslot } from "./store";
 import { resolve, withCounts } from "./helpers";
 
 export const opportunitiesDb: Pick<DataAPI, "listOpportunities" | "getOpportunity" | "createOpportunity" | "updateOpportunity" | "deleteOpportunity"> = {
@@ -40,17 +40,18 @@ export const opportunitiesDb: Pick<DataAPI, "listOpportunities" | "getOpportunit
     log(s, input.createdBy, "opportunity.create", "opportunity", o.id, `Created "${o.title}" (${o.capacity} spots)`);
     return o;
   },
-  async updateOpportunity(oid, patch, actor, opts) {
+  async updateOpportunity(oid, patch, actor) {
     const s = store();
     const o = s.opportunities.find((x) => x.id === oid);
     if (!o) throw new Error("opportunity not found");
     if (typeof patch.capacity === "number" && patch.capacity < o.capacity) {
       const confirmedCount = resolve(s, oid).filter((x) => x.slot === "confirmed").length;
-      assertCapacity({ newCapacity: patch.capacity, confirmedCount, confirmed: opts?.confirmCapacityBelowConfirmed });
+      assertCapacity({ newCapacity: patch.capacity, confirmedCount });
     }
     const before = { ...o };
     assertEndsAfterStarts(patch.startsAt ?? o.startsAt, patch.endsAt ?? o.endsAt);
     Object.assign(o, patch, { id: o.id, createdAt: o.createdAt });
+    reslot(s, o.id);
     const changed = Object.keys(patch).filter((k) => (before as unknown as Record<string, unknown>)[k] !== (o as unknown as Record<string, unknown>)[k]);
     log(s, actor, "opportunity.update", "opportunity", o.id, `Edited "${o.title}": ${changed.join(", ") || "no-op"}`);
     return o;

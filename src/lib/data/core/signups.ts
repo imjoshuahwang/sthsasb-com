@@ -1,0 +1,105 @@
+// Signup rules shared by the mock backend and (later) the Supabase RPCs
+// signup_atomic / cancel_signup (migrations 0031/0032). Pure: no I/O, no
+// clock reads (callers pass `now`), so the two backends can't drift.
+
+import { DataRejection } from "../errors";
+
+export type GzCode =
+  | "GZ001" | "GZ002" | "GZ003" | "GZ004" | "GZ005"
+  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010";
+
+type Detail = Record<string, string | number>;
+
+/** One catalog for every GZ code: HTTP status plus the warm default copy.
+ *  Copy with a number or a name in it is a function of that detail. */
+export const GZ_ERRORS: Record<GzCode, { status: number; message: (d?: Detail) => string }> = {
+  GZ001: { status: 409, message: () => "Signups for this shift are closed." },
+  GZ002: { status: 403, message: (d) => `This shift is for grades ${d?.grades ?? "other than yours"}.` },
+  GZ003: { status: 409, message: (d) => `You're already signed up for ${d?.title ?? "another shift"}${d?.range ? ` ${d.range}` : " at that time"}.` },
+  GZ004: { status: 409, message: () => "This shift already started. Ask your ASB advisor to change it." },
+  GZ005: { status: 409, message: () => "Move them into a confirmed spot first." },
+  GZ006: {
+    status: 409,
+    message: (d) => d?.confirmed !== undefined && d?.spots !== undefined
+      ? `${d.confirmed} ${Number(d.confirmed) === 1 ? "person is" : "people are"} confirmed. Remove someone before lowering the spots to ${d.spots}.`
+      : "People are confirmed in those spots. Remove someone before lowering the spots.",
+  },
+  GZ007: { status: 409, message: () => "That batch was already undone." },
+  GZ008: { status: 400, message: () => "That code didn't work. Ask for a new one." },
+  GZ009: { status: 403, message: () => "We can't find you on the roster. See your ASB advisor." },
+  GZ010: { status: 409, message: (d) => `${d?.detail ?? "This has signups and credit"}. Archive it instead.` },
+};
+
+export function gzRejection(code: GzCode, detail?: Detail): DataRejection {
+  return new DataRejection(GZ_ERRORS[code].status, GZ_ERRORS[code].message(detail));
+}
+
+/** Maps a Postgres/PostgREST error {code,message} to the DataRejection the
+ *  mock throws for the same case, or null when it isn't one of ours.
+ *  GZxxx carries its own warm copy in `message`; 23P01 (the overlap EXCLUDE)
+ *  is GZ003; 23514 on the confirmed_count check is GZ006. */
+export function mapPostgresError(err: { code?: string | null; message?: string | null }): DataRejection | null {
+  const code = err.code ?? "";
+  if (code in GZ_ERRORS) {
+    const c = code as GzCode;
+    return new DataRejection(GZ_ERRORS[c].status, err.message?.trim() || GZ_ERRORS[c].message());
+  }
+  if (code === "23P01") return gzRejection("GZ003");
+  if (code === "23514" && /confirmed_count/.test(err.message ?? "")) return gzRejection("GZ006");
+  return null;
+}
+
+export type SlotKind = "confirmed" | "waitlist";
+
+export function decideSlot(confirmedCount: number, capacity: number): SlotKind {
+  return confirmedCount < capacity ? "confirmed" : "waitlist";
+}
+
+export interface ShiftWindow { id?: string; title: string; startsAt: string; endsAt: string }
+
+/** The first of the student's active signups (waitlist included) whose
+ *  [start,end) overlaps the candidate's. Half-open: back-to-back is fine. */
+export function findOverlap<T extends ShiftWindow>(candidate: ShiftWindow, active: T[]): T | null {
+  const cs = Date.parse(candidate.startsAt);
+  const ce = Date.parse(candidate.endsAt);
+  return active.find((o) => {
+    if (candidate.id !== undefined && o.id === candidate.id) return false;
+    return cs < Date.parse(o.endsAt) && Date.parse(o.startsAt) < ce;
+  }) ?? null;
+}
+
+export function overlapRejection(clash: ShiftWindow): DataRejection {
+  const parts = (iso: string) => {
+    const [time, mer] = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit", hour12: true,
+    }).format(new Date(iso)).replace(/\u202f/g, " ").split(" ");
+    return { time, mer };
+  };
+  const a = parts(clash.startsAt);
+  const b = parts(clash.endsAt);
+  const range = a.mer === b.mer ? `${a.time}-${b.time} ${b.mer}` : `${a.time} ${a.mer}-${b.time} ${b.mer}`;
+  return gzRejection("GZ003", { title: clash.title, range });
+}
+
+interface CancelInput { asStaff: boolean; attended: boolean | null; startsAt: string; now: number | string | Date }
+
+/** Students can't cancel once the shift started or attendance is marked;
+ *  staff always can. Same rule as cancel_signup (GZ004). */
+export function canCancel(input: CancelInput): boolean {
+  if (input.asStaff) return true;
+  return input.attended === null && new Date(input.now).getTime() < Date.parse(input.startsAt);
+}
+
+export function assertCanCancel(input: CancelInput): void {
+  if (!canCancel(input)) throw gzRejection("GZ004");
+}
+
+/** `eligibleGrades` null/empty = open to everyone. */
+export function assertEligible(grade: number | null | undefined, eligibleGrades: number[] | null | undefined): void {
+  if (!eligibleGrades || eligibleGrades.length === 0) return;
+  if (grade == null || !eligibleGrades.includes(grade)) {
+    const lo = Math.min(...eligibleGrades);
+    const hi = Math.max(...eligibleGrades);
+    throw gzRejection("GZ002", { grades: lo === hi ? String(lo) : `${lo}-${hi}` });
+  }
+}

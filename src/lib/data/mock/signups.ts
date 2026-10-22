@@ -1,8 +1,8 @@
 import type { Signup } from "../../types";
 import type { DataAPI } from "../api";
 import { DataRejection } from "../errors";
-import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
-import { id, store, log } from "./store";
+import { NotFoundError, assertAttendanceAllowed, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, overlapRejection } from "../core";
+import { id, store, log, reslot } from "./store";
 import { resolve, resolveStudentName } from "./helpers";
 
 export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForStudent" | "getSignup" | "setAttendance"> = {
@@ -28,16 +28,24 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     // comment above guards against.
     assertSignupOpen(opp);
 
-    const existing = s.signups.find(
-      (x) => x.opportunityId === opportunityId && x.studentEmail === studentEmail && x.state === "active",
-    );
+    const mine = s.signups.filter((x) => x.studentEmail === studentEmail && x.state === "active");
+    // Like signup_atomic step 5: a repeat (double-tap) replays the existing row.
+    const existing = mine.find((x) => x.opportunityId === opportunityId);
     if (existing) return resolve(s, opportunityId).find((x) => x.id === existing.id)!;
+    const clash = findOverlap(
+      opp,
+      mine.flatMap((x) => s.opportunities.filter((o) => o.id === x.opportunityId)),
+    );
+    if (clash) throw overlapRejection(clash);
     const su: Signup = {
       id: id(s, "su"), opportunityId, studentEmail, studentName,
       state: "active", attended: null, wantsReminder: !!wantsReminder,
       createdAt: new Date().toISOString(),
+      slot: decideSlot(s.confirmedCounts.get(opportunityId) ?? 0, opp.capacity),
+      seq: s.signupSeq++,
     };
     s.signups.push(su);
+    reslot(s, opportunityId);
     const r = resolve(s, opportunityId).find((x) => x.id === su.id)!;
     log(s, studentEmail, "signup.create", "signup", su.id,
       `${studentName} signed up (${r.slot}${r.slot === "waitlist" ? ` #${r.position}` : ""})`);
@@ -57,9 +65,13 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     if (!asAdmin && su.studentEmail.trim().toLowerCase() !== actor.trim().toLowerCase()) {
       throw new Error("That signup isn't yours to cancel.");
     }
+    const opp = s.opportunities.find((o) => o.id === su.opportunityId);
+    if (!opp) throw new NotFoundError(`opportunity ${su.opportunityId} not found`);
+    assertCanCancel({ asStaff: !!asAdmin, attended: su.attended, startsAt: opp.startsAt, now: Date.now() });
     su.state = asAdmin ? "removed_admin" : "cancelled_self";
     su.stateChangedBy = actor;
     su.stateReason = reason ?? null;
+    reslot(s, su.opportunityId); // promotes the waitlist head, once
     if (asAdmin && studentMessage?.trim()) {
       s.studentMessages.unshift({
         id: id(s, "sm"), studentEmail: su.studentEmail, body: studentMessage.trim(), author: actor,
