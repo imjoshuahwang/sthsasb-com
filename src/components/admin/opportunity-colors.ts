@@ -20,7 +20,7 @@ export const OPPORTUNITY_COLORS: OpportunityColor[] = [
 
 export const DEFAULT_OPPORTUNITY_COLOR = OPPORTUNITY_COLORS[0].value;
 
-// Stored hex for seed and demo rows only (never the picker). Values live in
+// Stored hex for seed rows only (never the picker). Values live in
 // opportunity-palette.json so no raw colour appears in TypeScript.
 export function paletteHex(name: string): string {
   const c = palette.seed.find((x) => x.name === name);

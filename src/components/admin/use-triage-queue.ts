@@ -40,11 +40,9 @@ export function applyDeferredOrder(cards: TriageCard[], deferredIds: string[]): 
 export function useTriageQueue({
   initialCards,
   stackKind,
-  isDemoDeck,
 }: {
   initialCards: TriageCard[];
   stackKind: "triage" | "gatsby-suggestion";
-  isDemoDeck: boolean;
 }) {
   const [cards, setCards] = useState(initialCards);
   const [leaving, setLeaving] = useState<LeavingCard | null>(null);
@@ -269,17 +267,14 @@ export function useTriageQueue({
         }, EXIT_MS);
       }
 
-      if (isDemoDeck) {
-        toast.success("Demo decision recorded locally.");
-        flushReconciliation();
-      } else if (decision === "yes" || decision === "no" || decision === "remind_later") {
+      if (decision === "yes" || decision === "no" || decision === "remind_later") {
         decide(card, decision);
       } else {
         // "defer" never reaches the server: a same-session reorder only.
         flushReconciliation();
       }
     },
-    [top, decide, reduce, isDemoDeck, flushReconciliation],
+    [top, decide, reduce, flushReconciliation],
   );
 
   return {

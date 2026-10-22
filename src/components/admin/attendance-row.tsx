@@ -20,7 +20,6 @@ export type AttendanceTone = "idle" | "saving" | "success" | "error";
 export function attendanceGate(input: {
   slot: ResolvedSignup["slot"];
   attended: boolean | null;
-  demoMode: boolean;
   pending: boolean;
 }): { disabled: boolean; reason?: string } {
   // A waitlisted student never worked the shift, so awarding hours is always a
@@ -31,7 +30,7 @@ export function attendanceGate(input: {
       reason: "Waitlisted — move them into a confirmed spot before marking attendance",
     };
   }
-  return { disabled: input.demoMode || input.pending };
+  return { disabled: input.pending };
 }
 
 export function attendanceTone(feedback: ActionFeedback | null, pending: boolean): AttendanceTone {
@@ -54,17 +53,15 @@ export function AttendanceRow({
   signup,
   hoursValue,
   showPosition,
-  demoMode,
 }: {
   signup: ResolvedSignup;
   hoursValue: number;
   showPosition: boolean;
-  demoMode: boolean;
 }) {
   const { pending, run, feedback } = useAdminAction();
   const [confirming, setConfirming] = useState(false);
   const attended = !!signup.attended;
-  const gate = attendanceGate({ slot: signup.slot, attended: signup.attended, demoMode, pending });
+  const gate = attendanceGate({ slot: signup.slot, attended: signup.attended, pending });
   const tone = attendanceTone(feedback, pending);
 
   function save(next: boolean) {
@@ -119,11 +116,7 @@ export function AttendanceRow({
         </Button>
       </div>
       <div className="flex items-center sm:justify-end">
-        {demoMode ? (
-          <span className="text-xs text-muted-foreground">Demo record</span>
-        ) : (
-          <RemoveSignupDialog signupId={signup.id} studentName={signup.studentName} />
-        )}
+        <RemoveSignupDialog signupId={signup.id} studentName={signup.studentName} />
       </div>
       {confirming && (
         <div className="flex flex-wrap items-center gap-2 text-sm sm:col-span-full">

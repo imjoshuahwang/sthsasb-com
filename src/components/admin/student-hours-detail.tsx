@@ -27,11 +27,9 @@ function sourceLabel(entry: StudentHoursRow["entries"][number]): string {
  */
 export function StudentHoursDetail({
   student,
-  demoMode,
   onSaved,
 }: {
   student: StudentHoursRow;
-  demoMode: boolean;
   onSaved?: () => void;
 }) {
   const [delta, setDelta] = useState("");
@@ -106,15 +104,11 @@ export function StudentHoursDetail({
         {pending ? "Saving hours adjustment…" : feedback}
       </p>
 
-      {demoMode ? (
-        <p className="text-sm text-muted-foreground">Demo record — adjustments are disabled.</p>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Input type="number" step={0.5} placeholder="+/- hours" value={delta} onChange={(event) => setDelta(event.target.value)} className="h-8 w-28" />
-          <Input placeholder="Note (optional)" value={note} onChange={(event) => setNote(event.target.value)} className="h-8 w-56" />
-          <Button size="sm" onClick={submitAdjustment} loading={pending} aria-busy={pending}>{pending ? "Saving…" : "Adjust hours"}</Button>
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Input type="number" step={0.5} placeholder="+/- hours" value={delta} onChange={(event) => setDelta(event.target.value)} className="h-8 w-28" />
+        <Input placeholder="Note (optional)" value={note} onChange={(event) => setNote(event.target.value)} className="h-8 w-56" />
+        <Button size="sm" onClick={submitAdjustment} loading={pending} aria-busy={pending}>{pending ? "Saving…" : "Adjust hours"}</Button>
+      </div>
     </div>
   );
 }

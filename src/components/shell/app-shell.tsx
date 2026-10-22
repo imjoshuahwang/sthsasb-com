@@ -1,6 +1,5 @@
 import { Sidebar } from "@/components/shell/sidebar";
 import { StudentSidebar } from "@/components/shell/student-sidebar";
-import { AdminExperience } from "@/components/admin/admin-experience";
 import { AdminRouteTransition } from "@/components/motion/admin-route-transition";
 import { Container } from "@/components/shell/container";
 import type { SessionUser } from "@/lib/types";
@@ -20,9 +19,8 @@ export async function AdminShell({
   children: React.ReactNode;
 }) {
   return (
-    <AdminExperience>
-      <div className="flex min-h-dvh">
-        <Sidebar session={session} />
+    <div className="flex min-h-dvh">
+      <Sidebar session={session} />
       {/* pt-14 clears the fixed mobile nav trigger (size-9 at top-3, so its
           bottom edge sits at 48px) — below lg that button floats over
           whatever page content starts at the top of the column, otherwise
@@ -32,8 +30,7 @@ export async function AdminShell({
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 pt-14 outline-none lg:pt-0">
           <Container className="py-6"><AdminRouteTransition>{children}</AdminRouteTransition></Container>
         </main>
-      </div>
-    </AdminExperience>
+    </div>
   );
 }
 
