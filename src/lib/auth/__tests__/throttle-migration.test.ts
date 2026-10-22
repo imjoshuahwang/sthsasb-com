@@ -22,6 +22,8 @@ describe("distributed throttle migration contract", () => {
     expect(fix).toContain("v_pair <= 10 and v_source <= 200");
     expect(fix).toContain("create or replace function public.record_login_throttle_success");
     expect(fix).toContain("greatest(attempt_count - 1, 0)");
+    expect(fix).toContain("delete from auth_throttle_buckets where bucket_kind='pair'");
+    expect(fix).toContain("window_started_at = v_window");
     expect(fix).toContain("grant execute on function public.record_login_throttle_success(text,bytea,bytea,smallint) to service_role");
   });
 });

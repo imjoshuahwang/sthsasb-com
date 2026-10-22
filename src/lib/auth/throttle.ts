@@ -61,7 +61,9 @@ export async function resetLoginThrottlePair(scope: ThrottleScope, email: string
   if (mockAllowed(process.env)) {
     memoryBuckets.delete(`pair:${scope}:${digest("pair", scope, email, address, key).toString("hex")}`);
     const src = memoryBuckets.get(`source:${scope}:${digest("source", scope, email, address, key).toString("hex")}`);
-    if (src && src.count > 0) src.count -= 1; // a success is not a failure: net it out of the shared source bucket
+    const now = Date.now();
+    // Successes are netted out of the source bucket (same window only, as in SQL), so it counts only failures in effect.
+    if (src && src.count > 0 && src.window === now - (now % 900_000)) src.count -= 1;
     return;
   }
   try { const { error } = await rpc().rpc("record_login_throttle_success", { p_scope: scope, p_pair_digest: digest("pair", scope, email, address, key), p_source_digest: digest("source", scope, email, address, key), p_key_version: 1 }); if (error) throw error; } catch { storeFailure("reset"); }
