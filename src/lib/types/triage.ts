@@ -13,6 +13,9 @@ export interface TriageCard {
   meta: string | null; // consequence of Yes, e.g. "+4h"
   yesLabel: string;
   noLabel: string;
+  /** hours_request cards only: who asked and for how many hours (bulk preview). */
+  studentName?: string;
+  hours?: number;
 }
 
 /** "remind_later" is the only outcome resolveTriageCard persists without

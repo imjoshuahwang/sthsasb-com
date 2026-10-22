@@ -91,3 +91,52 @@ export async function undoTriageFromAction(
     return { message: result.message, cards, history };
   });
 }
+
+const batchSchema = z.object({
+  cardIds: z.array(z.string().startsWith("hoursreq:")).min(1).max(200),
+  // One id for the whole batch; stored as every row's triage session.
+  batchId: z.string().min(1),
+});
+
+/** Approves every given hours request, one resolve per row under one batch
+ *  id. Rows that changed meanwhile are skipped and counted, not fatal. */
+export async function approveAllHoursRequestsAction(
+  input: z.infer<typeof batchSchema>,
+): Promise<ActionResult<{ message: string; cards: TriageCard[]; historyIds: string[] }>> {
+  return staffAction("Couldn't approve those requests.", async (session) => {
+    const { cardIds, batchId } = batchSchema.parse(input);
+    const historyIds: string[] = [];
+    let skipped = 0;
+    for (const cardId of cardIds) {
+      const result = await db.resolveTriageCard({ cardId, decision: "yes", actor: session.email, sessionId: batchId });
+      if (result.ok && result.historyId) historyIds.push(result.historyId);
+      else skipped += 1;
+    }
+    if (historyIds.length === 0) refuse("Nothing to approve. Those requests changed.");
+    revalidateFor("admin");
+    revalidatePublicLeaderboard();
+    const message = skipped
+      ? `Approved ${historyIds.length}, skipped ${skipped} that changed`
+      : `Approved ${historyIds.length}`;
+    return { message, cards: await db.listTriageCards(), historyIds };
+  });
+}
+
+/** One undo for a whole bulk approve: reverts exactly the rows it made. */
+export async function undoTriageBatchAction(
+  historyIds: string[],
+): Promise<ActionResult<{ message: string; cards: TriageCard[]; history: TriageHistoryEntry[] }>> {
+  return staffAction("Couldn't undo that.", async (session) => {
+    const ids = z.array(z.string().min(1)).min(1).max(200).parse(historyIds);
+    let reverted = 0;
+    for (const historyId of ids) {
+      const result = await db.undoTriageDecision({ historyId, actor: session.email });
+      if (result.ok) reverted += 1;
+    }
+    if (reverted === 0) refuse("Couldn't undo any of it. Those requests changed.");
+    revalidateFor("admin");
+    revalidatePublicLeaderboard();
+    const [cards, history] = await Promise.all([db.listTriageCards(), db.listTriageHistory()]);
+    return { message: `Undid ${reverted} approval${reverted === 1 ? "" : "s"}`, cards, history };
+  });
+}
