@@ -288,33 +288,6 @@ export function describeWriteContract(getApi: () => DataAPI) {
       expect((await api.listMessages("homecoming")).map((x) => x.id)).not.toContain(m.id);
     });
 
-    it("importRoster is repeatable: the second run imports nothing new", async () => {
-      const api = getApi();
-      const first = await api.importRoster("admin");
-      // District seed has no student IDs: every seed student is a bad row, none imported.
-      expect(first.studentsImported).toBe(0);
-      expect(first.studentsSkipped).toBe(0);
-      expect(first.studentsBad).toHaveLength(77);
-      const second = await api.importRoster("admin");
-      expect(second.studentsImported).toBe(0);
-      expect(second.staffImported).toBe(0);
-      expect(second.hoursImported).toBe(0);
-      expect(second.studentsSkipped).toBe(0);
-      expect(second.studentsBad).toHaveLength(77);
-    });
-
-    // The district seed carries no student IDs, so importRoster must report those
-    // students as bad rows instead of writing a made-up ID. The real Supabase
-    // roster_student_id_check rejects any ID that is not 5-9 digits.
-    it("importRoster reports students without a valid ID as bad rows and writes none of them", async () => {
-      const api = getApi();
-      const r = await api.importRoster("admin");
-      expect(r.studentsBad).toHaveLength(77);
-      for (const b of r.studentsBad) expect(b.reason).toMatch(/student id/i);
-      expect(r.errors).toEqual([]);
-      expect(r.studentsImported).toBe(0);
-    });
-
     describe("upsertRosterBatch", () => {
       const run = Date.now() % 1_000_000;
       const mkRow = (n: number, over: Record<string, unknown> = {}) => ({

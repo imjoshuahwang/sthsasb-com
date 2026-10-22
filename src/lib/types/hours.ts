@@ -11,7 +11,7 @@ export interface HoursEntry {
   createdBy: string;
   createdAt: string;
   /** True only for rows created by the one-time real-roster import (see
-   *  db.importRoster, triggered from /admin/import) rather than earned live
+   *  the historical import, triggered from /admin/import) rather than earned live
    *  in the app. createdAt already holds the real historical date from the
    *  district export — this flag is what tells the UI to badge the entry as
    *  historical instead of rendering it like a fresh one. Absent/false on

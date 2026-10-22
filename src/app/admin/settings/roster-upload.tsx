@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { commitRosterAction, previewRosterAction } from "./actions";
 import { FormErrorSummary } from "@/components/ui/form-feedback";
 import {
   applyMapping,
@@ -18,21 +19,7 @@ import {
   type RosterImportRow,
   type RosterMapping,
 } from "@/lib/data/csv-roster";
-
-/** Mirrors the data layer's dry-run result. */
-export type RosterDiff = {
-  new: RosterImportRow[];
-  changed: { email: string; fields: string[] }[];
-  unchanged: number;
-  deactivated: string[];
-  bad: BadRow[];
-  hash: string;
-};
-
-export type RosterUploadProps = {
-  preview: (rows: RosterImportRow[], fileName: string) => Promise<RosterDiff>;
-  commit: (rows: RosterImportRow[], fileName: string, hash: string) => Promise<unknown>;
-};
+import type { RosterDiff } from "@/lib/data/core/roster";
 
 const LABELS: Record<RosterField, string> = {
   email: "Email",
@@ -79,7 +66,7 @@ function saveMapping(headers: string[], mapping: RosterMapping) {
   }
 }
 
-export function RosterUpload({ preview, commit }: RosterUploadProps) {
+export function RosterUpload() {
   const [fileName, setFileName] = useState("");
   const [parsed, setParsed] = useState<ParsedCsv | null>(null);
   const [mapping, setMapping] = useState<RosterMapping>({});
@@ -134,7 +121,9 @@ export function RosterUpload({ preview, commit }: RosterUploadProps) {
       saveMapping(parsed.headers, mapping);
       setRows(applied.rows);
       setClientBad(applied.bad);
-      setDiff(await preview(applied.rows, fileName));
+      const r = await previewRosterAction({ rows: applied.rows, fileName });
+      if (!r.ok) throw new Error(r.error);
+      setDiff(r.data);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Preview failed.");
     } finally {
@@ -147,7 +136,8 @@ export function RosterUpload({ preview, commit }: RosterUploadProps) {
     setBusy(true);
     setError(null);
     try {
-      await commit(rows, fileName, diff.hash);
+      const r = await commitRosterAction({ rows, fileName, hash: diff.hash });
+      if (!r.ok) throw new Error(r.error);
       setDone(true);
       setDiff(null);
     } catch (e) {

@@ -49,7 +49,7 @@ export interface Store {
    *  officer seat). The only place any of that is stored. */
   studentProfiles: Map<string, StudentProfile>;
   /** Email -> full name for every real person loaded by the one-time
-   *  db.importRoster() call (see /admin/import), independent of whether
+   *  the historical import call (see /admin/import), independent of whether
    *  they've registered or ever earned hours. Merged into listStudents()
    *  above signups/hours (a name snapshot on an old signup or hours row can
    *  be stale — a historical import row's student_name has even been seen
@@ -288,6 +288,13 @@ export function seed(): Store {
       officerScope: "none", officerRole: null,
     });
   }
+  roster.forEach(([email, name, grade], i) => {
+    const [firstName, ...rest] = name.split(" ");
+    s.roster.set(email, {
+      email, studentId: String(900001 + i), firstName, lastName: rest.join(" "),
+      preferredName: null, gradeLevel: grade, active: true, source: "manual", importBatch: null,
+    });
+  });
   // Fill the football game (6 confirmed + 2 waitlist) to demo capacity.
   roster.forEach(([email, name], i) => {
     s.signups.push({

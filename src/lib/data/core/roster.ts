@@ -154,11 +154,3 @@ export function planRosterImport(input: {
 
 /** The shape roster_student_id_check allows for a real (non-backfill) student. */
 const STUDENT_ID_RE = /^[0-9]{5,9}$/;
-
-/** Legacy seed import: the ID a seed row carries, or why the row is bad. Never
- *  invents an ID; a row without a valid one is reported, not written. */
-export function seedStudentId(rawId: string | undefined): { id: string } | { reason: string } {
-  const id = (rawId ?? "").trim();
-  if (id === "") return { reason: "Missing student ID" };
-  return STUDENT_ID_RE.test(id) ? { id } : { reason: "Student ID must be 5 to 9 digits" };
-}
