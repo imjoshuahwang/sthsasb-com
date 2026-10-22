@@ -158,6 +158,7 @@ insert into public.app_settings (key, value, updated_by) values
   ('hours_goal', '25'::jsonb, 'seed')
 on conflict (key) do nothing;
 
+-- TODO(#181): minimum-day dates owed by Josh; only finals days typed minimum as placeholder; staff can mark more in-app (source 'staff')
 insert into public.school_days (day, school_year, day_type, note, source) values
 -- BEGIN GENERATED school_days seed
   ('2026-08-06', '2026-27', 'regular', 'FIRST DAY. ST calendar: All Classes (1-7) first week; bell times for this day NOT confirmed', 'seed'),
