@@ -145,8 +145,10 @@ function TriageDeckContent({
                       tabIndex={interactive ? 0 : undefined}
                       aria-label={interactive ? `Triage card: ${card.question}` : undefined}
                       aria-describedby={interactive ? "triage-keyboard-instructions" : undefined}
+                      aria-expanded={interactive ? v.expanded : undefined}
                       className={cn(
-                        "absolute inset-x-0 top-0 flex h-60 touch-none flex-col justify-between rounded-xl border border-border bg-card p-6 shadow-xs outline-none",
+                        "absolute inset-x-0 top-0 flex touch-none flex-col justify-between rounded-xl border border-border bg-card p-6 shadow-xs outline-none",
+                        interactive && v.expanded ? "min-h-60" : "h-60",
                         interactive && "cursor-pointer focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                       )}
                       style={{
@@ -170,7 +172,7 @@ function TriageDeckContent({
                     >
                       <div className="flex flex-col gap-2">
                         <p className="text-lg font-medium leading-snug text-foreground">{card.question}</p>
-                        <p className="text-sm text-muted-foreground">{card.context}</p>
+                        <p className={cn("text-sm text-muted-foreground", !(interactive && v.expanded) && "line-clamp-3")}>{card.context}</p>
                         {card.kind === "club_review" && clubDuplicateHints.length > 0 ? (
                           <div className="flex items-start gap-1.5 text-xs text-saints">
                             <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
