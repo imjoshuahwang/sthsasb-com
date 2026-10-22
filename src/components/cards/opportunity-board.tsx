@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
+import { EmptyState } from "@/components/shell/empty-state";
 import { OpportunityRow } from "@/components/cards/opportunity-row";
 import { EventCard } from "@/components/cards/event-card";
 import { formatOpportunityWhen } from "@/components/cards/opportunity-format";
@@ -127,7 +128,7 @@ export function OpportunityBoard({ buckets, hasSession, mySignups, eventNames }:
 
       <div role="tabpanel" id="board-panel" aria-labelledby={`board-tab-${tabs.indexOf(tab)}`}>
         {visible.length === 0 ? (
-          <p className="py-6 text-sm text-muted-foreground">Nothing open this week.</p>
+          <EmptyState title="Nothing open this week" />
         ) : (
           <ul className="divide-y divide-border">
             {cells.map((cell) =>

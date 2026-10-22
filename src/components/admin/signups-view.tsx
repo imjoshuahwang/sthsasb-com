@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { ActionResult } from "@/lib/actions";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/shell/empty-state";
 import { setAttendanceManyAction } from "@/app/admin/signups/actions";
 
 type RosterTab = "confirmed" | "waitlist";
@@ -202,12 +203,17 @@ export function SignupsView({
 
         <ul className="divide-y divide-border overflow-hidden rounded-xl ring-1 ring-foreground/10">
           {rows.length === 0 && (
-            <li className="px-3 py-8 text-center text-sm text-muted-foreground">
-              {!selectedOpportunity
-                ? "Choose an opportunity above."
-                : activeTab === "waitlist"
-                  ? "Nobody is waiting for a spot."
-                  : "No signups yet."}
+            <li>
+              <EmptyState
+                className="border-y-0"
+                title={
+                  !selectedOpportunity
+                    ? "Choose an opportunity"
+                    : activeTab === "waitlist"
+                      ? "Nobody is waiting"
+                      : "No signups yet"
+                }
+              />
             </li>
           )}
           {rows.map((s) => (

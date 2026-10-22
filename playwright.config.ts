@@ -26,6 +26,7 @@ export default defineConfig({
       MOCK_STAFF_PASSWORD: "smoke-staff-pass",
       MOCK_STUDENT_PASSWORD: "smoke-student-pass",
       ADMIN_EMAILS: "phamma@esuhsd.org",
+      SMOKE_FORCE_ERROR: "1",
     },
   },
 });
