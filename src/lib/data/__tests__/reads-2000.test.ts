@@ -131,6 +131,7 @@ describe("supabase reads past the 1,000-row cap", () => {
   it("snooze clearing and touchStudent surface errors", async () => {
     state.respond = (call) => {
       if (call.table === "triage_snoozes" && call.op === "delete") return { data: null, error: { message: "snooze delete denied" } };
+      if (call.table === "roster" && call.op === "select") return { data: { email: "a@students.sths.org" }, error: null };
       if (call.table === "students" && call.op === "upsert") return { data: null, error: { message: "students denied" } };
       return { data: null, error: null };
     };

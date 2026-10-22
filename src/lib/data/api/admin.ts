@@ -1,4 +1,7 @@
+import type { RosterDiff, RosterImportRow } from "../core/roster";
 import type { AsbMessage, AsbTask, AuditEvent, MessageChannel, PaperworkItem, PaperworkState, TaskStage } from "../../types";
+
+export type { RosterDiff, RosterImportRow };
 
 export interface AdminAPI {
   listAudit(limit?: number): Promise<AuditEvent[]>;
@@ -21,5 +24,17 @@ export interface AdminAPI {
     studentsImported: number; studentsSkipped: number;
     staffImported: number; staffSkipped: number;
     hoursImported: number; hoursSkipped: number;
+    /** Hours rows skipped because their email is not on the roster. */
+    hoursSkippedUnknown: number;
+    unknownHoursEmails: string[];
+    /** Every batch failure, in order. Empty means the import was clean. */
+    errors: string[];
   }>;
+  /** Dry run (preview) or commit of a roster file against public.roster.
+   *  Commit needs the `hash` from the matching dry run. Never deletes rows:
+   *  students missing from the file become inactive. Rejects (DataRejection)
+   *  on a stale hash, bad rows, or an empty file. */
+  upsertRosterBatch(input: {
+    rows: RosterImportRow[]; dryRun: boolean; actor: string; fileName: string; diffHash?: string | null;
+  }): Promise<RosterDiff>;
 }

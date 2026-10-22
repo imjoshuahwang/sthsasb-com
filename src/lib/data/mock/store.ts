@@ -3,6 +3,7 @@
 import type { Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, PaperworkItem, Signup, StudentMessage, StudentProfile } from "../../types";
 import { DEFAULT_SHIFT_LOCATION } from "../../types";
 import type { TriageHistoryRow } from "./helpers";
+import type { RosterRecord } from "../core/roster";
 import { SEED_CLUBS } from "../seed/clubs";
 import { hoursAgo, seedSchoolShift } from "../seed/dates";
 import { paletteHex } from "../../../components/admin/opportunity-colors";
@@ -57,6 +58,10 @@ export interface Store {
    *  for the same reason. A live registered account's name still wins over
    *  the roster import, since that's the freshest source of truth. */
   importedPeople: Map<string, string>;
+  /** email -> roster identity row; mirrors public.roster (migration 0030). */
+  roster: Map<string, RosterRecord>;
+  /** Committed roster file imports, newest last; mirrors public.roster_imports. */
+  rosterImports: { id: string; actor: string; fileName: string; counts: Record<string, number> }[];
   /** Triage card id -> the decision already taken, so it never re-asks. */
   triageDecisions: Map<string, "yes" | "no">;
   /** Triage card id -> ISO timestamp it resurfaces at, set by the deck's
@@ -133,6 +138,7 @@ export function seed(): Store {
     tasks: [], messages: [], paperwork: [],
     announcements: [], studentMessages: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
+    roster: new Map(), rosterImports: [],
     seq: 1000, planSeq: 2000,
   };
   // Seeded logins, so localhost and Vercel previews are click-through without

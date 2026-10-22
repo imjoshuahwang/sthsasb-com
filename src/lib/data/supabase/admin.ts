@@ -3,10 +3,13 @@ import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "../seed/roster";
 import { NotFoundError } from "../core";
 import { AuditRow, TaskRow, MessageRow, PaperworkRow, auditFromRow, taskFromRow, messageFromRow, paperworkFromRow } from "./rows";
 import { client, logAudit, chunk } from "./helpers";
+import { rejectionFromPgError } from "../errors";
+import { createHash } from "node:crypto";
+import type { RosterDiff } from "../core/roster";
 
 export const adminDb: Pick<
   DataAPI,
-  "listAudit" | "listTasks" | "createTask" | "updateTaskStage" | "listMessages" | "sendMessage" | "listPaperwork" | "createPaperwork" | "updatePaperworkState" | "importRoster"
+  "listAudit" | "listTasks" | "createTask" | "updateTaskStage" | "listMessages" | "sendMessage" | "listPaperwork" | "createPaperwork" | "updatePaperworkState" | "importRoster" | "upsertRosterBatch"
 > = {
   async listAudit(limit = 100) {
     const sb = client();
@@ -106,64 +109,98 @@ export const adminDb: Pick<
   // ---------------------------------------------------------------------
   async importRoster(actor) {
     const sb = client();
+    const errors: string[] = [];
     let studentsImported = 0, studentsSkipped = 0;
-    let staffImported = 0, staffSkipped = 0;
     let hoursImported = 0, hoursSkipped = 0;
 
-    const allEmails = [...SEED_STUDENTS, ...SEED_STAFF].map(([email]) => email.trim().toLowerCase());
-    const { data: existingRows, error: existingErr } = await sb
-      .from("students").select("email").in("email", allEmails);
-    if (existingErr) throw new Error(`students select failed: ${existingErr.message}`);
-    const alreadyKnown = new Set((existingRows ?? []).map((r) => (r as { email: string }).email));
-
-    for (const [rawEmail] of SEED_STUDENTS) {
-      if (alreadyKnown.has(rawEmail.trim().toLowerCase())) studentsSkipped++; else studentsImported++;
+    // Roster first: students and hours_entries reference it (migration 0030).
+    // Staff are not on the roster, so they are skipped, never half-imported.
+    const people = SEED_STUDENTS.map(([rawEmail, name]) => ({ email: rawEmail.trim().toLowerCase(), name }));
+    const staffSkipped = SEED_STAFF.length;
+    const known = new Set<string>();
+    for (const batch of chunk(people.map((p) => p.email), 300)) {
+      const { data, error } = await sb.from("roster").select("email").in("email", batch);
+      if (error) { errors.push(`roster select failed: ${error.message}`); continue; }
+      for (const r of data ?? []) known.add((r as { email: string }).email);
     }
-    for (const [rawEmail] of SEED_STAFF) {
-      if (alreadyKnown.has(rawEmail.trim().toLowerCase())) staffSkipped++; else staffImported++;
+    const fresh = people.filter((p) => !known.has(p.email));
+    studentsSkipped = people.length - fresh.length;
+    const written = new Set(known);
+    for (const batch of chunk(fresh, 300)) {
+      const rows = batch.map(({ email, name }) => {
+        const [first, ...rest] = name.trim().split(/\s+/);
+        return {
+          email, student_id: `SD-${createHash("md5").update(email).digest("hex")}`,
+          first_name: first || email.split("@")[0], last_name: rest.join(" ") || "-",
+          active: true, source: "manual",
+        };
+      });
+      const { error } = await sb.from("roster").upsert(rows, { onConflict: "email", ignoreDuplicates: true });
+      if (error) { errors.push(`roster upsert failed: ${error.message}`); continue; }
+      studentsImported += batch.length;
+      for (const r of batch) written.add(r.email);
     }
 
-    // SEED_STUDENTS and SEED_STAFF have no overlapping or duplicate emails
-    // (verified against the current roster data), so a single upsert per
-    // batch never targets the same conflict key twice — Postgres rejects an
-    // upsert that would.
-    const directoryRows = [...SEED_STUDENTS, ...SEED_STAFF].map(([rawEmail, name]) => ({
-      email: rawEmail.trim().toLowerCase(), name,
-    }));
-    for (const batch of chunk(directoryRows, 300)) {
-      // Same best-effort contract as touchStudent above: a directory-sync
-      // hiccup must not block the historical-hours import below.
-      try {
-        const { error } = await sb.from("students").upsert(batch, { onConflict: "email" });
-        if (error) throw error;
-      } catch {
-        // non-critical
+    // Directory rows only for people who are now on the roster.
+    const directory = people.filter((p) => written.has(p.email));
+    for (const batch of chunk(directory, 300)) {
+      const { error } = await sb.from("students").upsert(batch, { onConflict: "email" });
+      if (error) errors.push(`students upsert failed: ${error.message}`);
+    }
+
+    // Hours rows whose email is not on the roster are skipped and listed.
+    const hoursEmails = [...new Set(SEED_HOURS.map(([e]) => e.trim().toLowerCase()))];
+    const onRoster = new Set<string>();
+    let rosterReadOk = true;
+    for (const batch of chunk(hoursEmails, 300)) {
+      const { data, error } = await sb.from("roster").select("email").in("email", batch);
+      if (error) { rosterReadOk = false; errors.push(`roster select failed: ${error.message}`); continue; }
+      for (const r of data ?? []) onRoster.add((r as { email: string }).email);
+    }
+    const unknownHoursEmails = rosterReadOk ? hoursEmails.filter((e) => !onRoster.has(e)) : [];
+    let hoursSkippedUnknown = 0;
+    if (rosterReadOk) {
+      const hoursRows = SEED_HOURS.flatMap(([rawEmail, name, hours, activityTitle, isoDate], index) => {
+        const email = rawEmail.trim().toLowerCase();
+        if (!onRoster.has(email)) { hoursSkippedUnknown++; return []; }
+        return [{
+          student_email: email, student_name: name, hours,
+          opportunity_title: activityTitle, source: "admin_manual" as const, note: null,
+          created_by: actor, created_at: new Date(isoDate).toISOString(),
+          historical: true, historical_import_key: `hist_${index.toString(36).padStart(4, "0")}`,
+        }];
+      });
+      for (const batch of chunk(hoursRows, 300)) {
+        const { data, error } = await sb.from("hours_entries")
+          .upsert(batch, { onConflict: "historical_import_key", ignoreDuplicates: true })
+          .select();
+        if (error) { errors.push(`hours_entries historical upsert failed: ${error.message}`); continue; }
+        const inserted = data?.length ?? 0;
+        hoursImported += inserted;
+        hoursSkipped += batch.length - inserted;
       }
     }
 
-    const hoursRows = SEED_HOURS.map(([rawEmail, name, hours, activityTitle, isoDate], index) => ({
-      student_email: rawEmail.trim().toLowerCase(), student_name: name, hours,
-      opportunity_title: activityTitle, source: "admin_manual" as const, note: null,
-      created_by: actor, created_at: new Date(isoDate).toISOString(),
-      historical: true, historical_import_key: `hist_${index.toString(36).padStart(4, "0")}`,
-    }));
-    for (const batch of chunk(hoursRows, 300)) {
-      const { data, error } = await sb.from("hours_entries")
-        .upsert(batch, { onConflict: "historical_import_key", ignoreDuplicates: true })
-        .select();
-      if (error) throw new Error(`hours_entries historical upsert failed: ${error.message}`);
-      // ignoreDuplicates means a skipped row is simply absent from the
-      // returned array, not an error — same idempotency signal as before,
-      // now counted per batch instead of per row.
-      const inserted = data?.length ?? 0;
-      hoursImported += inserted;
-      hoursSkipped += batch.length - inserted;
-    }
-
     await logAudit(sb, actor, "roster.import", "roster", "district-export-2026-08",
-      `Imported ${studentsImported} students, ${staffImported} staff, ${hoursImported} historical hours entries ` +
-      `(skipped ${studentsSkipped + staffSkipped} already-known people, ${hoursSkipped} already-imported hours rows)`);
+      `Imported ${studentsImported} students, ${hoursImported} historical hours entries ` +
+      `(skipped ${studentsSkipped} already-known students, ${staffSkipped} staff, ${hoursSkipped} already-imported hours rows, ` +
+      `${hoursSkippedUnknown} hours rows for emails not on the roster, ${errors.length} errors)`);
 
-    return { studentsImported, studentsSkipped, staffImported, staffSkipped, hoursImported, hoursSkipped };
+    return {
+      studentsImported, studentsSkipped, staffImported: 0, staffSkipped, hoursImported, hoursSkipped,
+      hoursSkippedUnknown, unknownHoursEmails, errors,
+    };
+  },
+
+  async upsertRosterBatch({ rows, dryRun, actor, fileName, diffHash }) {
+    const { data, error } = await client().rpc("upsert_roster_batch", {
+      p_rows: rows.map((r) => ({
+        email: r.email, student_id: r.studentId, first_name: r.firstName, last_name: r.lastName,
+        preferred_name: r.preferredName ?? null, grade_level: String(r.gradeLevel),
+      })),
+      p_dry_run: dryRun, p_actor: actor, p_file_name: fileName, p_diff_hash: diffHash ?? null,
+    });
+    if (error) throw rejectionFromPgError(error) ?? new Error(`upsert_roster_batch failed: ${error.message}`);
+    return data as RosterDiff;
   },
 };

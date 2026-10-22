@@ -529,19 +529,68 @@ export type Database = {
       }
       roster: {
         Row: {
+          active: boolean
           created_at: string
+          display_name: string | null
           email: string
+          first_name: string | null
+          grade_level: number | null
+          import_batch: string | null
+          last_name: string | null
+          preferred_name: string | null
+          source: string
           student_id: string
+          updated_at: string
         }
         Insert: {
+          active?: boolean
           created_at?: string
           email: string
+          first_name?: string | null
+          grade_level?: number | null
+          import_batch?: string | null
+          last_name?: string | null
+          preferred_name?: string | null
+          source?: string
           student_id: string
+          updated_at?: string
         }
         Update: {
+          active?: boolean
           created_at?: string
           email?: string
+          first_name?: string | null
+          grade_level?: number | null
+          import_batch?: string | null
+          last_name?: string | null
+          preferred_name?: string | null
+          source?: string
           student_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      roster_imports: {
+        Row: {
+          actor: string | null
+          counts: Json
+          created_at: string
+          file_name: string | null
+          id: string
+        }
+        Insert: {
+          actor?: string | null
+          counts?: Json
+          created_at?: string
+          file_name?: string | null
+          id?: string
+        }
+        Update: {
+          actor?: string | null
+          counts?: Json
+          created_at?: string
+          file_name?: string | null
+          id?: string
         }
         Relationships: []
       }
@@ -842,6 +891,10 @@ export type Database = {
       permanently_delete_student: {
         Args: { p_actor: string; p_email: string }
         Returns: undefined
+      }
+      upsert_roster_batch: {
+        Args: { p_actor: string; p_diff_hash?: string; p_dry_run: boolean; p_file_name: string; p_rows: Json }
+        Returns: Json
       }
       reset_login_throttle_pair: {
         Args: { p_key_version: number; p_pair_digest: string; p_scope: string }

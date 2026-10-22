@@ -44,3 +44,12 @@ export function publicActionError(error: unknown, fallback: string): string {
   if (isDataRejection(error)) return error.message;
   return fallback;
 }
+
+/** SQLSTATEs the 0030+ RPCs raise on purpose, as DataRejections. Anything
+ *  else returns null and stays a real failure. */
+const GZ_STATUS: Record<string, number> = { GZ007: 409, GZ009: 404, GZ011: 422 };
+
+export function rejectionFromPgError(error: { code?: string; message: string }): DataRejection | null {
+  const status = error.code ? GZ_STATUS[error.code] : undefined;
+  return status === undefined ? null : new DataRejection(status, error.message);
+}
