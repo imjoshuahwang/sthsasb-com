@@ -92,7 +92,7 @@ export function planRosterImport(input: {
     if (r.email === "") return "Missing email";
     if (!/^[^@\s]+@[^@\s]+$/.test(r.email)) return "Email does not look right";
     if (r.email.split("@")[1] !== domain) return `Email must end in @${domain}`;
-    if (!/^[0-9]{5,9}$/.test(r.studentId)) return "Student ID must be 5 to 9 digits";
+    if (!STUDENT_ID_RE.test(r.studentId)) return "Student ID must be 5 to 9 digits";
     if (r.firstName === "" || r.lastName === "") return "Missing first or last name";
     if (!/^(9|10|11|12)$/.test(r.gradeText)) return "Grade must be 9, 10, 11 or 12";
     if ((emailCount.get(r.email) ?? 0) > 1) return "Email appears more than once in the file";
@@ -150,4 +150,15 @@ export function planRosterImport(input: {
   for (const g of good) if (!g.present || g.fields.length > 0) next.set(g.rec.email, g.rec);
   for (const email of deactivated) next.set(email, { ...next.get(email)!, active: false });
   return { diff: { ...diff, batch: batchId }, next: [...next.values()] };
+}
+
+/** The shape roster_student_id_check allows for a real (non-backfill) student. */
+const STUDENT_ID_RE = /^[0-9]{5,9}$/;
+
+/** Legacy seed import: the ID a seed row carries, or why the row is bad. Never
+ *  invents an ID; a row without a valid one is reported, not written. */
+export function seedStudentId(rawId: string | undefined): { id: string } | { reason: string } {
+  const id = (rawId ?? "").trim();
+  if (id === "") return { reason: "Missing student ID" };
+  return STUDENT_ID_RE.test(id) ? { id } : { reason: "Student ID must be 5 to 9 digits" };
 }

@@ -4,8 +4,7 @@ import { NotFoundError } from "../core";
 import { AuditRow, TaskRow, MessageRow, PaperworkRow, auditFromRow, taskFromRow, messageFromRow, paperworkFromRow } from "./rows";
 import { client, logAudit, chunk } from "./helpers";
 import { rejectionFromPgError } from "../errors";
-import { createHash } from "node:crypto";
-import type { RosterDiff } from "../core/roster";
+import { seedStudentId, type RosterDiff } from "../core/roster";
 
 export const adminDb: Pick<
   DataAPI,
@@ -115,7 +114,16 @@ export const adminDb: Pick<
 
     // Roster first: students and hours_entries reference it (migration 0030).
     // Staff are not on the roster, so they are skipped, never half-imported.
-    const people = SEED_STUDENTS.map(([rawEmail, name]) => ({ email: rawEmail.trim().toLowerCase(), name }));
+    // A row with no valid 5-9 digit student ID is reported, never given a made-up one
+    // (roster_student_id_check would reject it, and the ID is what ties the student to the roster).
+    const studentsBad: { email: string; reason: string }[] = [];
+    const people: { email: string; name: string; studentId: string }[] = [];
+    for (const [rawEmail, name, rawId] of SEED_STUDENTS) {
+      const email = rawEmail.trim().toLowerCase();
+      const sid = seedStudentId(rawId);
+      if ("reason" in sid) studentsBad.push({ email, reason: sid.reason });
+      else people.push({ email, name, studentId: sid.id });
+    }
     const staffSkipped = SEED_STAFF.length;
     const known = new Set<string>();
     for (const batch of chunk(people.map((p) => p.email), 300)) {
@@ -127,10 +135,10 @@ export const adminDb: Pick<
     studentsSkipped = people.length - fresh.length;
     const written = new Set(known);
     for (const batch of chunk(fresh, 300)) {
-      const rows = batch.map(({ email, name }) => {
+      const rows = batch.map(({ email, name, studentId }) => {
         const [first, ...rest] = name.trim().split(/\s+/);
         return {
-          email, student_id: `SD-${createHash("md5").update(email).digest("hex")}`,
+          email, student_id: studentId,
           first_name: first || email.split("@")[0], last_name: rest.join(" ") || "-",
           active: true, source: "manual",
         };
@@ -144,7 +152,7 @@ export const adminDb: Pick<
     // Directory rows only for people who are now on the roster.
     const directory = people.filter((p) => written.has(p.email));
     for (const batch of chunk(directory, 300)) {
-      const { error } = await sb.from("students").upsert(batch, { onConflict: "email" });
+      const { error } = await sb.from("students").upsert(batch.map(({ email, name }) => ({ email, name })), { onConflict: "email" });
       if (error) errors.push(`students upsert failed: ${error.message}`);
     }
 
@@ -184,11 +192,11 @@ export const adminDb: Pick<
     await logAudit(sb, actor, "roster.import", "roster", "district-export-2026-08",
       `Imported ${studentsImported} students, ${hoursImported} historical hours entries ` +
       `(skipped ${studentsSkipped} already-known students, ${staffSkipped} staff, ${hoursSkipped} already-imported hours rows, ` +
-      `${hoursSkippedUnknown} hours rows for emails not on the roster, ${errors.length} errors)`);
+      `${hoursSkippedUnknown} hours rows for emails not on the roster, ${studentsBad.length} students without a valid ID, ${errors.length} errors)`);
 
     return {
       studentsImported, studentsSkipped, staffImported: 0, staffSkipped, hoursImported, hoursSkipped,
-      hoursSkippedUnknown, unknownHoursEmails, errors,
+      hoursSkippedUnknown, unknownHoursEmails, studentsBad, errors,
     };
   },
 

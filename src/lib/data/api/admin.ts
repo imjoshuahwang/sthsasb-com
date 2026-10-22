@@ -27,6 +27,8 @@ export interface AdminAPI {
     /** Hours rows skipped because their email is not on the roster. */
     hoursSkippedUnknown: number;
     unknownHoursEmails: string[];
+    /** Students not imported because the seed row has no valid 5-9 digit ID. */
+    studentsBad: { email: string; reason: string }[];
     /** Every batch failure, in order. Empty means the import was clean. */
     errors: string[];
   }>;

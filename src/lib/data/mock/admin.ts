@@ -1,7 +1,7 @@
 import type { AsbMessage, AsbTask, PaperworkItem } from "../../types";
 import type { DataAPI } from "../api";
 import { NotFoundError } from "../core";
-import { planRosterImport, type RosterRecord } from "../core/roster";
+import { planRosterImport, seedStudentId, type RosterRecord } from "../core/roster";
 import { allowedStudentDomain } from "../../auth";
 import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "../seed/roster";
 import { id, store, log } from "./store";
@@ -79,14 +79,17 @@ export const adminDb: Pick<DataAPI, "listAudit" | "listTasks" | "createTask" | "
     const unknownHoursEmails = new Set<string>();
     let hoursSkippedUnknown = 0;
 
-    for (const [rawEmail, name] of SEED_STUDENTS) {
+    const studentsBad: { email: string; reason: string }[] = [];
+    for (const [rawEmail, name, rawId] of SEED_STUDENTS) {
       const email = rawEmail.trim().toLowerCase();
       const isNew = !s.roster.has(email);
       if (isNew) {
+        const sid = seedStudentId(rawId);
+        if ("reason" in sid) { studentsBad.push({ email, reason: sid.reason }); continue; }
         studentsImported++;
         const [first, ...rest] = name.trim().split(/\s+/);
         s.roster.set(email, {
-          email, studentId: `SD-${email}`, firstName: first || email.split("@")[0],
+          email, studentId: sid.id, firstName: first || email.split("@")[0],
           lastName: rest.join(" ") || "-", preferredName: null, gradeLevel: null,
           active: true, source: "manual", importBatch: null,
         });
@@ -134,7 +137,7 @@ export const adminDb: Pick<DataAPI, "listAudit" | "listTasks" | "createTask" | "
 
     return {
       studentsImported, studentsSkipped, staffImported, staffSkipped, hoursImported, hoursSkipped,
-      hoursSkippedUnknown, unknownHoursEmails: [...unknownHoursEmails], errors: [],
+      hoursSkippedUnknown, unknownHoursEmails: [...unknownHoursEmails], studentsBad, errors: [],
     };
   },
 
