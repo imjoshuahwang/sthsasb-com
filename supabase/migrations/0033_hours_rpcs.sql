@@ -16,9 +16,10 @@ begin
     if current_setting('gatsby.purge', true) = 'on' then return old; end if;
     raise exception 'hours ledger is append-only; void instead' using errcode = 'GZ021';
   end if;
-  -- Allowed: voided_* from null (void), and the FK actions that null signup_id / opportunity_id.
-  if (to_jsonb(new) - 'voided_at' - 'voided_by' - 'void_reason' - 'signup_id' - 'opportunity_id')
-       is distinct from (to_jsonb(old) - 'voided_at' - 'voided_by' - 'void_reason' - 'signup_id' - 'opportunity_id')
+  -- Allowed: voided_* from null (void), the FK actions that null signup_id / opportunity_id, and student_email
+  -- (account renames cascade via accounts(email) ON UPDATE CASCADE; 0038 audit_log records them).
+  if (to_jsonb(new) - 'voided_at' - 'voided_by' - 'void_reason' - 'signup_id' - 'opportunity_id' - 'student_email')
+       is distinct from (to_jsonb(old) - 'voided_at' - 'voided_by' - 'void_reason' - 'signup_id' - 'opportunity_id' - 'student_email')
      or (new.signup_id is not null and new.signup_id is distinct from old.signup_id)
      or (new.opportunity_id is not null and new.opportunity_id is distinct from old.opportunity_id)
      or (old.voided_at is not null
@@ -191,10 +192,19 @@ begin
  return jsonb_build_object('ok',true,'message','Undone.');
 end; $$;
 
+create or replace view public.leaderboard_totals as
+select
+  h.student_email,
+  public.display_name(min(h.student_name)) as display_name,
+  sum(h.hours)::numeric(8,2) as total_hours
+from public.hours_entries h
+where h.voided_at is null
+group by h.student_email;
+
 -- Single definition of earned totals: leaderboard_students selects from v_student_totals.
 create or replace function public.leaderboard_students()
 returns table (email text, name text, grade_level smallint, total_hours numeric)
-language sql stable security definer set search_path = public, pg_temp as $$
+language sql stable security definer set search_path = public, pg_catalog as $$
   with hours_names as (
     select distinct on (student_email) student_email, student_name
     from public.hours_entries order by student_email, created_at desc, id desc

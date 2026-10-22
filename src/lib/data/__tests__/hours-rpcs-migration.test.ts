@@ -21,6 +21,14 @@ describe("0033 hours RPCs migration (#158, #167)", () => {
     expect(g).toContain("gz021");
   });
 
+  it("guard exempts student_email (account renames cascade) but not other columns; leaderboard views skip voided", () => {
+    const g = fn("guard_hours_entries_ledger");
+    expect(g.match(/- 'student_email'/g)?.length).toBe(2);
+    expect(g).not.toContain("- 'hours'");
+    expect(sql).toMatch(/create or replace view public\.leaderboard_totals as .*? where h\.voided_at is null group by/);
+    expect(sql).not.toContain("pg_temp");
+  });
+
   it("no function deletes from the ledger any more", () => {
     expect(sql).not.toMatch(/delete from public\.hours_entries/);
     expect(fn("resolve_triage_credit_decision")).toContain("update public.hours_entries set voided_at=now()");

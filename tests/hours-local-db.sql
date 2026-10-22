@@ -3,7 +3,7 @@
 do $$
 declare
   e text := 'hours-proof-' || gen_random_uuid()::text || '@example.invalid';
-  b uuid := gen_random_uuid(); r jsonb; n int; hit boolean; t numeric; eid uuid; oid uuid; sid uuid; hid uuid;
+  b uuid := gen_random_uuid(); r jsonb; n int; hit boolean; t numeric; eid uuid; oid uuid; evid uuid; sid uuid; e2 text := 'hours-proof2-' || gen_random_uuid()::text || '@example.invalid'; hid uuid;
 begin
   insert into public.accounts (email, name, password_hash) values (e, 'Hours Proof', 'x');
   insert into public.roster (email, student_id) values (e, 'proof-' || substr(e, 13, 8));
@@ -57,8 +57,9 @@ begin
   perform set_config('gatsby.purge', 'off', true);
 
   -- Tick -> un-tick -> re-tick via the 0033 credit RPCs: void never delete, partial unique index allows a fresh live entry.
-  insert into public.opportunities (title, starts_at, ends_at, capacity, hours_value, status, created_by)
-    values ('Hours Proof Event', now() - interval '2 hours', now() - interval '1 hour', 5, 3, 'closed', 'hours-proof') returning id into oid;
+  insert into public.opportunity_events (name, created_by) values ('Hours Proof Event', 'hours-proof') returning id into evid;
+  insert into public.opportunities (event_id, title, starts_at, ends_at, capacity, hours_value, status, created_by)
+    values (evid, 'Hours Proof Event', now() - interval '2 hours', now() - interval '1 hour', 5, 3, 'closed', 'hours-proof') returning id into oid;
   insert into public.signups (opportunity_id, student_email, student_name) values (oid, e, 'Hours Proof') returning id into sid;
   r := public.resolve_triage_credit_decision('att:' || sid, 'yes', 'hours-proof', 'hours-proof-session');
   if not (r->>'ok')::boolean then raise exception 'tick failed: %', r; end if;
@@ -93,6 +94,15 @@ begin
   if n <> 0 then raise exception 'triage undo: % live entries remain', n; end if;
   select count(*) into n from public.hours_entries where signup_id = sid;
   if n <> 2 then raise exception 'triage undo: rows deleted, % left', n; end if;
+
+  -- Account rename: student_email may change (FK cascade), any other column edit still raises GZ021
+  insert into public.accounts (email, name, password_hash) values (e2, 'Hours Proof 2', 'x');
+  update public.hours_entries set student_email = e2 where signup_id = sid;
+  select count(*) into n from public.hours_entries where signup_id = sid and student_email = e2;
+  if n <> 2 then raise exception 'rename: expected 2 rows moved, got %', n; end if;
+  hit := false;
+  begin update public.hours_entries set hours = 99 where signup_id = sid; exception when sqlstate 'GZ021' then hit := true; end;
+  if not hit then raise exception 'rename must not open other column edits'; end if;
 
   -- DELETE of a credit entry is still blocked
   hit := false;
