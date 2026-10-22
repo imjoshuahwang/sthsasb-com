@@ -22,7 +22,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
 
   // Staff identities belong in the operational shell. Without this guard,
   // visiting `/` (including via an old bookmark or a fallback link) rendered
-  // Mr. Pham's real name/email inside the student navigation.
+  // the advisor's real name/email inside the student navigation.
   if (session?.isStaff) redirect("/admin");
 
   return (

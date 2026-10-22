@@ -3,7 +3,7 @@ import type { OpportunityWithCounts } from "./signups";
 // ---------------------------------------------------------------------------
 // Parent events, series, and recurrence
 //
-// Mr. Pham plans an EVENT ("Homecoming setup") that happens on several dates;
+// The ASB advisor plans an EVENT ("Homecoming setup") that happens on several dates;
 // students sign up for one dated SHIFT at a time. Those two nouns used to be
 // the same row, which is why "edit the event" and "edit Tuesday" were the same
 // action and why a recurring event could not exist at all. The split is:
@@ -25,7 +25,7 @@ export type SchoolDate = string;
 /** "HH:MM", 24-hour, in SCHOOL_TIME_ZONE. */
 export type TimeOfDay = string;
 
-// Room 803 is the ASB room; two hours is the length of the shift Mr. Pham
+// Room 803 is the ASB room; two hours is the length of the shift the ASB advisor
 // actually schedules and the credit he actually grants. They are defaults on
 // the form, not constraints — every one is editable per shift.
 export const DEFAULT_SHIFT_LOCATION = "Room 803";

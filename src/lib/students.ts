@@ -1,6 +1,6 @@
 // Who counts as a student, and who counts as staff. The leaderboard, class
 // standings, and every public ranking run through here — staff accounts
-// (phamma@esuhsd.org, the admin logins, anyone hand-granted hours) are split
+// (the admin logins, anyone hand-granted hours) are split
 // off by domain, not by a list of names that would go stale the moment a
 // teacher changes. The two predicates below are mirrors of each other on
 // purpose: every account belongs to at most one population, never both.
@@ -14,9 +14,9 @@ import type { GradeLevel } from "./types";
 export const STUDENT_ID_REGEX = /^\d{8}$/;
 
 // This is a product ownership invariant, not an environment default. A set
-// ADMIN_EMAILS value replaces a `??` fallback entirely, so keeping Mr. Pham
+// ADMIN_EMAILS value replaces a `??` fallback entirely, so keeping the ASB advisor
 // only in the fallback let a stale production allowlist silently demote him.
-const REQUIRED_ADMIN_EMAILS = ["phamma@esuhsd.org"];
+export const REQUIRED_ADMIN_EMAILS = ["phamma@esuhsd.org"];
 
 export function isValidStudentId(studentId: string): boolean {
   return STUDENT_ID_REGEX.test(studentId);

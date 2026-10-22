@@ -22,7 +22,7 @@ const { rosterOnWrite } = await import("../seed-roster");
 rosterOnWrite(mockDb);
 const { DataRejection, isDataRejection } = await import("@/lib/data/errors.ts");
 
-const ACTOR = "phamm@esuhsd.org";
+const ACTOR = "advisor@esuhsd.org";
 const student = (n) => ({ studentEmail: `rej${n}@students.esuhsd.org` });
 const shift = (over = {}) => mockDb.createOpportunity({
   title: "Rejection fixture", description: "d", location: "Gym", category: "",

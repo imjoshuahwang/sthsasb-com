@@ -31,19 +31,19 @@ test("casing and stray whitespace on either side still match", () => {
 });
 
 test("repeat actors are looked up once, not once per row", () => {
-  const busy = Array.from({ length: 50 }, () => "phamm@esuhsd.org");
+  const busy = Array.from({ length: 50 }, () => "advisor@esuhsd.org");
   const { lookup } = planActorNames(busy, ROSTER);
-  assert.deepEqual(lookup, ["phamm@esuhsd.org"],
+  assert.deepEqual(lookup, ["advisor@esuhsd.org"],
     "one query for fifty rows by the same person");
 });
 
 test("actors the roster cannot know are handed back for lookup", () => {
   const { names, lookup } = planActorNames(
-    ["phamm@esuhsd.org", "gatsby@sthsasb.com", "atran12@students.esuhsd.org"],
+    ["advisor@esuhsd.org", "gatsby@sthsasb.com", "atran12@students.esuhsd.org"],
     ROSTER,
   );
   assert.deepEqual(Object.keys(names), ["atran12@students.esuhsd.org"]);
-  assert.deepEqual(lookup.sort(), ["gatsby@sthsasb.com", "phamm@esuhsd.org"],
+  assert.deepEqual(lookup.sort(), ["advisor@esuhsd.org", "gatsby@sthsasb.com"],
     "admins and the bot are not on the student roster");
 });
 
@@ -55,6 +55,6 @@ test("the lookup list is capped, and the overflow simply stays as emails", () =>
 });
 
 test("an empty or blank actor is dropped rather than queried", () => {
-  const { lookup } = planActorNames(["", "   ", "phamm@esuhsd.org"], ROSTER);
-  assert.deepEqual(lookup, ["phamm@esuhsd.org"]);
+  const { lookup } = planActorNames(["", "   ", "advisor@esuhsd.org"], ROSTER);
+  assert.deepEqual(lookup, ["advisor@esuhsd.org"]);
 });

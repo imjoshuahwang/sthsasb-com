@@ -55,7 +55,7 @@ export function BoardTabs({
   );
 }
 
-/** Two numbers Mr. Pham reads out loud. Display names only — never emails. */
+/** Two numbers the ASB advisor reads out loud. Display names only — never emails. */
 export function LeaderboardStats({ leaderboard }: { leaderboard: Leaderboard }) {
   // "Top class" is only a fact when most of the roster has a grade on file.
   // With 7 of 84 graded it is a sample of seven, so say nothing rather than

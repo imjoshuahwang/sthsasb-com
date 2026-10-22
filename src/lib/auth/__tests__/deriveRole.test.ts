@@ -2,31 +2,33 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { adminEmails, deriveRole, isAdminEmail, sessionUserFor } from "../index";
 import { sessionCookieOptions } from "../session";
 import { loadAccountStatusRows } from "../../data/supabase";
+import { REQUIRED_ADMIN_EMAILS } from "@/lib/students";
+const ADMIN = REQUIRED_ADMIN_EMAILS[0];
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
 describe("admin role fallback", () => {
-  it("recognizes Mr. Pham as an administrator", () => {
-    vi.stubEnv("ADMIN_EMAILS", "phamma@esuhsd.org,imjoshuahwang@gmail.com");
+  it("recognizes the ASB advisor as an administrator", () => {
+    vi.stubEnv("ADMIN_EMAILS", `${ADMIN},imjoshuahwang@gmail.com`);
 
-    expect(isAdminEmail("phamma@esuhsd.org")).toBe(true);
-    expect(deriveRole("phamma@esuhsd.org")).toBe("admin");
+    expect(isAdminEmail(ADMIN)).toBe(true);
+    expect(deriveRole(ADMIN)).toBe("admin");
   });
 
-  it("keeps Mr. Pham as an administrator when production has a stale allowlist", () => {
+  it("keeps the ASB advisor as an administrator when production has a stale allowlist", () => {
     vi.stubEnv("ADMIN_EMAILS", "imjoshuahwang@gmail.com");
 
-    expect(isAdminEmail("phamma@esuhsd.org")).toBe(true);
-    expect(deriveRole("phamma@esuhsd.org")).toBe("admin");
+    expect(isAdminEmail(ADMIN)).toBe(true);
+    expect(deriveRole(ADMIN)).toBe("admin");
   });
 
   it("uses the safe defaults when the configured allowlist is blank", () => {
     vi.stubEnv("ADMIN_EMAILS", "   ");
 
     expect(adminEmails()).toEqual([
-      "phamma@esuhsd.org",
+      ADMIN,
       "imjoshuahwang@gmail.com",
     ]);
   });
@@ -38,7 +40,7 @@ describe("admin role fallback", () => {
     );
 
     expect(adminEmails()).toEqual([
-      "phamma@esuhsd.org",
+      ADMIN,
       "other.admin@example.com",
     ]);
     expect(isAdminEmail(" Other.Admin@example.com ")).toBe(true);
@@ -47,7 +49,7 @@ describe("admin role fallback", () => {
 
 describe("role derivation fails closed", () => {
   it("gives a stranger's address no role instead of defaulting to student", () => {
-    vi.stubEnv("ADMIN_EMAILS", "phamma@esuhsd.org");
+    vi.stubEnv("ADMIN_EMAILS", ADMIN);
 
     expect(deriveRole("someone@gmail.com")).toBeNull();
     expect(deriveRole("someone@students.esuhsd.org.evil.com")).toBeNull();
@@ -55,7 +57,7 @@ describe("role derivation fails closed", () => {
   });
 
   it("still maps the three known address kinds", () => {
-    vi.stubEnv("ADMIN_EMAILS", "phamma@esuhsd.org");
+    vi.stubEnv("ADMIN_EMAILS", ADMIN);
 
     expect(deriveRole("kid@students.esuhsd.org")).toBe("student");
     expect(deriveRole("teacher@esuhsd.org")).toBe("staff");

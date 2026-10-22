@@ -6,6 +6,7 @@ import type { Announcement, AnnouncementKind, StudentMessage } from "@/lib/types
 import { unseenCount } from "@/lib/my-hours";
 import { Button } from "@/components/ui/button";
 import { schoolMonthDayTime } from "@/lib/school-format";
+import { ADVISOR_LABEL } from "@/lib/copy";
 
 export { schoolMonthDayTime as formatMessageTimestamp };
 
@@ -39,7 +40,7 @@ export function OpportunityMessageBanner({
   const [expanded, setExpanded] = useState(false);
   const seenAt = useSyncExternalStore(subscribeSeen, readSeen, () => null);
   const updates = [
-    ...messages.map((message) => ({ id: `message:${message.id}`, body: message.body, at: message.createdAt, label: "Message from Mr. Pham", tone: "info" as Tone })),
+    ...messages.map((message) => ({ id: `message:${message.id}`, body: message.body, at: message.createdAt, label: `Message from ${ADVISOR_LABEL}`, tone: "info" as Tone })),
     ...announcements.map((announcement: Announcement) => ({
       id: `announcement:${announcement.id}`, body: announcement.body, at: announcement.createdAt,
       label: `General announcement · ${KIND_LABEL[announcement.kind as AnnouncementKind]}`, tone: announcement.kind as Tone,
@@ -58,7 +59,7 @@ export function OpportunityMessageBanner({
       <button type="button" onClick={toggle} aria-expanded={expanded} className="focus-ring flex w-full items-center gap-3 py-3 text-left">
         <span className="min-w-0 flex-1">
           <span className="label block text-muted-foreground">
-            {unseen > 0 ? `${unseen} new from Mr. Pham` : "Messages from Mr. Pham"}
+            {unseen > 0 ? `${unseen} new from ${ADVISOR_LABEL}` : `Messages from ${ADVISOR_LABEL}`}
           </span>
           <span className={`mt-0.5 block truncate text-sm text-foreground ${unseen > 0 ? "font-medium" : ""}`}>{updates[0].body}</span>
         </span>

@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 // in-file resolve hook that tries `.ts` / `/index.ts` before giving up. It
 const { mockDb } = await import("@/lib/data/mock.ts");
 
-const ACTOR = "phamm@esuhsd.org";
+const ACTOR = "advisor@esuhsd.org";
 
 const template = (over = {}) => ({
   title: "Poster painting", description: "Paint posters.", location: "Room 803",

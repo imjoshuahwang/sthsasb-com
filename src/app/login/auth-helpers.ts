@@ -4,6 +4,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { ADVISOR_LABEL } from "@/lib/copy";
 import { db } from "@/lib/data";
 import { allowedStudentDomain } from "@/lib/auth";
 import { mintSessionCookie, sessionCookieOptions, SESSION_COOKIE } from "@/lib/auth/session";
@@ -154,7 +155,7 @@ export function checkInvite(email: string, address: string, inviteCode: string, 
     const setupCode = process.env.ADMIN_SETUP_CODE;
     if (!setupCode) {
       recordFailure("register", email, address);
-      return "Staff registration is turned off — ask Mr. Pham to set the invite code.";
+      return `Staff registration is turned off — ask ${ADVISOR_LABEL} to set the invite code.`;
     }
     // P0-2: refuse the leaked sample code outright in production.
     if (process.env.NODE_ENV === "production" && KNOWN_LEAKED_SETUP_CODES.has(setupCode)) {
@@ -163,7 +164,7 @@ export function checkInvite(email: string, address: string, inviteCode: string, 
     }
     if (!inviteCode) {
       recordFailure("register", email, address);
-      return "Staff accounts need the invite code from Mr. Pham.";
+      return `Staff accounts need the invite code from ${ADVISOR_LABEL}.`;
     }
     if (!safeEqual(inviteCode, setupCode)) {
       recordFailure("register", email, address);

@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
  * a server-render failure just throws again.
  *
  * `digest` is the hash Next puts on a server-side error. It is the only handle
- * Mr. Pham can quote to whoever is reading the logs, so it goes on screen
+ * the ASB advisor can quote to whoever is reading the logs, so it goes on screen
  * rather than into a console nobody opens.
  */
 export default function ErrorBoundary({

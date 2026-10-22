@@ -10,7 +10,7 @@ export interface AsbTask {
   createdAt: string;
 }
 
-export type MessageChannel = "mr-pham" | "homecoming" | "rallies" | "fundraisers";
+export type MessageChannel = "advisor" | "homecoming" | "rallies" | "fundraisers";
 
 export interface AsbMessage {
   id: string;
