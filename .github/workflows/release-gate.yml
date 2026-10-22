@@ -38,6 +38,15 @@ jobs:
         run: npm run schema:check
       - name: Verify generated Supabase database types
         run: npm run schema:types:check
+        env:
+          SCHEMA_TYPES_OUT: ${{ runner.temp }}/database.types.ts
+      - name: Upload generated database types (download this artifact when the check fails and no Docker is available)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-types
+          path: ${{ runner.temp }}/database.types.ts
+          if-no-files-found: ignore
       - name: Run full test suite
         run: npm test
       - name: Build production application with mock data
