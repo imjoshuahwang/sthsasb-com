@@ -72,6 +72,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     s.signups = s.signups.filter((signup) => signup.studentEmail !== normalized);
     s.studentProfiles.delete(normalized);
     s.importedPeople.delete(normalized);
+    s.roster.delete(normalized);
     s.accounts.delete(normalized);
     s.triageHistory = s.triageHistory.filter((entry) =>
       !signupIds.has(entry.revert.kind === "attendance" ? entry.revert.signupId : "")
