@@ -41,6 +41,24 @@ describe("supabase backend takes names from the account", () => {
     expect(fake.on("students", "upsert")[0].payload).toMatchObject({ name: "Roster Name" });
   });
 
+  it("signUp files the signup under the roster name, not a forged one", async () => {
+    const opp = {
+      id: "o1", title: "T", description: "d", location: "l", category: "c",
+      starts_at: "2031-01-01T10:00:00.000Z", ends_at: "2031-01-01T12:00:00.000Z",
+      capacity: 3, hours_value: 2, bonus_hours: 0, color: "#000", image_url: null, status: "open",
+      publish_at: null, created_by: "t", series_id: null, event_id: null,
+    };
+    fake.respondWith((c) => {
+      if (c.table === "opportunities" && c.op === "select") return { data: opp };
+      if (c.table === "students" && c.op === "select") return { data: { name: "Roster Name" } };
+      if (c.table === "signups" && c.op === "insert") return { data: { id: "s1" } };
+      return undefined;
+    });
+    // Reading the resolved row back needs fixtures this test does not care about.
+    await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "r@s.org", ...forged }).catch(() => {});
+    expect(fake.on("signups", "insert")[0].payload).toMatchObject({ student_name: "Roster Name" });
+  });
+
   it("falls back to the account name when the roster has none", async () => {
     fake.respondWith((c) => {
       if (c.table === "accounts" && c.op === "select") return { data: { name: "Account Name" } };
