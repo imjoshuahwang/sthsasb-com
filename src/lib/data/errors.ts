@@ -67,7 +67,7 @@ type PgErrorLike = { code?: string; message: string; details?: string | null };
  *  has no roster row. Returns the friendly rejection, else null. */
 export function rosterFkRejection(error: PgErrorLike): DataRejection | null {
   if (error.code !== "23503") return null;
-  return /roster|email/i.test(`${error.message} ${error.details ?? ""}`)
+  return /_roster_fkey/.test(`${error.message} ${error.details ?? ""}`)
     ? new DataRejection(422, ROSTER_MISSING_MESSAGE)
     : null;
 }

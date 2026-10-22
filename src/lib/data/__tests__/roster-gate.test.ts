@@ -5,7 +5,7 @@ import { ROSTER_MISSING_MESSAGE, isDataRejection, rejectionFromPgError, rosterFk
 import { createFakeSupabase } from "./fake-supabase";
 
 const fake = createFakeSupabase();
-const FK = { code: "23503", message: 'insert or update on table "students" violates foreign key constraint "students_email_fkey"' };
+const FK = { code: "23503", message: 'insert or update on table "students" violates foreign key constraint "students_email_roster_fkey"' };
 const profile = { email: "ghost@students.esuhsd.org", name: "Ghost", gradeLevel: 10 as const, studentId: "12345678", asbPeriod: null, officerScope: "none" as const, officerRole: null, actor: "a" };
 
 describe("roster gate (#245)", () => {

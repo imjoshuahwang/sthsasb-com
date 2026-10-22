@@ -1,9 +1,15 @@
 import { mockDb } from "../mock";
 import { describeBackendContract } from "./contract/backend-contract";
+import { seedMockRoster } from "./seed-roster";
 
 // makeBackend runs before every test: drop the in-memory store so each test
-// starts from a fresh (lazily re-seeded) state.
+// starts from a fresh (lazily re-seeded) state. Student writes need a roster
+// row (0030), which the Supabase side gets from its fixture.
 describeBackendContract("mock", () => {
   delete (globalThis as { __asbStore?: unknown }).__asbStore;
-  return mockDb;
+  return {
+    ...mockDb,
+    setStudentProfile: (i) => { seedMockRoster(i.email); return mockDb.setStudentProfile(i); },
+    setStudentGrade: (i) => { seedMockRoster(i.email); return mockDb.setStudentGrade(i); },
+  };
 });

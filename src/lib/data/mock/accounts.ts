@@ -1,6 +1,7 @@
 import type { Account, StudentProfile, StudentSummary } from "../../types";
 import type { DataAPI } from "../api";
 import { earnedEntries } from "../derive";
+import { DataRejection, ROSTER_MISSING_MESSAGE } from "../errors";
 import { store, log } from "./store";
 
 export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
@@ -191,6 +192,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
   async setStudentProfile({ email, name, gradeLevel, studentId, asbPeriod, officerScope, officerRole, actor }) {
     const s = store();
     const normalized = email.trim().toLowerCase();
+    if (!s.roster.has(normalized)) throw new DataRejection(422, ROSTER_MISSING_MESSAGE); // students_email_roster_fkey
     const profile: StudentProfile = {
       email: normalized, gradeLevel, studentId, asbPeriod, officerScope,
       officerRole: officerScope === "none" ? null : officerRole,
