@@ -354,16 +354,6 @@ export function describeWriteContract(getApi: () => DataAPI) {
       expect((await api.getHours(s2.studentEmail)).total).toBe(0);
     });
 
-    it("sendMessage is listed under its own channel only", async () => {
-      const api = getApi();
-      const body = uniq("msg ");
-      const m = await api.sendMessage({ channel: "rallies", body, author: "admin" });
-      expect(m).toMatchObject({ channel: "rallies", body, author: "admin" });
-      expect(m.id).toBeTruthy();
-      expect((await api.listMessages("rallies")).map((x) => x.id)).toContain(m.id);
-      expect((await api.listMessages("homecoming")).map((x) => x.id)).not.toContain(m.id);
-    });
-
     describe("upsertRosterBatch", () => {
       const run = Date.now() % 1_000_000;
       const mkRow = (n: number, over: Record<string, unknown> = {}) => ({

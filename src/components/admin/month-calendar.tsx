@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 export interface CalendarEntry {
   id: string;
   date: string; // yyyy-MM-dd
-  kind: "shift" | "task" | "meeting";
+  kind: "shift";
   title: string;
   detail: string;
   color: string;
@@ -28,12 +28,6 @@ function schoolToday(): string {
 }
 const dayAt = (key: string) => new Date(`${key}T12:00:00`);
 
-const KIND_LABEL: Record<CalendarEntry["kind"], string> = {
-  shift: "Shift",
-  task: "Task",
-  meeting: "Meeting",
-};
-
 export function MonthCalendar({
   entries,
   initialMonth,
@@ -48,7 +42,6 @@ export function MonthCalendar({
     const parsed = initialMonth ? dayAt(`${initialMonth}-01`) : dayAt(schoolToday());
     return Number.isNaN(parsed.getTime()) ? dayAt(schoolToday()) : parsed;
   });
-  const [kinds, setKinds] = useState<Set<CalendarEntry["kind"]>>(new Set(["shift", "task", "meeting"]));
   const [direction, setDirection] = useState<"next" | "previous">("next");
 
   function changeMonth(next: Date) {
@@ -65,13 +58,12 @@ export function MonthCalendar({
   const byDate = useMemo(() => {
     const map = new Map<string, CalendarEntry[]>();
     for (const e of entries) {
-      if (!kinds.has(e.kind)) continue;
       const list = map.get(e.date) ?? [];
       list.push(e);
       map.set(e.date, list);
     }
     return map;
-  }, [entries, kinds]);
+  }, [entries]);
 
   const todayKey = schoolToday();
 
@@ -105,30 +97,6 @@ export function MonthCalendar({
           >
             Today
           </button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {(["shift", "task", "meeting"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={kinds.has(k)}
-              onClick={() =>
-                setKinds((prev) => {
-                  const next = new Set(prev);
-                  if (next.has(k)) next.delete(k);
-                  else next.add(k);
-                  return next;
-                })
-              }
-              className={cn(
-                "rounded-full px-2.5 py-1 text-xs font-medium transition-colors ring-1",
-                kinds.has(k) ? "bg-foreground text-background ring-foreground" : "text-muted-foreground ring-border hover:bg-muted",
-              )}
-            >
-              {KIND_LABEL[k]}s
-            </button>
-          ))}
         </div>
       </div>
 

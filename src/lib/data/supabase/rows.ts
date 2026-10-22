@@ -1,4 +1,4 @@
-import type { Account, AccountStatus, Announcement, AsbMessage, AsbTask, AuditEvent, ClubReviewStatus, ClubSubmission, HoursEntry, HoursRequest, MessageChannel, Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries, OpportunityStatus, PaperworkItem, PaperworkState, Role, SafeClub, SignupState, StudentMessage, TaskStage } from "../../types";
+import type { Account, AccountStatus, Announcement, AuditEvent, ClubReviewStatus, ClubSubmission, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries, OpportunityStatus, Role, SafeClub, SignupState, StudentMessage } from "../../types";
 
 // ---------------------------------------------------------------------------
 // Row <-> domain type mapping (snake_case DB columns -> camelCase types)
@@ -122,20 +122,6 @@ export function studentMessageFromRow(r: StudentMessageRow): StudentMessage {
   };
 }
 
-export interface TaskRow {
-  id: string; title: string; stage: TaskStage; event: string | null; assignee: string | null;
-  created_by: string; created_at: string;
-}
-
-export interface MessageRow {
-  id: string; channel: MessageChannel; body: string; author: string; created_at: string;
-}
-
-export interface PaperworkRow {
-  id: string; title: string; type: string; state: PaperworkState;
-  created_by: string; created_at: string;
-}
-
 // Postgres `numeric` columns come back from PostgREST as strings (to avoid
 // silent float precision loss) — always coerce before doing arithmetic.
 export const num = (v: string | number): number => (typeof v === "number" ? v : parseFloat(v));
@@ -240,17 +226,5 @@ export function announcementFromRow(r: AnnouncementRow): Announcement {
     id: r.id, body: r.body, activeUntil: r.active_until,
     createdBy: r.created_by, createdAt: r.created_at, kind: r.kind ?? "info",
   };
-}
-
-export function taskFromRow(r: TaskRow): AsbTask {
-  return { id: r.id, title: r.title, stage: r.stage, event: r.event, assignee: r.assignee, createdBy: r.created_by, createdAt: r.created_at };
-}
-
-export function messageFromRow(r: MessageRow): AsbMessage {
-  return { id: r.id, channel: r.channel, body: r.body, author: r.author, createdAt: r.created_at };
-}
-
-export function paperworkFromRow(r: PaperworkRow): PaperworkItem {
-  return { id: r.id, title: r.title, type: r.type, state: r.state, createdBy: r.created_by, createdAt: r.created_at };
 }
 

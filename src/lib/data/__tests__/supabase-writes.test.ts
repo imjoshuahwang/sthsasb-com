@@ -61,13 +61,6 @@ describe("supabase backend writes issue the right queries (recording fake)", () 
     });
   });
 
-  it("sendMessage inserts into asb_messages and surfaces a database error", async () => {
-    fake.respondWith((c) => c.table === "asb_messages" ? { error: { message: "boom" } } : undefined);
-    await expect(supabaseDb.sendMessage({ channel: "rallies", body: "b", author: "admin" })).rejects.toThrow(/boom/);
-    expect(fake.on("asb_messages", "insert")[0].payload).toEqual({ channel: "rallies", body: "b", author: "admin" });
-    expect(fake.on("audit_log")).toHaveLength(0);
-  });
-
   it("deleteAnnouncement deletes by id and rejects (no audit) when nothing matched", async () => {
     await expect(supabaseDb.deleteAnnouncement("a1", "admin")).rejects.toThrow();
     const [del] = fake.on("announcements", "delete");

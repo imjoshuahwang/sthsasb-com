@@ -5,9 +5,9 @@ type Relation = keyof PublicSchema["Tables"] | keyof PublicSchema["Views"];
 type Rpc = keyof PublicSchema["Functions"];
 
 export const applicationRelations = [
-  "accounts", "announcements", "app_settings", "asb_messages", "asb_tasks", "audit_log",
+  "accounts", "announcements", "app_settings", "audit_log",
   "club_submissions", "hours_entries", "hours_requests", "opportunities",
-  "opportunity_events", "opportunity_series", "paperwork_items", "roster", "school_days", "signups",
+  "opportunity_events", "opportunity_series", "roster", "school_days", "signups",
   "student_messages", "students", "triage_decisions", "triage_history", "triage_snoozes", "v_student_totals",
 ] as const satisfies readonly Relation[];
 
