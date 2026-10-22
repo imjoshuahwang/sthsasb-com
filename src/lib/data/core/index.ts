@@ -131,7 +131,7 @@ export function assertSignupOpen(opp: { status: string; endsAt: string }, now: n
 
 /** Capacity can never drop below the confirmed count: there is no confirm or
  *  auto-demotion path. The admin removes someone first (GZ006). */
-export function assertCapacity(input: { newCapacity: number; confirmedCount: number; /** @deprecated ignored: there is no confirm path */ confirmed?: boolean }): void {
+export function assertCapacity(input: { newCapacity: number; confirmedCount: number }): void {
   if (input.confirmedCount > input.newCapacity) {
     throw gzRejection("GZ006", { confirmed: input.confirmedCount, spots: input.newCapacity });
   }

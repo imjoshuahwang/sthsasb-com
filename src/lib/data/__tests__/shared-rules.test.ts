@@ -85,7 +85,7 @@ describe("core rules", () => {
 
   it("assertCapacity always refuses dropping below confirmed signups", () => {
     expect(() => assertCapacity({ newCapacity: 5, confirmedCount: 5 })).not.toThrow();
-    const r = rejection(() => assertCapacity({ newCapacity: 2, confirmedCount: 5, confirmed: true }));
+    const r = rejection(() => assertCapacity({ newCapacity: 2, confirmedCount: 5 }));
     expect(r.status).toBe(409);
     expect(r.message).toBe("5 people are confirmed. Remove someone before lowering the spots to 2.");
   });
@@ -147,7 +147,7 @@ describe("mock backend uses the shared rules", () => {
     }
     const e = await mockDb.updateOpportunity(o.id, { capacity: 1 }, "t").catch((x) => x);
     expect(isDataRejection(e) && e.status).toBe(409);
-    const again = await mockDb.updateOpportunity(o.id, { capacity: 1 }, "t", { confirmCapacityBelowConfirmed: true }).catch((x) => x);
+    const again = await mockDb.updateOpportunity(o.id, { capacity: 1 }, "t").catch((x) => x);
     expect(isDataRejection(again) && again.status).toBe(409);
   });
 });

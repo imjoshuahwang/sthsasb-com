@@ -75,8 +75,25 @@ describe("mock backend signup rules", () => {
     const c = await shift("Cleanup", "2031-03-02T12:30:00Z", "2031-03-02T13:00:00Z");
     await su(a.id, "x");
     expect((await su(a.id, "y")).slot).toBe("waitlist");
-    expect(await rej(su(b.id, "y"))).toMatchObject({ status: 409, message: "You're already signed up for Club Rush 4:00-4:30." });
+    expect(await rej(su(b.id, "y"))).toMatchObject({ status: 409, message: "You're already signed up for Club Rush 4:00-4:30 AM." });
     await expect(su(c.id, "y")).resolves.toMatchObject({ slot: "confirmed" });
+  });
+
+  it("formats the clash in 12-hour school time", async () => {
+    const noon = await shift("Club Rush", "2031-03-02T20:00:00Z", "2031-03-02T20:30:00Z");
+    const am = await shift("Brunch", "2031-03-02T19:30:00Z", "2031-03-02T20:15:00Z");
+    const x = await shift("X", "2031-03-02T20:10:00Z", "2031-03-02T20:20:00Z");
+    await su(noon.id, "q");
+    await su(am.id, "r");
+    expect((await rej(su(x.id, "q"))).message).toBe("You're already signed up for Club Rush 12:00-12:30 PM.");
+    expect((await rej(su(x.id, "r"))).message).toBe("You're already signed up for Brunch 11:30 AM-12:15 PM.");
+  });
+
+  it("refuses to cancel when the opportunity is missing", async () => {
+    const a = await shift("A", "2031-03-02T12:00:00Z", "2031-03-02T12:30:00Z");
+    const s1 = await su(a.id, "x");
+    store().opportunities = store().opportunities.filter((o) => o.id !== a.id);
+    await expect(mockDb.cancelSignup({ signupId: s1.id, actor: "x@students.sths.org" })).rejects.toThrow(/not found/);
   });
 
   it("replays a duplicate signup instead of erroring", async () => {

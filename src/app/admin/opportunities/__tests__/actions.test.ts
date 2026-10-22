@@ -20,15 +20,9 @@ import { updateOpportunityAction } from "../actions";
 
 beforeEach(() => { state.updateOpportunity.mockReset().mockResolvedValue({ id: "o1" }); });
 
-describe("updateOpportunityAction capacity confirm", () => {
-  it("passes confirmCapacityBelowConfirmed through to the backend", async () => {
-    await updateOpportunityAction("o1", { capacity: 1 }, { confirmCapacityBelowConfirmed: true });
-    expect(state.updateOpportunity).toHaveBeenCalledWith(
-      "o1", { capacity: 1 }, "a@esuhsd.org", { confirmCapacityBelowConfirmed: true },
-    );
-  });
-  it("defaults to unconfirmed", async () => {
+describe("updateOpportunityAction", () => {
+  it("passes the patch and actor to the backend", async () => {
     await updateOpportunityAction("o1", { capacity: 1 });
-    expect(state.updateOpportunity.mock.calls[0][3]).toEqual({ confirmCapacityBelowConfirmed: false });
+    expect(state.updateOpportunity).toHaveBeenCalledWith("o1", { capacity: 1 }, "a@esuhsd.org");
   });
 });

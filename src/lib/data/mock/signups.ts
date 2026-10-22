@@ -66,7 +66,8 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
       throw new Error("That signup isn't yours to cancel.");
     }
     const opp = s.opportunities.find((o) => o.id === su.opportunityId);
-    if (opp) assertCanCancel({ asStaff: !!asAdmin, attended: su.attended, startsAt: opp.startsAt, now: Date.now() });
+    if (!opp) throw new NotFoundError(`opportunity ${su.opportunityId} not found`);
+    assertCanCancel({ asStaff: !!asAdmin, attended: su.attended, startsAt: opp.startsAt, now: Date.now() });
     su.state = asAdmin ? "removed_admin" : "cancelled_self";
     su.stateChangedBy = actor;
     su.stateReason = reason ?? null;

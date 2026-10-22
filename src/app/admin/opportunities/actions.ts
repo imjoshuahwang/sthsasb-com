@@ -22,14 +22,11 @@ const patchSchema = z.object({
 
 export async function updateOpportunityAction(
   id: string,
-  patch: Partial<Pick<Opportunity, "title" | "location" | "category" | "capacity" | "hoursValue" | "bonusHours" | "status" | "color">>,
-  opts?: { confirmCapacityBelowConfirmed?: boolean },
+  patch: Partial<Pick<Opportunity, "title" | "location" | "category" | "capacity" | "hoursValue" | "bonusHours" | "status" | "color">>
 ): Promise<ActionResult<Opportunity>> {
   return staffAction("Failed to update opportunity.", async (session) => {
     const parsed = patchSchema.parse(patch);
-    const updated = await db.updateOpportunity(id, parsed, session.email, {
-      confirmCapacityBelowConfirmed: opts?.confirmCapacityBelowConfirmed === true,
-    });
+    const updated = await db.updateOpportunity(id, parsed, session.email);
     revalidateFor("admin");
     revalidatePublicOpportunities();
     return updated;

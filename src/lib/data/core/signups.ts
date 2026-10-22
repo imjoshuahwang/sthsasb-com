@@ -69,10 +69,16 @@ export function findOverlap<T extends ShiftWindow>(candidate: ShiftWindow, activ
 }
 
 export function overlapRejection(clash: ShiftWindow): DataRejection {
-  const t = (iso: string) => new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit", hourCycle: "h23",
-  }).format(new Date(iso)).replace(/^0(\d:)/, "$1");
-  return gzRejection("GZ003", { title: clash.title, range: `${t(clash.startsAt)}-${t(clash.endsAt)}` });
+  const parts = (iso: string) => {
+    const [time, mer] = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit", hour12: true,
+    }).format(new Date(iso)).replace(/\u202f/g, " ").split(" ");
+    return { time, mer };
+  };
+  const a = parts(clash.startsAt);
+  const b = parts(clash.endsAt);
+  const range = a.mer === b.mer ? `${a.time}-${b.time} ${b.mer}` : `${a.time} ${a.mer}-${b.time} ${b.mer}`;
+  return gzRejection("GZ003", { title: clash.title, range });
 }
 
 interface CancelInput { asStaff: boolean; attended: boolean | null; startsAt: string; now: number | string | Date }

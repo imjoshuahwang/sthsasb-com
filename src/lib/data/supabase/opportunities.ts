@@ -69,14 +69,14 @@ export const opportunitiesDb: Pick<
     return o;
   },
 
-  async updateOpportunity(id, patch, actor, opts) {
+  async updateOpportunity(id, patch, actor) {
     const sb = client();
     const before = await fetchOpportunityRow(sb, id);
     if (!before) throw new Error("opportunity not found");
     const beforeOpp = oppFromRow(before);
     if (typeof patch.capacity === "number" && patch.capacity < beforeOpp.capacity) {
       const confirmedCount = (await resolveForOpportunity(sb, id)).filter((x) => x.slot === "confirmed").length;
-      assertCapacity({ newCapacity: patch.capacity, confirmedCount, confirmed: opts?.confirmCapacityBelowConfirmed });
+      assertCapacity({ newCapacity: patch.capacity, confirmedCount });
     }
     assertEndsAfterStarts(
       "startsAt" in patch ? (patch.startsAt as string) : beforeOpp.startsAt,

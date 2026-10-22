@@ -40,8 +40,7 @@ export const opportunitiesDb: Pick<DataAPI, "listOpportunities" | "getOpportunit
     log(s, input.createdBy, "opportunity.create", "opportunity", o.id, `Created "${o.title}" (${o.capacity} spots)`);
     return o;
   },
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keeps DataAPI arity; the confirm option is ignored
-  async updateOpportunity(oid, patch, actor, _opts) {
+  async updateOpportunity(oid, patch, actor) {
     const s = store();
     const o = s.opportunities.find((x) => x.id === oid);
     if (!o) throw new Error("opportunity not found");

@@ -14,12 +14,11 @@ export interface OpportunitiesAPI {
       & { eventId?: string; seriesId?: string | null; bonusHours?: number },
   ): Promise<Opportunity>;
   /** Lowering capacity below the confirmed count is always a 409 DataRejection
-   *  (GZ006). `confirmCapacityBelowConfirmed` is ignored; kept so callers compile. */
+   *  (GZ006). */
   updateOpportunity(
     id: string,
     patch: Partial<Opportunity>,
     actor: string,
-    opts?: { confirmCapacityBelowConfirmed?: boolean },
   ): Promise<Opportunity>;
   deleteOpportunity(id: string, actor: string): Promise<void>;
 }
