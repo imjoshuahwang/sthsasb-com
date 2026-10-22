@@ -20,7 +20,7 @@ export async function AdminShell({
 }) {
   return (
     <div className="flex min-h-dvh">
-        <Sidebar session={session} />
+      <Sidebar session={session} />
       {/* pt-14 clears the fixed mobile nav trigger (size-9 at top-3, so its
           bottom edge sits at 48px) — below lg that button floats over
           whatever page content starts at the top of the column, otherwise

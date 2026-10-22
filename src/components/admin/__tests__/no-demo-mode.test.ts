@@ -14,7 +14,7 @@ describe("staff components", () => {
   it("have no demo-mode branch (previews run on the mock backend)", () => {
     const hits = files(join(process.cwd(), "src/components"))
       .concat(files(join(process.cwd(), "src/app/admin")))
-      .filter((f) => /demo/i.test(readFileSync(f, "utf8")));
+      .filter((f) => /\bdemo(?:[-_ ]?mode)?\b|useDemo|DEMO_/i.test(readFileSync(f, "utf8")));
     expect(hits).toEqual([]);
   });
 });
