@@ -7,12 +7,17 @@ import type { HoursEntry } from "@/lib/types";
 import { dedupeBulkStudents } from "@/lib/bulk-hours";
 import { revalidateFor } from "../revalidate";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function adjustHoursAction(
   studentEmail: string,
   hours: number,
   note: string,
+  batchId: string,
 ): Promise<ActionResult<HoursEntry>> {
   return staffAction("Failed to adjust hours.", async (session) => {
+    // The client mints the id once per submit so a retried submit replays in SQL.
+    if (!UUID_RE.test(batchId)) throw new ActionError("Missing batch.");
     if (!Number.isFinite(hours) || hours === 0) {
       throw new ActionError("Enter a non-zero number of hours.");
     }
@@ -21,13 +26,12 @@ export async function adjustHoursAction(
       hours,
       note: note.trim() || undefined,
       actor: session.email,
+      batchId,
     });
     revalidateFor("hours");
     return entry;
   });
 }
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface BulkAdjustSummary {
   batchId: string;

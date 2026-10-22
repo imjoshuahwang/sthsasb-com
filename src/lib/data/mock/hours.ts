@@ -4,7 +4,7 @@ import { assertBatchUndoable, assertHoursAdjustment, assertHoursRequest, planBul
 import { buildLeaderboard, earnedEntries } from "../derive";
 import { accountsDb } from "./accounts";
 import { id, store, log } from "./store";
-import { assertRostered, resolveStudentName } from "./helpers";
+import { assertRostered, rosterName } from "./helpers";
 
 export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "getStudentTotal" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"> = {
   async getHours(studentEmail) {
@@ -46,7 +46,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
       .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
     return { students, windowTotal: students.reduce((t, st) => t + st.total, 0) };
   },
-  async adjustHours({ studentEmail, hours, note, actor, source }) {
+  async adjustHours({ studentEmail, hours, note, actor, batchId: givenBatchId }) {
     // A sane bound, independent of whatever the caller already checked
     // (actions.ts/admin-hours only reject zero/NaN): Supabase's hours_entries
     // .hours column is numeric(6,2), capped at 9999.99, and a typo like 50000
@@ -57,15 +57,16 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     // in supabase.ts's adjustHours and enforced again in Postgres itself via
     // the CHECK constraint in migration 0015.
     assertHoursAdjustment(hours);
+    // Same path as the Supabase side: a one-student batch, so the same roster
+    // rule (GZ009 -> 403) applies and the entry carries a batch id.
+    const batchId = givenBatchId ?? crypto.randomUUID();
+    const res = await hoursDb.adjustHoursBulk({ batchId, emails: [studentEmail], hours, note, actor });
     const s = store();
-    assertRostered(s, studentEmail);
-    const studentName = resolveStudentName(s, studentEmail);
-    const h: HoursEntry = {
-      id: id(s, "hr"), studentEmail, studentName, hours,
-      note: note ?? null, source: source ?? "admin_manual", createdBy: actor,
-      createdAt: new Date().toISOString(),
-    };
-    s.hours.push(h);
+    const key = studentEmail.trim().toLowerCase();
+    const h = s.hours.find((x) => x.batchId === batchId && x.studentEmail === key)!;
+    // A replayed id hands back the original entry and writes nothing new.
+    if (res.replayed) return h;
+    const studentName = h.studentName;
     log(s, actor, "hours.adjust", "hours", h.id,
       `${hours >= 0 ? "+" : ""}${hours}h for ${studentName}${note ? ` — ${note}` : ""}`);
     return h;
@@ -81,8 +82,8 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     const createdAt = new Date().toISOString();
     for (const email of plan.emails) {
       s.hours.push({
-        id: id(s, "hr"), studentEmail: email, studentName: resolveStudentName(s, email), hours,
-        note: note ?? null, source: "admin_manual", createdBy: actor, createdAt, batchId,
+        id: id(s, "hr"), studentEmail: email, studentName: rosterName(s, email), hours,
+        note: note || null, source: "admin_manual", createdBy: actor, createdAt, batchId,
       });
     }
     s.hoursBatches.set(batchId, { id: batchId, entryCount: plan.emails.length, undoneAt: null });

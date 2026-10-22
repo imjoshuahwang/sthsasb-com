@@ -30,18 +30,30 @@ describe("supabase backend takes names from the account", () => {
   beforeEach(() => { fake.reset(); setClientForTests(fake.client); });
   afterEach(() => setClientForTests(null));
 
-  it("adjustHours files the entry under the roster name, not a forged one", async () => {
+  it("adjustHours goes through adjust_hours_bulk and files the entry under the name the RPC resolved", async () => {
     fake.respondWith((c) => {
-      if (c.table === "roster" && c.op === "select") return { data: { email: "r@s.org" } };
-      if (c.table === "students" && c.op === "select") return { data: { name: "Roster Name" } };
-      if (c.table === "hours_entries" && c.op === "insert") {
-        return { data: { id: "h1", student_email: "r@s.org", student_name: "Roster Name", hours: 1, note: null, source: "admin_manual", created_by: "t", created_at: new Date().toISOString() } };
+      if (c.table === "adjust_hours_bulk") return { data: { inserted: 1 } };
+      if (c.table === "hours_entries" && c.op === "select") {
+        return { data: { id: "h1", student_email: "r@s.org", student_name: "Roster Name", hours: 1, note: "", source: "admin_manual", created_by: "t", created_at: new Date().toISOString() } };
       }
       return undefined;
     });
-    await supabaseDb.adjustHours({ studentEmail: "R@s.org", hours: 1, actor: "t", ...forged });
-    expect(fake.on("hours_entries", "insert")[0].payload).toMatchObject({ student_name: "Roster Name" });
-    expect(fake.on("students", "upsert")[0].payload).toMatchObject({ name: "Roster Name" });
+    const h = await supabaseDb.adjustHours({ studentEmail: "R@s.org", hours: 1, actor: "t", ...forged });
+    expect(h.studentName).toBe("Roster Name");
+    const [rpc] = fake.on("adjust_hours_bulk", "rpc");
+    expect(rpc.payload).toMatchObject({ p_emails: ["R@s.org"], p_hours: 1, p_actor: "t" });
+    expect(JSON.stringify(rpc.payload)).not.toContain("Forged Name");
+    expect((rpc.payload as { p_batch_id: string }).p_batch_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(fake.calls.filter((c) => c.table === "hours_entries" && c.op !== "select")).toEqual([]);
+    expect(fake.on("students")).toEqual([]);
+    expect(fake.on("audit_log", "insert")[0].payload).toMatchObject({ action: "hours.adjust", entity_id: "h1" });
+  });
+
+  it("adjustHours turns a roster rejection into the shared roster error", async () => {
+    fake.respondWith((c) => c.table === "adjust_hours_bulk"
+      ? { error: { message: "Some students are not on the roster.", code: "GZ009", details: "x@s.org" } as never }
+      : undefined);
+    await expect(supabaseDb.adjustHours({ studentEmail: "x@s.org", hours: 1, actor: "t" })).rejects.toThrow(/roster/i);
   });
 
   it("signUp files the signup under the roster name, not a forged one", async () => {
@@ -60,17 +72,5 @@ describe("supabase backend takes names from the account", () => {
     // Reading the resolved row back needs fixtures this test does not care about.
     await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "r@s.org", ...forged }).catch(() => {});
     expect(fake.on("signups", "insert")[0].payload).toMatchObject({ student_name: "Roster Name" });
-  });
-
-  it("falls back to the account name when the roster has none", async () => {
-    fake.respondWith((c) => {
-      if (c.table === "accounts" && c.op === "select") return { data: { name: "Account Name" } };
-      if (c.table === "hours_entries" && c.op === "insert") {
-        return { data: { id: "h1", student_email: "r@s.org", student_name: "Account Name", hours: 1, note: null, source: "admin_manual", created_by: "t", created_at: new Date().toISOString() } };
-      }
-      return undefined;
-    });
-    await supabaseDb.adjustHours({ studentEmail: "r@s.org", hours: 1, actor: "t", ...forged });
-    expect(fake.on("hours_entries", "insert")[0].payload).toMatchObject({ student_name: "Account Name" });
   });
 });
