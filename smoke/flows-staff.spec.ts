@@ -24,7 +24,9 @@ test("staff attendance: mark attended, then undo", async ({ page, checkA11y }) =
 
 test.fixme("staff attendance: mark all present with undo toast (blocked by #150)", async () => {});
 
-test("staff triage: decide a single card, then undo the deck", async ({ page }) => {
+test("staff triage: decide a single card, then undo the deck", async ({ page, checkA11y }) => {
+  await page.goto("/admin/triage");
+  await checkA11y("/admin/triage grid");
   await page.goto("/admin/triage");
   const kinds = page.locator("main button").filter({ hasText: /\d/ }).filter({ hasNot: page.locator("svg") });
   await expect(kinds.first(), "triage shows a deck with cards").toBeVisible();
@@ -80,11 +82,13 @@ test("staff bulk hours: adjust two students, then reverse", async ({ page, check
 
 test.fixme("staff bulk hours: confirm step and one-click undo (blocked by #158)", async () => {});
 
-test("staff CSV download from the audit log and hours roster", async ({ page }) => {
+test("staff CSV download from the audit log and hours roster", async ({ page, checkA11y }) => {
   for (const path of ["/admin/hours", "/admin/opportunities"]) {
     await page.goto(path);
     const btn = page.getByRole("button", { name: "Export CSV" }).filter({ visible: true }).first();
     await expect(btn).toBeEnabled();
+    // /admin/hours axe is the fixme below.
+    if (path !== "/admin/hours") await checkA11y(path);
     const [download] = await Promise.all([page.waitForEvent("download"), btn.click()]);
     expect(download.suggestedFilename()).toMatch(/^asb-.*\.csv$/);
   }
@@ -93,3 +97,11 @@ test("staff CSV download from the audit log and hours roster", async ({ page }) 
 test.fixme("staff roster upload with column mapping and dry-run (blocked by #142)", async () => {});
 test.fixme("staff tables grid with weekly LTA done/not done (blocked by #152)", async () => {});
 test.fixme("staff advisor-issued one-time reset code (blocked by #160)", async () => {});
+
+// Real violations in /admin/hours (see #170 comment): aria-conditional-attr on rows,
+// aria-required-attr on #hours-roster-search, button-name on unlabeled buttons.
+test.fixme("staff hours roster passes axe (#170: aria + button-name)", async ({ page, checkA11y }) => {
+  await login(page, STAFF);
+  await page.goto("/admin/hours");
+  await checkA11y("/admin/hours");
+});
