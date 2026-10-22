@@ -20,6 +20,7 @@ import { hoursDb } from "./supabase/hours";
 import { clubsDb } from "./supabase/clubs";
 import { triageDb } from "./supabase/triage";
 import { adminDb } from "./supabase/admin";
+import { calendarDb } from "./supabase/calendar";
 import { bindSupabaseDb } from "./supabase/registry";
 
 export { NotFoundError, pacificToday } from "./core";
@@ -36,6 +37,7 @@ export const supabaseDb: DataAPI = {
   ...clubsDb,
   ...triageDb,
   ...adminDb,
+  ...calendarDb,
 };
 
 bindSupabaseDb(supabaseDb);

@@ -7,6 +7,7 @@ import type { HoursAPI } from "./hours";
 import type { ClubsAPI } from "./clubs";
 import type { TriageAPI } from "./triage";
 import type { AdminAPI } from "./admin";
+import type { CalendarAPI } from "./calendar";
 
 export interface DataAPI extends
   AccountsAPI,
@@ -17,4 +18,5 @@ export interface DataAPI extends
   HoursAPI,
   ClubsAPI,
   TriageAPI,
-  AdminAPI {}
+  AdminAPI,
+  CalendarAPI {}

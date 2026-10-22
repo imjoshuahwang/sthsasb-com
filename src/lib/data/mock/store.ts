@@ -6,6 +6,8 @@ import { slotSignups, type HoursBatch } from "../core";
 import type { TriageHistoryRow } from "./helpers";
 import type { RosterRecord } from "../core/roster";
 import { SEED_CLUBS } from "../seed/clubs";
+import { buildSchoolDaySeed, SEED_SETTINGS } from "../core/school-calendar-seed";
+import type { SchoolDay } from "../api/calendar";
 import { hoursAgo, seedSchoolShift } from "../seed/dates";
 import { paletteHex } from "../../../components/admin/opportunity-colors";
 import { randomBytes, scryptSync } from "crypto";
@@ -45,6 +47,10 @@ export interface Store {
   paperwork: PaperworkItem[];
   announcements: Announcement[];
   studentMessages: StudentMessage[];
+  /** Mirrors public.school_days (0035), keyed by local date; seeded from the same module as the SQL. */
+  schoolDays: Map<string, SchoolDay>;
+  /** Mirrors public.app_settings (0035). */
+  settings: Map<string, unknown>;
   /** email -> registration-time profile (grade, student ID, ASB period,
    *  officer seat). The only place any of that is stored. */
   studentProfiles: Map<string, StudentProfile>;
@@ -162,6 +168,8 @@ export function seed(): Store {
     announcements: [], studentMessages: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
     roster: new Map(), rosterImports: [],
+    schoolDays: new Map(buildSchoolDaySeed().map((d) => [d.day, d])),
+    settings: new Map(Object.entries(SEED_SETTINGS)),
     seq: 1000, planSeq: 2000, signupSeq: 1, confirmedCounts: new Map(),
   };
   // Seeded logins, so localhost and Vercel previews are click-through without
