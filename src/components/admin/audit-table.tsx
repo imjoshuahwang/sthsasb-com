@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { format, formatDistanceStrict } from "date-fns";
 import {
   Table,
   TableBody,
@@ -22,14 +21,6 @@ import { AuditBadge } from "@/components/admin/audit-badge";
 // filter strip and the badges always agree on what an entity type is called.
 function entityTypeOf(action: string) {
   return action.split(".")[0] || "other";
-}
-
-export function auditTimeLabel(at: string, now = new Date()): { relative: string; exact: string } {
-  const date = new Date(at);
-  return {
-    relative: formatDistanceStrict(date, now, { addSuffix: true }),
-    exact: format(date, "MMM d, yyyy, h:mm:ss a zzz"),
-  };
 }
 
 /** Entity-type filter plus a case-insensitive search over the words a reader
@@ -60,9 +51,12 @@ const AUDIT_FETCH_CAP = 200;
 export function AuditTable({
   events,
   actorNames = {},
+  timeLabels = {},
 }: {
   events: AuditEvent[];
   actorNames?: Record<string, string>;
+  /** Event id -> time strings, formatted server-side in school time (see audit-time.ts). */
+  timeLabels?: Record<string, { relative: string; exact: string }>;
 }) {
   const [filter, setFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
@@ -181,8 +175,8 @@ export function AuditTable({
             )}
             {filtered.map((e) => (
               <TableRow key={e.id} className="t-m40-audit-row">
-                <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums" title={auditTimeLabel(e.at).relative}>
-                  {auditTimeLabel(e.at).exact}
+                <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums" title={timeLabels[e.id]?.relative}>
+                  {timeLabels[e.id]?.exact ?? e.at}
                 </TableCell>
                 {/* Name on screen, email on hover: readable by default, still
                     precise when precision is what you came here for. */}
