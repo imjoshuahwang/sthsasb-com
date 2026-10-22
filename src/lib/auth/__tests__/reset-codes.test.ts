@@ -2,10 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => ({ current: null as null | { email: string; isStaff: boolean; isAdmin: boolean } }));
 vi.mock("@/lib/auth", async (orig) => ({ ...(await orig<typeof import("@/lib/auth")>()), getSession: async () => session.current }));
+const throttle = vi.hoisted(() => ({ allowed: true }));
+vi.mock("../throttle", async (orig) => ({ ...(await orig<typeof import("../throttle")>()), beginLoginThrottle: async () => ({ allowed: throttle.allowed }) }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/navigation", () => ({ redirect: () => { throw new Error("NEXT_REDIRECT"); } }));
 vi.mock("@/app/admin/revalidate", () => ({ revalidateFor: () => {} }));
 
 import { db } from "@/lib/data";
-import { redeemResetCodeForStudent } from "../reset-codes";
+import { redeemResetCodeForStudent, hashResetCode } from "../reset-codes";
+import { THROTTLED_MESSAGE } from "../throttle";
+import { store } from "@/lib/data/mock/store";
 import { issueResetCodeAction } from "@/app/admin/hours/actions";
 import { verifyPassword } from "../password";
 
@@ -63,5 +69,42 @@ describe("advisor reset codes", () => {
   it("refuses non-students", async () => {
     session.current = staff;
     expect((await issueResetCodeAction("phamma@esuhsd.org")).ok).toBe(false);
+  });
+
+  it("stores only an HMAC of the code, never the code", async () => {
+    const code = await issue();
+    const rows = store().resetCodes.filter((r) => r.email === student);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      expect(r.codeHash).not.toContain(code);
+      expect(r.codeHash).toHaveLength(64);
+    }
+    expect(rows.at(-1)!.codeHash).toBe(hashResetCode(student, code).toString("hex"));
+  });
+
+  it("audits both issue and use", async () => {
+    const code = await issue();
+    await redeem(code);
+    const actions = (await db.listAudit(500)).map((a) => a.action);
+    expect(actions).toContain("account.reset_code_issued");
+    expect(actions).toContain("account.reset_code_used");
+  });
+
+  it("fails closed in production when RESET_CODE_PEPPER is unset", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("RESET_CODE_PEPPER", "");
+    try { expect(() => hashResetCode(student, "123456")).toThrow(/RESET_CODE_PEPPER/); }
+    finally { vi.unstubAllEnvs(); }
+  });
+
+  it("student redeem form is blocked while the sign-in throttle is closed", async () => {
+    const { redeemResetCode } = await import("@/app/login/reset/actions");
+    const code = await issue();
+    const fd = new FormData();
+    fd.set("email", student); fd.set("code", code); fd.set("password", "brand-new-pw1");
+    throttle.allowed = false;
+    try { expect(await redeemResetCode(undefined, fd)).toEqual({ error: THROTTLED_MESSAGE }); }
+    finally { throttle.allowed = true; }
+    await expect(redeem(code)).resolves.toBeUndefined();
   });
 });

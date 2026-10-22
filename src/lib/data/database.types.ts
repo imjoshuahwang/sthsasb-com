@@ -1200,7 +1200,7 @@ export type Database = {
           p_source_digest: string
         }
         Returns: undefined
-        }
+      }
       redeem_reset_code: {
         Args: { p_code_hash: string; p_email: string; p_new_password_hash: string }
         Returns: boolean
