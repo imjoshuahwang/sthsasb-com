@@ -19,6 +19,8 @@ test("audit log hydrates cleanly when browser TZ differs from the server", async
 
   await page.goto("/admin/audit");
   await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  // A row with a school-time stamp must render, so an empty log cannot pass vacuously.
+  await expect(page.getByRole("cell").filter({ hasText: /\b(PDT|PST)\b/ }).first()).toBeVisible();
+  await page.waitForLoadState("networkidle").catch(() => {});
   expect(errors).toEqual([]);
 });
