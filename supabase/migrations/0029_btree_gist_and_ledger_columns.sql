@@ -2,6 +2,10 @@
 -- Additive and idempotent: safe to apply twice. Applied by hand; never run
 -- against production without Josh.
 --
+-- APPLY WITH 0033 IN ONE SESSION. This replaces the signup unique index with a
+-- voided-aware partial one; the 0023 attendance RPC's ON CONFLICT (signup_id)
+-- target only matches it once 0033 redefines that RPC. Run 0029 then 0033.
+--
 -- Rollback (manual, in order):
 --   drop index if exists public.hours_entries_signup_id_live_unique_idx;
 --   create unique index if not exists hours_entries_signup_id_unique_idx
