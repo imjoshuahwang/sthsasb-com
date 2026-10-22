@@ -38,7 +38,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     const now = Date.now();
     for (const r of s.resetCodes) if (r.email === normalized && live(r)) r.revokedAt = now;
     s.resetCodes.push({ email: normalized, codeHash: hex(codeHash), issuedBy: actor.trim().toLowerCase(), issuedAt: now, expiresAt: now + RESET_CODE_TTL_MS, attempts: 0 });
-    log(s, actor, "account.reset_code_issued", "account", normalized, "Reset code issued");
+    log(s, actor.trim().toLowerCase(), "account.reset_code_issued", "account", normalized, "Reset code issued");
     return { expiresAt: new Date(now + RESET_CODE_TTL_MS).toISOString() };
   },
   async redeemResetCode({ email, codeHash, passwordHash }) {
@@ -46,7 +46,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     const normalized = email.trim().toLowerCase();
     const account = s.accounts.get(normalized);
     const row = s.resetCodes.find((r) => r.email === normalized && live(r));
-    if (!account || account.status !== "active" || !row || row.expiresAt <= Date.now() || row.attempts >= RESET_CODE_MAX_ATTEMPTS) throw resetCodeRejected();
+    if (!account || account.status !== "active" || account.role !== "student" || !row || row.expiresAt <= Date.now() || row.attempts >= RESET_CODE_MAX_ATTEMPTS) throw resetCodeRejected();
     if (row.codeHash !== hex(codeHash)) { row.attempts += 1; throw resetCodeRejected(); }
     row.usedAt = Date.now();
     s.accounts.set(normalized, { ...account, passwordHash, sessionGeneration: account.sessionGeneration + 1, updatedAt: new Date().toISOString() });

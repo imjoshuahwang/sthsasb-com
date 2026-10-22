@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isWellFormedEmail } from "@/lib/auth";
 import { redeemResetCodeForStudent } from "@/lib/auth/reset-codes";
-import { beginLoginThrottle, THROTTLED_MESSAGE } from "@/lib/auth/throttle";
+import { beginLoginThrottle, distributedThrottleEnabled, THROTTLED_MESSAGE } from "@/lib/auth/throttle";
 import { publicActionError } from "@/lib/data/errors";
 
 export type ResetState = { error: string } | undefined;
@@ -16,6 +16,8 @@ export async function redeemResetCode(_prev: ResetState, formData: FormData): Pr
   const code = String(formData.get("code") ?? "");
   const newPassword = String(formData.get("password") ?? "");
   if (!isWellFormedEmail(email) || !code) return { error: "Enter your email and the 6-digit code." };
+  // Fail closed: without the distributed throttle, code guessing is unbounded across instances.
+  if (process.env.NODE_ENV === "production" && !distributedThrottleEnabled()) return { error: "Something went wrong. Try again." };
   const throttle = await beginLoginThrottle("signin", email, await headers());
   if (!throttle.allowed) return { error: THROTTLED_MESSAGE };
   try {

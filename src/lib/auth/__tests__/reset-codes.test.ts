@@ -107,4 +107,33 @@ describe("advisor reset codes", () => {
     finally { throttle.allowed = true; }
     await expect(redeem(code)).resolves.toBeUndefined();
   });
+
+  it("refuses redeem after the student was promoted to staff", async () => {
+    const code = await issue();
+    const before = (await db.getAccount(student))!;
+    store().accounts.set(student, { ...before, role: "staff" });
+    try {
+      await expect(redeem(code)).rejects.toThrow(/didn't work/);
+      expect((await db.getAccount(student))!.passwordHash).toBe(before.passwordHash);
+    } finally { store().accounts.set(student, before); }
+  });
+
+  it("redeem form refuses in production when the distributed throttle is off", async () => {
+    const { redeemResetCode } = await import("@/app/login/reset/actions");
+    const code = await issue();
+    const fd = new FormData();
+    fd.set("email", student); fd.set("code", code); fd.set("password", "brand-new-pw1");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AUTH_THROTTLE_ENABLED", "false");
+    try { expect(await redeemResetCode(undefined, fd)).toEqual({ error: "Something went wrong. Try again." }); }
+    finally { vi.unstubAllEnvs(); }
+    await expect(redeem(code)).resolves.toBeUndefined();
+  });
+
+  it("lowercases the audit actor on issue", async () => {
+    session.current = { ...staff, email: "Teacher@ESUHSD.org" };
+    await issueResetCodeAction(student);
+    const entry = (await db.listAudit(500)).find((a) => a.action === "account.reset_code_issued")!;
+    expect(entry.actor).toBe("teacher@esuhsd.org");
+  });
 });

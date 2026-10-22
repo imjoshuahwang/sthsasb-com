@@ -48,7 +48,7 @@ begin
   insert into public.reset_codes (email, code_hash, issued_by, issued_at, expires_at)
     values (v_email, p_code_hash, lower(trim(p_actor)), now(), v_expires);
   insert into public.audit_log (actor, action, entity, entity_id, detail)
-    values (p_actor, 'account.reset_code_issued', 'account', v_email, 'Reset code issued');
+    values (lower(trim(p_actor)), 'account.reset_code_issued', 'account', v_email, 'Reset code issued');
   return v_expires;
 end;
 $$;
@@ -67,12 +67,13 @@ as $$
 declare
   v_email text := lower(trim(p_email));
   v_status text;
+  v_role text;
   v_row public.reset_codes%rowtype;
 begin
   perform set_config('gatsby.actor', v_email, true);
   -- Same lock order as issue_reset_code: account, then code row.
-  select status into v_status from public.accounts where email = v_email for update;
-  if not found or v_status <> 'active' then return false; end if;
+  select status, role into v_status, v_role from public.accounts where email = v_email for update;
+  if not found or v_status <> 'active' or v_role <> 'student' then return false; end if;
   select * into v_row from public.reset_codes
     where email = v_email and used_at is null and revoked_at is null for update;
   if not found or v_row.expires_at <= now() or v_row.attempts >= 5 then return false; end if;
