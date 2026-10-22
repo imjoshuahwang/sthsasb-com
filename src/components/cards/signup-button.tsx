@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Star } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cancelMySignup, signUpForOpportunity } from "@/components/student/actions";
 import { BonusNote, bonusMathLabel } from "@/components/cards/bonus-badge";
@@ -15,6 +16,8 @@ export interface SignupButtonProps {
   opportunityId: string;
   status: OpportunityStatus;
   spotsLeft: number;
+  /** When the shift ends; once past, the control reads "Ended". */
+  endsAt?: string;
   /** Base credit for THIS dated shift. */
   hoursValue?: number;
   /** ADDITIVE bonus on top of hoursValue for this one date. 0 (the legacy
@@ -33,6 +36,7 @@ export function SignupButton({
   opportunityId,
   status,
   spotsLeft,
+  endsAt,
   hoursValue = 0,
   bonusHours = 0,
   hasSession,
@@ -51,6 +55,15 @@ export function SignupButton({
   if (status === "closed") {
     return (
       <span className={cn("text-sm text-muted-foreground", className)}>Signups are closed.</span>
+    );
+  }
+
+  if (hasEnded(endsAt)) {
+    return (
+      <span className={cn("flex items-center gap-2 text-sm text-muted-foreground", className)}>
+        {existingSignup ? <StatusChip signup={existingSignup} /> : null}
+        Ended
+      </span>
     );
   }
 
@@ -73,9 +86,7 @@ export function SignupButton({
     return (
       <>
         <div className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2", className)}>
-          <span className="text-sm font-medium text-foreground">
-            {existingSignup.slot === "waitlist" ? `Waitlist #${existingSignup.position}` : "You're confirmed"}
-          </span>
+          <StatusChip signup={existingSignup} />
           {confirming ? (
             <div role="group" aria-label="Confirm cancel" className="flex items-center gap-2">
               <span className="text-sm text-foreground">Cancel this signup?</span>
@@ -143,4 +154,16 @@ export function SignupButton({
       {bonusNote}
     </>
   );
+}
+
+function StatusChip({ signup }: { signup: ResolvedSignup }) {
+  return signup.slot === "waitlist" ? (
+    <Badge variant="outline">Waitlisted #{signup.position}</Badge>
+  ) : (
+    <Badge variant="secondary">You&apos;re in</Badge>
+  );
+}
+
+function hasEnded(endsAt?: string) {
+  return !!endsAt && new Date(endsAt).getTime() < Date.now();
 }

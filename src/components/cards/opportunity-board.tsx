@@ -69,14 +69,18 @@ export function groupByEvent(items: OpportunityWithCounts[]): BoardCell[] {
  */
 export function OpportunityBoard({ buckets, hasSession, mySignups, eventNames }: OpportunityBoardProps) {
   const [tab, setTab] = useState(ALL);
-  const tabs = useMemo(() => [ALL, ...categoriesOf(buckets.active)], [buckets.active]);
+  // Full shifts stay in the feed (with a waitlist button) instead of hiding.
+  const feed = useMemo(
+    () => [...buckets.active, ...buckets.full].sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+    [buckets.active, buckets.full],
+  );
+  const tabs = useMemo(() => [ALL, ...categoriesOf(feed)], [feed]);
   const visible = useMemo(
-    () => (tab === ALL ? buckets.active : buckets.active.filter((o) => o.category === tab)),
-    [buckets.active, tab],
+    () => (tab === ALL ? feed : feed.filter((o) => o.category === tab)),
+    [feed, tab],
   );
   const cells = useMemo(() => groupByEvent(visible), [visible]);
   const archived = [
-    { label: "Full: waitlist only", items: buckets.full },
     { label: "Closed", items: buckets.closed },
     { label: "Later", items: buckets.later },
     { label: "Past", items: buckets.past },
