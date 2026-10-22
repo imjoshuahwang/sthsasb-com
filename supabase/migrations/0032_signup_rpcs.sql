@@ -1,10 +1,11 @@
 -- Signup RPCs (#146/#154/#140, epic #139): signup_atomic, cancel_signup, set_attendance_bulk.
--- set_attendance_atomic and resolve_triage_credit_decision become thin wrappers over
+-- set_attendance_atomic becomes a thin wrapper over
 -- set_attendance_bulk (same signatures and return shapes), which fixes the 0023 bug
--- that let a waitlisted student be marked present.
+-- that let a waitlisted student be marked present. (resolve_triage_credit_decision is
+-- rewired in 0039, because 0033 redefines it and sorts after this file.)
 -- Lock order everywhere: opportunity row(s) by id asc -> signups by id asc -> hours.
 -- Errors: errcode GZxxx with the warm copy as message. Idempotent, one transaction.
--- Rollback: restore the 0023 bodies of set_attendance_atomic / resolve_triage_credit_decision,
+-- Rollback: restore the 0023 body of set_attendance_atomic,
 --   then drop function signup_atomic, cancel_signup, set_attendance_bulk, gz_* helpers.
 begin;
 
@@ -93,7 +94,12 @@ begin
   v_opp := public.gz_lock_and_gate(p_opportunity_id, true);
   if p_request_id is not null then
     select * into v_sig from public.signups where client_request_id = p_request_id;
-    if found then return public.gz_signup_result(v_sig); end if;
+    if found then
+      if v_sig.student_email <> v_email or v_sig.opportunity_id <> v_opp.id then
+        raise exception 'That request was already used. Refresh and try again.' using errcode = 'GZ011', detail = 'request_id_reused';
+      end if;
+      return public.gz_signup_result(v_sig);
+    end if;
   end if;
   select * into v_sig from public.signups where opportunity_id = v_opp.id and student_email = v_email and state = 'active';
   if found then return public.gz_signup_result(v_sig); end if;
@@ -185,6 +191,8 @@ begin
   loop
     select * into v_sig from public.signups where id = m.signup_id;
     if m.attended is not null and not (v_sig.state = 'active' and v_sig.slot = 'confirmed') then
+      -- Absent on a waitlisted or cancelled signup has nothing to record: no-op.
+      if m.attended is false then continue; end if;
       raise exception 'Move them into a confirmed spot first.' using errcode = 'GZ005', detail = 'not_confirmed';
     end if;
     if v_sig.attended is not distinct from m.attended
@@ -198,7 +206,8 @@ begin
           values (v_sig.student_email, v_sig.student_name, v_sig.id, v_opp.id, v_opp.title, v_hours, 'attendance',
                   case when v_opp.bonus_hours > 0 then v_opp.hours_value || 'h base + ' || v_opp.bonus_hours || 'h bonus' else null end, p_actor, v_batch)
           on conflict (signup_id) where signup_id is not null and voided_at is null do nothing;
-        v_entries := v_entries + 1;
+        get diagnostics v_rows = row_count;
+        v_entries := v_entries + v_rows;
       end if;
     else
       update public.hours_entries set voided_at = now(), voided_by = p_actor, void_reason = 'attendance unmarked'
@@ -224,45 +233,15 @@ begin
   perform public.set_attendance_bulk(v_opp, jsonb_build_array(jsonb_build_object('signup_id', p_signup_id, 'attended', p_attended)), p_actor, gen_random_uuid());
 end $$;
 
-create or replace function public.resolve_triage_credit_decision(p_card_id text, p_decision text, p_actor text, p_session_id text)
-returns jsonb
-language plpgsql security definer set search_path = public, pg_catalog set statement_timeout = '3s' as $$
-declare v_id uuid; v_req public.hours_requests%rowtype; v_signup public.signups%rowtype; v_history uuid; v_entry uuid; v_yes boolean := p_decision = 'yes'; v_message text;
-begin
-  perform set_config('gatsby.actor', p_actor, true);
-  if p_decision not in ('yes', 'no') then raise exception 'invalid triage decision'; end if;
-  if p_card_id like 'hoursreq:%' then
-    v_id := substring(p_card_id from 10)::uuid; select * into v_req from public.hours_requests where id = v_id for update;
-    if not found or v_req.status <> 'pending' then return jsonb_build_object('ok', false, 'message', 'That request is gone.'); end if;
-    update public.hours_requests set status = case when v_yes then 'approved' else 'denied' end, resolved_at = now(), resolved_by = p_actor where id = v_id;
-    if v_yes then insert into public.hours_entries(student_email, student_name, hours, source, note, created_by) values (v_req.student_email, v_req.student_name, v_req.hours, 'admin_manual', v_req.justification, p_actor) returning id into v_entry; end if;
-    v_message := case when v_yes then '+' || v_req.hours || 'h approved for ' || v_req.student_name else 'Denied request from ' || v_req.student_name end;
-    insert into public.audit_log(actor, action, entity, entity_id, detail) values (p_actor, case when v_yes then 'hours_request.approve' else 'hours_request.deny' end, 'hours_request', v_id, v_message);
-    insert into public.triage_history(session_id, card_id, kind, decision, summary, actor, revert_data) values (p_session_id, p_card_id, 'hours_request', p_decision, v_message, p_actor, jsonb_build_object('kind', 'hours_request', 'requestId', v_id, 'awardedHoursEntryId', v_entry)) returning id into v_history;
-  elsif p_card_id like 'att:%' then
-    v_id := substring(p_card_id from 5)::uuid;
-    select * into v_signup from public.signups where id = v_id;
-    if not found then return jsonb_build_object('ok', false, 'message', 'That signup is gone.'); end if;
-    if v_yes and v_signup.attended is true then return jsonb_build_object('ok', false, 'message', 'Attendance is already marked present.'); end if;
-    perform public.set_attendance_bulk(v_signup.opportunity_id, jsonb_build_array(jsonb_build_object('signup_id', v_id, 'attended', v_yes)), p_actor, gen_random_uuid());
-    select id into v_entry from public.hours_entries where signup_id = v_id and voided_at is null;
-    v_message := v_signup.student_name || case when v_yes then ' marked present' else ' marked absent' end;
-    insert into public.triage_history(session_id, card_id, kind, decision, summary, actor, revert_data) values (p_session_id, p_card_id, 'attendance', p_decision, v_message, p_actor, jsonb_build_object('kind', 'attendance', 'signupId', v_id, 'awardedHoursEntryId', case when v_yes then v_entry else null end)) returning id into v_history;
-  else return jsonb_build_object('ok', false, 'message', 'Unknown card.'); end if;
-  return jsonb_build_object('ok', true, 'message', v_message, 'history_id', v_history);
-end $$;
-
 revoke all on function public.gz_lock_and_gate(uuid, boolean), public.gz_signup_result(public.signups),
   public.gz_place_signup(public.opportunities, text, text, boolean, uuid, text, boolean) from public, anon, authenticated;
 revoke all on function public.signup_atomic(uuid, text, boolean, uuid, text, boolean),
   public.cancel_signup(uuid, text, boolean, text, text),
   public.set_attendance_bulk(uuid, jsonb, text, uuid),
-  public.set_attendance_atomic(uuid, boolean, text),
-  public.resolve_triage_credit_decision(text, text, text, text) from public, anon, authenticated;
+  public.set_attendance_atomic(uuid, boolean, text) from public, anon, authenticated;
 grant execute on function public.signup_atomic(uuid, text, boolean, uuid, text, boolean),
   public.cancel_signup(uuid, text, boolean, text, text),
   public.set_attendance_bulk(uuid, jsonb, text, uuid),
-  public.set_attendance_atomic(uuid, boolean, text),
-  public.resolve_triage_credit_decision(text, text, text, text) to service_role;
+  public.set_attendance_atomic(uuid, boolean, text) to service_role;
 
 commit;

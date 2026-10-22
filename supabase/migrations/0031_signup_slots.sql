@@ -93,18 +93,21 @@ alter table public.signups alter column shift_range set not null;
 
 -- Backfill slot with the same order as core slotSignups (active rows by created_at):
 -- the first `capacity` stay confirmed, the rest become waitlist, so nobody's visible
--- status changes. Only runs while no counter has been established yet.
+-- status changes. Legacy rows that carry attendance always stay confirmed, even over
+-- capacity (attendance is never discarded); those shifts get capacity raised to the
+-- confirmed count so the counter CHECK below holds. Runs only before the counter exists.
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'opportunities_confirmed_count_check' and conrelid = 'public.opportunities'::regclass) then
-    update public.signups s set slot = case when r.n <= r.capacity then 'confirmed' else 'waitlist' end
-      from (select x.id, x.n, o.capacity
-            from (select id, opportunity_id, row_number() over (partition by opportunity_id order by created_at, id) n
+    update public.signups s set slot = case when r.n <= r.capacity or r.attended is not null then 'confirmed' else 'waitlist' end
+      from (select x.id, x.n, x.attended, o.capacity
+            from (select id, opportunity_id, attended, row_number() over (partition by opportunity_id order by created_at, id) n
                   from public.signups where state = 'active') x
             join public.opportunities o on o.id = x.opportunity_id) r
       where r.id = s.id;
     update public.opportunities o set confirmed_count = coalesce(
       (select count(*) from public.signups s where s.opportunity_id = o.id and s.state = 'active' and s.slot = 'confirmed'), 0);
+    update public.opportunities set capacity = confirmed_count where confirmed_count > capacity;
   end if;
 end $$;
 
@@ -152,16 +155,6 @@ language sql stable security definer set search_path = public, pg_catalog set st
   select count(*)::integer from public.opportunities o
   where o.confirmed_count <> (select count(*) from public.signups s where s.opportunity_id = o.id and s.state = 'active' and s.slot = 'confirmed')
 $$;
-
--- Attendance CHECK: waitlisted or cancelled rows cannot carry attendance.
-do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'signups_attended_confirmed_check' and conrelid = 'public.signups'::regclass) then
-    alter table public.signups add constraint signups_attended_confirmed_check
-      check (attended is null or (state = 'active' and slot = 'confirmed')) not valid;
-    update public.signups set attended = null where attended is not null and not (state = 'active' and slot = 'confirmed');
-    alter table public.signups validate constraint signups_attended_confirmed_check;
-  end if;
-end $$;
 
 -- Overlap: mark legacy overlapping active rows exempt, then add the EXCLUDE
 -- (exclusion constraints cannot be NOT VALID). Back-to-back '[)' ranges coexist.

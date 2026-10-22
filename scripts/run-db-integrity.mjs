@@ -36,7 +36,11 @@ try {
   psql(boot);
   const mdir = join(root, "supabase/migrations");
   const queue = readdirSync(mdir).filter((f) => f.endsWith(".sql")).sort().map((f) => join(mdir, f));
-  for (const f of queue) psql(f);
+  // Legacy proof: seed pre-0031 data before 0031 runs, so tests can show it survives.
+  for (const f of queue) {
+    if (/\/0031_/.test(f)) psql(join(root, "tests/db-fixtures/legacy-signups.sql"));
+    psql(f);
+  }
   // idempotency: re-apply 0029+ a second time
   // (0001-0028 predate the idempotency rule, e.g. 0010 is not re-runnable; 0029+ must be)
   for (const f of queue.filter((p) => /\/(0029|003\d)[_.]/.test(p))) psql(f);

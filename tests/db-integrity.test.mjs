@@ -225,6 +225,68 @@ describe("db integrity", { skip }, () => {
     await assert.rejects(q("select cancel_signup($1,$2,false,null,null)", [sa.signup.id, a]), { code: "GZ004" });
   });
 
+  test("legacy fixture: 0031 keeps attended marks confirmed, raises capacity, waitlists only the unmarked overflow", async () => {
+    const L = "00000000-0000-4000-8000-0000000000a1";
+    const rows = (await q("select student_email, slot, attended, state from signups where opportunity_id=$1 order by created_at", [L])).rows;
+    assert.deepEqual(rows.map((r) => [r.slot, r.attended]), [["confirmed", null], ["confirmed", true], ["confirmed", false], ["waitlist", null]]);
+    assert.ok(rows.every((r) => r.state === "active"));
+    const o = (await q("select capacity, confirmed_count from opportunities where id=$1", [L])).rows[0];
+    assert.deepEqual([o.capacity, o.confirmed_count], [3, 3]);
+    assert.equal((await q("select check_confirmed_counts() as n")).rows[0].n, 0);
+    // the attended-confirmed CHECK is gone: legacy marks can be cleared or set freely on confirmed rows
+    const s2 = "00000000-0000-4000-8000-000000000102";
+    await q("select set_attendance_bulk($1,$2::jsonb,'tester',$3)", [L, JSON.stringify([{ signup_id: s2, attended: true }]), randomUUID()]);
+    assert.equal((await q("select count(*)::int n from hours_entries where signup_id=$1 and voided_at is null", [s2])).rows[0].n, 1);
+  });
+
+  test("absent on a waitlisted or cancelled signup is a no-op; entry_count counts only inserted rows", async () => {
+    const opp = await shift({ capacity: 1 });
+    const [a, b, c] = await students(3);
+    const sa = await signup(opp, a);
+    const sb = await signup(opp, b);
+    const sc = await signup(opp, c);
+    assert.equal(sb.slot, "waitlist");
+    await q("select cancel_signup($1,$2,true,null,null)", [sc.signup.id, "tester"]);
+    const absent = JSON.stringify([{ signup_id: sb.signup.id, attended: false }, { signup_id: sc.signup.id, attended: false }]);
+    const r = (await q("select set_attendance_bulk($1,$2::jsonb,'tester',$3) as r", [opp, absent, randomUUID()])).rows[0].r;
+    assert.equal(r.entry_count, 0);
+    await q("select set_attendance_atomic($1,false,'tester')", [sb.signup.id]);
+    assert.equal((await q("select attended from signups where id=$1", [sb.signup.id])).rows[0].attended, null);
+    const present = JSON.stringify([{ signup_id: sa.signup.id, attended: true }]);
+    const first = (await q("select set_attendance_bulk($1,$2::jsonb,'tester',$3) as r", [opp, present, randomUUID()])).rows[0].r;
+    assert.equal(first.entry_count, 1);
+    // already marked present with a live row: nothing inserted, nothing counted
+    const again = (await q("select set_attendance_bulk($1,$2::jsonb,'tester',$3) as r", [opp, present, randomUUID()])).rows[0].r;
+    assert.equal(again.entry_count, 0);
+  });
+
+  test("replay by request id never returns another student's signup", async () => {
+    const opp = await shift({ capacity: 5 });
+    const opp2 = await shift({ capacity: 5 });
+    const [a, b] = await students(2);
+    const req = randomUUID();
+    await signup(opp, a, req);
+    await assert.rejects(signup(opp, b, req), { code: "GZ011" });
+    await assert.rejects(signup(opp2, a, req), { code: "GZ011" });
+    assert.equal((await q("select count(*)::int n from signups where student_email=$1", [b])).rows[0].n, 0);
+  });
+
+  test("triage wrapper keeps the 0033 hoursreq branch (request_id credit) and routes att through bulk", async () => {
+    const [e] = await students(1);
+    const rq = (await q("insert into hours_requests (student_email, student_name, hours, justification) values ($1,'Stu Dent',2,'dbi') returning id", [e])).rows[0].id;
+    const res = (await q("select resolve_triage_credit_decision($1,'yes','tester',$2) as r", [`hoursreq:${rq}`, `sess-${run}`])).rows[0].r;
+    assert.equal(res.ok, true);
+    const h = (await q("select source, request_id from hours_entries where request_id=$1", [rq])).rows;
+    assert.deepEqual(h.map((x) => x.source), ["request"]);
+    const opp = await shift({ capacity: 1 });
+    const [a, b] = await students(2);
+    await signup(opp, a);
+    const wl = await signup(opp, b);
+    const no = (await q("select resolve_triage_credit_decision($1,'no','tester',$2) as r", [`att:${wl.signup.id}`, `sess-${run}`])).rows[0].r;
+    assert.equal(no.ok, true);
+    await assert.rejects(q("select resolve_triage_credit_decision($1,'yes','tester',$2)", [`att:${wl.signup.id}`, `sess-${run}`]), { code: "GZ005" });
+  });
+
   test("catalog: new functions are SECURITY DEFINER, pinned search_path, service_role only; counts match recount", async () => {
     const names = ["signup_atomic", "cancel_signup", "set_attendance_bulk", "set_attendance_atomic", "resolve_triage_credit_decision"];
     const r = await q(
