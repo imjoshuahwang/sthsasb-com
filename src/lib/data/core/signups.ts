@@ -6,7 +6,7 @@ import { DataRejection } from "../errors";
 
 export type GzCode =
   | "GZ001" | "GZ002" | "GZ003" | "GZ004" | "GZ005"
-  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ021";
+  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ012" | "GZ021";
 
 type Detail = Record<string, string | number>;
 
@@ -28,6 +28,7 @@ export const GZ_ERRORS: Record<GzCode, { status: number; message: (d?: Detail) =
   GZ008: { status: 400, message: () => "That code didn't work. Ask for a new one." },
   GZ009: { status: 403, message: () => "We can't find you on the roster. See your ASB advisor." },
   GZ010: { status: 409, message: (d) => `${d?.detail ?? "This has signups and credit"}. Archive it instead.` },
+  GZ012: { status: 409, message: () => "This event needs a permission slip on file." },
   GZ021: { status: 409, message: () => "Hours can't be deleted. Void the entry instead." },
 };
 

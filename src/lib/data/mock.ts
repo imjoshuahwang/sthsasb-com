@@ -8,6 +8,7 @@ import { accountsDb } from "./mock/accounts";
 import { opportunitiesDb } from "./mock/opportunities";
 import { eventsDb } from "./mock/events";
 import { signupsDb } from "./mock/signups";
+import { slipsDb } from "./mock/slips";
 import { hoursDb } from "./mock/hours";
 import { clubsDb } from "./mock/clubs";
 import { triageDb } from "./mock/triage";
@@ -27,4 +28,5 @@ export const mockDb: DataAPI = {
   ...triageDb,
   ...adminDb,
   ...calendarDb,
+  ...slipsDb,
 };

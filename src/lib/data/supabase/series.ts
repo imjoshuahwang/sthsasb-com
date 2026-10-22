@@ -154,6 +154,7 @@ export const seriesDb: Pick<
     if ("category" in patch) dbPatch.category = patch.category;
     if ("defaultLocation" in patch) dbPatch.default_location = patch.defaultLocation;
     if ("color" in patch) dbPatch.color = patch.color;
+    if ("requiresSlip" in patch) dbPatch.requires_slip = !!patch.requiresSlip;
 
     const { data, error } = await sb.from("opportunity_events")
       .update(dbPatch).eq("id", eventId).select().maybeSingle();

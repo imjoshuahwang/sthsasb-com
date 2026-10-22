@@ -103,7 +103,7 @@ export const eventsDb: Pick<
     const { data: evData, error: evErr } = await sb.from("opportunity_events").insert({
       name: event.name, welcome_message: event.welcomeMessage, category: event.category ?? "",
       default_location: event.defaultLocation || "Room 803", color: event.color,
-      created_by: event.createdBy || actor,
+      created_by: event.createdBy || actor, requires_slip: event.requiresSlip ?? false,
     }).select().single();
     if (evErr) throw new Error(`opportunity_events insert failed: ${evErr.message}`);
     const eventRow = evData as OpportunityEventRow;
@@ -187,6 +187,7 @@ export const eventsDb: Pick<
       name: name ?? `${sourceEvent.name} (copy)`,
       welcome_message: sourceEvent.welcome_message, category: sourceEvent.category ?? "",
       default_location: sourceEvent.default_location, color: sourceEvent.color, created_by: actor,
+      requires_slip: sourceEvent.requires_slip ?? false,
     }).select().single();
     if (newEvErr) throw new Error(`opportunity_events insert failed: ${newEvErr.message}`);
     const newEvent = newEvData as OpportunityEventRow;

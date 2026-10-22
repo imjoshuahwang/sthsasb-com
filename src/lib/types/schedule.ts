@@ -56,6 +56,8 @@ export interface OpportunityEvent {
   createdAt: string;
   /** Set when staff archived the event: hidden from the student board, history kept. */
   archivedAt?: string | null;
+  /** Signing up needs a permission slip on file for the current school year (#178). */
+  requiresSlip?: boolean;
 }
 
 /**

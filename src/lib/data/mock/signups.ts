@@ -1,9 +1,10 @@
 import type { Signup } from "../../types";
 import type { DataAPI } from "../api";
 import { DataRejection } from "../errors";
-import { NotFoundError, assertAttendanceAllowed, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, overlapRejection } from "../core";
+import { NotFoundError, assertAttendanceAllowed, assertSlipForSignup, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, overlapRejection } from "../core";
 import { id, store, log, reslot } from "./store";
 import { assertRostered, resolve, resolveStudentName } from "./helpers";
+import { slipOnFileFor } from "./slips";
 
 export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"> = {
   async signUp({ opportunityId, studentEmail, wantsReminder }) {
@@ -27,6 +28,8 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     // purpose; adding an `await` here would reopen the double-signup race the
     // comment above guards against.
     assertSignupOpen(opp);
+    // Permission slip (#178): same refusal as the 0043 trigger. Sync on purpose, like the checks around it.
+    assertSlipForSignup(s.events.find((e) => e.id === opp.eventId)?.requiresSlip, slipOnFileFor(s, studentEmail));
 
     const mine = s.signups.filter((x) => x.studentEmail === studentEmail && x.state === "active");
     // Like signup_atomic step 5: a repeat (double-tap) replays the existing row.

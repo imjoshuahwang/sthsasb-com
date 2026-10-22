@@ -35,6 +35,8 @@ export type RosterRecord = {
   active: boolean;
   source: "csv" | "backfill" | "manual";
   importBatch: string | null;
+  /** School year of the permission slip on file (#178); on file iff it equals the current school_year. */
+  slipSchoolYear?: string | null;
 };
 
 export type RosterIdentity = { fullName: string; shortName: string; gradeLevel: number | null };
@@ -141,6 +143,7 @@ export function planRosterImport(input: {
       rec: {
         email: r.email, studentId: r.studentId, firstName: r.firstName, lastName: r.lastName,
         preferredName: r.preferredName, gradeLevel: grade, active: true, source: "csv", importBatch: batchId,
+        slipSchoolYear: prev?.slipSchoolYear ?? null,
       },
     });
   }
