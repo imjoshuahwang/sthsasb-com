@@ -205,6 +205,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
   async setStudentGrade({ email, name, gradeLevel, actor }) {
     const s = store();
     const normalized = email.trim().toLowerCase();
+    if (!s.roster.has(normalized)) throw new DataRejection(422, ROSTER_MISSING_MESSAGE); // students_email_roster_fkey
     const existing = s.studentProfiles.get(normalized);
     s.studentProfiles.set(normalized, {
       email: normalized, gradeLevel,

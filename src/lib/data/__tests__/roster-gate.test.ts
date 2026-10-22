@@ -56,6 +56,7 @@ describe("roster gate (#245)", () => {
     const rejects = (p: Promise<unknown>) => expect(p).rejects.toMatchObject({ name: "DataRejection", message: ROSTER_MISSING_MESSAGE });
     await rejects(mockDb.adjustHours({ studentEmail: ghost, hours: 1, note: "x", actor: "a" }));
     await rejects(mockDb.createHoursRequest({ studentEmail: ghost, studentName: "Ghost", hours: 1, justification: "helped out at the event" }));
+    await rejects(mockDb.setStudentGrade({ email: ghost, name: "Ghost", gradeLevel: 10, actor: "a" }));
     await rejects(mockDb.sendStudentMessage({ studentEmail: ghost, body: "hi", author: "a" }));
     const opp = await mockDb.createOpportunity({
       title: "T", description: "d", location: "l", category: "c",
