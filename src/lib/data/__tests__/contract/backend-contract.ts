@@ -79,14 +79,14 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
       it("fills capacity, then waitlists with positions; duplicate signup is idempotent", async () => {
         const o = await api.createOpportunity(shift({ capacity: 2 }));
         const [a, b, c, d] = [student(), student(), student(), student()];
-        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email, studentName: a.name });
-        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email, studentName: b.name });
-        const rc = await api.signUp({ opportunityId: o.id, studentEmail: c.email, studentName: c.name });
-        const rd = await api.signUp({ opportunityId: o.id, studentEmail: d.email, studentName: d.name });
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+        const rc = await api.signUp({ opportunityId: o.id, studentEmail: c.email });
+        const rd = await api.signUp({ opportunityId: o.id, studentEmail: d.email });
         expect([ra.slot, rb.slot, rc.slot, rd.slot]).toEqual(["confirmed", "confirmed", "waitlist", "waitlist"]);
         expect([ra.position, rb.position, rc.position, rd.position]).toEqual([1, 2, 1, 2]);
 
-        const again = await api.signUp({ opportunityId: o.id, studentEmail: a.email, studentName: a.name });
+        const again = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
         expect(again.id).toBe(ra.id);
         expect(await api.listSignups(o.id)).toHaveLength(4);
         expect(await api.getOpportunity(o.id)).toMatchObject({ confirmedCount: 2, waitlistCount: 2, spotsLeft: 0 });
@@ -95,8 +95,8 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
       it("cancelSignup promotes the first waitlisted student; cancelling for someone else is refused", async () => {
         const o = await api.createOpportunity(shift({ capacity: 1 }));
         const [a, b] = [student(), student()];
-        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email, studentName: a.name });
-        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email, studentName: b.name });
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email });
         expect(rb.slot).toBe("waitlist");
 
         await expect(api.cancelSignup({ signupId: ra.id, actor: b.email })).rejects.toThrow();
@@ -112,8 +112,8 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
       it("signUp rejects an unknown or non-open opportunity", async () => {
         const closed = await api.createOpportunity(shift({ status: "closed" }));
         const s = student();
-        await expect(api.signUp({ opportunityId: closed.id, studentEmail: s.email, studentName: s.name })).rejects.toThrow();
-        await expect(api.signUp({ opportunityId: "does-not-exist", studentEmail: s.email, studentName: s.name })).rejects.toThrow();
+        await expect(api.signUp({ opportunityId: closed.id, studentEmail: s.email })).rejects.toThrow();
+        await expect(api.signUp({ opportunityId: "does-not-exist", studentEmail: s.email })).rejects.toThrow();
       });
     });
 
@@ -121,7 +121,7 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
       it("setAttendance(true) awards hoursValue + bonus once; un-marking removes it", async () => {
         const o = await api.createOpportunity(shift({ hoursValue: 2, bonusHours: 1 }));
         const s = student();
-        const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email, studentName: s.name });
+        const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email });
 
         await api.setAttendance({ signupId: r.id, attended: true, actor: "admin" });
         await api.setAttendance({ signupId: r.id, attended: true, actor: "admin" });
@@ -137,19 +137,19 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
       it("setAttendance(true) refuses a waitlisted student", async () => {
         const o = await api.createOpportunity(shift({ capacity: 1 }));
         const [a, b] = [student(), student()];
-        await api.signUp({ opportunityId: o.id, studentEmail: a.email, studentName: a.name });
-        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email, studentName: b.name });
+        await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email });
         await expect(api.setAttendance({ signupId: rb.id, attended: true, actor: "admin" })).rejects.toThrow();
         expect((await api.getHours(b.email)).total).toBe(0);
       });
 
       it("adjustHours adds a manual entry and enforces the +/-999 bound", async () => {
         const s = student();
-        const h = await api.adjustHours({ studentEmail: s.email, studentName: s.name, hours: 1.5, note: "n", actor: "admin" });
+        const h = await api.adjustHours({ studentEmail: s.email, hours: 1.5, note: "n", actor: "admin" });
         expect(h.source).toBe("admin_manual");
         expect((await api.getHours(s.email)).total).toBe(1.5);
         await expect(
-          api.adjustHours({ studentEmail: s.email, studentName: s.name, hours: 1000, actor: "admin" }),
+          api.adjustHours({ studentEmail: s.email, hours: 1000, actor: "admin" }),
         ).rejects.toThrow();
       });
     });

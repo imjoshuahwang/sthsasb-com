@@ -51,7 +51,7 @@ export function StudentHoursPanel({
       toast.error("Enter a non-zero number of hours.");
       return;
     }
-    const result = await run(() => adjustHoursAction(email, name, hours, note));
+    const result = await run(() => adjustHoursAction(email, hours, note));
     if (!result.ok) {
       toast.error(result.error);
       return;

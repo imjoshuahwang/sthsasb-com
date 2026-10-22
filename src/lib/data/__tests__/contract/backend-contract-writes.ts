@@ -58,14 +58,14 @@ export function describeWriteContract(getApi: () => DataAPI) {
         email: e, name: "Ann", gradeLevel: 10, studentId: "123", asbPeriod: "P4",
         officerScope: "none", officerRole: null, actor: "admin",
       });
-      await api.adjustHours({ studentEmail: e, studentName: "Ann", hours: 2, actor: "admin" });
+      await api.adjustHours({ studentEmail: e, hours: 2, actor: "admin" });
       const o = await api.createOpportunity({
         title: uniq("S "), description: "", location: "", category: "",
         startsAt: new Date(Date.now() + 48 * 3600_000).toISOString(),
         endsAt: new Date(Date.now() + 50 * 3600_000).toISOString(),
         capacity: 2, hoursValue: 1, color: "#000000", status: "open", createdBy: "admin",
       });
-      await api.signUp({ opportunityId: o.id, studentEmail: e, studentName: "Ann" });
+      await api.signUp({ opportunityId: o.id, studentEmail: e });
 
       await expect(api.renameStudentEmail({ oldEmail: e, newEmail: taken, actor: "admin" })).rejects.toThrow();
       await expect(api.renameStudentEmail({ oldEmail: email("ghost"), newEmail: email("n"), actor: "admin" })).rejects.toThrow();
@@ -84,7 +84,7 @@ export function describeWriteContract(getApi: () => DataAPI) {
     it("permanentlyDeleteStudent removes the account, hours and signups; unknown email rejected", async () => {
       const api = getApi();
       const e = await mk();
-      await api.adjustHours({ studentEmail: e, studentName: "Ann", hours: 2, actor: "admin" });
+      await api.adjustHours({ studentEmail: e, hours: 2, actor: "admin" });
       await api.sendStudentMessage({ studentEmail: e, body: "hi", author: "admin" });
       await api.permanentlyDeleteStudent({ email: e, actor: "admin" });
       expect(await api.getAccount(e)).toBeNull();
@@ -176,7 +176,7 @@ export function describeWriteContract(getApi: () => DataAPI) {
       const api = getApi();
       const src = await plan(api);
       const s = { email: email("c"), name: "Cy" };
-      await api.signUp({ opportunityId: src.shifts[0].id, studentEmail: s.email, studentName: s.name });
+      await api.signUp({ opportunityId: src.shifts[0].id, studentEmail: s.email });
 
       const copy = await api.copyEvent({ eventId: src.event.id, firstDate: "2099-06-10", name: "Copied", actor: "admin" });
       expect(copy.event.id).not.toBe(src.event.id);
@@ -231,7 +231,7 @@ export function describeWriteContract(getApi: () => DataAPI) {
       const api = getApi();
       const p = await plan(api);
       const sid = p.shifts[0].id;
-      await api.signUp({ opportunityId: sid, studentEmail: email("d"), studentName: "Dee" });
+      await api.signUp({ opportunityId: sid, studentEmail: email("d") });
       await api.deleteEvent(p.event.id, "admin");
       expect(await api.getOpportunity(sid)).toBeNull();
       expect(await api.listSeries(p.event.id)).toHaveLength(0);

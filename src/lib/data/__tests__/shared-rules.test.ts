@@ -130,7 +130,7 @@ describe("mock backend uses the shared rules", () => {
   });
 
   it("adjustHours rejects with a DataRejection", async () => {
-    const e = await mockDb.adjustHours({ studentEmail: "a@b", studentName: "A", hours: 5000, actor: "t" }).catch((x) => x);
+    const e = await mockDb.adjustHours({ studentEmail: "a@b", hours: 5000, actor: "t" }).catch((x) => x);
     expect(isDataRejection(e)).toBe(true);
   });
 
@@ -142,7 +142,7 @@ describe("mock backend uses the shared rules", () => {
       publishAt: null, createdBy: "t", seriesId: null,
     } as never);
     for (const n of ["a", "b", "c"]) {
-      await mockDb.signUp({ opportunityId: o.id, studentEmail: `${n}@students.sths.org`, studentName: n });
+      await mockDb.signUp({ opportunityId: o.id, studentEmail: `${n}@students.sths.org` });
     }
     const e = await mockDb.updateOpportunity(o.id, { capacity: 1 }, "t").catch((x) => x);
     expect(isDataRejection(e) && e.status).toBe(409);
@@ -159,7 +159,7 @@ describe("supabase backend uses the shared rules", () => {
 
   it("adjustHours and createHoursRequest reject before writing", async () => {
     mockState.respond = () => { throw new Error("must not touch the database"); };
-    const a = await supabaseDb.adjustHours({ studentEmail: "a@b", studentName: "A", hours: 5000, actor: "t" }).catch((x) => x);
+    const a = await supabaseDb.adjustHours({ studentEmail: "a@b", hours: 5000, actor: "t" }).catch((x) => x);
     expect(isDataRejection(a) && a.status).toBe(422);
     const r = await supabaseDb.createHoursRequest({ studentEmail: "a@b", studentName: "A", hours: 25, justification: "j" }).catch((x) => x);
     expect(isDataRejection(r) && r.status).toBe(422);

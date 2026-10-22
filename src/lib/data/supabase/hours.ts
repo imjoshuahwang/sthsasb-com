@@ -3,7 +3,7 @@ import type { HoursEntry, Leaderboard } from "../../types";
 import { assertHoursAdjustment, assertHoursRequest } from "../core";
 import { buildLeaderboard, earnedEntries, isEarned } from "../derive";
 import { HoursRow, HoursRequestRow, hoursFromRow, hoursRequestFromRow } from "./rows";
-import { client, logAudit, touchStudent, fetchAllRows, chunk } from "./helpers";
+import { client, logAudit, touchStudent, resolveStudentName, fetchAllRows, chunk } from "./helpers";
 import { toGradeLevel } from "../../students";
 import { db } from "./registry";
 
@@ -77,7 +77,7 @@ export const hoursDb: Pick<
     return { students, windowTotal: students.reduce((t, st) => t + st.total, 0) };
   },
 
-  async adjustHours({ studentEmail, studentName, hours, note, actor, source }) {
+  async adjustHours({ studentEmail, hours, note, actor, source }) {
     // A sane bound, independent of whatever the caller already checked
     // (actions.ts/admin-hours only reject zero/NaN): hours_entries.hours is
     // numeric(6,2), capped at 9999.99, so a typo like 50000 (meant to be 5.0)
@@ -88,6 +88,7 @@ export const hoursDb: Pick<
     // write path can hand the column a bad value either.
     assertHoursAdjustment(hours);
     const sb = client();
+    const studentName = await resolveStudentName(sb, studentEmail);
     await touchStudent(sb, studentEmail, studentName);
     const { data, error } = await sb.from("hours_entries").insert({
       student_email: studentEmail, student_name: studentName, hours,
@@ -163,7 +164,7 @@ export const hoursDb: Pick<
     let awardedHoursEntryId: string | null = null;
     if (decision === "approved") {
       const entry = await db().adjustHours({
-        studentEmail: req.studentEmail, studentName: req.studentName,
+        studentEmail: req.studentEmail,
         hours: req.hours, note: req.justification, actor,
       });
       awardedHoursEntryId = entry.id;

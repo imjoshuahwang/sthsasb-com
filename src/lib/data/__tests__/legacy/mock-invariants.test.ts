@@ -31,7 +31,7 @@ const plan = (over) => mockDb.createEventPlan({
   event: { name: "Untitled", welcomeMessage: "", category: "Events", defaultLocation: "Room 803", color: "#111", createdBy: ACTOR },
   status: "open", actor: ACTOR, ...over,
 });
-const student = (n) => ({ studentEmail: `w4s${n}@students.esuhsd.org`, studentName: `Student ${n}` });
+const student = (n) => ({ studentEmail: `w4s${n}@students.esuhsd.org` });
 
 // ===========================================================================
 // 1. Capacity and the waitlist — DERIVED, never stored (src/lib/types.ts:45)
@@ -338,6 +338,8 @@ test("audit details: does any code path put an email where the dashboard rewrite
     event: { name: "Audit surface", welcomeMessage: "", category: "Events", defaultLocation: "Gym", color: "#111", createdBy: ACTOR },
     shifts: [{ startsAt: "2026-11-24T23:00:00Z", endsAt: "2026-11-25T01:00:00Z", template: template({ capacity: 1 }) }],
   });
+  // Names now come from the account, so this student needs one.
+  await mockDb.createAccount({ email: student(71).studentEmail, name: "Student 71", passwordHash: "h", role: "student" });
   const su = await mockDb.signUp({ opportunityId: p.shifts[0].id, ...student(71) });
   await mockDb.setAttendance({ signupId: su.id, attended: true, actor: ACTOR });
   await mockDb.cancelSignup({ signupId: su.id, actor: ACTOR, asAdmin: true, reason: "test" });
@@ -356,7 +358,9 @@ test("audit details: does any code path put an email where the dashboard rewrite
   // Documented observation, not a pass/fail: the detail strings are written
   // with student NAMES, so the rewrite has nothing to act on. Asserting the
   // count keeps this honest if a future code path starts writing emails.
-  const withEmail = audit.filter((a) => EMAILISH.test(a.detail));
+  // Other tests in this file sign up unregistered fixtures (no account, so
+  // the resolved name falls back to the email); only student 71 is registered.
+  const withEmail = audit.filter((a) => EMAILISH.test(a.detail) && !/w4s(?!71@)\d+@/.test(a.detail));
   assert.equal(withEmail.length, 0,
     `mock writes names, not emails, into audit.detail — humanizeAuditDetail is a no-op here. Found: ${JSON.stringify(withEmail.map((a) => a.detail))}`);
 });

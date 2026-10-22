@@ -21,7 +21,7 @@ const { mockDb } = await import("@/lib/data/mock.ts");
 const { DataRejection, isDataRejection } = await import("@/lib/data/errors.ts");
 
 const ACTOR = "phamm@esuhsd.org";
-const student = (n) => ({ studentEmail: `rej${n}@students.esuhsd.org`, studentName: `Student ${n}` });
+const student = (n) => ({ studentEmail: `rej${n}@students.esuhsd.org` });
 const shift = (over = {}) => mockDb.createOpportunity({
   title: "Rejection fixture", description: "d", location: "Gym", category: "",
   startsAt: "2026-10-27T22:00:00Z", endsAt: "2026-10-28T00:00:00Z",

@@ -2,7 +2,7 @@ import type { Opportunity, ResolvedSignup, Signup } from "../../types";
 
 export interface SignupsAPI {
   signUp(input: {
-    opportunityId: string; studentEmail: string; studentName: string; wantsReminder?: boolean;
+    opportunityId: string; studentEmail: string; wantsReminder?: boolean;
   }): Promise<ResolvedSignup>;
   cancelSignup(input: {
     signupId: string; actor: string; asAdmin?: boolean; reason?: string; studentMessage?: string;

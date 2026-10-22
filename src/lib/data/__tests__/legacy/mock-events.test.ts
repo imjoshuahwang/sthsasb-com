@@ -115,7 +115,7 @@ test("copyEvent: same day-delta for every shift, structure only", async () => {
     series: { template: template({ title: "Spirit setup" }), schedule: { kind: "dates", dates: ["2026-10-05", "2026-10-07", "2026-10-09"] } },
     status: "open", actor: ACTOR,
   });
-  await mockDb.signUp({ opportunityId: src.shifts[0].id, studentEmail: "atran12@students.esuhsd.org", studentName: "Alex Tran" });
+  await mockDb.signUp({ opportunityId: src.shifts[0].id, studentEmail: "atran12@students.esuhsd.org" });
   assert.equal((await mockDb.getEventPlan(src.event.id)).shifts[0].confirmedCount, 1);
 
   const copy = await mockDb.copyEvent({ eventId: src.event.id, firstDate: "2026-11-16", actor: ACTOR });
@@ -168,7 +168,7 @@ test('updateSeries: "future" splits, and a date with a roster is closed not dele
     status: "open", actor: ACTOR,
   });
   const seriesId = plan.series[0].id;
-  await mockDb.signUp({ opportunityId: plan.shifts[3].id, studentEmail: "blee34@students.esuhsd.org", studentName: "Bailey Lee" });
+  await mockDb.signUp({ opportunityId: plan.shifts[3].id, studentEmail: "blee34@students.esuhsd.org" });
 
   const after = await mockDb.updateSeries({
     seriesId, opportunityId: plan.shifts[2].id, scope: "future",
@@ -194,7 +194,7 @@ test("setAttendance: awards base + bonus exactly once, however many times it is 
     status: "open", actor: ACTOR,
   });
   const email = "gsingh22@students.esuhsd.org";
-  const su = await mockDb.signUp({ opportunityId: plan.shifts[0].id, studentEmail: email, studentName: "Gia Singh" });
+  const su = await mockDb.signUp({ opportunityId: plan.shifts[0].id, studentEmail: email });
   const before = (await mockDb.getHours(email)).total;
 
   await mockDb.setAttendance({ signupId: su.id, attended: true, actor: ACTOR });
@@ -223,7 +223,7 @@ test("deleteEvent cascades to shifts and signups; earned hours survive unlinked"
     status: "open", actor: ACTOR,
   });
   const email = "fkim11@students.esuhsd.org";
-  const su = await mockDb.signUp({ opportunityId: plan.shifts[0].id, studentEmail: email, studentName: "Felix Kim" });
+  const su = await mockDb.signUp({ opportunityId: plan.shifts[0].id, studentEmail: email });
   await mockDb.setAttendance({ signupId: su.id, attended: true, actor: ACTOR });
   const total = (await mockDb.getHours(email)).total;
 

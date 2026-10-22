@@ -4,6 +4,7 @@ import { assertHoursAdjustment, assertHoursRequest } from "../core";
 import { buildLeaderboard, earnedEntries } from "../derive";
 import { accountsDb } from "./accounts";
 import { id, store, log } from "./store";
+import { resolveStudentName } from "./helpers";
 
 export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "leaderboard" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"> = {
   async getHours(studentEmail) {
@@ -45,7 +46,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
       .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
     return { students, windowTotal: students.reduce((t, st) => t + st.total, 0) };
   },
-  async adjustHours({ studentEmail, studentName, hours, note, actor, source }) {
+  async adjustHours({ studentEmail, hours, note, actor, source }) {
     // A sane bound, independent of whatever the caller already checked
     // (actions.ts/admin-hours only reject zero/NaN): Supabase's hours_entries
     // .hours column is numeric(6,2), capped at 9999.99, and a typo like 50000
@@ -57,6 +58,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     // the CHECK constraint in migration 0015.
     assertHoursAdjustment(hours);
     const s = store();
+    const studentName = resolveStudentName(s, studentEmail);
     const h: HoursEntry = {
       id: id(s, "hr"), studentEmail, studentName, hours,
       note: note ?? null, source: source ?? "admin_manual", createdBy: actor,
@@ -108,7 +110,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     let awardedHoursEntryId: string | null = null;
     if (decision === "approved") {
       const entry = await hoursDb.adjustHours({
-        studentEmail: req.studentEmail, studentName: req.studentName,
+        studentEmail: req.studentEmail,
         hours: req.hours, note: req.justification, actor,
       });
       awardedHoursEntryId = entry.id;

@@ -3,11 +3,13 @@ import type { DataAPI } from "../api";
 import { DataRejection } from "../errors";
 import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
 import { id, store, log } from "./store";
-import { resolve } from "./helpers";
+import { resolve, resolveStudentName } from "./helpers";
 
 export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForStudent" | "getSignup" | "setAttendance"> = {
-  async signUp({ opportunityId, studentEmail, studentName, wantsReminder }) {
+  async signUp({ opportunityId, studentEmail, wantsReminder }) {
     const s = store();
+    // Always the name on file, never one the caller sent (sync on purpose).
+    const studentName = resolveStudentName(s, studentEmail);
     // Everything from here to the final `return` is deliberately synchronous:
     // no `await` may be introduced inside this block. Node runs one turn of
     // the event loop at a time, so a straight-line read-check-write can't be

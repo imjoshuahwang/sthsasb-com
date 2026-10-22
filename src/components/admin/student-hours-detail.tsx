@@ -47,7 +47,7 @@ export function StudentHoursDetail({
     setFeedback("Saving hours adjustment…");
     startTransition(async () => {
       try {
-        const result = await adjustHoursAction(student.email, student.name, hours, note);
+        const result = await adjustHoursAction(student.email, hours, note);
         if (!result.ok) {
           setFeedback(result.error);
           toast.error(result.error);

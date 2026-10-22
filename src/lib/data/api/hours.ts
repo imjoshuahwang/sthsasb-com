@@ -15,7 +15,7 @@ export interface HoursAPI {
     windowTotal: number;
   }>;
   adjustHours(input: {
-    studentEmail: string; studentName: string; hours: number; note?: string; actor: string;
+    studentEmail: string; hours: number; note?: string; actor: string;
     source?: HoursEntry["source"];
   }): Promise<HoursEntry>;
   leaderboard(): Promise<Leaderboard>;
