@@ -616,7 +616,7 @@ export type Database = {
         Insert: {
           active?: boolean
           created_at?: string
-          display_name?: string | null
+          display_name?: never
           email: string
           first_name: string
           grade_level?: number | null
@@ -630,7 +630,7 @@ export type Database = {
         Update: {
           active?: boolean
           created_at?: string
-          display_name?: string | null
+          display_name?: never
           email?: string
           first_name?: string
           grade_level?: number | null

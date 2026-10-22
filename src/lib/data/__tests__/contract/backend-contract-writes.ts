@@ -291,12 +291,16 @@ export function describeWriteContract(getApi: () => DataAPI) {
     it("importRoster is repeatable: the second run imports nothing new", async () => {
       const api = getApi();
       const first = await api.importRoster("admin");
-      expect(first.studentsImported + first.studentsSkipped + first.studentsBad.length).toBeGreaterThan(0);
+      // District seed has no student IDs: every seed student is a bad row, none imported.
+      expect(first.studentsImported).toBe(0);
+      expect(first.studentsSkipped).toBe(0);
+      expect(first.studentsBad).toHaveLength(77);
       const second = await api.importRoster("admin");
       expect(second.studentsImported).toBe(0);
       expect(second.staffImported).toBe(0);
       expect(second.hoursImported).toBe(0);
-      expect(second.studentsSkipped).toBe(first.studentsImported + first.studentsSkipped);
+      expect(second.studentsSkipped).toBe(0);
+      expect(second.studentsBad).toHaveLength(77);
     });
 
     // The district seed carries no student IDs, so importRoster must report those
@@ -305,7 +309,7 @@ export function describeWriteContract(getApi: () => DataAPI) {
     it("importRoster reports students without a valid ID as bad rows and writes none of them", async () => {
       const api = getApi();
       const r = await api.importRoster("admin");
-      expect(r.studentsBad.length).toBeGreaterThan(0);
+      expect(r.studentsBad).toHaveLength(77);
       for (const b of r.studentsBad) expect(b.reason).toMatch(/student id/i);
       expect(r.errors).toEqual([]);
       expect(r.studentsImported).toBe(0);

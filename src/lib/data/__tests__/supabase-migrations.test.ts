@@ -159,5 +159,27 @@ describe("0030 roster identity (#141)", () => {
     expect(n).toMatch(/revoke all on function public\.upsert_roster_batch\([^)]*\) from public, anon, authenticated;/);
     expect(n).toMatch(/grant execute on function public\.upsert_roster_batch\([^)]*\) to service_role;/);
   });
-});
 
+  it("does not sweep every public function or table (no global hygiene)", () => {
+    expect(n).not.toContain("from pg_proc");
+    expect(n).not.toContain("force row level security");
+    expect(n).not.toContain("alter function public.display_name");
+    expect(n).not.toMatch(/for \w+ in select [^;]*from pg_class/);
+  });
+
+  it("sets search_path and grants on every function it creates", () => {
+    const created = [...n.matchAll(/create or replace function (public\.\w+)\(/g)].map((m) => m[1]);
+    expect(created).toEqual(expect.arrayContaining(["public.upsert_roster_batch", "public.permanently_delete_student"]));
+    for (const f of new Set(created)) {
+      const body = n.slice(n.indexOf(`create or replace function ${f}(`));
+      const head = body.slice(0, body.indexOf("$$"));
+      expect(head, f).toContain("set search_path = public, pg_catalog");
+      expect(n, f).toMatch(new RegExp(`revoke all on function ${f.replace(".", "\\.")}\\([^)]*\\) from public, anon, authenticated;`));
+      expect(n, f).toMatch(new RegExp(`grant execute on function ${f.replace(".", "\\.")}\\([^)]*\\) to service_role;`));
+    }
+  });
+
+  it("states its apply order relative to 0029 and 0033", () => {
+    expect(readFileSync(resolve(process.cwd(), "supabase/migrations/0030_roster_identity.sql"), "utf8")).toContain("Apply after 0029 and before 0033");
+  });
+});

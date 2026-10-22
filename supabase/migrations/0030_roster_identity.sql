@@ -2,10 +2,14 @@
 -- Josh applies this by hand in a quiet window (never during a signup drop).
 -- Idempotent: every step guards itself, so a second run changes nothing.
 -- Run docs/runbooks/0030-roster-identity-dry-run.sql first.
+-- Apply after 0029 and before 0033 (0033's ledger guard already allows
+-- student_email updates, so applying later also works).
 --
 -- Rollback: re-add the five 0022 *_account_fkey constraints NOT VALID, restore
 -- the 0022 permanently_delete_student body, drop the five *_roster_fkey
--- constraints. The roster columns are additive and can stay.
+-- constraints, drop function public.upsert_roster_batch(jsonb, boolean, text,
+-- text, text). The roster columns and roster_imports are additive and can stay.
+-- No global function or table hygiene is done here (see the follow-up issue).
 
 -- ---------------------------------------------------------------------------
 -- a. Columns, roster_imports, checks
@@ -455,53 +459,3 @@ $$;
 alter function public.upsert_roster_batch(jsonb, boolean, text, text, text) owner to postgres;
 revoke all on function public.upsert_roster_batch(jsonb, boolean, text, text, text) from public, anon, authenticated;
 grant execute on function public.upsert_roster_batch(jsonb, boolean, text, text, text) to service_role;
-
--- ---------------------------------------------------------------------------
--- Hygiene: earlier public functions (0001-0028) that break the house rules get
--- their settings and grants fixed. ALTER and REVOKE only, bodies untouched.
--- Extension-owned functions (pgcrypto etc.) are skipped.
---   * search_path missing or containing pg_temp  -> public, pg_catalog
---   * EXECUTE for public/anon/authenticated      -> revoked
---   * non-trigger functions                      -> EXECUTE to service_role
---   * trigger-only functions                     -> no EXECUTE grant at all
--- ---------------------------------------------------------------------------
-do $$
-declare f record; cfg text;
-begin
-  for f in
-    select p.oid, p.oid::regprocedure as sig, p.prorettype = 'pg_catalog.trigger'::regtype as is_trigger,
-           p.prokind, p.proconfig
-    from pg_proc p
-    where p.pronamespace = 'public'::regnamespace
-      and p.prokind in ('f', 'p')
-      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
-  loop
-    select c into cfg from unnest(coalesce(f.proconfig, '{}'::text[])) c where c like 'search_path=%' limit 1;
-    if cfg is null or cfg like '%pg_temp%' then
-      execute format('alter function %s set search_path = public, pg_catalog', f.sig);
-    end if;
-    execute format('revoke all on function %s from public, anon, authenticated', f.sig);
-    if not f.is_trigger then
-      execute format('grant execute on function %s to service_role', f.sig);
-    end if;
-  end loop;
-end
-$$;
-
--- Coordinator-requested hygiene: display_name helper runs as definer; every
--- ordinary public table has RLS on and no public/anon/authenticated privileges
--- (service_role grants unchanged).
-alter function public.display_name(text) security definer;
-
-do $$
-declare t record;
-begin
-  for t in select c.oid::regclass as rel from pg_class c
-    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
-      and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype = 'e')
-  loop
-    execute format('alter table %s enable row level security', t.rel);
-    execute format('revoke all on table %s from public, anon, authenticated', t.rel);
-  end loop;
-end
-$$;
