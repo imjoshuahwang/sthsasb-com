@@ -1175,6 +1175,7 @@ export type Database = {
       gz_signup_result: {
         Args: { p_sig: Database["public"]["Tables"]["signups"]["Row"] }
         Returns: Json
+      }
       issue_reset_code: {
         Args: { p_actor: string; p_code_hash: string; p_email: string }
         Returns: string

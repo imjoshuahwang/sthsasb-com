@@ -1,7 +1,6 @@
 "use server";
 
 import { db } from "@/lib/data";
-import { publicActionError } from "@/lib/data/errors";
 import { ActionError, staffAction, type ActionResult } from "@/lib/actions";
 import { issueResetCodeForStudent } from "@/lib/auth/reset-codes";
 import type { HoursEntry } from "@/lib/types";
