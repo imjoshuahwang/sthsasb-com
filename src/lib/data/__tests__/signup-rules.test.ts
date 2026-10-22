@@ -61,8 +61,12 @@ describe("mock backend signup rules", () => {
     title, description: "d", location: "l", category: "c", startsAt, endsAt, capacity, hoursValue: 1,
     color: "#000", imageUrl: null, status: "open", publishAt: null, createdBy: "t", seriesId: null,
   } as never);
-  const su = (opportunityId: string, n: string) =>
-    mockDb.signUp({ opportunityId, studentEmail: `${n}@students.sths.org`, studentName: n });
+  // Names come from the account, so each fixture student registers first.
+  const su = async (opportunityId: string, n: string) => {
+    const email = `${n}@students.sths.org`;
+    if (!(await mockDb.getAccount(email))) await mockDb.createAccount({ email, name: n, passwordHash: "h", role: "student" });
+    return mockDb.signUp({ opportunityId, studentEmail: email });
+  };
   const rej = async (p: Promise<unknown>) => {
     const e = await p.then(() => null, (x) => x);
     expect(isDataRejection(e)).toBe(true);
