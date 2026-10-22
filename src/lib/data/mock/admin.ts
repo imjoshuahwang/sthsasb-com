@@ -1,12 +1,11 @@
 import type { AsbMessage, AsbTask, PaperworkItem } from "../../types";
 import type { DataAPI } from "../api";
 import { NotFoundError } from "../core";
-import { planRosterImport, seedStudentId, type RosterRecord } from "../core/roster";
+import { planRosterImport, type RosterRecord } from "../core/roster";
 import { allowedStudentDomain } from "../../auth";
-import { SEED_STAFF, SEED_STUDENTS, SEED_HOURS } from "../seed/roster";
 import { id, store, log } from "./store";
 
-export const adminDb: Pick<DataAPI, "listAudit" | "listTasks" | "createTask" | "updateTaskStage" | "listMessages" | "sendMessage" | "listPaperwork" | "createPaperwork" | "updatePaperworkState" | "importRoster" | "upsertRosterBatch"> = {
+export const adminDb: Pick<DataAPI, "listAudit" | "listTasks" | "createTask" | "updateTaskStage" | "listMessages" | "sendMessage" | "listPaperwork" | "createPaperwork" | "updatePaperworkState" | "upsertRosterBatch"> = {
   async listAudit(limit = 100) {
     return store().audit.slice(0, limit);
   },
@@ -57,88 +56,6 @@ export const adminDb: Pick<DataAPI, "listAudit" | "listTasks" | "createTask" | "
     item.state = state;
     log(s, actor, "paperwork.state", "paperwork", item.id, `Moved "${item.title}" to ${state.replaceAll("_", " ")}`);
     return item;
-  },
-
-  // -------------------------------------------------------------------------
-  // Real roster import (src/lib/data/seed/roster.ts) — manually triggered
-  // from /admin/import, never automatic. Every step is keyed by email (or a
-  // deterministic historical-hours id), so running this twice never
-  // duplicates a person or an hours entry.
-  // -------------------------------------------------------------------------
-  async importRoster(actor) {
-    // The roster seed is real students; a public preview must never load it.
-    if (process.env.VERCEL_ENV === "preview") {
-      throw new Error("importRoster is refused on a Vercel preview (VERCEL_ENV=preview): the real roster must not load into a public demo.");
-    }
-    const s = store();
-    let studentsImported = 0, studentsSkipped = 0;
-    const staffImported = 0;
-    let staffSkipped = 0;
-    let hoursImported = 0, hoursSkipped = 0;
-
-    const unknownHoursEmails = new Set<string>();
-    let hoursSkippedUnknown = 0;
-
-    const studentsBad: { email: string; reason: string }[] = [];
-    for (const [rawEmail, name, rawId] of SEED_STUDENTS) {
-      const email = rawEmail.trim().toLowerCase();
-      const isNew = !s.roster.has(email);
-      if (isNew) {
-        const sid = seedStudentId(rawId);
-        if ("reason" in sid) { studentsBad.push({ email, reason: sid.reason }); continue; }
-        studentsImported++;
-        const [first, ...rest] = name.trim().split(/\s+/);
-        s.roster.set(email, {
-          email, studentId: sid.id, firstName: first || email.split("@")[0],
-          lastName: rest.join(" ") || "-", preferredName: null, gradeLevel: null,
-          active: true, source: "manual", importBatch: null,
-        });
-      } else studentsSkipped++;
-      s.importedPeople.set(email, name);
-      if (!s.studentProfiles.has(email)) {
-        s.studentProfiles.set(email, {
-          email, gradeLevel: null, studentId: null, asbPeriod: null,
-          officerScope: "none", officerRole: null,
-        });
-      }
-    }
-
-    // Staff are not on the roster (students.email references it), so they
-    // are skipped explicitly rather than half-imported.
-    for (const [rawEmail, name] of SEED_STAFF) {
-      staffSkipped++;
-      s.importedPeople.set(rawEmail.trim().toLowerCase(), name);
-    }
-
-    SEED_HOURS.forEach(([rawEmail, name, hours, activityTitle, isoDate], index) => {
-      const email = rawEmail.trim().toLowerCase();
-      if (!s.roster.has(email)) {
-        hoursSkippedUnknown++;
-        unknownHoursEmails.add(email);
-        return;
-      }
-      const historicalId = `hr_hist_${index.toString(36).padStart(4, "0")}`;
-      if (s.hours.some((h) => h.id === historicalId)) {
-        hoursSkipped++;
-        return;
-      }
-      s.hours.push({
-        id: historicalId, studentEmail: email, studentName: name,
-        opportunityTitle: activityTitle, hours, source: "admin_manual",
-        note: null, createdBy: actor, createdAt: new Date(isoDate).toISOString(),
-        historical: true,
-      });
-      hoursImported++;
-    });
-
-    log(s, actor, "roster.import", "roster", "district-export-2026-08",
-      `Imported ${studentsImported} students, ${staffImported} staff, ${hoursImported} historical hours entries ` +
-      `(skipped ${studentsSkipped + staffSkipped} already-known people, ${hoursSkipped} already-imported hours rows)`);
-
-    return {
-      studentsImported, studentsSkipped, staffImported, staffSkipped, hoursImported, hoursSkipped,
-      hoursSkippedUnknown, unknownHoursEmails: [...unknownHoursEmails], studentsBad, errors: [],
-    };
   },
 
   async upsertRosterBatch({ rows, dryRun, actor, fileName, diffHash }) {

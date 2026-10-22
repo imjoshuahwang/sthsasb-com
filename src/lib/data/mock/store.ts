@@ -287,6 +287,13 @@ export function seed(): Store {
       officerScope: "none", officerRole: null,
     });
   }
+  roster.forEach(([email, name, grade], i) => {
+    const [firstName, ...rest] = name.split(" ");
+    s.roster.set(email, {
+      email, studentId: String(900001 + i), firstName, lastName: rest.join(" "),
+      preferredName: null, gradeLevel: grade, active: true, source: "manual", importBatch: null,
+    });
+  });
   // Fill the football game (6 confirmed + 2 waitlist) to demo capacity.
   roster.forEach(([email, name], i) => {
     s.signups.push({
