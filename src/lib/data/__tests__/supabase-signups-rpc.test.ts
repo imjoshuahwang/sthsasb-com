@@ -1,0 +1,43 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { supabaseDb, setClientForTests } from "../supabase";
+import { createFakeSupabase } from "./fake-supabase";
+
+const fake = createFakeSupabase();
+const rpcs = (name: string) => fake.on(name, "rpc");
+const row = { id: "s1", opportunity_id: "o1", student_email: "a@x.test", student_name: "Ann", state: "active", attended: null, wants_reminder: false, created_at: "2099-01-01T00:00:00Z", state_changed_by: null, state_reason: null };
+
+describe("signups go through the Postgres RPCs", () => {
+  beforeEach(() => { fake.reset(); setClientForTests(fake.client); });
+  afterEach(() => setClientForTests(null));
+
+  it("signUp calls signup_atomic and resolves slot + position from its result", async () => {
+    fake.respondWith((c) => c.table === "signup_atomic" ? { data: { signup: row, slot: "waitlist", position: 2 } } : undefined);
+    const r = await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "a@x.test", studentName: "Ann", wantsReminder: true, requestId: "r1" });
+    expect(rpcs("signup_atomic")[0].payload).toMatchObject({
+      p_opportunity_id: "o1", p_email: "a@x.test", p_wants_reminder: true, p_request_id: "r1", p_actor: "a@x.test",
+    });
+    expect(r).toMatchObject({ id: "s1", slot: "waitlist", position: 2, studentName: "Ann" });
+  });
+
+  it("maps GZ errors to the shared catalog (status and warm copy)", async () => {
+    fake.respondWith((c) => c.table === "signup_atomic" ? { error: { code: "GZ003", message: "You're already signed up for Rally at that time." } } : undefined);
+    await expect(supabaseDb.signUp({ opportunityId: "o1", studentEmail: "a@x.test", studentName: "Ann" }))
+      .rejects.toMatchObject({ name: "DataRejection", status: 409, message: "You're already signed up for Rally at that time." });
+  });
+
+  it("cancelSignup calls cancel_signup with the staff flag and message", async () => {
+    fake.respondWith((c) => c.table === "cancel_signup" ? { data: { ok: true } } : undefined);
+    await supabaseDb.cancelSignup({ signupId: "s1", actor: "t@x.test", asAdmin: true, reason: "dup", studentMessage: "hi" });
+    expect(rpcs("cancel_signup")[0].payload).toEqual({
+      p_signup_id: "s1", p_actor: "t@x.test", p_as_staff: true, p_reason: "dup", p_student_message: "hi",
+    });
+  });
+
+  it("setAttendance calls set_attendance_bulk with one mark; unticking clears to null", async () => {
+    fake.respondWith((c) => c.table === "set_attendance_bulk" ? { data: { ok: true } } : c.table === "signups" ? { data: { opportunity_id: "o1" } } : undefined);
+    await supabaseDb.setAttendance({ signupId: "s1", attended: false, actor: "t@x.test" });
+    expect(rpcs("set_attendance_bulk")[0].payload).toMatchObject({
+      p_opportunity_id: "o1", p_marks: [{ signup_id: "s1", attended: null }], p_actor: "t@x.test",
+    });
+  });
+});

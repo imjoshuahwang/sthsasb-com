@@ -3,6 +3,8 @@ import type { Opportunity, ResolvedSignup, Signup } from "../../types";
 export interface SignupsAPI {
   signUp(input: {
     opportunityId: string; studentEmail: string; wantsReminder?: boolean;
+    /** Idempotency key for one click intent; a repeat returns the same signup. */
+    requestId?: string;
   }): Promise<ResolvedSignup>;
   cancelSignup(input: {
     signupId: string; actor: string; asAdmin?: boolean; reason?: string; studentMessage?: string;
