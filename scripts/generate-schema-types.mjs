@@ -32,6 +32,7 @@ export async function generateSchemaTypes({ check = false } = {}) {
     await run("db", "reset", "--workdir", workspace, "--no-seed");
     const generated = `${(await run("gen", "types", "typescript", "--db-url", `postgresql://postgres:postgres@127.0.0.1:${port}/postgres`, "--schema", "public")).trimEnd()}\n`;
     if (check) {
+      if (process.env.SCHEMA_TYPES_OUT) await writeFile(process.env.SCHEMA_TYPES_OUT, generated);
       assertGeneratedTypes(generated, await readFile(output, "utf8"));
       console.log("Generated database types match.");
     } else {
