@@ -850,7 +850,10 @@ export type Database = {
     Functions: {
       active_signup_counts: {
         Args: { p_ids: string[] }
-        Returns: { active_count: number; opportunity_id: string }[]
+        Returns: {
+          active_count: number
+          opportunity_id: string
+        }[]
       }
       apply_series_schedule_reconciliation: {
         Args: {
