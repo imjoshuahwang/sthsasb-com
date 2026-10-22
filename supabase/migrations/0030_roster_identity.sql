@@ -149,6 +149,17 @@ do $$
 declare
   t record; e record; n int := 0; skipped int := 0;
 begin
+  -- The 0022 accounts foreign keys must go first: they still check every
+  -- UPDATE, so lowercasing an orphan email (no account) would be rejected.
+  for t in select * from (values
+    ('students', 'students_email_account_fkey'), ('signups', 'signups_student_email_account_fkey'),
+    ('hours_entries', 'hours_entries_student_email_account_fkey'),
+    ('hours_requests', 'hours_requests_student_email_account_fkey'),
+    ('student_messages', 'student_messages_student_email_account_fkey')) as v(tbl, fk)
+  loop
+    execute format('alter table public.%I drop constraint if exists %I', t.tbl, t.fk);
+  end loop;
+
   for t in select * from (values
     ('students', 'email'), ('signups', 'student_email'), ('hours_entries', 'student_email'),
     ('hours_requests', 'student_email'), ('student_messages', 'student_email')) as v(tbl, col)
@@ -406,6 +417,11 @@ begin
   end if;
   if jsonb_array_length(v_bad) > 0 then
     raise exception 'Fix the rows marked in the preview before importing.' using errcode = 'GZ011';
+  end if;
+
+  -- Nothing to do: a repeat of an applied import writes no rows at all.
+  if jsonb_array_length(v_new) = 0 and jsonb_array_length(v_changed) = 0 and jsonb_array_length(v_deact) = 0 then
+    return v_diff;
   end if;
 
   v_counts := jsonb_build_object('new', jsonb_array_length(v_new), 'changed', jsonb_array_length(v_changed),
