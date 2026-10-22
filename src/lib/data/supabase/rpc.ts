@@ -11,6 +11,8 @@ export async function callRpc<T>(call: RpcResult, fn: string, signupId?: string)
   if (error) {
     if (/on the waitlist/.test(error.message)) throw new DataRejection(409, error.message);
     if (signupId && /signup is gone/.test(error.message)) throw new NotFoundError(`signup ${signupId} not found`);
+    // Series reconciliation raises plain messages the mock throws verbatim.
+    if (/^(series not found|opportunity not found|That shift does not belong to this event\.)$/.test(error.message)) throw new Error(error.message);
     throw new Error(`${fn} failed: ${error.message}`);
   }
   return data as T;
