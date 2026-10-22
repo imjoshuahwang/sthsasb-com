@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
-import { resolveTriageCardAction, undoTriageDecisionAction, undoTriageFromAction } from "@/app/admin/actions";
+import {
+  approveAllHoursRequestsAction, resolveTriageCardAction, undoTriageBatchAction, undoTriageDecisionAction, undoTriageFromAction,
+} from "@/app/admin/actions";
 import { KIND_ORDER } from "@/components/admin/triage-deck-grid";
 import { runRevert } from "@/components/admin/triage-revert";
 import { useAdminAction } from "@/lib/hooks/use-admin-action";
@@ -182,6 +184,50 @@ export function useTriageQueue({
     );
   }, [run, reconcileCards]);
 
+  // One tap approves every pending hours request in the open deck (the
+  // dialog already showed names and hours); one Undo reverts the whole batch.
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const bulkCards = useMemo(
+    () => (selectedKind === "hours_request" ? deckCards.filter((c) => c.kind === "hours_request") : []),
+    [deckCards, selectedKind],
+  );
+  const undoBatch = useCallback(
+    (historyIds: string[]) => {
+      void run(() =>
+        runRevert(() => undoTriageBatchAction(historyIds), {
+          fallback: "Couldn't undo that batch.",
+          notify: toast,
+          onDone: (data) => {
+            if (mounted.current) reconcileCards(data.cards);
+          },
+        }),
+      );
+    },
+    [run, reconcileCards],
+  );
+  const approveAll = useCallback(async () => {
+    if (bulkCards.length < 2 || bulkBusy) return;
+    setBulkBusy(true);
+    try {
+      const result = await approveAllHoursRequestsAction({
+        cardIds: bulkCards.map((c) => c.id),
+        batchId: crypto.randomUUID(),
+      });
+      if (!mounted.current) return;
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      reconcileCards(result.data.cards);
+      const { historyIds } = result.data;
+      toast.success(result.data.message, { action: { label: "Undo", onClick: () => undoBatch(historyIds) } });
+    } catch {
+      toast.error("Couldn't approve those requests.");
+    } finally {
+      if (mounted.current) setBulkBusy(false);
+    }
+  }, [bulkCards, bulkBusy, reconcileCards, undoBatch]);
+
   // Fires the optimistic server call and reconciles once it lands. Removal
   // of the decided card is handled by `commit`, timed to the exit animation.
   const decide = useCallback(
@@ -290,5 +336,8 @@ export function useTriageQueue({
     closeKind,
     undoDeck,
     commit,
+    bulkCards,
+    bulkBusy,
+    approveAll,
   };
 }

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { KIND_META, TriageDeckGrid } from "@/components/admin/triage-deck-grid";
 import { decisionRing, isTriageCardInteractive, useCardGestures } from "@/components/admin/use-card-gestures";
 import { EXIT_MS, useTriageQueue } from "@/components/admin/use-triage-queue";
+import { TriageBulkApprove } from "@/components/admin/triage-deck-bulk";
 import { Button } from "@/components/ui/button";
 import type { TriageCard } from "@/lib/types";
 
@@ -80,15 +81,18 @@ function TriageDeckContent({
               >
                 <ArrowLeftIcon className="size-4" /> {KIND_META[selectedKind].label}
               </button>
-              {queue.hasSessionHistory ? (
-                <button
-                  type="button"
-                  onClick={queue.undoDeck}
-                  className="min-h-11 text-sm text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
-                >
-                  Undo this deck
-                </button>
-              ) : null}
+              <div className="flex items-center gap-4">
+                <TriageBulkApprove cards={queue.bulkCards} busy={queue.bulkBusy} onApprove={queue.approveAll} />
+                {queue.hasSessionHistory ? (
+                  <button
+                    type="button"
+                    onClick={queue.undoDeck}
+                    className="min-h-11 text-sm text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+                  >
+                    Undo this deck
+                  </button>
+                ) : null}
+              </div>
             </div>
           ) : null}
 

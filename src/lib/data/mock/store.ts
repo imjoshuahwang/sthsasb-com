@@ -401,6 +401,12 @@ export function seed(): Store {
     voucherNote: "Signed slip with Ms. Rivera", status: "pending", createdAt: ago(8),
     resolvedAt: null, resolvedBy: null,
   });
+  s.hoursRequests.push({
+    id: id(s, "hq"), studentEmail: "dcruz21@students.esuhsd.org", studentName: "Dana Cruz", hours: 1,
+    justification: "Set up chairs for the club rush assembly.",
+    voucherNote: null, status: "pending", createdAt: ago(5),
+    resolvedAt: null, resolvedBy: null,
+  });
   s.studentMessages.push({
     id: id(s, "sm"), studentEmail: "atran12@students.esuhsd.org",
     body: "Hi Alex, you're confirmed for the football concessions. Arrive 15 minutes early and check in at the Snack Shack.",
