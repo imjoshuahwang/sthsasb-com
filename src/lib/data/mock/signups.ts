@@ -5,7 +5,7 @@ import { NotFoundError, assertAttendanceAllowed, assertCanCancel, assertSignupOp
 import { id, store, log, reslot } from "./store";
 import { assertRostered, resolve, resolveStudentName } from "./helpers";
 
-export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"> = {
+export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"> = {
   async signUp({ opportunityId, studentEmail, wantsReminder }) {
     const s = store();
     // Always the name on file, never one the caller sent (sync on purpose).
@@ -84,6 +84,10 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
   },
   async listSignups(opportunityId) {
     return resolve(store(), opportunityId);
+  },
+  async listSignupsForOpportunities(opportunityIds) {
+    const s = store();
+    return [...new Set(opportunityIds)].flatMap((oppId) => resolve(s, oppId));
   },
   async listSignupsForStudent(studentEmail) {
     const s = store();
