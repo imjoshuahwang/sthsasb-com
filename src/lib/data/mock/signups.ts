@@ -3,7 +3,7 @@ import type { DataAPI } from "../api";
 import { DataRejection } from "../errors";
 import { NotFoundError, assertAttendanceAllowed, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, overlapRejection } from "../core";
 import { id, store, log, reslot } from "./store";
-import { resolve, resolveStudentName } from "./helpers";
+import { assertRostered, resolve, resolveStudentName } from "./helpers";
 
 export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"> = {
   async signUp({ opportunityId, studentEmail, wantsReminder }) {
@@ -37,6 +37,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
       mine.flatMap((x) => s.opportunities.filter((o) => o.id === x.opportunityId)),
     );
     if (clash) throw overlapRejection(clash);
+    assertRostered(s, studentEmail);
     const su: Signup = {
       id: id(s, "su"), opportunityId, studentEmail, studentName,
       state: "active", attended: null, wantsReminder: !!wantsReminder,

@@ -37,4 +37,32 @@ describe("roster gate (#245)", () => {
     fake.respondWith((c) => c.table === "roster" && c.op === "select" ? { data: { email: "ghost@students.esuhsd.org" } } : undefined);
     expect(await supabaseDb.hasRosterRow(" Ghost@students.esuhsd.org")).toBe(true);
   });
+
+  it("supabase student message inserts surface the friendly message", async () => {
+    fake.respondWith((c) => c.table === "student_messages" && c.op === "insert" ? { error: FK } : undefined);
+    await expect(supabaseDb.sendStudentMessage({ studentEmail: "ghost@students.esuhsd.org", body: "hi", author: "a" })).rejects.toThrow(ROSTER_MISSING_MESSAGE);
+  });
+
+  it("callRpc maps a roster 23503 to the friendly 422", async () => {
+    const { callRpc } = await import("../supabase/rpc");
+    const err = await callRpc(Promise.resolve({ data: null, error: FK }), "some_rpc").catch((e: unknown) => e) as Error & { status?: number };
+    expect(isDataRejection(err) && err.status).toBe(422);
+    expect(err.message).toBe(ROSTER_MISSING_MESSAGE);
+    await expect(callRpc(Promise.resolve({ data: null, error: { code: "23503", message: "other_fkey" } }), "some_rpc")).rejects.toThrow("some_rpc failed");
+  });
+
+  it("mock writes refuse an email with no roster row", async () => {
+    const ghost = "ghost@students.esuhsd.org";
+    const rejects = (p: Promise<unknown>) => expect(p).rejects.toMatchObject({ name: "DataRejection", message: ROSTER_MISSING_MESSAGE });
+    await rejects(mockDb.adjustHours({ studentEmail: ghost, hours: 1, note: "x", actor: "a" }));
+    await rejects(mockDb.createHoursRequest({ studentEmail: ghost, studentName: "Ghost", hours: 1, justification: "helped out at the event" }));
+    await rejects(mockDb.sendStudentMessage({ studentEmail: ghost, body: "hi", author: "a" }));
+    const opp = await mockDb.createOpportunity({
+      title: "T", description: "d", location: "l", category: "c",
+      startsAt: "2031-01-01T10:00:00.000Z", endsAt: "2031-01-01T12:00:00.000Z",
+      capacity: 3, hoursValue: 2, color: "#000", imageUrl: null, status: "open",
+      publishAt: null, createdBy: "t", seriesId: null,
+    } as never);
+    await rejects(mockDb.signUp({ opportunityId: opp.id, studentEmail: ghost }));
+  });
 });

@@ -4,7 +4,9 @@ import {
 } from "../core";
 import { isDataRejection } from "../errors";
 import { mockDb } from "../mock";
+rosterOnWrite(mockDb);
 import { resetMockStore, store } from "../mock/store";
+import { rosterOnWrite } from "./seed-roster";
 
 const NOW = Date.parse("2031-03-01T12:00:00.000Z");
 const w = (title: string, s: string, e: string) => ({ id: title, title, startsAt: s, endsAt: e });

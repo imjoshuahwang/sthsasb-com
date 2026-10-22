@@ -130,7 +130,7 @@ export const signupsDb: Pick<
       const { error: messageError } = await sb.from("student_messages").insert({
         student_email: su.student_email, body: studentMessage.trim(), author: actor, signup_id: su.id,
       });
-      if (messageError) throw new Error(`student message insert failed: ${messageError.message}`);
+      if (messageError) throw writeError("student message insert", messageError);
     }
     await logAudit(sb, actor, asAdmin ? "signup.remove" : "signup.cancel", "signup", su.id,
       `${asAdmin ? "Removed" : "Cancelled"} ${su.student_name}${reason ? ` — ${reason}` : ""}`);

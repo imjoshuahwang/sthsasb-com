@@ -2,6 +2,7 @@ import type { Announcement, ClubSubmission, SafeClub, StudentMessage } from "../
 import type { DataAPI } from "../api";
 import { NotFoundError, pacificToday } from "../core";
 import { id, store, log } from "./store";
+import { assertRostered } from "./helpers";
 
 export const clubsDb: Pick<DataAPI, "submitClubForm" | "listClubForms" | "listClubsPublic" | "listAnnouncements" | "createAnnouncement" | "deleteAnnouncement" | "listStudentMessages" | "sendStudentMessage"> = {
   async submitClubForm(input) {
@@ -90,6 +91,7 @@ export const clubsDb: Pick<DataAPI, "submitClubForm" | "listClubForms" | "listCl
   },
   async sendStudentMessage({ studentEmail, body, author, signupId }) {
     const s = store();
+    assertRostered(s, studentEmail);
     const message: StudentMessage = {
       id: id(s, "sm"), studentEmail: studentEmail.trim().toLowerCase(), body: body.trim(), author,
       createdAt: new Date().toISOString(), signupId: signupId ?? null,

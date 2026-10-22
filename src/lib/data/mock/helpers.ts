@@ -1,5 +1,6 @@
 // Shared helpers for the mock domains: triage history, signup resolution, shift plans.
 
+import { DataRejection, ROSTER_MISSING_MESSAGE } from "../errors";
 import type { EventPlan, Opportunity, OpportunityEvent, OpportunitySeries, OpportunityStatus, OpportunityWithCounts, ResolvedSignup, SchoolDate, ShiftTemplate, TriageDecision, TriageHistoryEntry } from "../../types";
 import { expandScheduleDates, schoolDateOf, schoolTimeOf, schoolWallClockToInstant } from "../../opportunities";
 import { countsFor, slotSignups, triageKindFromCardId, type TriageRevertData } from "../core";
@@ -210,4 +211,9 @@ export function earliestScheduleDate(list: OpportunitySeries[]): SchoolDate | nu
 export function resolveStudentName(s: Store, email: string): string {
   const key = email.trim().toLowerCase();
   return s.importedPeople.get(key)?.trim() || s.accounts.get(key)?.name?.trim() || key;
+}
+
+/** Mock twin of the students/hours/signups/messages roster FKs (0030). */
+export function assertRostered(s: { roster: Map<string, unknown> }, email: string): void {
+  if (!s.roster.has(email.trim().toLowerCase())) throw new DataRejection(422, ROSTER_MISSING_MESSAGE);
 }

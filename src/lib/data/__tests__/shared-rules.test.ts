@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { rosterOnWrite } from "./seed-roster";
 
 const mockState = vi.hoisted(() => ({
   respond: (_q: { table: string; operation: string }) => {
@@ -38,6 +39,7 @@ import {
 import { buildHoursRequestCards } from "../derive";
 import { isDataRejection } from "../errors";
 import { mockDb } from "../mock";
+rosterOnWrite(mockDb);
 import { supabaseDb } from "../supabase";
 import type { HoursRequest } from "../../types";
 

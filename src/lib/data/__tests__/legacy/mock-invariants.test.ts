@@ -18,6 +18,8 @@ import { readdirSync, readFileSync } from "node:fs";
 
 // Same resolve hook as mock-events.test.mjs: mock.ts's import chain uses
 const { mockDb } = await import("@/lib/data/mock.ts");
+const { rosterOnWrite } = await import("../seed-roster");
+rosterOnWrite(mockDb);
 const { schoolDateOf, schoolTimeOf, expandScheduleDates } =
   await import("@/lib/opportunities/schedule.ts");
 
