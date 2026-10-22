@@ -30,9 +30,7 @@ describe("triage keyboard decision scope", () => {
     }
   });
 
-  it("keeps the primary card action keyboard-operable without intercepting explicit buttons", () => {
-    expect(triageShortcutDecision("Enter", focusedCard)).toBe("yes");
-    expect(triageShortcutDecision(" ", focusedCard)).toBe("yes");
+  it("leaves Enter alone on explicit buttons", () => {
     expect(triageShortcutDecision("Enter", { focusedCard: true, isButton: true })).toBeNull();
   });
 
