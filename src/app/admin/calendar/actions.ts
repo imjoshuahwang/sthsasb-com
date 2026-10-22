@@ -6,6 +6,7 @@ import { staffAction, type ActionResult } from "@/lib/actions";
 import { revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { opportunityScheduleSchema, schoolDateSchema, timeOfDaySchema } from "@/lib/opportunities/schedule";
 import type { EventPlan, OpportunityStatus } from "@/lib/types";
+import { seedRoadmap, type RoadmapSeedResult } from "@/lib/roadmap";
 import { revalidateFor } from "../revalidate";
 
 // Events, series, and recurrence — what the three-step planner writes
@@ -176,5 +177,16 @@ export async function setEventColorAction(
     revalidateFor("admin");
     revalidatePublicOpportunities();
     return { eventId };
+  });
+}
+
+/** Staff button "Create this year's draft events". Drafts only, once: a second
+ *  click skips what exists. See src/lib/roadmap.ts. */
+export async function seedRoadmapAction(): Promise<ActionResult<RoadmapSeedResult>> {
+  return staffAction("Couldn't create the draft events.", async (session) => {
+    const result = await seedRoadmap(db, session.email);
+    revalidateFor("admin");
+    revalidatePublicOpportunities();
+    return result;
   });
 }

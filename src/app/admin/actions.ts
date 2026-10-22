@@ -10,7 +10,7 @@ export {
   approveAllHoursRequestsAction, undoTriageBatchAction,
 } from "./triage/actions";
 export {
-  createEventPlanAction, copyEventAction, updateSeriesAction, updateEventAction, deleteEventAction, archiveEventAction,
+  createEventPlanAction, seedRoadmapAction, copyEventAction, updateSeriesAction, updateEventAction, deleteEventAction, archiveEventAction,
 } from "./calendar/actions";
 export type { EventPlanSummary } from "./calendar/actions";
 export { createAnnouncementAction, deleteAnnouncementAction } from "./announcements-actions";
