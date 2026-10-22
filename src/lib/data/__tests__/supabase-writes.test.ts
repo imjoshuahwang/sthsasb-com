@@ -87,3 +87,89 @@ describe("supabase backend rejects ids the mock treats as not-found (no network)
     })).rejects.toThrow(/schedule change/);
   });
 });
+
+// One test per atomic RPC path (migration 0023): the app issues exactly one
+// rpc() and zero table writes, so a failing call cannot leave a partial write.
+describe("atomic RPC paths leave no partial write when the RPC fails (no network)", () => {
+  const SU = "11111111-1111-4111-8111-111111111111";
+  const HIST = "22222222-2222-4222-8222-222222222222";
+  const SER = "33333333-3333-4333-8333-333333333333";
+  const OPP = "44444444-4444-4444-8444-444444444444";
+  const EV = "55555555-5555-4555-8555-555555555555";
+  beforeEach(() => { fake.reset(); setClientForTests(fake.client); });
+  afterEach(() => setClientForTests(null));
+  const tableWrites = () => fake.calls.filter((c) => c.kind === "from" && c.op !== "select");
+  const failRpc = (name: string, message: string) =>
+    fake.respondWith((c) => c.kind === "rpc" && c.table === name ? { error: { message } } : undefined);
+
+  it("setAttendance calls set_attendance_atomic only; a failure writes nothing and a waitlist refusal is a 409", async () => {
+    failRpc("set_attendance_atomic", "boom");
+    await expect(supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "admin" })).rejects.toThrow(/boom/);
+    expect(fake.on("set_attendance_atomic")[0].payload).toEqual({ p_signup_id: SU, p_attended: true, p_actor: "admin" });
+    expect(tableWrites()).toHaveLength(0);
+    fake.reset();
+    failRpc("set_attendance_atomic", "That student is on the waitlist — move them into a confirmed spot before marking attendance.");
+    await expect(supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "admin" }))
+      .rejects.toMatchObject({ name: "DataRejection", status: 409 });
+    fake.reset();
+    failRpc("set_attendance_atomic", "That signup is gone.");
+    await expect(supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "admin" }))
+      .rejects.toMatchObject({ name: "NotFoundError", status: 404 });
+  });
+
+  it("resolveTriageCard (att and hoursreq) calls resolve_triage_credit_decision only; a failure writes nothing", async () => {
+    failRpc("resolve_triage_credit_decision", "boom");
+    for (const cardId of [`att:${SU}`, `hoursreq:${SU}`]) {
+      await expect(supabaseDb.resolveTriageCard({ cardId, decision: "yes", actor: "admin", sessionId: "s1" })).rejects.toThrow(/boom/);
+    }
+    expect(fake.on("resolve_triage_credit_decision")[0].payload)
+      .toEqual({ p_card_id: `att:${SU}`, p_decision: "yes", p_actor: "admin", p_session_id: "s1" });
+    expect(tableWrites().filter((c) => c.table !== "triage_snoozes")).toHaveLength(0);
+  });
+
+  it("resolveTriageCard maps the RPC result to the mock's shape", async () => {
+    fake.respondWith((c) => c.kind === "rpc" ? { data: { ok: true, message: "Ann marked present", history_id: HIST } } : undefined);
+    expect(await supabaseDb.resolveTriageCard({ cardId: `att:${SU}`, decision: "yes", actor: "admin" }))
+      .toEqual({ ok: true, message: "Ann marked present", historyId: HIST });
+  });
+
+  it("undoTriageDecision on a credit decision calls undo_triage_credit_decision only; a failure writes nothing", async () => {
+    fake.respondWith((c) => c.table === "triage_history" && c.op === "select"
+      ? { data: { id: HIST, kind: "attendance", decision: "yes", reverted_at: null, revert_data: { kind: "attendance", signupId: SU } } }
+      : undefined);
+    failRpc("undo_triage_credit_decision", "boom");
+    await expect(supabaseDb.undoTriageDecision({ historyId: HIST, actor: "admin" })).rejects.toThrow(/boom/);
+    expect(fake.on("undo_triage_credit_decision")[0].payload).toEqual({ p_history_id: HIST, p_actor: "admin" });
+    expect(tableWrites()).toHaveLength(0);
+  });
+
+  it("updateSeries (series and future scope) calls apply_series_schedule_reconciliation only; a failure writes nothing", async () => {
+    const opp = {
+      id: OPP, event_id: EV, series_id: SER, title: "T", description: "", location: "L", category: "",
+      starts_at: "2099-03-02T17:00:00Z", ends_at: "2099-03-02T18:00:00Z", capacity: 3, hours_value: 1, bonus_hours: 0,
+      color: "#000", image_url: null, status: "open", publish_at: null, created_by: "a", created_at: "2099-01-01T00:00:00Z",
+    };
+    fake.respondWith((c) => {
+      if (c.table === "opportunity_series" && c.op === "select") {
+        return { data: { id: SER, event_id: EV, title: "T", description: "", location: "L", start_time: "09:00", duration_minutes: 60,
+          capacity: 3, hours_value: 1, bonus_hours: 0, schedule: { kind: "dates", dates: ["2099-03-02"] }, created_by: "a", created_at: "2099-01-01T00:00:00Z" } };
+      }
+      if (c.table === "opportunities" && c.op === "select") {
+        return { data: c.filters.some((f) => f.method === "eq" && f.args[0] === "series_id") ? [opp] : opp };
+      }
+      return undefined;
+    });
+    failRpc("apply_series_schedule_reconciliation", "boom");
+    for (const scope of ["series", "future"] as const) {
+      await expect(supabaseDb.updateSeries({
+        seriesId: SER, opportunityId: OPP, scope, template: { title: "New" },
+        schedule: { kind: "dates", dates: ["2099-03-02", "2099-03-09"] }, actor: "admin",
+      })).rejects.toThrow(/boom/);
+    }
+    const args = fake.on("apply_series_schedule_reconciliation")[0].payload as Record<string, unknown>;
+    expect(args).toMatchObject({ p_series_id: SER, p_pivot_id: OPP, p_scope: "series", p_event_id: EV, p_actor: "admin", p_removed: [] });
+    expect((args.p_added as unknown[])).toHaveLength(1);
+    expect((args.p_retained as { id: string }[]).map((r) => r.id)).toEqual([OPP]);
+    expect(tableWrites()).toHaveLength(0);
+  });
+});

@@ -1,7 +1,7 @@
 import { type SupabaseClient } from "@supabase/supabase-js";
 import { type TriageCard, type TriageDecision, type TriageHistoryEntry } from "../../types";
 import { triageKindFromCardId, type TriageRevertData } from "../core";
-import { HoursRequestRow, hoursRequestFromRow } from "./rows";
+import { callRpc } from "./rpc";
 import { logAudit } from "./audit";
 
 // ---------------------------------------------------------------------------
@@ -45,37 +45,10 @@ export async function revertOneTriageEntry(
   if (row.reverted_at) return { ok: false, message: "Already undone." };
   const r = row.revert_data;
 
-  if (r.kind === "attendance") {
-    const { data, error } = await sb.from("signups").select("student_name, attended").eq("id", r.signupId).maybeSingle();
-    if (error) throw new Error(`signups select failed: ${error.message}`);
-    if (!data) return { ok: false, message: "That signup no longer exists." };
-    const su = data as { student_name: string; attended: boolean | null };
-    if (su.attended !== (row.decision === "yes")) {
-      return { ok: false, message: "Attendance has changed since — undo it by hand instead." };
-    }
-    const { error: updateError } = await sb.from("signups").update({ attended: null }).eq("id", r.signupId);
-    if (updateError) throw new Error(`signups update failed: ${updateError.message}`);
-    const { error: deleteError } = await sb.from("hours_entries").delete().eq("signup_id", r.signupId);
-    if (deleteError) throw new Error(`hours_entries delete failed: ${deleteError.message}`);
-    await logAudit(sb, actor, "triage.undo", "signup", r.signupId, `Undid attendance decision for ${su.student_name}`);
-  } else if (r.kind === "hours_request") {
-    const { data, error } = await sb.from("hours_requests").select("*").eq("id", r.requestId).maybeSingle();
-    if (error) throw new Error(`hours_requests select failed: ${error.message}`);
-    if (!data) return { ok: false, message: "That request no longer exists." };
-    const req = hoursRequestFromRow(data as HoursRequestRow);
-    const decidedStatus = row.decision === "yes" ? "approved" : "denied";
-    if (req.status !== decidedStatus) {
-      return { ok: false, message: "That request has changed since — undo it by hand instead." };
-    }
-    const { error: updateError } = await sb.from("hours_requests")
-      .update({ status: "pending", resolved_at: null, resolved_by: null }).eq("id", r.requestId);
-    if (updateError) throw new Error(`hours_requests update failed: ${updateError.message}`);
-    if (r.awardedHoursEntryId) {
-      const { error: deleteError } = await sb.from("hours_entries").delete().eq("id", r.awardedHoursEntryId);
-      if (deleteError) throw new Error(`hours_entries delete failed: ${deleteError.message}`);
-    }
-    await logAudit(sb, actor, "triage.undo", "hours_request", r.requestId,
-      `Undid ${decidedStatus} decision for ${req.studentName}'s ${req.hours}h request`);
+  if (r.kind === "attendance" || r.kind === "hours_request") {
+    // Check, revert, ledger delete, audit and history stamp in one transaction.
+    return callRpc<{ ok: boolean; message: string }>(sb.rpc("undo_triage_credit_decision",
+      { p_history_id: row.id, p_actor: actor }), "undo_triage_credit_decision");
   } else if (r.kind === "staffing") {
     const { data, error } = await sb.from("triage_decisions").select("card_id").eq("card_id", r.cardId).maybeSingle();
     if (error) throw new Error(`triage_decisions select failed: ${error.message}`);

@@ -2,7 +2,7 @@ import type { DataAPI } from "../api";
 import type { OpportunitySchedule, SchoolDate, ShiftTemplate } from "../../types";
 import { expandSchedule, schoolDateOf, schoolWallClockToInstant } from "../../opportunities";
 import { OpportunityRow, OpportunityEventRow, OpportunitySeriesRow, eventFromRow, seriesFromRow } from "./rows";
-import { client, logAudit, fetchOpportunityRow, bulkActiveCounts, shiftInsert, templateOfRow, loadPlans } from "./helpers";
+import { callRpc, client, logAudit, fetchOpportunityRow, shiftInsert, templateOfRow, loadPlans } from "./helpers";
 
 export const seriesDb: Pick<
   DataAPI,
@@ -83,56 +83,10 @@ export const seriesDb: Pick<
       ? expandSchedule(schedule, mergedTemplate).filter((o) => !isFuture || o.date >= pivotDate)
       : null;
 
-    // The series row the targets end up on. "future" SPLITS: a new series
-    // carries the new template forward and the earlier occurrences keep the
-    // old one, which is the only way both halves stay independently editable.
-    let targetSeriesId = seriesId;
-    if (isFuture) {
-      const forwardSchedule: OpportunitySchedule = schedule
-        ?? { kind: "dates", dates: targets.map((r) => schoolDateOf(r.starts_at)) };
-      const { data: newSer, error: newSerErr } = await sb.from("opportunity_series").insert({
-        event_id: series.eventId, title: mergedTemplate.title,
-        description: mergedTemplate.description, location: mergedTemplate.location,
-        start_time: mergedTemplate.startTime, duration_minutes: mergedTemplate.durationMinutes,
-        capacity: mergedTemplate.capacity, hours_value: mergedTemplate.hoursValue,
-        bonus_hours: mergedTemplate.bonusHours,
-        // A `dates` schedule must be non-empty; fall back to the pivot's own
-        // date so a split whose forward half is empty still stores a legal rule.
-        schedule: forwardSchedule.kind === "dates" && forwardSchedule.dates.length === 0
-          ? { kind: "dates", dates: [pivotDate] }
-          : forwardSchedule,
-        created_by: actor,
-      }).select().single();
-      if (newSerErr) throw new Error(`opportunity_series insert failed: ${newSerErr.message}`);
-      targetSeriesId = (newSer as OpportunitySeriesRow).id;
-
-      // The old rule keeps only the dates it still owns. Rewriting it as an
-      // explicit `dates` list is well-defined for all four schedule kinds,
-      // unlike trying to truncate a monthly-by-weekday rule in place.
-      if (earlier.length > 0) {
-        const { error } = await sb.from("opportunity_series")
-          .update({ schedule: { kind: "dates", dates: earlier.map((r) => schoolDateOf(r.starts_at)) } })
-          .eq("id", seriesId);
-        if (error) throw new Error(`opportunity_series update failed: ${error.message}`);
-      } else {
-        // Nothing earlier survives, so the old rule describes nothing. Its FK
-        // is `on delete set null`, and it has no remaining occurrences anyway.
-        const { error } = await sb.from("opportunity_series").delete().eq("id", seriesId);
-        if (error) throw new Error(`opportunity_series delete failed: ${error.message}`);
-      }
-    } else {
-      const { error } = await sb.from("opportunity_series").update({
-        title: mergedTemplate.title, description: mergedTemplate.description,
-        location: mergedTemplate.location, start_time: mergedTemplate.startTime,
-        duration_minutes: mergedTemplate.durationMinutes, capacity: mergedTemplate.capacity,
-        hours_value: mergedTemplate.hoursValue, bonus_hours: mergedTemplate.bonusHours,
-        ...(schedule ? { schedule } : {}),
-      }).eq("id", seriesId);
-      if (error) throw new Error(`opportunity_series update failed: ${error.message}`);
-    }
-
+    const forwardSchedule: OpportunitySchedule = schedule
+      ?? (isFuture ? { kind: "dates", dates: targets.map((r) => schoolDateOf(r.starts_at)) } : series.schedule);
     const shiftCommon = {
-      eventId: series.eventId, seriesId: targetSeriesId, template: mergedTemplate,
+      eventId: series.eventId, seriesId, template: mergedTemplate,
       status: presentation.status, publishAt: presentation.publishAt,
       imageUrl: presentation.imageUrl, color: presentation.color,
       category: presentation.category, createdBy: actor,
@@ -146,81 +100,46 @@ export const seriesDb: Pick<
       return id ? { ...row, id } : row;
     };
 
-    const kept: SchoolDate[] = [];
-    const cancelled: string[] = [];
-    let addedCount = 0;
-    let deletedCount = 0;
-
+    let retained: Record<string, unknown>[];
+    let added: Record<string, unknown>[] = [];
+    let removed: string[] = [];
     if (!rawDates) {
-      // Template-only edit: every target keeps its own date and is re-stamped
-      // in ONE upsert, whatever the occurrence count.
-      if (targets.length > 0) {
-        const rows = targets.map((r) => stamp(schoolDateOf(r.starts_at), r.id));
-        const { error } = await sb.from("opportunities").upsert(rows);
-        if (error) throw new Error(`opportunities upsert failed: ${error.message}`);
-        kept.push(...targets.map((r) => schoolDateOf(r.starts_at)));
-      }
+      // Template-only edit: every target keeps its own date and is re-stamped.
+      retained = targets.map((r) => stamp(schoolDateOf(r.starts_at), r.id));
     } else {
       const wanted = new Set(rawDates.map((o) => o.date));
-      const byDate = new Map<SchoolDate, OpportunityRow>();
-      for (const r of targets) byDate.set(schoolDateOf(r.starts_at), r);
-
-      const survivors = targets.filter((r) => wanted.has(schoolDateOf(r.starts_at)));
-      const doomed = targets.filter((r) => !wanted.has(schoolDateOf(r.starts_at)));
-      // One `in (...)` for the whole removal set — a roster check must never
-      // be one query per date.
-      const doomedCounts = await bulkActiveCounts(sb, doomed.map((r) => r.id));
-      const droppable = doomed.filter((r) => (doomedCounts.get(r.id) ?? 0) === 0);
-      const staffed = doomed.filter((r) => (doomedCounts.get(r.id) ?? 0) > 0);
-
-      if (survivors.length > 0) {
-        const rows = survivors.map((r) => stamp(schoolDateOf(r.starts_at), r.id));
-        const { error } = await sb.from("opportunities").upsert(rows);
-        if (error) throw new Error(`opportunities upsert failed: ${error.message}`);
-        kept.push(...survivors.map((r) => schoolDateOf(r.starts_at)));
-      }
-      const newDates = [...wanted].filter((d) => !byDate.has(d)).sort();
-      if (newDates.length > 0) {
-        const { error } = await sb.from("opportunities").insert(newDates.map((d) => stamp(d)));
-        if (error) throw new Error(`opportunities bulk insert failed: ${error.message}`);
-        addedCount = newDates.length;
-      }
-      if (droppable.length > 0) {
-        const { error } = await sb.from("opportunities").delete()
-          .in("id", droppable.map((r) => r.id));
-        if (error) throw new Error(`opportunities delete failed: ${error.message}`);
-        deletedCount = droppable.length;
-      }
-      if (staffed.length > 0) {
-        // Cancel-and-report, never a silent drop: a date with a live roster is
-        // closed (visible, no new signups, the roster and any earned hours
-        // intact) and named in the audit trail, so an adult can tell those
-        // students in person instead of the shift disappearing under them.
-        // series_id is cleared as well as the status, and that detach is the
-        // load-bearing half. A cancelled date that stays attached to the rule
-        // is still picked up as a target by the NEXT "all occurrences" edit,
-        // which re-stamps every target with the pivot's presentation — status
-        // included. That would silently REOPEN a date an adult had already
-        // cancelled, with its original roster still attached to it. Detaching
-        // makes the cancellation permanent: the shift keeps its event_id so it
-        // still appears in the plan and its roster and earned hours survive,
-        // but no later edit of the rule can claim it back.
-        //
-        // mock.ts does the same thing at the equivalent point (`o.status =
-        // "closed"; o.seriesId = null;`). These two must not drift: each
-        // backend is self-consistent on its own, so a divergence here is
-        // invisible to every test that exercises only one of them.
-        const { error } = await sb.from("opportunities")
-          .update({ status: "closed", series_id: null }).in("id", staffed.map((r) => r.id));
-        if (error) throw new Error(`opportunities update failed: ${error.message}`);
-        cancelled.push(...staffed.map((r) => schoolDateOf(r.starts_at)));
-      }
+      const have = new Set(targets.map((r) => schoolDateOf(r.starts_at)));
+      retained = targets.filter((r) => wanted.has(schoolDateOf(r.starts_at)))
+        .map((r) => stamp(schoolDateOf(r.starts_at), r.id));
+      added = [...wanted].filter((d) => !have.has(d)).sort().map((d) => stamp(d));
+      // The database classifies these under lock: unstaffed ones are deleted,
+      // staffed ones are closed and detached from the rule (never silently
+      // dropped), exactly as the mock does.
+      removed = targets.filter((r) => !wanted.has(schoolDateOf(r.starts_at))).map((r) => r.id);
     }
 
-    await logAudit(sb, actor, "series.update", "series", targetSeriesId,
-      `Edited "${mergedTemplate.title}" at ${scope} scope: ${kept.length} updated` +
-      `${addedCount ? `, ${addedCount} added` : ""}${deletedCount ? `, ${deletedCount} removed` : ""}` +
-      `${cancelled.length ? `, ${cancelled.length} kept as CLOSED because students had already signed up (${cancelled.sort().join(", ")})` : ""}`);
+    // Every write (series split/update, shifts, audit row) is one transaction
+    // in the database (migration 0023): a late failure rolls all of it back.
+    await callRpc<unknown>(sb.rpc("apply_series_schedule_reconciliation", {
+      p_series_id: seriesId, p_pivot_id: opportunityId, p_scope: scope,
+      p_event_id: series.eventId, p_actor: actor,
+      p_series: {
+        title: mergedTemplate.title, description: mergedTemplate.description,
+        location: mergedTemplate.location, start_time: mergedTemplate.startTime,
+        duration_minutes: mergedTemplate.durationMinutes, capacity: mergedTemplate.capacity,
+        hours_value: mergedTemplate.hoursValue, bonus_hours: mergedTemplate.bonusHours,
+        // A `dates` schedule must be non-empty; fall back to the pivot's own
+        // date so a split whose forward half is empty still stores a legal rule.
+        schedule: forwardSchedule.kind === "dates" && forwardSchedule.dates.length === 0
+          ? { kind: "dates", dates: [pivotDate] } : forwardSchedule,
+        // "future" splits: the old rule keeps only the dates before the pivot
+        // (an explicit list is well-defined for every schedule kind) or goes
+        // away when nothing earlier survives.
+        old_schedule: { kind: "dates", dates: earlier.map((r) => schoolDateOf(r.starts_at)) },
+        delete_old: isFuture && earlier.length === 0,
+      },
+      p_retained: retained, p_added: added, p_removed: removed,
+    }), "apply_series_schedule_reconciliation");
 
     const plans = await loadPlans(sb, { eventIds: [series.eventId], includeHidden: true });
     if (!plans[0]) throw new Error("event plan not found after series edit");

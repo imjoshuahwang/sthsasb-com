@@ -140,7 +140,8 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         const [a, b] = [student(), student()];
         await api.signUp({ opportunityId: o.id, studentEmail: a.email });
         const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email });
-        await expect(api.setAttendance({ signupId: rb.id, attended: true, actor: "admin" })).rejects.toThrow();
+        await expect(api.setAttendance({ signupId: rb.id, attended: true, actor: "admin" }))
+          .rejects.toMatchObject({ status: 409, message: expect.stringContaining("on the waitlist") });
         expect((await api.getHours(b.email)).total).toBe(0);
       });
 

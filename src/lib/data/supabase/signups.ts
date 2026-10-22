@@ -3,7 +3,20 @@ import type { Opportunity, ResolvedSignup } from "../../types";
 import { DataRejection } from "../errors";
 import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
 import { OpportunityRow, SignupRow, oppFromRow, signupFromRow } from "./rows";
-import { client, logAudit, resolveRows, fetchOpportunityRow, fetchActiveSignupRows, resolveForOpportunity, touchStudent, resolveStudentName, fetchAllRows } from "./helpers";
+import { callRpc, client, logAudit, resolveRows, fetchOpportunityRow, fetchActiveSignupRows, resolveForOpportunity, touchStudent, resolveStudentName, fetchAllRows } from "./helpers";
+
+/** The waitlist is a derived slot (position vs capacity), which the 0023 RPC's
+ *  state check cannot see, so the guard stays here and mirrors the mock. */
+export async function assertNotWaitlisted(signupId: string) {
+  const sb = client();
+  const { data, error } = await sb.from("signups").select("opportunity_id").eq("id", signupId).maybeSingle();
+  if (error) throw new Error(`signups select failed: ${error.message}`);
+  if (!data) return; // the RPC reports a missing signup itself
+  const oppId = (data as { opportunity_id: string | null }).opportunity_id;
+  if (!oppId) return;
+  const resolved = await resolveForOpportunity(sb, oppId);
+  assertAttendanceAllowed({ attended: true, slot: resolved.find((x) => x.id === signupId)?.slot });
+}
 
 export const signupsDb: Pick<
   DataAPI,
@@ -173,98 +186,12 @@ export const signupsDb: Pick<
   },
 
   async setAttendance({ signupId, attended, actor }) {
-    const sb = client();
-    const { data: suData, error: suErr } = await sb.from("signups").select("*").eq("id", signupId).maybeSingle();
-    if (suErr) throw new Error(`signups select failed: ${suErr.message}`);
-    if (!suData) throw new NotFoundError(`signup ${signupId} not found`);
-    const su = suData as SignupRow;
-
-    // Waitlist guard, mirroring mock.ts: a waitlisted student never worked the
-    // shift, so awarding hours is always a mistake. Un-ticking stays allowed at
-    // any slot so a past mis-award can still be undone (signups-view.tsx keeps
-    // an already-ticked waitlist checkbox clickable for exactly that reason).
-    if (attended && su.opportunity_id) {
-      const resolved = await resolveForOpportunity(sb, su.opportunity_id);
-      assertAttendanceAllowed({ attended, slot: resolved.find((x) => x.id === signupId)?.slot });
-    }
-
-    const { error: updErr } = await sb.from("signups").update({ attended }).eq("id", signupId);
-    if (updErr) throw new Error(`signups attendance update failed: ${updErr.message}`);
-
-    const oppRow = su.opportunity_id ? await fetchOpportunityRow(sb, su.opportunity_id) : null;
-    const opportunity = oppRow ? oppFromRow(oppRow) : null;
-
-    // Double-award guard. The signup_id lookup is the existing guard and is
-    // kept exactly as it was; two things are added around it.
-    //
-    // (1) `.maybeSingle()` used to be the read, which THROWS the moment two
-    //     rows already exist for one signup — so the one situation the guard
-    //     is for was also the one it could not report. It is now a plain
-    //     select, and "any row exists" is the check.
-    // (2) Read-then-insert is not atomic on its own: two admins ticking the
-    //     same box at once can both see zero rows. Migration 0014 closes that
-    //     for good with a partial unique index on signup_id, and the insert
-    //     below treats its unique violation as success. The re-read/dedupe
-    //     after the insert is the fallback for a database that has this code
-    //     but not yet 0014 — migrations here are applied by hand, so that
-    //     combination genuinely occurs during a deploy.
-    const { data: existingRows, error: hoursErr } = await sb
-      .from("hours_entries").select("id, created_at").eq("signup_id", signupId)
-      .order("created_at", { ascending: true });
-    if (hoursErr) throw new Error(`hours_entries lookup failed: ${hoursErr.message}`);
-    const existingHours = (existingRows ?? []) as { id: string; created_at: string }[];
-
-    // hoursValue is the base credit and bonusHours is ADDITIVE on top of it —
-    // never a replacement rate. The entry stores the total; the audit row
-    // below is what records which half came from where.
-    const base = opportunity?.hoursValue ?? 0;
-    const bonus = opportunity?.bonusHours ?? 0;
-    const total = base + bonus;
-
-    if (attended && existingHours.length === 0 && opportunity) {
-      const { error: insErr } = await sb.from("hours_entries").insert({
-        student_email: su.student_email, student_name: su.student_name,
-        signup_id: signupId, opportunity_id: opportunity.id, opportunity_title: opportunity.title,
-        hours: total, source: "attendance", created_by: actor,
-        note: bonus > 0 ? `${base}h base + ${bonus}h bonus` : null,
-      });
-      // 23505 is Postgres' unique_violation. Once migration 0014's partial
-      // unique index on signup_id is applied, that is exactly what the LOSING
-      // side of a concurrent double-confirm gets — and it means the database
-      // did its job: one award exists. Reporting it as a failure would show
-      // Mr. Pham an error for an operation that ended in the correct state, and
-      // would tempt him to click again. So it is success, not an error.
-      if (insErr && (insErr as { code?: string }).code !== "23505") {
-        throw new Error(`hours_entries insert failed: ${insErr.message}`);
-      }
-
-      // Race repair, per (2) above. Still here on purpose even though 0014
-      // makes it unreachable: this project applies migrations BY HAND through
-      // the Supabase SQL editor (docs/data-backend.md), so there is a real
-      // window where this code is deployed and 0014 is not yet applied. Until
-      // it is, this is the only thing keeping a lost race from double-awarding.
-      // Keep the earliest entry, drop anything else.
-      const { data: afterRows, error: afterErr } = await sb
-        .from("hours_entries").select("id, created_at").eq("signup_id", signupId)
-        .order("created_at", { ascending: true });
-      if (afterErr) throw new Error(`hours_entries lookup failed: ${afterErr.message}`);
-      const all = (afterRows ?? []) as { id: string; created_at: string }[];
-      if (all.length > 1) {
-        const extras = all.slice(1).map((r) => r.id);
-        const { error: dedupeErr } = await sb.from("hours_entries").delete().in("id", extras);
-        if (dedupeErr) throw new Error(`hours_entries dedupe failed: ${dedupeErr.message}`);
-        await logAudit(sb, actor, "hours.dedupe", "signup", signupId,
-          `Removed ${extras.length} duplicate attendance award(s) for ${su.student_name}`);
-      }
-    } else if (!attended && existingHours.length > 0) {
-      const { error: delErr } = await sb.from("hours_entries").delete().eq("signup_id", signupId);
-      if (delErr) throw new Error(`hours_entries delete failed: ${delErr.message}`);
-    }
-
-    await logAudit(sb, actor, "signup.attendance", "signup", signupId,
-      `${su.student_name}: ${attended
-        ? `attended (+${total}h = ${base}h base + ${bonus}h bonus)`
-        : "marked not attended"}`);
+    if (attended) await assertNotWaitlisted(signupId);
+    // One transaction in the database (migration 0023): waitlist guard,
+    // attendance flag, hours award/removal and audit row commit or roll back
+    // together.
+    await callRpc<null>(client().rpc("set_attendance_atomic",
+      { p_signup_id: signupId, p_attended: attended, p_actor: actor }), "set_attendance_atomic", signupId);
   },
 
 };
