@@ -95,16 +95,17 @@ test("cancelling a confirmed spot promotes the FIRST waitlisted student, in orde
   assert.equal(rejoin.position, 2);
 });
 
-test("the duplicate-signup guard is a plain 409 and never consumes a second seat", async () => {
+test("the duplicate-signup guard is idempotent, not an error, and never consumes a second seat", async () => {
   const p = await plan({
     event: { name: "Dupes", welcomeMessage: "", category: "Events", defaultLocation: "Gym", color: "#111", createdBy: ACTOR },
     shifts: [{ startsAt: "2026-10-20T22:00:00Z", endsAt: "2026-10-21T00:00:00Z", template: template({ capacity: 2 }) }],
   });
   const shift = p.shifts[0].id;
-  await mockDb.signUp({ opportunityId: shift, ...student(21) });
-  await assert.rejects(() => mockDb.signUp({ opportunityId: shift, ...student(21) }), /already signed up for this shift/);
+  const first = await mockDb.signUp({ opportunityId: shift, ...student(21) });
+  const again = await mockDb.signUp({ opportunityId: shift, ...student(21) });
+  assert.equal(again.id, first.id, "a repeat click returns the SAME signup");
   const counted = await mockDb.getOpportunity(shift);
-  assert.equal(counted.confirmedCount, 1, "one student, one seat");
+  assert.equal(counted.confirmedCount, 1, "one student, one seat, however many clicks");
   assert.equal(counted.spotsLeft, 1);
   assert.equal((await mockDb.listSignups(shift)).length, 1);
 });

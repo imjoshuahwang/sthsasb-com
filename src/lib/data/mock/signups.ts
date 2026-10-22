@@ -29,9 +29,9 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     assertSignupOpen(opp);
 
     const mine = s.signups.filter((x) => x.studentEmail === studentEmail && x.state === "active");
-    if (mine.some((x) => x.opportunityId === opportunityId)) {
-      throw new DataRejection(409, "You're already signed up for this shift.");
-    }
+    // Like signup_atomic step 5: a repeat (double-tap) replays the existing row.
+    const existing = mine.find((x) => x.opportunityId === opportunityId);
+    if (existing) return resolve(s, opportunityId).find((x) => x.id === existing.id)!;
     const clash = findOverlap(
       opp,
       mine.flatMap((x) => s.opportunities.filter((o) => o.id === x.opportunityId)),

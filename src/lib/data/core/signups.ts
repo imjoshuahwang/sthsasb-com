@@ -15,7 +15,7 @@ type Detail = Record<string, string | number>;
 export const GZ_ERRORS: Record<GzCode, { status: number; message: (d?: Detail) => string }> = {
   GZ001: { status: 409, message: () => "Signups for this shift are closed." },
   GZ002: { status: 403, message: (d) => `This shift is for grades ${d?.grades ?? "other than yours"}.` },
-  GZ003: { status: 409, message: (d) => `You're already signed up for ${d?.title ?? "another shift"} at that time.` },
+  GZ003: { status: 409, message: (d) => `You're already signed up for ${d?.title ?? "another shift"}${d?.range ? ` ${d.range}` : " at that time"}.` },
   GZ004: { status: 409, message: () => "This shift already started. Ask your ASB advisor to change it." },
   GZ005: { status: 409, message: () => "Move them into a confirmed spot first." },
   GZ006: {
@@ -69,7 +69,10 @@ export function findOverlap<T extends ShiftWindow>(candidate: ShiftWindow, activ
 }
 
 export function overlapRejection(clash: ShiftWindow): DataRejection {
-  return gzRejection("GZ003", { title: clash.title });
+  const t = (iso: string) => new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit", hourCycle: "h23",
+  }).format(new Date(iso)).replace(/^0(\d:)/, "$1");
+  return gzRejection("GZ003", { title: clash.title, range: `${t(clash.startsAt)}-${t(clash.endsAt)}` });
 }
 
 interface CancelInput { asStaff: boolean; attended: boolean | null; startsAt: string; now: number | string | Date }

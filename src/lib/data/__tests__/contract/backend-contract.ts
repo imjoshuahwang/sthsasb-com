@@ -86,6 +86,7 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect([ra.slot, rb.slot, rc.slot, rd.slot]).toEqual(["confirmed", "confirmed", "waitlist", "waitlist"]);
         expect([ra.position, rb.position, rc.position, rd.position]).toEqual([1, 2, 1, 2]);
 
+        // A repeat (double-tap) replays the existing row: no error, no second seat.
         const again = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
         expect(again.id).toBe(ra.id);
         expect(await api.listSignups(o.id)).toHaveLength(4);

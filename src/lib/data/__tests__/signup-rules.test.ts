@@ -75,14 +75,14 @@ describe("mock backend signup rules", () => {
     const c = await shift("Cleanup", "2031-03-02T12:30:00Z", "2031-03-02T13:00:00Z");
     await su(a.id, "x");
     expect((await su(a.id, "y")).slot).toBe("waitlist");
-    expect(await rej(su(b.id, "y"))).toMatchObject({ status: 409, message: "You're already signed up for Club Rush at that time." });
+    expect(await rej(su(b.id, "y"))).toMatchObject({ status: 409, message: "You're already signed up for Club Rush 4:00-4:30." });
     await expect(su(c.id, "y")).resolves.toMatchObject({ slot: "confirmed" });
   });
 
-  it("rejects a duplicate signup plainly", async () => {
+  it("replays a duplicate signup instead of erroring", async () => {
     const a = await shift("A", "2031-03-02T12:00:00Z", "2031-03-02T12:30:00Z");
-    await su(a.id, "x");
-    expect(await rej(su(a.id, "x"))).toMatchObject({ status: 409, message: "You're already signed up for this shift." });
+    const first = await su(a.id, "x");
+    expect((await su(a.id, "x")).id).toBe(first.id);
   });
 
   it("cancel cutoff: student refused once marked or after start, staff may", async () => {
