@@ -165,7 +165,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
           email, name,
           // Only rows already earned rank a student — a future-dated import
           // row (a scheduled shift, not a worked one) can't move the board.
-          totalHours: earnedEntries(s.hours.filter((h) => h.studentEmail === email), Date.now())
+          totalHours: earnedEntries(s.hours.filter((h) => h.studentEmail === email && !h.voidedAt), Date.now())
             .reduce((t, h) => t + h.hours, 0),
           gradeLevel: profile?.gradeLevel ?? null,
           studentId: profile?.studentId ?? null,

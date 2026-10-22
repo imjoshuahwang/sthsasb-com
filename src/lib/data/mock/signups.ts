@@ -122,7 +122,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     // "simplify" this into an unconditional push, and do not add an `await`
     // between the find and the push — the whole block is synchronous for the
     // same reason signUp's is.
-    const existing = s.hours.find((h) => h.signupId === signupId);
+    const existing = s.hours.find((h) => h.signupId === signupId && !h.voidedAt);
     if (attended && !existing && opp) {
       s.hours.push({
         id: id(s, "hr"), studentEmail: su.studentEmail, studentName: su.studentName,

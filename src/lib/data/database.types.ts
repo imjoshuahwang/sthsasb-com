@@ -225,8 +225,42 @@ export type Database = {
         }
         Relationships: []
       }
+      hours_batches: {
+        Row: {
+          actor: string
+          created_at: string
+          entry_count: number
+          id: string
+          kind: string
+          note: string | null
+          undone_at: string | null
+          undone_by: string | null
+        }
+        Insert: {
+          actor: string
+          created_at?: string
+          entry_count?: number
+          id?: string
+          kind: string
+          note?: string | null
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Update: {
+          actor?: string
+          created_at?: string
+          entry_count?: number
+          id?: string
+          kind?: string
+          note?: string | null
+          undone_at?: string | null
+          undone_by?: string | null
+        }
+        Relationships: []
+      }
       hours_entries: {
         Row: {
+          batch_id: string | null
           created_at: string
           created_by: string
           historical: boolean
@@ -236,12 +270,17 @@ export type Database = {
           note: string | null
           opportunity_id: string | null
           opportunity_title: string | null
+          request_id: string | null
           signup_id: string | null
           source: string
           student_email: string
           student_name: string
+          void_reason: string | null
+          voided_at: string | null
+          voided_by: string | null
         }
         Insert: {
+          batch_id?: string | null
           created_at?: string
           created_by: string
           historical?: boolean
@@ -251,12 +290,17 @@ export type Database = {
           note?: string | null
           opportunity_id?: string | null
           opportunity_title?: string | null
+          request_id?: string | null
           signup_id?: string | null
           source: string
           student_email: string
           student_name: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Update: {
+          batch_id?: string | null
           created_at?: string
           created_by?: string
           historical?: boolean
@@ -266,17 +310,35 @@ export type Database = {
           note?: string | null
           opportunity_id?: string | null
           opportunity_title?: string | null
+          request_id?: string | null
           signup_id?: string | null
           source?: string
           student_email?: string
           student_name?: string
+          void_reason?: string | null
+          voided_at?: string | null
+          voided_by?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "hours_entries_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "hours_batches"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "hours_entries_opportunity_id_fkey"
             columns: ["opportunity_id"]
             isOneToOne: false
             referencedRelation: "opportunities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "hours_entries_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "hours_requests"
             referencedColumns: ["id"]
           },
           {

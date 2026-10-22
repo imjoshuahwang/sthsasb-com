@@ -93,3 +93,39 @@ describe("0028 staff pending status (#102)", () => {
   });
 });
 
+describe("0029 btree_gist and ledger columns (#158)", () => {
+  const raw = readFileSync(resolve(process.cwd(), "supabase/migrations/0029_btree_gist_and_ledger_columns.sql"), "utf8");
+  const n = normalized(raw.replace(/^\s*--.*$/gm, ""));
+  it("is wrapped in a transaction and states a rollback", () => {
+    expect(raw).toMatch(/rollback/i);
+    expect(n).toMatch(/^begin;.*commit;$/);
+  });
+  it("creates the extension and hours_batches idempotently, service_role only", () => {
+    expect(n).toContain("create extension if not exists btree_gist");
+    expect(n).toContain("create table if not exists public.hours_batches");
+    expect(n).toContain("check (kind in ('bulk_adjust', 'attendance_bulk', 'csv_import', 'request_approve'))");
+    expect(n).toContain("check ((undone_at is null) = (undone_by is null))");
+    expect(n).toContain("alter table public.hours_batches enable row level security");
+    expect(n).toContain("revoke all on public.hours_batches from public, anon, authenticated");
+  });
+  it("adds ledger columns with if not exists and guards constraints in DO blocks", () => {
+    for (const c of ["batch_id uuid", "voided_at timestamptz", "voided_by text", "void_reason text", "request_id uuid"]) {
+      expect(n).toContain(`add column if not exists ${c}`);
+    }
+    expect(n).toContain("on delete restrict");
+    expect(n.match(/from pg_constraint/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(n).toContain("check (hours <> 0) not valid");
+    expect(n).not.toMatch(/validate constraint/);
+  });
+  it("swaps the signup unique index for a voided-aware partial one and adds the others", () => {
+    const create = "create unique index if not exists hours_entries_signup_id_live_unique_idx on public.hours_entries (signup_id) where signup_id is not null and voided_at is null";
+    const drop = "drop index if exists public.hours_entries_signup_id_unique_idx";
+    expect(n).toContain(create);
+    expect(n).toContain(drop);
+    expect(n.indexOf(create)).toBeLessThan(n.indexOf(drop));
+    expect(n).toContain("on public.hours_entries (request_id) where request_id is not null and voided_at is null");
+    expect(n).toContain("on public.hours_entries (batch_id) where batch_id is not null");
+    expect(n).toContain("on public.hours_entries (student_email) include (hours) where voided_at is null");
+  });
+});
+

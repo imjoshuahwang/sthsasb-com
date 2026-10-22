@@ -13,7 +13,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     // anything dated after today — a scheduled-but-not-worked shift isn't a
     // hole in the history, it just hasn't happened.
     const entries = earnedEntries(
-      s.hours.filter((h) => h.studentEmail === studentEmail),
+      s.hours.filter((h) => h.studentEmail === studentEmail && !h.voidedAt),
       Date.now(),
     ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return { entries, total: entries.reduce((t, h) => t + h.hours, 0) };
@@ -24,7 +24,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     const result = new Map<string, { entries: HoursEntry[]; total: number }>();
     for (const email of emails) {
       const entries = earnedEntries(
-        s.hours.filter((h) => h.studentEmail === email),
+        s.hours.filter((h) => h.studentEmail === email && !h.voidedAt),
         now,
       ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       result.set(email, { entries, total: entries.reduce((t, h) => t + h.hours, 0) });
@@ -33,7 +33,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
   },
   async getHoursReport({ start, end }) {
     const s = store();
-    const inWindow = s.hours.filter((h) => h.createdAt >= start && h.createdAt <= end);
+    const inWindow = s.hours.filter((h) => !h.voidedAt && h.createdAt >= start && h.createdAt <= end);
     const byStudent = new Map<string, { email: string; name: string; entries: HoursEntry[]; total: number }>();
     for (const h of inWindow) {
       const bucket = byStudent.get(h.studentEmail) ?? { email: h.studentEmail, name: h.studentName, entries: [], total: 0 };
