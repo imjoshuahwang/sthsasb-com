@@ -32,10 +32,12 @@ describe("0038 audit triggers migration", () => {
   it("attaches only to existing critical tables, never to audit_log or throttle tables", () => {
     expect(sql).toContain("to_regclass(");
     expect(sql).toContain("after insert or update or delete");
-    for (const t of ["roster", "signups", "hours_entries", "hours_batches", "hours_requests", "opportunities", "opportunity_events", "accounts", "app_settings", "school_days", "asb_tables", "asb_table_members", "lta_assignments", "permission_slips", "reset_codes", "student_messages"]) {
+    for (const t of ["roster", "signups", "hours_entries", "hours_batches", "hours_requests", "opportunities", "opportunity_events", "accounts", "app_settings", "school_days", "asb_tables", "asb_table_members", "lta_assignments", "permission_slips", "reset_codes"]) {
       expect(sql).toContain(`'${t}'`);
     }
     expect(sql).not.toMatch(/'audit_log'\s*,/);
+    expect(sql).not.toContain("'student_messages'");
+    expect(sql).toMatch(/drop trigger if exists audit_row_change_trg on public\.student_messages/);
     expect(sql).not.toMatch(/'(login_throttle|ops_events)/);
   });
 

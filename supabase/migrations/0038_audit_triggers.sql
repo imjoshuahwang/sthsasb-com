@@ -81,7 +81,7 @@ begin
     'roster', 'signups', 'hours_entries', 'hours_batches', 'hours_requests',
     'opportunities', 'opportunity_events', 'accounts', 'app_settings',
     'school_days', 'asb_tables', 'asb_table_members', 'lta_assignments',
-    'permission_slips', 'reset_codes', 'student_messages'
+    'permission_slips', 'reset_codes'
   ] loop
     if to_regclass(format('public.%I', t)) is not null then
       execute format('drop trigger if exists audit_row_change_trg on public.%I', t);
@@ -90,6 +90,15 @@ begin
         t);
     end if;
   end loop;
+end
+$$;
+
+-- student_messages is excluded: its DELETE audit rows (body, student email) would survive privacy purge in audit_log.
+do $$
+begin
+  if to_regclass('public.student_messages') is not null then
+    drop trigger if exists audit_row_change_trg on public.student_messages;
+  end if;
 end
 $$;
 
