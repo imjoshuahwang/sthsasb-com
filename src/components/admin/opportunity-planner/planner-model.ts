@@ -99,7 +99,7 @@ export function emptyDraft(today: SchoolDate = todaySchoolDate()): PlannerDraft 
     name: "",
     welcomeMessage: "",
     category: CATEGORIES[0],
-    // Room 803 and two hours are what Mr. Pham actually schedules; every one
+    // Room 803 and two hours are what the ASB advisor actually schedules; every one
     // of these is still editable on the form.
     defaultLocation: DEFAULT_SHIFT_LOCATION,
     color: DEFAULT_OPPORTUNITY_COLOR,

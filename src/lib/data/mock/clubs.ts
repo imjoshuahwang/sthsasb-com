@@ -41,7 +41,7 @@ export const clubsDb: Pick<DataAPI, "submitClubForm" | "listClubForms" | "listCl
     // leak onto the public page by default.
     //
     // P0: an unmoderated ("pending") or deferred submission must never reach
-    // the public page — only what Mr. Pham has actually approved.
+    // the public page — only what the ASB advisor has actually approved.
     return [...s.clubs]
       .filter((c) => c.reviewStatus === "approved")
       .sort((a, b) => a.clubName.localeCompare(b.clubName))

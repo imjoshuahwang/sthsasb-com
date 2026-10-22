@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { verifyPassword } from "@/lib/auth/password";
+import { REQUIRED_ADMIN_EMAILS } from "@/lib/students";
+const ADMIN = REQUIRED_ADMIN_EMAILS[0];
 
 // Issue #52: a Vercel preview (VERCEL_ENV=preview, NODE_ENV=production) runs
 // the mock as a click-through demo; the production deployment never may.
@@ -30,12 +32,12 @@ describe("preview mock backend", () => {
     await expect(import("../index")).rejects.toThrow(/refused on the Vercel production/);
   });
 
-  it("seeds phamma as admin with MOCK_STAFF_PASSWORD and the demo student", async () => {
+  it("seeds the advisor as admin with MOCK_STAFF_PASSWORD and the demo student", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("MOCK_STAFF_PASSWORD", "preview-staff-pass");
     vi.stubEnv("MOCK_STUDENT_PASSWORD", "preview-student-pass");
     const db = await freshMock();
-    const admin = await db.getAccount("phamma@esuhsd.org");
+    const admin = await db.getAccount(ADMIN);
     expect(admin?.role).toBe("admin");
     expect(await verifyPassword("preview-staff-pass", admin!.passwordHash)).toBe(true);
     expect(await verifyPassword("asb-dev", admin!.passwordHash)).toBe(false);
@@ -50,7 +52,7 @@ describe("preview mock backend", () => {
     vi.stubEnv("MOCK_STUDENT_PASSWORD", "");
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const db = await freshMock();
-    expect(await db.getAccount("phamma@esuhsd.org")).toBeNull();
+    expect(await db.getAccount(ADMIN)).toBeNull();
     const student = await db.getAccount("atran12@students.esuhsd.org");
     expect(await verifyPassword("asb-demo-student", student!.passwordHash)).toBe(true);
   });

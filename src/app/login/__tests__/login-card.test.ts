@@ -23,12 +23,13 @@ async function mount() {
 }
 
 describe("LoginCard", () => {
-  it("signs in by default with a forgot-password note and autocomplete hints", async () => {
+  it("signs in by default with a forgot-password link and autocomplete hints", async () => {
     const c = await mount();
     expect(c.querySelector("#signin-email")!.getAttribute("autocomplete")).toBe("email");
     expect(c.querySelector("#signin-password")!.getAttribute("autocomplete")).toBe("current-password");
-    expect(c.textContent).toMatch(/forgot your password/i);
-    expect(c.textContent).toContain("Mr. Pham");
+    const forgot = [...c.querySelectorAll("a")].find((a) => a.textContent === "Forgot password?");
+    expect(forgot?.getAttribute("href")).toBe("/login/reset");
+    expect(c.textContent).toContain("Your ASB advisor");
     expect([...c.querySelectorAll("button")].filter((b) => b.textContent === "Sign in")).toHaveLength(1);
   });
 

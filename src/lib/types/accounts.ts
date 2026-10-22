@@ -4,7 +4,7 @@
  * cookie — changing ADMIN_EMAILS takes effect on the next request instead of
  * requiring every outstanding cookie to be invalidated.
  *
- * admin   — ADMIN_EMAILS (Mr. Pham, Josh). Super-admin: password resets,
+ * admin   — ADMIN_EMAILS (the ASB advisor, Josh). Super-admin: password resets,
  *           role management.
  * staff   — any other @esuhsd.org address that registered with the invite
  *           code. Full admin shell minus the super-admin panels (password

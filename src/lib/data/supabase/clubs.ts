@@ -45,7 +45,7 @@ export const clubsDb: Pick<
   async listClubsPublic() {
     const sb = client();
     // P0: an unmoderated ("pending") or deferred submission must never reach
-    // the public page — only what Mr. Pham has actually approved.
+    // the public page — only what the ASB advisor has actually approved.
     const { data, error } = await sb
       .from("club_submissions")
       .select("id, club_name, category, advisor1, advisor2, president_name, social_handle, meeting_schedule, meeting_location, school_year")

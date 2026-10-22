@@ -1,6 +1,6 @@
 "use client";
 
-// The opportunity board, grouped the way Mr. Pham thinks: one card per EVENT,
+// The opportunity board, grouped the way the ASB advisor thinks: one card per EVENT,
 // with its dated shifts listed underneath. A backfilled legacy event has
 // exactly one shift, which is the common case rather than the edge case — so a
 // one-shift card has to read as a single thing, not as a container with one

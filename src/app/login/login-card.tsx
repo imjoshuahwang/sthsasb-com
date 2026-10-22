@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import Link from "next/link";
+import { ADVISOR_LABEL_CAP } from "@/lib/copy";
 import { useShake } from "@/lib/use-shake";
 import { register, signIn, type AuthActionState } from "./actions";
 
@@ -51,7 +53,8 @@ function SignInForm({ next }: { next: string }) {
         {pending ? "Signing in…" : "Sign in"}
       </Button>
       <p className="text-xs text-muted-foreground">
-        Forgot your password? Ask Mr. Pham in the ASB room and he will reset it for you.
+        <Link href="/login/reset" className="underline underline-offset-2">Forgot password?</Link>{" "}
+        {ADVISOR_LABEL_CAP} can also reset it in the ASB room.
       </p>
     </form>
   );

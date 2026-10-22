@@ -1,6 +1,6 @@
 "use client";
 
-// A real ask from Mr. Pham (the ASB advisor this app is built for): a QR
+// A real ask from the ASB advisor: a QR
 // code he can print and post around campus that links straight to the
 // public calendar. The public opportunities feed lives at "/" (see
 // StudentShell — several student routes, including this one, are reachable

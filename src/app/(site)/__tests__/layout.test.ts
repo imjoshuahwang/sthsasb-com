@@ -21,8 +21,8 @@ describe("student-facing layout", () => {
 
   it("sends a signed-in staff identity to the admin shell", async () => {
     mocks.getSession.mockResolvedValue({
-      email: "phamma@esuhsd.org",
-      name: "Mac Pham",
+      email: "advisor@esuhsd.org",
+      name: "Alex Advisor",
       role: "admin",
       isStaff: true,
     });

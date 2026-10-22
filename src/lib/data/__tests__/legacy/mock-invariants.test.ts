@@ -23,7 +23,7 @@ rosterOnWrite(mockDb);
 const { schoolDateOf, schoolTimeOf, expandScheduleDates } =
   await import("@/lib/opportunities/schedule.ts");
 
-const ACTOR = "phamm@esuhsd.org";
+const ACTOR = "advisor@esuhsd.org";
 const template = (over = {}) => ({
   title: "Shift", description: "d", location: "Room 803",
   startTime: "15:00", durationMinutes: 120, capacity: 4, hoursValue: 2, bonusHours: 0,
