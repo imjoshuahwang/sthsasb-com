@@ -13,10 +13,13 @@ test("student signs up from the board, then cancels", async ({ page, checkA11y }
   }
   await expect(signUp, "a flipped card offers Sign Up").toBeVisible();
   await checkA11y("/ with flipped card");
+  // Scope to the row just signed up for: the seed student already holds other seats whose Cancel comes first.
+  const href = await signUp.locator("xpath=ancestor::li[1]//a[starts-with(@href,'/o/')]").first().getAttribute("href");
+  const row = page.locator("li").filter({ has: page.locator(`a[href="${href}"]`) });
   await signUp.click();
-  const cancel = page.getByRole("button", { name: /cancel/i }).filter({ visible: true }).first();
+  const cancel = row.getByRole("button", { name: /cancel/i });
   await expect(cancel, "signup confirmed (Cancel shown)").toBeVisible();
   await cancel.click();
-  await page.getByRole("button", { name: /^(Cancel signup|Yes|Confirm)/i }).filter({ visible: true }).first().click();
-  await expect(signUp, "Sign Up is back after cancelling").toBeVisible();
+  await row.getByRole("button", { name: /^(Cancel signup|Yes|Confirm)/i }).click();
+  await expect(row.getByRole("button", { name: /^(Sign Up|Join Waitlist)$/ }), "Sign Up is back after cancelling").toBeVisible();
 });

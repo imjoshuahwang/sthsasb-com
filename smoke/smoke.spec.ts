@@ -97,19 +97,22 @@ test("student", async ({ page }, info) => {
   }
   await expect.soft(signUp, `${p} student /: a flipped card offers Sign Up`).toBeVisible();
   if (await signUp.isVisible().catch(() => false)) {
+    // Scope to the row just signed up for: seeded seats on earlier rows also show Cancel.
+    const href = await signUp.locator("xpath=ancestor::li[1]//a[starts-with(@href,'/o/')]").first().getAttribute("href");
+    const row = page.locator("li").filter({ has: page.locator(`a[href="${href}"]`) });
     await signUp.click();
-    await expect.soft(page.getByRole("button", { name: /cancel/i }).first(), `${p} student /: signup confirmed (Cancel shown)`).toBeVisible();
+    await expect.soft(row.getByRole("button", { name: /cancel/i }), `${p} student /: signup confirmed (Cancel shown)`).toBeVisible();
     const body = await page.locator("body").innerText();
     expect.soft(BAD_TEXT.test(body), `${p} student /: error page after sign-up click`).toBe(false);
     expect.soft(errors.slice(), `${p} student /: errors after sign-up click`).toEqual([]);
     await page.screenshot({ path: `smoke-results/${p}-student-home-after-signup.png`, fullPage: true });
     // Cancel again so the next project (same in-memory mock server) starts from the seed.
-    const cancel = page.getByRole("button", { name: /cancel/i }).filter({ visible: true }).first();
+    const cancel = row.getByRole("button", { name: /cancel/i });
     if (await cancel.isVisible().catch(() => false)) {
       await cancel.click();
-      const confirm = page.getByRole("button", { name: /^(Cancel signup|Yes|Confirm)/i }).filter({ visible: true }).first();
+      const confirm = row.getByRole("button", { name: /^(Cancel signup|Yes|Confirm)/i });
       if (await confirm.isVisible({ timeout: 1500 }).catch(() => false)) await confirm.click();
-      await expect.soft(signUp, `${p} student /: Sign Up back after cancelling`).toBeVisible();
+      await expect.soft(row.getByRole("button", { name: /^(Sign Up|Join Waitlist)$/ }), `${p} student /: Sign Up back after cancelling`).toBeVisible();
     }
   }
 

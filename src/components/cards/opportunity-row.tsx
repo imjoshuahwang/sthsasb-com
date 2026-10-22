@@ -37,6 +37,7 @@ export function OpportunityRow({ opportunity, hasSession, existingSignup, return
           opportunityId={opportunity.id}
           status={opportunity.status}
           spotsLeft={opportunity.spotsLeft}
+          endsAt={opportunity.endsAt}
           hoursValue={opportunity.hoursValue}
           bonusHours={opportunity.bonusHours}
           hasSession={hasSession}

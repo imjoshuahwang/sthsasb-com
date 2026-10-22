@@ -15,7 +15,7 @@ const buckets = {
   full: [opp({ id: "f1", title: "Fulltitle", eventId: "ef" })],
   closed: [],
   later: [],
-  past: [],
+  past: [opp({ id: "p1", title: "Pasttitle", eventId: "ep" })],
 };
 
 let host: HTMLDivElement | null = null;
@@ -54,9 +54,14 @@ describe("opportunity board", () => {
     const trigger = [...el.querySelectorAll("button")].find((b) => b.textContent?.includes("Archive"))!;
     act(() => { trigger.click(); });
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    expect(el.textContent).toContain("Fulltitle");
+    expect(el.textContent).toContain("Pasttitle");
     act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(el.textContent).not.toContain("Fulltitle");
+    expect(el.textContent).not.toContain("Pasttitle");
+  });
+
+  it("lists full shifts in the main feed", () => {
+    const el = mount();
+    expect(el.querySelector('a[href="/o/f1"]')).not.toBeNull();
   });
 });

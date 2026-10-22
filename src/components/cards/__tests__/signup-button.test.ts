@@ -38,3 +38,36 @@ describe("signup button cancel", () => {
     expect(cancelMySignup).toHaveBeenCalledWith("s1", "o1");
   });
 });
+
+describe("signup button board states", () => {
+  const render = (props: Record<string, unknown>) => {
+    host?.remove();
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    act(() => {
+      createRoot(host!).render(createElement(SignupButton, {
+        opportunityId: "o1", status: "open", spotsLeft: 3, hasSession: true, existingSignup: null, returnTo: "/", ...props,
+      } as never));
+    });
+    return host;
+  };
+
+  it("shows a chip for a confirmed signup and a waitlisted one", () => {
+    expect(render({ existingSignup: mySignup }).textContent).toContain("You're in");
+    const waitlisted = { ...mySignup, slot: "waitlist", position: 2 } as never;
+    expect(render({ existingSignup: waitlisted }).textContent).toContain("Waitlisted #2");
+  });
+
+  it("offers Join Waitlist on a full shift", () => {
+    const el = render({ spotsLeft: 0 });
+    expect(btn(el, "Join Waitlist")).toBeDefined();
+    expect(btn(el, "Sign Up")).toBeUndefined();
+  });
+
+  it("shows Ended with no Sign Up on a finished shift", () => {
+    const el = render({ endsAt: "2020-01-01T00:00:00.000Z" });
+    expect(el.textContent).toContain("Ended");
+    expect(btn(el, "Sign Up")).toBeUndefined();
+    expect(btn(el, "Join Waitlist")).toBeUndefined();
+  });
+});
