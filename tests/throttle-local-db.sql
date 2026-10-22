@@ -9,9 +9,9 @@ begin
   perform public.reset_login_throttle_pair('signin',p,99::smallint);
   select * into r from public.begin_login_throttle_attempt('signin',p,s,u,99::smallint); if not r.allowed then raise exception 'pair reset failed'; end if;
   if not exists (select 1 from private.auth_throttle_buckets where bucket_kind='source' and key_version=99 and key_digest=s) then raise exception 'source reset unexpectedly'; end if;
-  -- A source bucket is shared only by matching scope/source and limits at thirty.
+  -- A source bucket is shared only by matching scope/source and limits at two hundred.
   delete from private.auth_throttle_buckets where key_version = 99;
-  for i in 1..30 loop q := decode(lpad(to_hex(i),64,'0'),'hex'); select * into r from public.begin_login_throttle_attempt('signin',q,s,decode(lpad(to_hex(i + 100),64,'0'),'hex'),99::smallint); if not r.allowed then raise exception 'source allowed attempt % denied', i; end if; end loop;
+  for i in 1..200 loop q := decode(lpad(to_hex(i),64,'0'),'hex'); select * into r from public.begin_login_throttle_attempt('signin',q,s,decode(lpad(to_hex(i + 100),64,'0'),'hex'),99::smallint); if not r.allowed then raise exception 'source allowed attempt % denied', i; end if; end loop;
   q := decode(repeat('55',32),'hex'); select * into r from public.begin_login_throttle_attempt('signin',q,s,decode(repeat('56',32),'hex'),99::smallint); if r.allowed then raise exception 'source threshold missing'; end if;
   select * into r from public.begin_login_throttle_attempt('register',q,s2,decode(repeat('57',32),'hex'),99::smallint); if not r.allowed then raise exception 'scopes collided'; end if;
   -- Fixed-window replacement and 24-hour expiry cleanup are bounded aggregate behavior.

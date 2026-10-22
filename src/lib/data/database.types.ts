@@ -843,6 +843,10 @@ export type Database = {
         Args: { p_actor: string; p_email: string }
         Returns: undefined
       }
+      record_login_throttle_success: {
+        Args: { p_key_version: number; p_pair_digest: string; p_scope: string; p_source_digest: string }
+        Returns: undefined
+      }
       reset_login_throttle_pair: {
         Args: { p_key_version: number; p_pair_digest: string; p_scope: string }
         Returns: undefined
