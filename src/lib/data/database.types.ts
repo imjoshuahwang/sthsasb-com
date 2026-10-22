@@ -406,13 +406,16 @@ export type Database = {
       }
       opportunities: {
         Row: {
+          archived_at: string | null
           bonus_hours: number
           capacity: number
           category: string
           color: string
+          confirmed_count: number
           created_at: string
           created_by: string
           description: string
+          eligible_grades: number[] | null
           ends_at: string
           event_id: string
           hours_value: number
@@ -421,18 +424,22 @@ export type Database = {
           location: string
           publish_at: string | null
           series_id: string | null
+          shift_range: unknown
           starts_at: string
           status: string
           title: string
         }
         Insert: {
+          archived_at?: string | null
           bonus_hours?: number
           capacity: number
           category?: string
           color?: string
+          confirmed_count?: number
           created_at?: string
           created_by: string
           description?: string
+          eligible_grades?: number[] | null
           ends_at: string
           event_id: string
           hours_value?: number
@@ -446,13 +453,16 @@ export type Database = {
           title: string
         }
         Update: {
+          archived_at?: string | null
           bonus_hours?: number
           capacity?: number
           category?: string
           color?: string
+          confirmed_count?: number
           created_at?: string
           created_by?: string
           description?: string
+          eligible_grades?: number[] | null
           ends_at?: string
           event_id?: string
           hours_value?: number
@@ -678,9 +688,16 @@ export type Database = {
       signups: {
         Row: {
           attended: boolean | null
+          cancelled_at: string | null
+          client_request_id: string | null
           created_at: string
           id: string
           opportunity_id: string
+          overlap_exempt: boolean
+          promoted_at: string | null
+          seq: number
+          shift_range: unknown
+          slot: string
           state: string
           state_changed_by: string | null
           state_reason: string | null
@@ -690,9 +707,15 @@ export type Database = {
         }
         Insert: {
           attended?: boolean | null
+          cancelled_at?: string | null
+          client_request_id?: string | null
           created_at?: string
           id?: string
           opportunity_id: string
+          overlap_exempt?: boolean
+          promoted_at?: string | null
+          shift_range: unknown
+          slot?: string
           state?: string
           state_changed_by?: string | null
           state_reason?: string | null
@@ -702,9 +725,15 @@ export type Database = {
         }
         Update: {
           attended?: boolean | null
+          cancelled_at?: string | null
+          client_request_id?: string | null
           created_at?: string
           id?: string
           opportunity_id?: string
+          overlap_exempt?: boolean
+          promoted_at?: string | null
+          shift_range?: unknown
+          slot?: string
           state?: string
           state_changed_by?: string | null
           state_reason?: string | null
@@ -920,20 +949,16 @@ export type Database = {
       }
     }
     Functions: {
-      adjust_hours_bulk: {
-        Args: { p_actor: string; p_batch_id: string; p_emails: string[]; p_hours: number; p_note: string }
-        Returns: Json
-      }
-      undo_hours_batch: {
-        Args: { p_actor: string; p_batch_id: string }
-        Returns: Json
-      }
       active_signup_counts: {
         Args: { p_ids: string[] }
         Returns: {
           active_count: number
           opportunity_id: string
         }[]
+      }
+      adjust_hours_bulk: {
+        Args: { p_actor: string; p_batch_id: string; p_emails: string[]; p_hours: number; p_note: string }
+        Returns: Json
       }
       apply_series_schedule_reconciliation: {
         Args: {
@@ -962,6 +987,20 @@ export type Database = {
           retry_after_seconds: number
         }[]
       }
+      cancel_signup: {
+        Args: {
+          p_actor: string
+          p_as_staff?: boolean
+          p_reason?: string
+          p_signup_id: string
+          p_student_message?: string
+        }
+        Returns: Json
+      }
+      check_confirmed_counts: {
+        Args: never
+        Returns: number
+      }
       cleanup_login_throttle_buckets: {
         Args: { p_limit?: number }
         Returns: number
@@ -975,6 +1014,79 @@ export type Database = {
         Returns: number
       }
       display_name: { Args: { full_name: string }; Returns: string }
+      gz_lock_and_gate: {
+        Args: { p_opportunity_id: string; p_override: boolean }
+        Returns: {
+          archived_at: string | null
+          bonus_hours: number
+          capacity: number
+          category: string
+          color: string
+          confirmed_count: number
+          created_at: string
+          created_by: string
+          description: string
+          eligible_grades: number[] | null
+          ends_at: string
+          event_id: string
+          hours_value: number
+          id: string
+          image_url: string | null
+          location: string
+          publish_at: string | null
+          series_id: string | null
+          shift_range: unknown
+          starts_at: string
+          status: string
+          title: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "opportunities"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      gz_place_signup: {
+        Args: {
+          p_actor: string
+          p_email: string
+          p_name: string
+          p_opp: Database["public"]["Tables"]["opportunities"]["Row"]
+          p_override: boolean
+          p_request_id: string
+          p_wants_reminder: boolean
+        }
+        Returns: {
+          attended: boolean | null
+          cancelled_at: string | null
+          client_request_id: string | null
+          created_at: string
+          id: string
+          opportunity_id: string
+          overlap_exempt: boolean
+          promoted_at: string | null
+          seq: number
+          shift_range: unknown
+          slot: string
+          state: string
+          state_changed_by: string | null
+          state_reason: string | null
+          student_email: string
+          student_name: string
+          wants_reminder: boolean
+        }
+        SetofOptions: {
+          from: "*"
+          to: "signups"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      gz_signup_result: {
+        Args: { p_sig: Database["public"]["Tables"]["signups"]["Row"] }
+        Returns: Json
+      }
       leaderboard_students: {
         Args: never
         Returns: {
@@ -1013,6 +1125,30 @@ export type Database = {
       set_attendance_atomic: {
         Args: { p_actor: string; p_attended: boolean; p_signup_id: string }
         Returns: undefined
+      }
+      set_attendance_bulk: {
+        Args: {
+          p_actor: string
+          p_batch_id: string
+          p_marks: Json
+          p_opportunity_id: string
+        }
+        Returns: Json
+      }
+      signup_atomic: {
+        Args: {
+          p_actor: string
+          p_email: string
+          p_opportunity_id: string
+          p_request_id: string
+          p_staff_override?: boolean
+          p_wants_reminder: boolean
+        }
+        Returns: Json
+      }
+      undo_hours_batch: {
+        Args: { p_actor: string; p_batch_id: string }
+        Returns: Json
       }
       undo_triage_credit_decision: {
         Args: { p_actor: string; p_history_id: string }
