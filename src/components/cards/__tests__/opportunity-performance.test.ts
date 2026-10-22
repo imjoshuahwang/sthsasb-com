@@ -1,4 +1,3 @@
-import { format } from "date-fns";
 import { describe, expect, it } from "vitest";
 import type { OpportunityWithCounts } from "@/lib/types";
 import { groupByEvent } from "../opportunity-board";
@@ -32,31 +31,22 @@ function opportunity(
 }
 
 describe("opportunity date formatting without date-fns in the client module", () => {
-  it("matches the previous date-fns output for a same-day shift", () => {
-    const start = new Date(2026, 8, 15, 15, 40);
-    const end = new Date(2026, 8, 15, 17, 30);
-    const startsAt = start.toISOString();
-    const endsAt = end.toISOString();
+  // Instants are written in UTC so the test does not depend on the runner's
+  // zone; the expected text is school time (America/Los_Angeles, PDT = UTC-7).
+  it("formats a same-day shift in school time", () => {
+    const startsAt = "2026-09-15T22:40:00.000Z"; // 3:40 PM PDT
+    const endsAt = "2026-09-16T00:30:00.000Z"; // 5:30 PM PDT, still Sep 15 at school
 
-    expect(formatOpportunityWhen(startsAt, endsAt)).toBe(
-      `${format(start, "EEE, MMM d")} · ${format(start, "h:mm a")}–${format(end, "h:mm a")}`,
-    );
-    expect(formatShiftDayTime(startsAt)).toBe(
-      `${format(start, "EEE, MMM d")} · ${format(start, "h:mm a")}`,
-    );
+    expect(formatOpportunityWhen(startsAt, endsAt)).toBe("Tue, Sep 15 · 3:40 PM–5:30 PM");
+    expect(formatShiftDayTime(startsAt)).toBe("Tue, Sep 15 · 3:40 PM");
   });
 
-  it("matches the previous date-fns output when a shift crosses midnight", () => {
-    // Construct in the runner's local zone so this remains a cross-midnight
-    // case in CI regardless of whether that machine uses UTC or Pacific time.
-    const start = new Date(2026, 8, 15, 23, 30);
-    const end = new Date(2026, 8, 16, 1, 15);
-    const startsAt = start.toISOString();
-    const endsAt = end.toISOString();
+  it("formats a shift that crosses midnight in school time", () => {
+    const startsAt = "2026-09-16T06:30:00.000Z"; // 11:30 PM PDT Sep 15
+    const endsAt = "2026-09-16T08:15:00.000Z"; // 1:15 AM PDT Sep 16
 
-    expect(start.toDateString()).not.toBe(end.toDateString());
     expect(formatOpportunityWhen(startsAt, endsAt)).toBe(
-      `${format(start, "EEE, MMM d")} · ${format(start, "h:mm a")} – ${format(end, "EEE, MMM d, h:mm a")}`,
+      "Tue, Sep 15 · 11:30 PM – Wed, Sep 16, 1:15 AM",
     );
   });
 });

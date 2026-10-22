@@ -1,6 +1,6 @@
 "use client";
 
-import { format } from "date-fns";
+import { schoolMonthDayTime } from "@/lib/school-format";
 import { CheckIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,12 +60,12 @@ export function AttendanceRow({
           {signup.studentName}
         </p>
         <p className="truncate text-xs text-muted-foreground sm:hidden">
-          {signup.studentEmail} · {format(new Date(signup.createdAt), "MMM d, h:mm a")}
+          {signup.studentEmail} · {schoolMonthDayTime(signup.createdAt)}
         </p>
       </div>
       <div className="hidden min-w-0 text-sm text-muted-foreground sm:block">
         <p className="truncate">{signup.studentEmail}</p>
-        <p className="text-xs">{format(new Date(signup.createdAt), "MMM d, h:mm a")}</p>
+        <p className="text-xs">{schoolMonthDayTime(signup.createdAt)}</p>
       </div>
       <div className="flex flex-col gap-1">
         <Button

@@ -6,7 +6,7 @@
 // one-shift card has to read as a single thing, not as a container with one
 // lonely row in it.
 
-import { format } from "date-fns";
+import { schoolDateOf } from "@/lib/opportunities/schedule";
 import { EmptyState } from "@/components/shell/empty-state";
 import type { EventPlan } from "@/lib/types";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
@@ -19,7 +19,7 @@ export function OpportunitiesGrid({ plans }: { plans: EventPlan[] }) {
     plan.shifts.map((o) => ({
       event: plan.event.name,
       title: o.title,
-      date: format(new Date(o.startsAt), "yyyy-MM-dd"),
+      date: schoolDateOf(o.startsAt),
       startsAt: o.startsAt,
       endsAt: o.endsAt,
       location: o.location,

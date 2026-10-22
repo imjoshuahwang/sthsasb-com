@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { format } from "date-fns";
+import { schoolMonthDayYearTime } from "@/lib/school-format";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -90,7 +90,7 @@ export function StudentHoursDetail({
                 {entry.historical ? <HistoricalBadge /> : null}
               </span>
               <span className="text-xs text-muted-foreground">
-                {format(new Date(entry.createdAt), "MMM d, yyyy h:mm a")}
+                {schoolMonthDayYearTime(entry.createdAt)}
               </span>
             </div>
           ))}
