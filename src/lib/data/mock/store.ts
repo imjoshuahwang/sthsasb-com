@@ -48,7 +48,7 @@ export interface Store {
    *  officer seat). The only place any of that is stored. */
   studentProfiles: Map<string, StudentProfile>;
   /** Email -> full name for every real person loaded by the one-time
-   *  db.importRoster() call (see /admin/import), independent of whether
+   *  the historical import call (see /admin/import), independent of whether
    *  they've registered or ever earned hours. Merged into listStudents()
    *  above signups/hours (a name snapshot on an old signup or hours row can
    *  be stale — a historical import row's student_name has even been seen

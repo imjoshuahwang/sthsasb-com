@@ -19,7 +19,7 @@ const SOURCE_LABEL: Record<HoursEntry["source"], string> = {
   gatsby: "Gatsby import",
 };
 
-/** Imported rows carry source: "admin_manual" (importRoster wrote them that
+/** Imported rows carry source: "admin_manual" (the historical import wrote them that
  *  way) but historical: true — show the shared historical string instead of
  *  "Manual adjustment" so they never read as something Mr. Pham typed by hand. */
 function sourceLabel(e: HoursEntry): string {

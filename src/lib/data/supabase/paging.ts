@@ -1,7 +1,7 @@
 
 
 /** Splits an array into fixed-size slices, preserving order. Used to turn a
- *  big bulk write (e.g. importRoster's 1000+ rows) into a handful of batched
+ *  big bulk write (e.g. the historical import's 1000+ rows) into a handful of batched
  *  upserts instead of one round trip per row. */
 export function chunk<T>(items: T[], size: number): T[][] {
   const batches: T[][] = [];
