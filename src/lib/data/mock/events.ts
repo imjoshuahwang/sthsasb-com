@@ -2,7 +2,8 @@ import type { EventPlan, Opportunity, OpportunityEvent, OpportunitySeries, Oppor
 import type { DataAPI } from "../api";
 import { daysBetweenSchoolDates, expandSchedule, expandScheduleDates, opportunityScheduleSchema, schoolDateOf, schoolDateSchema, schoolTimeOf, schoolWallClockToInstant, shiftDateBy, shiftTemplateSchema } from "../../opportunities";
 import { planId, store, log } from "./store";
-import { assertDeletable, archiveShifts, withCounts, planFor, buildShift, templateOf, applyTemplate, earliestScheduleDate } from "./helpers";
+import { assertCapacity } from "../core";
+import { resolve, assertDeletable, archiveShifts, withCounts, planFor, buildShift, templateOf, applyTemplate, earliestScheduleDate } from "./helpers";
 
 export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getEventPlan" | "getEventPlanForOpportunity" | "getPublicOpportunityDetail" | "createEventPlan" | "copyEvent" | "updateSeries" | "updateEvent" | "deleteEvent" | "archiveEvent" | "listSeries"> = {
   async getEventsByIds(ids) {
@@ -239,6 +240,10 @@ export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getE
     if (scope === "occurrence") {
       if (schedule) {
         throw new Error('A schedule change only means something at "future" or "series" scope.');
+      }
+      // Same refusal as the CHECK on opportunities.confirmed_count (GZ006); before any mutation.
+      if (typeof template?.capacity === "number" && template.capacity < pivot.capacity) {
+        assertCapacity({ newCapacity: template.capacity, confirmedCount: resolve(s, pivot.id).filter((x) => x.slot === "confirmed").length });
       }
       pivot.seriesId = null;
       if (template) applyTemplate(pivot, template);

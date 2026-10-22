@@ -2,7 +2,7 @@ import type { DataAPI } from "../api";
 import type { OpportunitySchedule, SchoolDate, ShiftTemplate } from "../../types";
 import { expandSchedule, schoolDateOf, schoolWallClockToInstant } from "../../opportunities";
 import { OpportunityRow, OpportunityEventRow, OpportunitySeriesRow, eventFromRow, seriesFromRow } from "./rows";
-import { rpcFailure, callRpc, client, logAudit, fetchOpportunityRow, shiftInsert, templateOfRow, loadPlans } from "./helpers";
+import { opportunityWrite, writeFailure, rpcFailure, callRpc, client, logAudit, fetchOpportunityRow, shiftInsert, templateOfRow, loadPlans } from "./helpers";
 
 export const seriesDb: Pick<
   DataAPI,
@@ -45,7 +45,7 @@ export const seriesDb: Pick<
     if (scope === "occurrence") {
       const merged: ShiftTemplate = { ...templateOfRow(pivot), ...template };
       const startsAt = schoolWallClockToInstant(pivotDate, merged.startTime);
-      const { error } = await sb.from("opportunities").update({
+      const { error } = await sb.from("opportunities").update(opportunityWrite({
         title: merged.title, description: merged.description, location: merged.location,
         capacity: merged.capacity, hours_value: merged.hoursValue, bonus_hours: merged.bonusHours,
         starts_at: startsAt.toISOString(),
@@ -54,8 +54,8 @@ export const seriesDb: Pick<
         // deliberate exception, and the only way to guarantee that is for the
         // row to stop being a member of the series.
         series_id: null,
-      }).eq("id", opportunityId);
-      if (error) throw new Error(`opportunities update failed: ${error.message}`);
+      })).eq("id", opportunityId);
+      if (error) throw writeFailure("opportunities update", error);
       await logAudit(sb, actor, "series.update", "opportunity", opportunityId,
         `Edited only the ${pivotDate} occurrence of "${series.template.title}" — detached from the series`);
       const plans = await loadPlans(sb, { eventIds: [series.eventId], includeHidden: true });

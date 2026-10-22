@@ -69,6 +69,26 @@ export async function bulkActiveCounts(sb: SupabaseClient, ids: string[]): Promi
 
 export const attachCounts = countsFor;
 
+/** Every column an app writer may put in an `opportunities` insert/update.
+ *  Deliberately absent: `confirmed_count` (maintained by the signup triggers and
+ *  locked down by 0039) and the 0031 slot/seq/shift_range/overlap_exempt
+ *  columns, which belong to signups. Adding a column here is a decision. */
+export const OPPORTUNITY_WRITE_COLUMNS = [
+  "event_id", "series_id", "title", "description", "location", "category", "starts_at", "ends_at",
+  "capacity", "hours_value", "bonus_hours", "color", "image_url", "status", "publish_at", "created_by",
+] as const;
+export type OpportunityWriteColumn = typeof OPPORTUNITY_WRITE_COLUMNS[number];
+export type OpportunityWrite = Partial<Record<OpportunityWriteColumn, unknown>>;
+
+/** Rejects (at compile time by type, at run time by key) any column outside the allow-list. */
+export function opportunityWrite<T extends OpportunityWrite>(payload: T): T {
+  const allowed: ReadonlySet<string> = new Set(OPPORTUNITY_WRITE_COLUMNS);
+  for (const k of Object.keys(payload)) {
+    if (!allowed.has(k)) throw new Error(`opportunities write refused: ${k} is not a writable column`);
+  }
+  return payload;
+}
+
 /** The `opportunities` insert payload for one dated shift of a template. The
  *  single place shift columns are named, so createEventPlan, copyEvent and a
  *  series schedule change cannot drift apart. */
@@ -77,8 +97,8 @@ export function shiftInsert(input: {
   startsAt: string; endsAt: string; status: OpportunityStatus;
   publishAt: string | null; imageUrl: string | null; color: string; category: string;
   createdBy: string;
-}): Record<string, unknown> {
-  return {
+}): OpportunityWrite {
+  return opportunityWrite({
     event_id: input.eventId,
     series_id: input.seriesId,
     title: input.template.title,
@@ -95,7 +115,7 @@ export function shiftInsert(input: {
     status: input.status,
     publish_at: input.publishAt,
     created_by: input.createdBy,
-  };
+  });
 }
 
 /** The template a stored shift row represents, recovered from its columns.
