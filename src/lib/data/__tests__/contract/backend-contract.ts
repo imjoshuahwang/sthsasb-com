@@ -2,7 +2,7 @@
 // builds its own fixtures, so a Supabase-backed run can reuse it unchanged.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DataAPI } from "../../index";
-import { describeWriteContract } from "./backend-contract-writes";
+import { describeSignupRulesContract, describeWriteContract } from "./backend-contract-writes";
 
 let seq = 0;
 export const uniq = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -28,6 +28,7 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
     });
 
     describeWriteContract(() => api);
+    describeSignupRulesContract(() => api);
 
     const student = (p = "stu") => ({ email: email(p), name: uniq("Name ") });
     // Hours writes need a roster row (0030 FK; adjust_hours_bulk raises GZ009 without one); createAccount adds it.

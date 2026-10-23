@@ -402,3 +402,69 @@ export function describeWriteContract(getApi: () => DataAPI) {
     });
   });
 }
+
+// Signup rules enforced by signup_atomic / cancel_signup (Postgres) and the
+// mock's core fns. Same scenarios, same status + copy on both backends.
+export function describeSignupRulesContract(getApi: () => DataAPI) {
+  const HOUR = 3600_000;
+  const mkShift = (startH: number, endH: number, over: Record<string, unknown> = {}) => {
+    const t0 = Date.now() + 72 * HOUR;
+    return getApi().createOpportunity({
+      title: uniq("Rule "), description: "c", location: "Gym", category: "",
+      startsAt: new Date(t0 + startH * HOUR).toISOString(), endsAt: new Date(t0 + endH * HOUR).toISOString(),
+      capacity: 5, hoursValue: 1, color: "#336699", status: "open", createdBy: "contract@example.test", ...over,
+    });
+  };
+  const who = () => ({ email: email("rule"), name: uniq("Name ") });
+
+  describe("signup rules", () => {
+    it("overlap is a 409 naming the clash; back-to-back is allowed", async () => {
+      const api = getApi();
+      const s = who();
+      const a = await mkShift(0, 2);
+      const clash = await mkShift(1, 3);
+      const next = await mkShift(2, 4);
+      await api.signUp({ opportunityId: a.id, studentEmail: s.email });
+      await expect(api.signUp({ opportunityId: clash.id, studentEmail: s.email }))
+        .rejects.toMatchObject({ status: 409, message: expect.stringContaining(`already signed up for ${a.title}`) });
+      await expect(api.signUp({ opportunityId: next.id, studentEmail: s.email })).resolves.toBeTruthy();
+    });
+
+    it("double-tap returns the same signup, never a 409, with or without a request id", async () => {
+      const api = getApi();
+      const s = who();
+      const o = await mkShift(0, 2);
+      const rid = crypto.randomUUID();
+      const first = await api.signUp({ opportunityId: o.id, studentEmail: s.email, requestId: rid });
+      const again = await api.signUp({ opportunityId: o.id, studentEmail: s.email, requestId: rid });
+      const noId = await api.signUp({ opportunityId: o.id, studentEmail: s.email });
+      expect(again.id).toBe(first.id);
+      expect(noId.id).toBe(first.id);
+      expect(await api.listSignups(o.id)).toHaveLength(1);
+    });
+
+    it("self-cancel is refused once attendance is marked; staff can still remove", async () => {
+      const api = getApi();
+      const s = who();
+      const o = await mkShift(0, 2);
+      const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email });
+      await api.setAttendance({ signupId: r.id, attended: true, actor: "admin" });
+      await expect(api.cancelSignup({ signupId: r.id, actor: s.email }))
+        .rejects.toMatchObject({ status: 409, message: "This shift already started. Ask your ASB advisor to change it." });
+      await api.cancelSignup({ signupId: r.id, actor: "admin", asAdmin: true });
+      expect((await api.getSignup(r.id))?.state).toBe("removed_admin");
+    });
+
+    it("a closed shift is a 409 and cancelling twice is a no-op", async () => {
+      const api = getApi();
+      const s = who();
+      const closed = await mkShift(0, 2, { status: "closed" });
+      await expect(api.signUp({ opportunityId: closed.id, studentEmail: s.email }))
+        .rejects.toMatchObject({ status: 409 });
+      const o = await mkShift(0, 2);
+      const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email });
+      await api.cancelSignup({ signupId: r.id, actor: s.email });
+      await expect(api.cancelSignup({ signupId: r.id, actor: s.email })).resolves.toBeUndefined();
+    });
+  });
+}

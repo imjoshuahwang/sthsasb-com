@@ -17,6 +17,7 @@ export interface Signup {
    *  0031 (signups.slot, signups.seq). Optional so Supabase rows need not set them. */
   slot?: "confirmed" | "waitlist";
   seq?: number;
+  clientRequestId?: string;
 }
 
 // Confirmed vs waitlist is DERIVED, never stored: active signups for an

@@ -105,21 +105,23 @@ describe("supabase backend takes names from the account", () => {
     await expect(supabaseDb.adjustHours({ studentEmail: "x@s.org", hours: 1, actor: "t" })).rejects.toThrow(/roster/i);
   });
 
-  it("signUp files the signup under the roster name, not a forged one", async () => {
-    const opp = {
-      id: "o1", title: "T", description: "d", location: "l", category: "c",
-      starts_at: "2031-01-01T10:00:00.000Z", ends_at: "2031-01-01T12:00:00.000Z",
-      capacity: 3, hours_value: 2, bonus_hours: 0, color: "#000", image_url: null, status: "open",
-      publish_at: null, created_by: "t", series_id: null, event_id: null,
+  it("signUp files the student under the roster name and sends no caller-chosen name to signup_atomic", async () => {
+    const signup = {
+      id: "s1", opportunity_id: "o1", student_email: "r@s.org", student_name: "Roster Name", state: "active", attended: null,
+      wants_reminder: false, created_at: "2031-01-01T00:00:00Z", state_changed_by: null, state_reason: null,
     };
     fake.respondWith((c) => {
-      if (c.table === "opportunities" && c.op === "select") return { data: opp };
       if (c.table === "students" && c.op === "select") return { data: { name: "Roster Name" } };
-      if (c.table === "signups" && c.op === "insert") return { data: { id: "s1" } };
+      if (c.table === "roster" && c.op === "select") return { data: { email: "r@s.org" } };
+      if (c.table === "signup_atomic") return { data: { signup, slot: "confirmed", position: 1 } };
       return undefined;
     });
-    // Reading the resolved row back needs fixtures this test does not care about.
-    await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "r@s.org", ...forged }).catch(() => {});
-    expect(fake.on("signups", "insert")[0].payload).toMatchObject({ student_name: "Roster Name" });
+    const r = await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "r@s.org", ...forged });
+    expect(fake.on("students", "upsert")[0].payload).toMatchObject({ name: "Roster Name" });
+    const payload = fake.on("signup_atomic", "rpc")[0].payload as Record<string, unknown>;
+    expect(JSON.stringify(payload)).not.toContain("Forged Name");
+    expect(payload).not.toHaveProperty("p_student_name");
+    expect(fake.on("signups", "insert")).toHaveLength(0);
+    expect(r.studentName).toBe("Roster Name");
   });
 });

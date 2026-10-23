@@ -7,7 +7,7 @@ import { assertRostered, resolve, resolveStudentName } from "./helpers";
 import { slipOnFileFor } from "./slips";
 
 export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"> = {
-  async signUp({ opportunityId, studentEmail, wantsReminder }) {
+  async signUp({ opportunityId, studentEmail, wantsReminder, requestId }) {
     const s = store();
     // Always the name on file, never one the caller sent (sync on purpose).
     const studentName = resolveStudentName(s, studentEmail);
@@ -33,7 +33,8 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
 
     const mine = s.signups.filter((x) => x.studentEmail === studentEmail && x.state === "active");
     // Like signup_atomic step 5: a repeat (double-tap) replays the existing row.
-    const existing = mine.find((x) => x.opportunityId === opportunityId);
+    const existing = (requestId ? s.signups.find((x) => x.clientRequestId === requestId) : undefined)
+      ?? mine.find((x) => x.opportunityId === opportunityId);
     if (existing) return resolve(s, opportunityId).find((x) => x.id === existing.id)!;
     const clash = findOverlap(
       opp,
@@ -46,7 +47,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
       state: "active", attended: null, wantsReminder: !!wantsReminder,
       createdAt: new Date().toISOString(),
       slot: decideSlot(s.confirmedCounts.get(opportunityId) ?? 0, opp.capacity),
-      seq: s.signupSeq++,
+      seq: s.signupSeq++, clientRequestId: requestId,
     };
     s.signups.push(su);
     reslot(s, opportunityId);
@@ -113,7 +114,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     // is callable directly — the guard has to be here too. Un-ticking stays
     // allowed at any slot so a past mis-award can still be undone.
     assertAttendanceAllowed({ attended, slot: resolve(s, su.opportunityId).find((x) => x.id === signupId)?.slot });
-    su.attended = attended;
+    su.attended = attended ? true : null; // unticking clears the mark
     const opp = s.opportunities.find((o) => o.id === su.opportunityId);
     // bonusHours is ADDITIVE, never a replacement rate: the gold-star pitch on
     // the card is on top of the base credit, and the audit line below records
