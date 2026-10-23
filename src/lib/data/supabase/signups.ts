@@ -2,6 +2,7 @@ import type { DataAPI } from "../api";
 import type { Opportunity, ResolvedSignup } from "../../types";
 import { DataRejection, writeError } from "../errors";
 import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
+import { assertSlipGate } from "./slips";
 import { OpportunityRow, SignupRow, oppFromRow, signupFromRow } from "./rows";
 import { callRpc, client, logAudit, resolveRows, fetchOpportunityRow, fetchActiveSignupRows, resolveForOpportunity, chunk, touchStudent, resolveStudentName, fetchAllRows } from "./helpers";
 
@@ -33,6 +34,8 @@ export const signupsDb: Pick<
     if (!gateRow) throw new DataRejection(404, "That opportunity no longer exists.");
     const gate = oppFromRow(gateRow);
     assertSignupOpen(gate);
+    // Permission slip (#178): early, friendly mirror of the 0043 trigger (GZ012).
+    await assertSlipGate(gate.eventId, studentEmail);
 
     const studentName = await resolveStudentName(sb, studentEmail);
     await touchStudent(sb, studentEmail, studentName);

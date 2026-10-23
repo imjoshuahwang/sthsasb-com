@@ -31,6 +31,7 @@ const plannerDraftSchema = z.object({
   category: z.string().max(200),
   defaultLocation: z.string().max(500),
   color: z.string().max(100),
+  requiresSlip: z.boolean().default(false),
   kind: z.enum(["dates", "daily", "weekly", "monthly"]),
   dates: z.array(schoolDateSchema).max(366),
   startsOn: schoolDateSchema,

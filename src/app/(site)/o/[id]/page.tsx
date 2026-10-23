@@ -36,6 +36,7 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
   const mySignup = signups.find((s) => s.opportunityId === id) ?? null;
   const siblings = detail.siblings;
   const event = detail.event;
+  const slipOnFile = event?.requiresSlip && session ? await db.getSlipStatus(session.email) : null;
   const isMultiDate = siblings.length > 1;
 
   return (
@@ -103,6 +104,11 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
       ) : null}
 
       <div className="sticky bottom-0 -mx-6 mt-8 border-t border-border bg-background px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {event?.requiresSlip ? (
+          <p className="mb-2 text-sm font-medium text-foreground">
+            {slipOnFile === null ? "Permission slip required" : slipOnFile ? "Permission slip on file" : "Permission slip needed"}
+          </p>
+        ) : null}
         <SignupButton
           opportunityId={opportunity.id}
           status={opportunity.status}

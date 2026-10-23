@@ -29,6 +29,12 @@ export function selectionAfterBulk(failed: readonly BulkFailure[]): Set<string> 
   return new Set(failed.map((student) => student.email));
 }
 
+/** Local slip toggles layered over server rows so a click shows at once. */
+export function withSlipOverrides(rows: StudentHoursRow[], overrides: Readonly<Record<string, boolean>>): StudentHoursRow[] {
+  if (Object.keys(overrides).length === 0) return rows;
+  return rows.map((row) => (row.email in overrides ? { ...row, slipOnFile: overrides[row.email] } : row));
+}
+
 export type Population = "students" | "staff";
 export type SortKey = "name" | "email" | "grade" | "total";
 export type SortDirection = "ascending" | "descending";

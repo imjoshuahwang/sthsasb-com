@@ -15,7 +15,10 @@ import type { StudentHoursRow } from "@/components/admin/student-hours-types";
 import { BulkAdjustDialog } from "./hours-roster/bulk-adjust-dialog";
 import { SelectionBar } from "./hours-roster/selection-bar";
 import { DesktopRosterRows, EmptyRoster, MobileRosterCard, NoSearchResults, SortableHead, highlightText } from "./hours-roster/roster-parts";
-import { pruneFailed, selectionAfterBulk, selectionSummary, sortRows, type BulkFailure, type Population, type RosterRow, type SortDirection, type SortKey } from "./hours-roster/model";
+import { useAdminAction } from "@/lib/hooks/use-admin-action";
+import { toast } from "sonner";
+import { setPermissionSlipsAction } from "@/app/admin/students/slip-actions";
+import { withSlipOverrides, pruneFailed, selectionAfterBulk, selectionSummary, sortRows, type BulkFailure, type Population, type RosterRow, type SortDirection, type SortKey } from "./hours-roster/model";
 
 function getResultDescription(count: number, query: string, selected: boolean) {
   if (!query.trim()) return `${count} people`;
@@ -23,7 +26,10 @@ function getResultDescription(count: number, query: string, selected: boolean) {
 }
 
 /** Canonical staff-only roster browse surface at /admin/hours?tab=students. */
-export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
+export function HoursSheet({ students: serverStudents }: { students: StudentHoursRow[] }) {
+  const [slipOverrides, setSlipOverrides] = useState<Record<string, boolean>>({});
+  const students = useMemo(() => withSlipOverrides(serverStudents, slipOverrides), [serverStudents, slipOverrides]);
+  const { pending: slipPending, run: runSlips } = useAdminAction();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [failed, setFailed] = useState<BulkFailure[]>([]);
@@ -52,6 +58,16 @@ export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
   const liveFailed = pruneFailed(failed, selected);
   const summary = selectionSummary(selected, rows.map(({ item }) => item.email));
   const csvRows = rows.map(({ item }) => ({ name: item.displayLabel, email: item.email, grade: item.gradeLevel ?? "", totalHours: item.total }));
+
+  function setSlip(email: string, onFile: boolean) { setSlipOverrides((previous) => ({ ...previous, [email]: onFile })); }
+
+  async function markSlips() {
+    const emails = selectedStudents.map((student) => student.email);
+    const result = await runSlips(() => setPermissionSlipsAction({ emails, onFile: true }));
+    if (!result.ok) { toast.error(result.error); return; }
+    setSlipOverrides((previous) => ({ ...previous, ...Object.fromEntries(emails.map((email) => [email, true])) }));
+    toast.success(`Slip received for ${result.data.updated} student${result.data.updated === 1 ? "" : "s"}`);
+  }
 
   function setPopulation(next: Population) {
     if (next === population) return;
@@ -125,9 +141,9 @@ export function HoursSheet({ students }: { students: StudentHoursRow[] }) {
       {hasQuery && visibleMatches.length > 0 && <ul id={resultListId} role="listbox" aria-label="Roster search results" className="max-w-xl overflow-hidden rounded-lg border border-border bg-background shadow-sm">{visibleMatches.map((match, index) => <li key={match.item.email} id={`${resultListId}-${index}`} role="option" aria-selected={activeResult === index}><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => selectSearchResult(match)} className={cn("flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none", activeResult === index && "bg-muted")}><span className="min-w-0"><span className="block truncate font-medium">{highlightText(match.item.displayLabel, query)}</span><span className="block truncate text-xs text-muted-foreground">{highlightText(match.item.email, query)}</span></span><span className="shrink-0 text-xs text-muted-foreground">{match.rank === 3 ? "Close match" : "Open"}</span></button></li>)}</ul>}
     </div>
 
-    {selectedStudents.length > 0 && <SelectionBar summary={summary} failed={liveFailed} onClear={() => { setSelected(new Set()); setFailed([]); }} onAdjust={() => setBulkDialogOpen(true)} />}
+    {selectedStudents.length > 0 && <SelectionBar summary={summary} failed={liveFailed} onClear={() => { setSelected(new Set()); setFailed([]); }} onAdjust={() => setBulkDialogOpen(true)} onMarkSlips={population === "students" ? markSlips : undefined} slipPending={slipPending} />}
 
-    {shownPopulation.length === 0 ? <EmptyRoster population={population} /> : rows.length === 0 ? <NoSearchResults query={deferredQuery} onClear={clearSearch} /> : <><div className="hidden overflow-hidden rounded-xl ring-1 ring-foreground/10 md:block"><Table><TableHeader><TableRow className="bg-muted/40"><TableHead className="w-8"><Checkbox checked={allShownSelected} indeterminate={!allShownSelected && someShownSelected} onCheckedChange={toggleSelectAll} aria-label={`Select all visible ${population}`} /></TableHead><TableHead className="w-10"><span className="sr-only">Expand hours history</span></TableHead><SortableHead label="Name" column="name" sort={sort} onSort={chooseSort} /><SortableHead label="Email" column="email" sort={sort} onSort={chooseSort} /><SortableHead label="Grade" column="grade" sort={sort} onSort={chooseSort} /><SortableHead label="Total hours" column="total" sort={sort} onSort={chooseSort} className="text-right" /></TableRow></TableHeader><TableBody>{rows.map((match) => <DesktopRosterRows key={match.item.email} match={match} query={query} open={expanded.has(match.item.email)} onToggle={() => toggle(match.item.email)} selected={selected.has(match.item.email)} onToggleSelect={() => toggleSelect(match.item.email)} />)}</TableBody></Table></div><div className="flex flex-col border-t border-border md:hidden"><label className="flex min-h-11 items-center gap-0 border-b border-border text-sm font-medium"><span className="flex w-11 shrink-0 items-center justify-center"><Checkbox checked={allShownSelected} indeterminate={!allShownSelected && someShownSelected} onCheckedChange={toggleSelectAll} aria-label={`Select all visible ${population}`} /></span>Select all {rows.length} shown</label>{rows.map((match) => <MobileRosterCard key={match.item.email} match={match} query={query} open={expanded.has(match.item.email)} onToggle={() => toggle(match.item.email)} selected={selected.has(match.item.email)} onToggleSelect={() => toggleSelect(match.item.email)} />)}</div></>}
+    {shownPopulation.length === 0 ? <EmptyRoster population={population} /> : rows.length === 0 ? <NoSearchResults query={deferredQuery} onClear={clearSearch} /> : <><div className="hidden overflow-hidden rounded-xl ring-1 ring-foreground/10 md:block"><Table><TableHeader><TableRow className="bg-muted/40"><TableHead className="w-8"><Checkbox checked={allShownSelected} indeterminate={!allShownSelected && someShownSelected} onCheckedChange={toggleSelectAll} aria-label={`Select all visible ${population}`} /></TableHead><TableHead className="w-10"><span className="sr-only">Expand hours history</span></TableHead><SortableHead label="Name" column="name" sort={sort} onSort={chooseSort} /><SortableHead label="Email" column="email" sort={sort} onSort={chooseSort} /><SortableHead label="Grade" column="grade" sort={sort} onSort={chooseSort} /><TableHead>Slip</TableHead><SortableHead label="Total hours" column="total" sort={sort} onSort={chooseSort} className="text-right" /></TableRow></TableHeader><TableBody>{rows.map((match) => <DesktopRosterRows key={match.item.email} match={match} query={query} open={expanded.has(match.item.email)} onToggle={() => toggle(match.item.email)} selected={selected.has(match.item.email)} onToggleSelect={() => toggleSelect(match.item.email)} onSlip={setSlip} />)}</TableBody></Table></div><div className="flex flex-col border-t border-border md:hidden"><label className="flex min-h-11 items-center gap-0 border-b border-border text-sm font-medium"><span className="flex w-11 shrink-0 items-center justify-center"><Checkbox checked={allShownSelected} indeterminate={!allShownSelected && someShownSelected} onCheckedChange={toggleSelectAll} aria-label={`Select all visible ${population}`} /></span>Select all {rows.length} shown</label>{rows.map((match) => <MobileRosterCard key={match.item.email} match={match} query={query} open={expanded.has(match.item.email)} onToggle={() => toggle(match.item.email)} selected={selected.has(match.item.email)} onToggleSelect={() => toggleSelect(match.item.email)} onSlip={setSlip} />)}</div></>}
     <BulkAdjustDialog students={selectedStudents} hiddenCount={summary.hidden} open={bulkDialogOpen} onOpenChange={setBulkDialogOpen} onDone={(next) => { setFailed(next); setSelected(selectionAfterBulk(next)); }} />
   </div>;
 }

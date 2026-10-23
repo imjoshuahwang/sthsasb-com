@@ -52,6 +52,7 @@ export interface OpportunityEventRow {
   id: string; name: string; welcome_message: string; category: string | null;
   default_location: string; color: string; created_by: string; created_at: string;
   archived_at?: string | null;
+  requires_slip?: boolean;
 }
 
 export interface OpportunitySeriesRow {
@@ -146,6 +147,7 @@ export function eventFromRow(r: OpportunityEventRow): OpportunityEvent {
     defaultLocation: r.default_location, color: r.color,
     createdBy: r.created_by, createdAt: r.created_at,
     archivedAt: r.archived_at ?? null,
+    requiresSlip: r.requires_slip ?? false,
   };
 }
 

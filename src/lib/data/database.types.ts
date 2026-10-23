@@ -1,3 +1,4 @@
+// Hand-edited for #178 (roster.slip_school_year, opportunity_events.requires_slip): verify with CI regen.
 export type Json =
   | string
   | number
@@ -523,6 +524,7 @@ export type Database = {
           default_location: string
           id: string
           name: string
+          requires_slip: boolean
           welcome_message: string
         }
         Insert: {
@@ -534,6 +536,7 @@ export type Database = {
           default_location?: string
           id?: string
           name: string
+          requires_slip?: boolean
           welcome_message?: string
         }
         Update: {
@@ -545,6 +548,7 @@ export type Database = {
           default_location?: string
           id?: string
           name?: string
+          requires_slip?: boolean
           welcome_message?: string
         }
         Relationships: []
@@ -687,6 +691,7 @@ export type Database = {
           import_batch: string | null
           last_name: string
           preferred_name: string | null
+          slip_school_year: string | null
           source: string
           student_id: string
           updated_at: string
@@ -701,6 +706,7 @@ export type Database = {
           import_batch?: string | null
           last_name: string
           preferred_name?: string | null
+          slip_school_year?: string | null
           source?: string
           student_id: string
           updated_at?: string
@@ -715,6 +721,7 @@ export type Database = {
           import_batch?: string | null
           last_name?: string
           preferred_name?: string | null
+          slip_school_year?: string | null
           source?: string
           student_id?: string
           updated_at?: string

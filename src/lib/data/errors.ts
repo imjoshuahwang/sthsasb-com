@@ -47,7 +47,7 @@ export function publicActionError(error: unknown, fallback: string): string {
 
 /** SQLSTATEs the 0030+ RPCs raise on purpose, as DataRejections. Anything
  *  else returns null and stays a real failure. */
-const GZ_STATUS: Record<string, number> = { GZ007: 409, GZ009: 404, GZ011: 422 };
+const GZ_STATUS: Record<string, number> = { GZ007: 409, GZ009: 404, GZ011: 422, GZ012: 409 };
 
 export function rejectionFromPgError(error: { code?: string; message: string }): DataRejection | null {
   // 23P01: the one-student-no-overlap EXCLUDE on signups (a shift edit can trip it too).
