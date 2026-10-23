@@ -23,6 +23,8 @@ TMPD=$(mktemp -d "${TMPDIR:-/tmp}/ci-local-$SHORT.XXXXXX") || exit 2
 WT=$TMPD/wt
 LOG=$TMPD/ci-local.log
 STARTED_SUPABASE=0
+PENDING_POSTED=0
+FINAL_POSTED=0
 T0=$(date +%s)
 
 exec > >(tee "$LOG") 2>&1
@@ -30,6 +32,9 @@ exec > >(tee "$LOG") 2>&1
 cleanup() {
   local rc=$?
   trap - EXIT
+  if [ "$PENDING_POSTED" = 1 ] && [ "$FINAL_POSTED" = 0 ]; then
+    post_status error "interrupted before finishing"
+  fi
   if [ "$STARTED_SUPABASE" = 1 ] && [ -d "$WT" ]; then
     (cd "$WT" && supabase stop --no-backup >/dev/null 2>&1)
   fi
@@ -70,12 +75,13 @@ post_status() { # state description
   if ! (cd "$REPO" && gh api "repos/{owner}/{repo}/statuses/$SHA" -f state="$1" -f context=local-ci -f description="$desc" >/dev/null 2>&1); then
     echo "WARN: could not post local-ci status '$1' (is $SHORT pushed to the remote? is gh authed?)" >&2
     STATUS_OK=0
+    return 1
   fi
 }
 
 echo "local CI for $SHA ($REF)"
 git -C "$REPO" worktree add --detach "$WT" "$SHA" >/dev/null || { echo "worktree add failed" >&2; exit 2; }
-post_status pending "local CI running"
+post_status pending "local CI running" && PENDING_POSTED=1
 
 # Dependencies: APFS-clone the main checkout's node_modules when its lockfile is
 # identical and node_modules is not older than it; otherwise a real npm ci.
@@ -156,7 +162,7 @@ TOTAL=$(( $(date +%s) - T0 ))
 fmt() { printf '%dm%02ds' $(( $1 / 60 )) $(( $1 % 60 )); }
 echo; echo "================ local CI summary ($SHORT) ================"
 printf '%-38s %-8s %7s  %s\n' STEP RESULT TIME NOTE
-npass=0; nran=0; blocking_fail=(); nb_fail=(); skipped=()
+npass=0; nran=0; blocking_fail=(); nb_fail=(); skipped=(); blocking_skipped=()
 for i in "${!NAMES[@]}"; do
   label=${NAMES[$i]}; r=${RESULTS[$i]}; note=${NOTES[$i]}
   [ "${BLOCKING[$i]}" = 0 ] && label="$label (non-blocking)"
@@ -165,18 +171,22 @@ for i in "${!NAMES[@]}"; do
   case "$r" in
     PASS) npass=$((npass+1)); nran=$((nran+1)) ;;
     FAIL) nran=$((nran+1)); if [ "${BLOCKING[$i]}" = 1 ]; then blocking_fail+=("${NAMES[$i]}"); else nb_fail+=("${NAMES[$i]}"); fi ;;
-    SKIPPED) skipped+=("${NAMES[$i]}") ;;
+    SKIPPED) skipped+=("${NAMES[$i]}"); [ "${BLOCKING[$i]}" = 1 ] && blocking_skipped+=("${NAMES[$i]}") ;;
   esac
 done
 echo "total wall time: $(fmt "$TOTAL")"
 
-if [ ${#blocking_fail[@]} -gt 0 ]; then STATE=failure; else STATE=success; fi
-if [ $STATE = success ]; then DESC="pass $npass/$nran in $(fmt "$TOTAL")"; else DESC="FAIL: ${blocking_fail[*]}"; fi
-[ ${#nb_fail[@]} -gt 0 ] && DESC="$DESC; non-blocking FAIL: ${nb_fail[*]}"
+if [ ${#blocking_fail[@]} -gt 0 ] || [ ${#blocking_skipped[@]} -gt 0 ]; then STATE=failure; else STATE=success; fi
+SKIP_TXT=
 if [ ${#skipped[@]} -gt 0 ]; then
-  DESC="$DESC; SKIPPED: $(printf '%s\n' "${skipped[@]}" | sed 's/^contract-db:.*/contract-db/' | sort -u | paste -sd, -)"
+  SKIP_TXT="SKIPPED: $(printf '%s\n' "${skipped[@]}" | sed 's/^contract-db:.*/contract-db/' | sort -u | paste -sd, -)"
   echo "WARNING: ${#skipped[@]} step(s) SKIPPED, not verified."
 fi
+if [ $STATE = success ]; then DESC="pass $npass/$nran"; else DESC="FAIL: ${blocking_fail[*]} ${blocking_skipped[*]}"; DESC=${DESC% }; fi
+[ ${#nb_fail[@]} -gt 0 ] && DESC="$DESC; non-blocking FAIL: ${nb_fail[*]}"
+[ -n "$SKIP_TXT" ] && DESC="$DESC; $SKIP_TXT"
+DESC="$DESC; $(fmt "$TOTAL")"
 echo "RESULT: $STATE ($DESC)"
 post_status "$STATE" "$DESC"
+FINAL_POSTED=1
 [ $STATE = success ] && exit 0 || exit 1

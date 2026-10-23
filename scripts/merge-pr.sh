@@ -69,12 +69,24 @@ while :; do
   echo "rebasing again (retry once)."
 done
 
-gh pr merge "$PR" --squash --delete-branch --match-head-commit "$NEW_SHA" \
-  || { echo "gh pr merge failed (head changed or checks required?)" >&2; exit 1; }
+if ! gh pr merge "$PR" --squash --match-head-commit "$NEW_SHA"; then
+  if [ "$(gh pr view "$PR" --json state -q .state 2>/dev/null)" != MERGED ]; then
+    echo "gh pr merge failed (head changed or checks required?)" >&2; exit 1
+  fi
+  echo "gh pr merge reported an error, but PR #$PR is MERGED; carrying on." >&2
+fi
 echo "PR #$PR merged."
+git push origin --delete "$HEAD_BRANCH" >/dev/null 2>&1 || echo "note: could not delete remote branch $HEAD_BRANCH (best effort)" >&2
 
-# Fresh main check.
-git fetch origin --quiet || exit 1
+# Fresh main check: origin/main must contain the PR's merge commit first.
+MERGE_OID=$(gh pr view "$PR" --json mergeCommit -q .mergeCommit.oid 2>/dev/null)
+if [ -z "$MERGE_OID" ] || [ "$MERGE_OID" = null ]; then echo "cannot read PR #$PR merge commit" >&2; exit 1; fi
+for try in 1 2 3 4 5; do
+  git fetch origin --quiet || exit 1
+  git merge-base --is-ancestor "$MERGE_OID" origin/main 2>/dev/null && break
+  [ $try -eq 5 ] && { echo "origin/main does not contain merge commit ${MERGE_OID:0:12}; not testing a stale main." >&2; exit 1; }
+  sleep 3
+done
 MAIN_SHA=$(git rev-parse origin/main)
 MAIN_WT="$TMPD/main"
 git worktree add --detach "$MAIN_WT" "$MAIN_SHA" >/dev/null || exit 1
