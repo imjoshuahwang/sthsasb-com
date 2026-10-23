@@ -1,9 +1,10 @@
--- 0042: in-app notifications (#155, epic #139). Idempotent, one transaction.
+-- 0043: in-app notifications (#155, epic #139). Idempotent, one transaction.
 -- Written in the same transaction as waitlist promotion (cancel_signup) and hours-request
 -- resolution (resolve_triage_credit_decision). Both functions below are the live bodies
 -- (0032 and 0039) plus one insert each. No email, no push.
--- The roster FK cascades, so permanently_delete_student purges a student's notifications
--- without a new function body. No audit trigger on purpose (bodies name events, not PII).
+-- The live permanently_delete_student is the 0030 body (0038 only patches a body that lacks
+-- gatsby.purge, so it is a no-op after 0030); it ends with delete from public.roster, and the
+-- FK below cascades, so a student's notifications are purged without a new function body. No audit trigger on purpose (bodies name events, not PII).
 -- Rollback: re-apply cancel_signup from 0032 and resolve_triage_credit_decision from 0039,
 -- then drop table public.notifications.
 begin;

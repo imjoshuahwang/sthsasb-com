@@ -116,8 +116,12 @@ export function describeWriteContract(getApi: () => DataAPI) {
       const e = await mk();
       await api.adjustHours({ studentEmail: e, hours: 2, actor: "admin" });
       await api.sendStudentMessage({ studentEmail: e, body: "hi", author: "admin" });
+      const hr = await api.createHoursRequest({ studentEmail: e, studentName: "Ann", hours: 1, justification: "x" });
+      await api.resolveHoursRequest({ requestId: hr.id, decision: "denied", actor: "admin" });
+      expect(await api.listNotifications(e)).toHaveLength(1);
       await api.permanentlyDeleteStudent({ email: e, actor: "admin" });
       expect(await api.getAccount(e)).toBeNull();
+      expect(await api.listNotifications(e)).toHaveLength(0);
       expect((await api.getHours(e)).total).toBe(0);
       expect(await api.listStudentMessages(e)).toHaveLength(0);
       await expect(api.permanentlyDeleteStudent({ email: e, actor: "admin" })).rejects.toThrow();

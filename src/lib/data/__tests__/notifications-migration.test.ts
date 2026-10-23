@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/0042_notifications.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/0043_notifications.sql"), "utf8").replace(/^\s*--.*$/gm, "");
 const fn = (name: string) => sql.slice(sql.indexOf(`function public.${name}`), sql.indexOf("$$;", sql.indexOf(`function public.${name}`)));
 
-describe("0042 notifications (#155)", () => {
+describe("0043 notifications (#155)", () => {
   it("is service_role only with RLS on", () => {
     expect(sql).toContain("alter table public.notifications enable row level security");
     expect(sql).toContain("revoke all on public.notifications from public, anon, authenticated");
@@ -13,6 +13,10 @@ describe("0042 notifications (#155)", () => {
   });
   it("cascades from the roster so the student purge removes them", () => {
     expect(sql).toContain("references public.roster(email) on delete cascade");
+    const purge = readFileSync(resolve(process.cwd(), "supabase/migrations/0030_roster_identity.sql"), "utf8");
+    const body = purge.slice(purge.indexOf("create or replace function public.permanently_delete_student("));
+    expect(body.slice(0, body.indexOf("$$;", body.indexOf("as $$")))).toContain("delete from public.roster where email = v_email;");
+    expect(sql).not.toContain("function public.permanently_delete_student");
   });
   it("writes inside the promotion and triage-resolution transactions", () => {
     const cancel = fn("cancel_signup");

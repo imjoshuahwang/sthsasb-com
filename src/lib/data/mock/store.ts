@@ -52,7 +52,7 @@ export interface Store {
   audit: AuditEvent[];
   announcements: Announcement[];
   studentMessages: StudentMessage[];
-  /** Mirrors public.notifications (0042). */
+  /** Mirrors public.notifications (0043). */
   notifications: Notification[];
   /** Mirrors public.school_days (0035), keyed by local date; seeded from the same module as the SQL. */
   schoolDays: Map<string, SchoolDay>;

@@ -210,7 +210,7 @@ export const hoursDb: Pick<
       });
       awardedHoursEntryId = entry.id;
     }
-    // The triage RPC writes this itself (0042); this direct path keeps parity with the mock.
+    // The triage RPC writes this itself (0043); this direct path keeps parity with the mock.
     const { error: noteError } = await sb.from("notifications").insert({
       student_email: req.studentEmail, kind: decision === "approved" ? "hours_approved" : "hours_denied",
       body: decision === "approved" ? `${req.hours}h approved. It is on your total.` : `Your ${req.hours}h request was denied. Ask your ASB advisor.`,
