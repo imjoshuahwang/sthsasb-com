@@ -42,6 +42,8 @@ async function students(n, grade = 10) {
 }
 const signup = (opp, email, reqId = randomUUID(), override = false) =>
   q("select signup_atomic($1,$2,false,$3,'tester',$4) as r", [opp, email, reqId, override]).then((x) => x.rows[0].r);
+const swap = (opp, email, sourceId) =>
+  q("select signup_atomic($1,$2,false,$3,'tester',false,$4) as r", [opp, email, randomUUID(), sourceId]).then((x) => x.rows[0].r);
 const settle = (ps) => Promise.allSettled(ps);
 const ok = (rs) => rs.filter((r) => r.status === "fulfilled").map((r) => r.value);
 const bad = (rs) => rs.filter((r) => r.status === "rejected").map((r) => r.reason);
@@ -53,6 +55,23 @@ async function recount(opp) {
 }
 
 describe("db integrity", { skip }, () => {
+  test("swap racing a signup for the last seat preserves capacity and the source on failure", async () => {
+    const source = await shift({ capacity: 1, startHours: 120 });
+    const target = await shift({ capacity: 1, startHours: 144 });
+    const [owner, other] = await students(2);
+    const first = await signup(source, owner);
+    const results = await settle([swap(target, owner, first.signup.id), signup(target, other)]);
+    assert.equal(results[1].status, "fulfilled");
+    if (results[0].status === "rejected") assert.equal(results[0].reason.code, "GZ016");
+    else assert.equal(results[0].value.slot, "confirmed");
+    const active = (await q("select opportunity_id, student_email, slot from signups where student_email = any($1) and state='active'", [[owner, other]])).rows;
+    const onTarget = active.filter((r) => r.opportunity_id === target);
+    assert.equal(onTarget.filter((r) => r.slot === "confirmed").length, 1);
+    assert.equal(active.some((r) => r.opportunity_id === source && r.student_email === owner), results[0].status === "rejected");
+    assert.equal((await recount(target)).confirmed_count, 1);
+    assert.equal((await recount(source)).confirmed_count, results[0].status === "rejected" ? 1 : 0);
+  });
+
   test("1: capacity 1, 50 students at once -> 1 confirmed, 49 waitlist", async () => {
     const opp = await shift({ capacity: 1 });
     const emails = await students(50);

@@ -108,7 +108,7 @@ export function assertCanCancel(input: CancelInput): void {
 
 /** A move may claim only a confirmed seat; a full target leaves the source alone. */
 export function assertSwapSeat(confirmedCount: number, capacity: number): void {
-  if (confirmedCount >= capacity) throw new DataRejection(409, "That time is full. You still have your original spot.");
+  if (confirmedCount >= capacity) throw gzRejection("GZ016");
 }
 
 export function assertSwapTargetOpen(input: { status: string; startsAt: string; publishAt?: string | null; archivedAt?: string | null }, now: number = Date.now()): void {

@@ -36,11 +36,11 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
       assertSwapTargetOpen(opp);
       const source = s.signups.find((x) => x.id === fromSignupId);
       if (!source || source.state !== "active" || source.studentEmail.toLowerCase() !== studentEmail.toLowerCase()) {
-        throw new DataRejection(409, "That signup is no longer yours to move.");
+        throw gzRejection("GZ014");
       }
       const old = s.opportunities.find((o) => o.id === source.opportunityId);
       if (!old || !old.eventId || old.eventId !== opp.eventId || old.id === opp.id) {
-        throw new DataRejection(409, "Choose another time in the same event.");
+        throw gzRejection("GZ015");
       }
       assertCanCancel({ asStaff: false, attended: source.attended, startsAt: old.startsAt, now: Date.now() });
       assertEligible(s.roster.get(studentEmail.toLowerCase())?.gradeLevel, opp.eligibleGrades);

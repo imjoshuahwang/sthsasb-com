@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  GZ_ERRORS, assertCanCancel, assertEligible, canCancel, decideSlot, findOverlap, mapPostgresError,
+  GZ_ERRORS, assertCanCancel, assertEligible, assertSwapSeat, assertSwapTargetOpen, canCancel, decideSlot, findOverlap, mapPostgresError,
 } from "../core";
 import { isDataRejection } from "../errors";
 import { mockDb } from "../mock";
@@ -43,6 +43,14 @@ describe("core signup rules", () => {
     expect(() => assertEligible(11, null)).not.toThrow();
     expect(() => assertEligible(12, [11, 12])).not.toThrow();
     expect(thrown(() => assertEligible(9, [11, 12]))).toMatchObject({ status: 403, message: "This shift is for grades 11-12." });
+  });
+
+  it("swap helpers reject a full seat and a closed target with their SQL codes", () => {
+    expect(() => assertSwapSeat(0, 1)).not.toThrow();
+    expect(thrown(() => assertSwapSeat(1, 1))).toMatchObject({ status: 409, code: "GZ016" });
+    const target = { status: "open", startsAt: new Date(NOW + 60_000).toISOString() };
+    expect(() => assertSwapTargetOpen(target, NOW)).not.toThrow();
+    expect(thrown(() => assertSwapTargetOpen({ ...target, status: "closed" }, NOW))).toMatchObject({ status: 409, code: "GZ001" });
   });
 
   it("mapPostgresError", () => {
