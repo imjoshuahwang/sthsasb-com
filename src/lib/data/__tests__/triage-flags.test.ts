@@ -35,6 +35,8 @@ describe("parseClaimedDate", () => {
     expect(parseClaimedDate("worked 1/2 hour at the booth", "2026-10-20")).toBeNull();
     expect(parseClaimedDate("worked 1/2 hours", "2026-10-20")).toBeNull();
     expect(parseClaimedDate("did 3/4 of the shift", "2026-10-20")).toBeNull();
+    expect(parseClaimedDate("the 10/14 shift", "2026-10-20")).toBe("2026-10-14");
+    expect(parseClaimedDate("10/14 hours at the booth", "2026-10-20")).toBe("2026-10-14");
     expect(parseClaimedDate("1/2 hr, then 10/14 setup", "2026-10-20")).toBe("2026-10-14");
   });
 

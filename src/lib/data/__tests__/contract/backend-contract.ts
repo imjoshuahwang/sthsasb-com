@@ -420,6 +420,17 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
     });
 
     describe("triage", () => {
+      it("listHoursRequests studentEmails keeps only those students, case-insensitively (#194)", async () => {
+        const a = await rostered();
+        const b = await rostered();
+        const ra = await api.createHoursRequest({ studentEmail: a.email, studentName: a.name, hours: 1, justification: "A" });
+        const rb = await api.createHoursRequest({ studentEmail: b.email, studentName: b.name, hours: 1, justification: "B" });
+        const ids = (await api.listHoursRequests({ studentEmails: [a.email.toUpperCase()] })).map((r) => r.id);
+        expect(ids).toContain(ra.id);
+        expect(ids).not.toContain(rb.id);
+        expect(await api.listHoursRequests({ studentEmails: [] })).toEqual([]);
+      });
+
       it("a pending hours request appears as a card; resolve then undo round-trips", async () => {
         const s = await rostered();
         const req = await api.createHoursRequest({
@@ -455,6 +466,30 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         const res = await api.resolveTriageCard({ cardId, decision: "yes", actor: "admin" });
         expect(res.ok).toBe(true);
         expect((await api.getHours(s.email)).total).toBe(2);
+        const flagRows = (await api.listAudit(50)).filter((e) => e.action === "hours_request.flags" && e.entityId === req.id);
+        expect(flagRows).toHaveLength(1);
+        expect(flagRows[0].actor).toBe("admin");
+        expect(flagRows[0].detail ?? "").toMatch(/future_or_old/);
+        expect(flagRows[0].detail ?? "").toMatch(/no_shift_match/);
+      });
+
+      it("approving a clean hours request writes no hours_request.flags audit row (#194)", async () => {
+        const s = await rostered();
+        // A shift on the student's schedule today (signup closes once it ends), so the request matches one and trips no flag.
+        const start = Date.now() + 5 * 60_000;
+        const o = await api.createOpportunity(shift({
+          startsAt: new Date(start).toISOString(), endsAt: new Date(start + 2 * HOUR).toISOString(),
+        }));
+        await api.signUp({ opportunityId: o.id, studentEmail: s.email });
+        const req = await api.createHoursRequest({
+          studentEmail: s.email, studentName: s.name, hours: 1, justification: "Poster crew",
+        });
+        const cardId = `hoursreq:${req.id}`;
+        expect((await api.listTriageCards()).find((c) => c.id === cardId)?.flags ?? []).toEqual([]);
+        expect((await api.resolveTriageCard({ cardId, decision: "yes", actor: "admin" })).ok).toBe(true);
+        const rows = await api.listAudit(50);
+        expect(rows.some((e) => e.action === "hours_request.approve" && e.entityId === req.id)).toBe(true);
+        expect(rows.some((e) => e.action === "hours_request.flags" && e.entityId === req.id)).toBe(false);
       });
 
       it("resolveTriageCard on an unknown card reports ok:false", async () => {

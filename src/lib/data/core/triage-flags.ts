@@ -48,7 +48,9 @@ const validDay = (y: number, m: number, d: number) => {
 };
 const dayNumber = (day: string) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
 
-// "1/2 hour", "3/4 of the shift": a fraction, not a date.
+// "1/2 hour", "3/4 of the shift": a fraction, not a date. Only a proper
+// fraction with a small denominator counts, so "the 10/14 shift" is a date.
+const MAX_FRACTION_DENOMINATOR = 8;
 const FRACTION_UNIT = /^\s*(?:of\b|an?\s+hour|hours?\b|hrs?\b|h\b|minutes?\b|mins?\b|shifts?\b)/i;
 
 /** The activity date a student wrote in free text ("2026-10-14", "10/14",
@@ -59,9 +61,10 @@ export function parseClaimedDate(text: string, createdAt: string): string | null
   const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text);
   if (iso && validDay(+iso[1], +iso[2], +iso[3])) return iso[0];
   for (const us of text.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?\b/g)) {
-    if (FRACTION_UNIT.test(text.slice(us.index + us[0].length))) continue;
     const m = +us[1];
     const d = +us[2];
+    if (!us[3] && m < d && d <= MAX_FRACTION_DENOMINATOR
+      && FRACTION_UNIT.test(text.slice(us.index + us[0].length))) continue;
     if (us[3]) {
       const y = us[3].length === 2 ? 2000 + +us[3] : +us[3];
       return validDay(y, m, d) ? `${y}-${pad(m)}-${pad(d)}` : null;
