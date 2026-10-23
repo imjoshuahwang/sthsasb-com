@@ -14,6 +14,8 @@ export type StudentHoursRow = {
   gradeLevel: GradeLevel | null;
   /** False for staff/admin accounts. */
   isStudent: boolean;
+  /** Permission slip on file for the current school year. */
+  slipOnFile: boolean;
   total: number;
   entries: HoursEntry[];
 };

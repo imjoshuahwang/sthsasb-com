@@ -30,3 +30,9 @@ describe("planner schedule preview", () => {
     });
   });
 });
+
+describe("planner draft", () => {
+  it("defaults to no permission slip", () => {
+    expect(emptyDraft("2026-09-03").requiresSlip).toBe(false);
+  });
+});

@@ -32,6 +32,7 @@ const eventDetailsSchema = z.object({
   category: z.string().default(""),
   defaultLocation: z.string().trim().min(1, "Default location is required."),
   color: z.string().min(1),
+  requiresSlip: z.boolean().default(false),
 });
 
 const createEventPlanSchema = z.object({
@@ -129,7 +130,7 @@ export async function updateSeriesAction(
   });
 }
 
-const eventPatchSchema = eventDetailsSchema.partial();
+const eventPatchSchema = eventDetailsSchema.partial().extend({ requiresSlip: z.boolean().optional() });
 
 export async function updateEventAction(
   eventId: string,

@@ -53,6 +53,7 @@ export interface PlannerDraft {
   category: string;
   defaultLocation: string;
   color: string;
+  requiresSlip: boolean;
 
   // Step 2 — the repeat rule
   kind: ScheduleKind;
@@ -103,6 +104,7 @@ export function emptyDraft(today: SchoolDate = todaySchoolDate()): PlannerDraft 
     // of these is still editable on the form.
     defaultLocation: DEFAULT_SHIFT_LOCATION,
     color: DEFAULT_OPPORTUNITY_COLOR,
+    requiresSlip: false,
 
     kind: "dates",
     dates: [],

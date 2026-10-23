@@ -8,6 +8,7 @@ import { CheckIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { OPPORTUNITY_COLORS } from "@/components/admin/opportunity-colors";
@@ -74,6 +75,15 @@ export function StepDetails({
             Prefilled into every shift. Defaults to {DEFAULT_SHIFT_LOCATION}.
           </p>
         </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3">
+        <Label htmlFor="plan-slip">Needs permission slip</Label>
+        <Switch
+          id="plan-slip"
+          checked={draft.requiresSlip}
+          onCheckedChange={(v) => patch({ requiresSlip: v })}
+        />
       </div>
 
       <div className="grid gap-1.5">

@@ -1,0 +1,38 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({
+  createEventPlan: vi.fn(async (_i: { event: { requiresSlip?: boolean } }) => ({ event: { id: "e1", name: "Ev" }, shifts: [] })),
+  updateEvent: vi.fn(async (id: string, _p?: object) => ({ id, name: "Ev" })),
+}));
+
+vi.mock("@/lib/data", () => ({ db: h }));
+vi.mock("@/lib/actions", () => ({
+  ActionError: class extends Error {},
+  staffAction: async (_m: string, fn: (s: { email: string }) => Promise<unknown>) => {
+    try { return { ok: true, data: await fn({ email: "a@b.c" }) }; } catch (e) { return { ok: false, error: (e as Error).message }; }
+  },
+}));
+vi.mock("@/lib/data/public-cache", () => ({ revalidatePublicOpportunities: vi.fn() }));
+vi.mock("../../revalidate", () => ({ revalidateFor: vi.fn() }));
+import { createEventPlanAction, updateEventAction } from "../actions";
+
+const event = { name: "Dance", defaultLocation: "Gym", color: "var(--forest)" };
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("requiresSlip passthrough", () => {
+  it("create passes requiresSlip to the data layer", async () => {
+    await createEventPlanAction({ event: { ...event, requiresSlip: true }, status: "draft" });
+    expect(h.createEventPlan.mock.calls[0][0].event.requiresSlip).toBe(true);
+  });
+  it("create defaults requiresSlip to false", async () => {
+    await createEventPlanAction({ event, status: "draft" });
+    expect(h.createEventPlan.mock.calls[0][0].event.requiresSlip).toBe(false);
+  });
+  it("update passes requiresSlip and leaves it out when unset", async () => {
+    await updateEventAction("e1", { requiresSlip: true });
+    expect(h.updateEvent.mock.calls[0][1]).toMatchObject({ requiresSlip: true });
+    await updateEventAction("e1", { name: "X" });
+    expect(h.updateEvent.mock.calls[1][1]).not.toHaveProperty("requiresSlip");
+  });
+});

@@ -88,6 +88,7 @@ export function PlannerDialog({
           category: draft.category,
           defaultLocation: draft.defaultLocation,
           color: draft.color,
+          requiresSlip: draft.requiresSlip,
         },
         series: { template: buildTemplate(draft), schedule: buildSchedule(draft) },
         status,

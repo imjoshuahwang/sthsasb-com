@@ -1,3 +1,4 @@
+import { db } from "@/lib/data";
 import { getCachedRosterHours } from "@/lib/data/admin-cache";
 import { HoursSheet } from "@/components/admin/hours-sheet";
 import { isStudentEmail, properName } from "@/lib/students";
@@ -20,7 +21,8 @@ export default async function AdminHoursPage() {
   // on every visit. The roster comes back already stripped of super-admins,
   // and `hours` arrives as entry tuples because the cache can't round-trip a
   // Map — see src/lib/data/admin-cache.ts.
-  const { roster, hours } = await getCachedRosterHours();
+  const [{ roster, hours }, slipEmails] = await Promise.all([getCachedRosterHours(), db.listSlipEmails()]);
+  const slips = new Set(slipEmails);
   const hoursByEmail = new Map(hours);
   const students = roster.map(({ email, name, gradeLevel }) => {
     const { entries, total } = hoursByEmail.get(email) ?? { entries: [], total: 0 };
@@ -30,6 +32,7 @@ export default async function AdminHoursPage() {
       displayLabel: properName(name),
       gradeLevel,
       isStudent: isStudentEmail(email),
+      slipOnFile: slips.has(email.toLowerCase()),
       entries,
       // Three seeded rows carry ten-decimal hours; the badge rendered them
       // raw. Cents, not tenths — district hours come in quarters.
