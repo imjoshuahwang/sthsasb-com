@@ -119,16 +119,16 @@ describe("atomic RPC paths leave no partial write when the RPC fails (no network
     fake.respondWith((c) => c.kind === "rpc" && c.table === name ? { error: { message } } : undefined);
 
   // setAttendance resolves the signup's shift (one select), then makes one
-  // set_attendance_bulk call with a single mark. Unticking sends null, not false.
+  // set_attendance_bulk call with a single mark. False sends false (absent); null sends null (clear).
   const knowSignup = () =>
     fake.respondWith((c) => c.kind === "from" && c.table === "signups" && c.op === "select" && c.filters.some((f) => f.method === "eq" && f.args[0] === "id")
       ? { data: { opportunity_id: OPP } } : undefined);
 
-  it("setAttendance (untick) calls set_attendance_bulk only; a failure writes nothing, a waitlist refusal is a 409, a missing signup a 404", async () => {
+  it("setAttendance (absent) calls set_attendance_bulk only; a failure writes nothing, a waitlist refusal is a 409, a missing signup a 404", async () => {
     knowSignup();
     failRpc("set_attendance_bulk", "boom");
     await expect(supabaseDb.setAttendance({ signupId: SU, attended: false, actor: "admin" })).rejects.toThrow(/boom/);
-    expect(fake.on("set_attendance_bulk")[0].payload).toMatchObject({ p_opportunity_id: OPP, p_marks: [{ signup_id: SU, attended: null }], p_actor: "admin" });
+    expect(fake.on("set_attendance_bulk")[0].payload).toMatchObject({ p_opportunity_id: OPP, p_marks: [{ signup_id: SU, attended: false }], p_actor: "admin" });
     expect(tableWrites()).toHaveLength(0);
     fake.reset(); knowSignup();
     fake.respondWith((c) => c.kind === "rpc" && c.table === "set_attendance_bulk" ? { error: { code: "GZ005", message: "Move them into a confirmed spot first." } } : undefined);
@@ -158,12 +158,19 @@ describe("atomic RPC paths leave no partial write when the RPC fails (no network
     expect(fake.on("clear_checkin_device")[0].payload).toEqual({ p_signup_id: SU, p_actor: "staff@x.test", p_reason: "shared phone" });
   });
 
+  it("a staff absent mark that carries a deviceId still goes through set_attendance_bulk, never check_in_atomic", async () => {
+    knowSignup();
+    await supabaseDb.setAttendance({ signupId: SU, attended: false, actor: "staff@x.test", deviceId: "dev1" });
+    expect(fake.on("set_attendance_bulk")[0].payload).toMatchObject({ p_opportunity_id: OPP, p_marks: [{ signup_id: SU, attended: false }], p_actor: "staff@x.test" });
+    expect(fake.on("check_in_atomic")).toHaveLength(0);
+  });
+
   it("setAttendanceMany calls set_attendance_bulk once per signup, in order, and nothing else", async () => {
     knowSignup();
     await supabaseDb.setAttendanceMany({ marks: [{ signupId: SU, attended: false }, { signupId: "su-2", attended: false }], actor: "admin" });
     expect(fake.on("set_attendance_bulk").map((c) => (c.payload as { p_marks: unknown }).p_marks)).toEqual([
-      [{ signup_id: SU, attended: null }],
-      [{ signup_id: "su-2", attended: null }],
+      [{ signup_id: SU, attended: false }],
+      [{ signup_id: "su-2", attended: false }],
     ]);
     expect(fake.on("set_attendance_bulk").every((c) => (c.payload as { p_actor: string }).p_actor === "admin")).toBe(true);
     expect(tableWrites()).toHaveLength(0);

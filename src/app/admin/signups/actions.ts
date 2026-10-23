@@ -10,7 +10,7 @@ const noteSchema = z.string().trim().min(1, "Add a note so the student knows why
 
 export async function setAttendanceAction(
   signupId: string,
-  attended: boolean,
+  attended: boolean | null,
 ): Promise<ActionResult> {
   return staffAction("Failed to update attendance.", async (session) => {
     await db.setAttendance({ signupId, attended, actor: session.email });
@@ -21,7 +21,7 @@ export async function setAttendanceAction(
 }
 
 export async function setAttendanceManyAction(
-  marks: { signupId: string; attended: boolean }[],
+  marks: { signupId: string; attended: boolean | null }[],
 ): Promise<ActionResult<{ applied: number; error?: string }>> {
   return staffAction("Failed to update attendance.", async (session) => {
     const { applied, failure } = await db.setAttendanceMany({ marks, actor: session.email });

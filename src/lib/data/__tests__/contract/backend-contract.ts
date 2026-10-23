@@ -222,6 +222,34 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect((await api.getHours(s.email)).total).toBe(0);
       });
 
+      it("setAttendance records absent (false) distinctly from clear (null); neither keeps hours", async () => {
+        const o = await api.createOpportunity(shift({ hoursValue: 2 }));
+        const s = student();
+        const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email });
+        const mark = async () => (await api.listSignups(o.id)).find((x) => x.id === r.id)!.attended;
+        expect(await mark()).toBeNull();
+        await api.setAttendance({ signupId: r.id, attended: true, actor: "admin" });
+        expect(await mark()).toBe(true);
+        await api.setAttendance({ signupId: r.id, attended: false, actor: "admin" });
+        expect(await mark()).toBe(false);
+        expect((await api.getHours(s.email)).total).toBe(0);
+        await api.setAttendance({ signupId: r.id, attended: null, actor: "admin" });
+        expect(await mark()).toBeNull();
+        expect((await api.getHours(s.email)).total).toBe(0);
+      });
+
+      it("setAttendanceMany records absent for the unmarked rows", async () => {
+        const o = await api.createOpportunity(shift({ hoursValue: 2, capacity: 3 }));
+        const [a, b] = [student(), student()];
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+        await api.setAttendance({ signupId: ra.id, attended: true, actor: "admin" });
+        await api.setAttendanceMany({ marks: [{ signupId: rb.id, attended: false }], actor: "admin" });
+        const rows = await api.listSignups(o.id);
+        expect(rows.find((x) => x.id === ra.id)!.attended).toBe(true);
+        expect(rows.find((x) => x.id === rb.id)!.attended).toBe(false);
+      });
+
       it("setAttendanceMany marks every row once and a second call restores them", async () => {
         const o = await api.createOpportunity(shift({ hoursValue: 2, capacity: 3 }));
         const [a, b] = [student(), student()];
@@ -295,6 +323,23 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
           expect(await attendedOf(b.email, rb.id)).toBe(true);
           const audit = await api.listAudit(200);
           expect(audit.some((e) => e.entityId === rb.id && e.action === "signup.attendance" && e.actor === "staff@example.test")).toBe(true);
+        });
+
+        it("a staff absent mark with a deviceId binds nothing, so a second student on that phone still checks in", async () => {
+          const { a, b, ra, rb } = await twoOnOneShift();
+          const d = phone();
+          await api.setAttendance({ signupId: ra.id, attended: false, actor: "staff@example.test", deviceId: d });
+          expect(await attendedOf(a.email, ra.id)).toBe(false);
+          await api.setAttendance({ signupId: rb.id, attended: true, actor: "qr:b", deviceId: d });
+          expect(await attendedOf(b.email, rb.id)).toBe(true);
+        });
+
+        it("re-marking an already-absent row writes no second audit entry", async () => {
+          const { ra } = await twoOnOneShift();
+          await api.setAttendance({ signupId: ra.id, attended: false, actor: "staff@example.test" });
+          await api.setAttendance({ signupId: ra.id, attended: false, actor: "staff@example.test" });
+          const audit = await api.listAudit(200);
+          expect(audit.filter((e) => e.entityId === ra.id && e.action === "signup.attendance")).toHaveLength(1);
         });
 
         it("clearCheckinDevice frees the phone for that shift and audits the reason", async () => {

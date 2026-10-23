@@ -114,9 +114,9 @@ export const signupsDb: Pick<
   },
 
   async setAttendance({ signupId, attended, actor, deviceId }) {
-    if (attended) await assertNotWaitlisted(signupId);
+    if (attended === true) await assertNotWaitlisted(signupId);
     // Student check-in (#186): one RPC that refuses a second student on this phone (GZ013).
-    if (deviceId && attended) {
+    if (deviceId && attended === true) {
       await callRpc(client().rpc("check_in_atomic",
         { p_signup_id: signupId, p_device: deviceId, p_actor: actor }), "check_in_atomic", signupId);
       return;
@@ -128,10 +128,9 @@ export const signupsDb: Pick<
     const { data, error } = await sb.from("signups").select("opportunity_id").eq("id", signupId).maybeSingle();
     if (error) throw new Error(`signups select failed: ${error.message}`);
     if (!data) throw new NotFoundError(`signup ${signupId} not found`);
-    // Unticking clears the mark (null), it is not "absent".
     await callRpc(sb.rpc("set_attendance_bulk", {
       p_opportunity_id: (data as { opportunity_id: string }).opportunity_id,
-      p_marks: [{ signup_id: signupId, attended: attended ? true : null }],
+      p_marks: [{ signup_id: signupId, attended }],
       p_actor: actor, p_batch_id: crypto.randomUUID(),
     }), "set_attendance_bulk", signupId);
   },

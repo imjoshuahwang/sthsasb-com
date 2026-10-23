@@ -89,8 +89,7 @@ describe("checkIn seam on the mock backend", () => {
     const o = await shift("Rally", 10 * 60_000);
     const email = await student("ann");
     await mockDb.signUp({ opportunityId: o.id, studentEmail: email });
-    // setAttendance(false) now clears to null (#146); staff "absent" is a stored false (set_attendance_bulk).
-    store().signups.find((x) => x.studentEmail === email)!.attended = false;
+    await mockDb.setAttendance({ signupId: (await mockDb.listSignupsForStudent(email))[0].id, attended: false, actor: "staff" });
     const out = await run(o.id, tokenFor(o.id), email);
     expect(out).toMatchObject({ ok: false, reason: "marked-absent" });
     expect(!out.ok && out.message).toMatch(/staff/i);

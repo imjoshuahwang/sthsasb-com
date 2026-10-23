@@ -91,11 +91,13 @@ describe("signups go through the Postgres RPCs", () => {
     expect(src).not.toMatch(/function unwrap/);
   });
 
-  it("setAttendance calls set_attendance_bulk with one mark; unticking clears to null", async () => {
+  it("setAttendance calls set_attendance_bulk with one mark; false is absent, null clears", async () => {
     fake.respondWith((c) => c.table === "set_attendance_bulk" ? { data: { ok: true } } : c.table === "signups" ? { data: { opportunity_id: "o1" } } : undefined);
     await supabaseDb.setAttendance({ signupId: "s1", attended: false, actor: "t@x.test" });
+    await supabaseDb.setAttendance({ signupId: "s1", attended: null, actor: "t@x.test" });
     expect(rpcs("set_attendance_bulk")[0].payload).toMatchObject({
-      p_opportunity_id: "o1", p_marks: [{ signup_id: "s1", attended: null }], p_actor: "t@x.test",
+      p_opportunity_id: "o1", p_marks: [{ signup_id: "s1", attended: false }], p_actor: "t@x.test",
     });
+    expect(rpcs("set_attendance_bulk")[1].payload).toMatchObject({ p_marks: [{ signup_id: "s1", attended: null }] });
   });
 });
