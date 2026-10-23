@@ -20,7 +20,7 @@ vi.mock("@/lib/data/public-cache", () => ({
 
 import { bulkAdjustHoursAction, undoHoursBatchAction } from "../hours/actions";
 import { permanentlyDeleteStudentAction, restoreStudentAction, renameStudentAction } from "../students/actions";
-import { resolveTriageCardAction } from "../triage/actions";
+import { approveAllHoursRequestsAction, resolveTriageCardAction, undoTriageBatchAction } from "../triage/actions";
 import { revalidateFor } from "../revalidate";
 import { signUpForOpportunity, cancelMySignup } from "@/components/student/actions";
 
@@ -125,6 +125,51 @@ describe("triage kind", () => {
     vi.mocked(revalidatePublicLeaderboard).mockClear();
     await resolveTriageCardAction({ cardId: "staff:1", decision: "yes", kind: "attendance" } as never);
     expect(revalidatePublicLeaderboard).not.toHaveBeenCalled();
+  });
+});
+
+describe("triage bulk approve", () => {
+  it("approves each hours request under one batch id and undoes exactly those rows", async () => {
+    s.db.resolveTriageCard = vi.fn(async ({ cardId }: { cardId: string }) => ({ ok: true, message: "m", historyId: `h-${cardId}` }));
+    s.db.listTriageCards = vi.fn(async () => []);
+    s.db.undoTriageDecision = vi.fn(async () => ({ ok: true, message: "Undone" }));
+    const r = await approveAllHoursRequestsAction({ cardIds: ["hoursreq:a", "hoursreq:b"], batchId: "batch-1" });
+    expect(r.ok && r.data.historyIds).toEqual(["h-hoursreq:a", "h-hoursreq:b"]);
+    expect(s.db.resolveTriageCard).toHaveBeenCalledTimes(2);
+    expect(s.db.resolveTriageCard).toHaveBeenCalledWith(
+      { cardId: "hoursreq:a", decision: "yes", actor: "staff@esuhsd.org", sessionId: "batch-1" });
+    const u = await undoTriageBatchAction(["h-hoursreq:a", "h-hoursreq:b"]);
+    expect(u.ok && u.data.message).toBe("Undid 2 approvals");
+    expect(s.db.undoTriageDecision).toHaveBeenCalledTimes(2);
+  });
+  it("refuses cards that are not hours requests", async () => {
+    s.db.resolveTriageCard = vi.fn();
+    const r = await approveAllHoursRequestsAction({ cardIds: ["hoursreq:a", "att:1"], batchId: "b" });
+    expect(r.ok).toBe(false);
+    expect(s.db.resolveTriageCard).not.toHaveBeenCalled();
+  });
+  it("reports rows that could not be approved", async () => {
+    s.db.resolveTriageCard = vi.fn(async ({ cardId }: { cardId: string }) =>
+      cardId === "hoursreq:b" ? { ok: false, message: "That request is gone." } : { ok: true, message: "m", historyId: "h1" });
+    s.db.listTriageCards = vi.fn(async () => []);
+    const r = await approveAllHoursRequestsAction({ cardIds: ["hoursreq:a", "hoursreq:b"], batchId: "b" });
+    expect(r.ok && r.data.message).toBe("Approved 1, skipped 1 that changed");
+  });
+  it("a throw on one row is skipped and the earlier and later approvals still come back for undo", async () => {
+    s.db.resolveTriageCard = vi.fn(async ({ cardId }: { cardId: string }) => {
+      if (cardId === "hoursreq:b") throw new Error("connection reset");
+      return { ok: true, message: "m", historyId: `h-${cardId}` };
+    });
+    s.db.listTriageCards = vi.fn(async () => [{ id: "hoursreq:b" }]);
+    const r = await approveAllHoursRequestsAction({ cardIds: ["hoursreq:a", "hoursreq:b", "hoursreq:c"], batchId: "b" });
+    expect(r.ok && r.data.historyIds).toEqual(["h-hoursreq:a", "h-hoursreq:c"]);
+    expect(r.ok && r.data.message).toBe("Approved 2, skipped 1 that changed");
+    expect(r.ok && r.data.cards).toEqual([{ id: "hoursreq:b" }]);
+  });
+  it("fails cleanly when every row throws", async () => {
+    s.db.resolveTriageCard = vi.fn(async () => { throw new Error("down"); });
+    const r = await approveAllHoursRequestsAction({ cardIds: ["hoursreq:a", "hoursreq:b"], batchId: "b" });
+    expect(r.ok).toBe(false);
   });
 });
 

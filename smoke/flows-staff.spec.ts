@@ -74,7 +74,27 @@ test("staff triage deck passes axe (#170: contrast + label-content-name-mismatch
   await checkA11y("/admin/triage deck");
 });
 
-test.fixme("staff triage: bulk approve in the hours-request deck (blocked by #157)", async () => {});
+test("staff triage: approve all hours requests with a preview, then one undo (#157)", async ({ page, checkA11y }) => {
+  await page.goto("/admin/triage");
+  const tile = page.locator("main button").filter({ hasText: "Hours requests" });
+  await expect(tile, "seed has pending hours requests").toBeVisible();
+  const count = async () => Number((await tile.innerText()).match(/\d+/)![0]);
+  const before = await count();
+  expect(before).toBeGreaterThanOrEqual(2);
+  await tile.click();
+  await page.getByRole("button", { name: `Approve all ${before}` }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("list", { name: "Requests to approve" }).getByRole("listitem")).toHaveCount(before);
+  await expect(dialog.getByText(/^\+\d+h$/).first()).toBeVisible();
+  await checkA11y("hours-request bulk approve preview");
+  await dialog.getByRole("button", { name: `Approve ${before}`, exact: true }).click();
+  await expect(page.getByText(`Approved ${before}`, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Queue clear")).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+  await expect(page.getByText(`Undid ${before} approvals`).first()).toBeVisible();
+  await page.goto("/admin/triage");
+  await expect(page.locator("main button").filter({ hasText: "Hours requests" })).toContainText(String(before));
+});
 
 test("staff bulk hours: confirm step, apply to two students, then one-click undo", async ({ page, checkA11y }) => {
   await page.goto("/admin/hours");

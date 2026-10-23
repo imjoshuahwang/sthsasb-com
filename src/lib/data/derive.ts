@@ -233,5 +233,7 @@ export function buildHoursRequestCards(requests: HoursRequest[]): TriageCard[] {
       meta: `+${r.hours}h`,
       yesLabel: "Approve",
       noLabel: "Deny",
+      studentName: r.studentName,
+      hours: r.hours,
     }));
 }

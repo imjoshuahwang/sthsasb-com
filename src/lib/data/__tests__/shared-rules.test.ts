@@ -118,6 +118,7 @@ describe("derive", () => {
     });
     const cards = buildHoursRequestCards([mk("2", "2", "pending"), mk("1", "1", "pending"), mk("3", "3", "approved")]);
     expect(cards.map((c) => c.id)).toEqual(["hoursreq:1", "hoursreq:2"]);
+    expect(cards[0]).toMatchObject({ studentName: expect.any(String), hours: expect.any(Number) });
     expect(cards[0]).toMatchObject({ kind: "hours_request", meta: "+3h", yesLabel: "Approve", noLabel: "Deny" });
   });
 });

@@ -7,6 +7,7 @@ export {
 } from "./opportunities/actions";
 export {
   resolveTriageCardAction, listTriageHistoryAction, undoTriageDecisionAction, undoTriageFromAction,
+  approveAllHoursRequestsAction, undoTriageBatchAction,
 } from "./triage/actions";
 export {
   createEventPlanAction, copyEventAction, updateSeriesAction, updateEventAction, deleteEventAction, archiveEventAction,
