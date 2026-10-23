@@ -3,7 +3,7 @@ const m = vi.hoisted(() => ({ getSession: vi.fn(), getAccount: vi.fn(), setAccou
 vi.mock("@/lib/auth", () => ({ getSession: m.getSession }));
 vi.mock("@/lib/data", () => ({ db: { getAccount: m.getAccount, setAccountStatus: m.setAccountStatus, setSetting: m.setSetting } }));
 vi.mock("../revalidate", () => ({ revalidateFor: vi.fn() }));
-import { approveStaffAction, rejectStaffAction, setGradeBandsAction, setGradingPeriodsAction, setHoursGoalAction } from "./actions";
+import { approveStaffAction, rejectStaffAction, setGradeBandsAction, setAtRiskLeadDaysAction, setGradingPeriodsAction, setHoursGoalAction } from "./actions";
 
 const pending = { email: "new@esuhsd.org", role: "staff", status: "pending" };
 beforeEach(() => { vi.clearAllMocks(); m.getSession.mockResolvedValue({ email: "boss@esuhsd.org", isStaff: true, isAdmin: true }); m.getAccount.mockResolvedValue(pending); });
@@ -77,6 +77,23 @@ describe("grading periods action (#203)", () => {
     expect((await setGradingPeriodsAction([{ ...periods[0], target_hours: 0 }])).ok).toBe(false);
     m.getSession.mockResolvedValue(null);
     expect((await setGradingPeriodsAction(periods)).ok).toBe(false);
+    expect(m.setSetting).not.toHaveBeenCalled();
+  });
+});
+
+describe("at-risk lead days action (#211)", () => {
+  it("any staff can save a whole number of days from 1 to 60", async () => {
+    m.getSession.mockResolvedValue({ email: "s@esuhsd.org", isStaff: true, isAdmin: false });
+    expect((await setAtRiskLeadDaysAction(21)).ok).toBe(true);
+    expect(m.setSetting).toHaveBeenCalledWith({ key: "at_risk_lead_days", value: 21, actor: "s@esuhsd.org" });
+    expect((await setAtRiskLeadDaysAction(1)).ok).toBe(true);
+    expect((await setAtRiskLeadDaysAction(60)).ok).toBe(true);
+  });
+  it("rejects out-of-range, fractional, non-numeric, and non-staff", async () => {
+    for (const bad of [0, 61, 2.5, "14", null]) expect((await setAtRiskLeadDaysAction(bad)).ok).toBe(false);
+    expect(m.setSetting).not.toHaveBeenCalled();
+    m.getSession.mockResolvedValue(null);
+    expect((await setAtRiskLeadDaysAction(14)).ok).toBe(false);
     expect(m.setSetting).not.toHaveBeenCalled();
   });
 });

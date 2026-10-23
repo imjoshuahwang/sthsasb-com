@@ -93,3 +93,15 @@ export async function setGradingPeriodsAction(periods: unknown): Promise<ActionR
     revalidateFor("admin");
   });
 }
+
+const atRiskLeadDaysSchema = z.number().int().min(1).max(60);
+
+/** Any staff: how many days before a grading period closes the at-risk list appears. */
+export async function setAtRiskLeadDaysAction(days: unknown): Promise<ActionResult> {
+  return staffAction("Couldn't save the at-risk window.", async (session) => {
+    const parsed = atRiskLeadDaysSchema.safeParse(days);
+    if (!parsed.success) throw new ActionError("Enter a whole number of days from 1 to 60.");
+    await db.setSetting({ key: "at_risk_lead_days", value: parsed.data, actor: session.email });
+    revalidateFor("admin");
+  });
+}

@@ -1349,6 +1349,15 @@ export type Database = {
         Args: { p_actor: string; p_code_hash: string; p_email: string }
         Returns: string
       }
+      at_risk_period_hours: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          email: string
+          last_shift_on: string
+          name: string
+          period_hours: number
+        }[]
+      }
       leaderboard_students: {
         Args: never
         Returns: {
