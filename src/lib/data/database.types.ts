@@ -1,5 +1,3 @@
-// Hand-edited for #178 (roster.slip_school_year, opportunity_events.requires_slip), crew tables/RPCs (0050, #179) and #197 (roster.last_seen_at, 0051): verify with CI regen.
-// Hand-edited for #186 (signups.checkin_device, check_in_atomic, clear_checkin_device): verify with CI regen.
 export type Json =
   | string
   | number
@@ -8,7 +6,6 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
-// checkin_device + check_in_atomic/clear_checkin_device (0052) are hand-added: verify with CI regen (npm run schema:generate).
 export type Database = {
   public: {
     Tables: {
@@ -117,6 +114,57 @@ export type Database = {
         }
         Relationships: []
       }
+      asb_table_members: {
+        Row: {
+          created_at: string
+          student_email: string
+          table_id: string
+        }
+        Insert: {
+          created_at?: string
+          student_email: string
+          table_id: string
+        }
+        Update: {
+          created_at?: string
+          student_email?: string
+          table_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "asb_table_members_student_email_fkey"
+            columns: ["student_email"]
+            isOneToOne: true
+            referencedRelation: "roster"
+            referencedColumns: ["email"]
+          },
+          {
+            foreignKeyName: "asb_table_members_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "asb_tables"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      asb_tables: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
       asb_tasks: {
         Row: {
           assignee: string | null
@@ -187,7 +235,6 @@ export type Database = {
         Relationships: []
       }
       calendar_tokens: {
-        // Hand-written to match supabase/migrations/0047_calendar_tokens.sql; verify with CI regen (npm run schema:generate).
         Row: {
           created_at: string
           email: string
@@ -580,7 +627,88 @@ export type Database = {
           },
         ]
       }
-      // notifications: hand-written to match 0045_notifications.sql (verify with CI regen).
+      lta_records: {
+        Row: {
+          id: string
+          marked_at: string
+          marked_by: string
+          status: string
+          table_id: string
+          week_start: string
+        }
+        Insert: {
+          id?: string
+          marked_at?: string
+          marked_by: string
+          status?: string
+          table_id: string
+          week_start: string
+        }
+        Update: {
+          id?: string
+          marked_at?: string
+          marked_by?: string
+          status?: string
+          table_id?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lta_records_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "asb_tables"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lta_rota: {
+        Row: {
+          created_at: string
+          table_id: string
+          week_start: string
+        }
+        Insert: {
+          created_at?: string
+          table_id: string
+          week_start: string
+        }
+        Update: {
+          created_at?: string
+          table_id?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lta_rota_table_id_fkey"
+            columns: ["table_id"]
+            isOneToOne: false
+            referencedRelation: "asb_tables"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lta_skip_dates: {
+        Row: {
+          day: string
+          marked_at: string
+          marked_by: string
+          reason: string | null
+        }
+        Insert: {
+          day: string
+          marked_at?: string
+          marked_by: string
+          reason?: string | null
+        }
+        Update: {
+          day?: string
+          marked_at?: string
+          marked_by?: string
+          reason?: string | null
+        }
+        Relationships: []
+      }
       notifications: {
         Row: {
           body: string
@@ -660,6 +788,7 @@ export type Database = {
           location?: string
           publish_at?: string | null
           series_id?: string | null
+          shift_range?: unknown
           starts_at: string
           status?: string
           title: string
@@ -683,6 +812,7 @@ export type Database = {
           location?: string
           publish_at?: string | null
           series_id?: string | null
+          shift_range?: unknown
           starts_at?: string
           status?: string
           title?: string
@@ -890,7 +1020,7 @@ export type Database = {
         Insert: {
           active?: boolean
           created_at?: string
-          display_name?: never
+          display_name?: string | null
           email: string
           first_name: string
           grade_level?: number | null
@@ -906,7 +1036,7 @@ export type Database = {
         Update: {
           active?: boolean
           created_at?: string
-          display_name?: never
+          display_name?: string | null
           email?: string
           first_name?: string
           grade_level?: number | null
@@ -951,83 +1081,6 @@ export type Database = {
           file_name?: string | null
           id?: string
         }
-        Relationships: []
-      }
-      // Hand-written for migration 0044 (#152): verify with CI regen.
-      asb_tables: {
-        Row: {
-          created_at: string
-          id: string
-          name: string
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          name: string
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          name?: string
-        }
-        Relationships: []
-      }
-      asb_table_members: {
-        Row: {
-          created_at: string
-          student_email: string
-          table_id: string
-        }
-        Insert: {
-          created_at?: string
-          student_email: string
-          table_id: string
-        }
-        Update: {
-          created_at?: string
-          student_email?: string
-          table_id?: string
-        }
-        Relationships: []
-      }
-      lta_records: {
-        Row: {
-          id: string
-          marked_at: string
-          marked_by: string
-          status: string
-          table_id: string
-          week_start: string
-        }
-        Insert: {
-          id?: string
-          marked_at?: string
-          marked_by: string
-          status?: string
-          table_id: string
-          week_start: string
-        }
-        Update: {
-          id?: string
-          marked_at?: string
-          marked_by?: string
-          status?: string
-          table_id?: string
-          week_start?: string
-        }
-        Relationships: []
-      }
-      // Hand-written for migration 0047 (#173): verify with CI regen.
-      lta_rota: {
-        Row: { created_at: string; table_id: string; week_start: string }
-        Insert: { created_at?: string; table_id: string; week_start: string }
-        Update: { created_at?: string; table_id?: string; week_start?: string }
-        Relationships: []
-      }
-      lta_skip_dates: {
-        Row: { day: string; marked_at: string; marked_by: string; reason: string | null }
-        Insert: { day: string; marked_at?: string; marked_by: string; reason?: string | null }
-        Update: { day?: string; marked_at?: string; marked_by?: string; reason?: string | null }
         Relationships: []
       }
       school_days: {
@@ -1089,6 +1142,7 @@ export type Database = {
           promoted_at?: string | null
           reflected_at?: string | null
           reflection?: string | null
+          seq?: never
           shift_range: unknown
           slot?: string
           state?: string
@@ -1110,6 +1164,7 @@ export type Database = {
           promoted_at?: string | null
           reflected_at?: string | null
           reflection?: string | null
+          seq?: never
           shift_range?: unknown
           slot?: string
           state?: string
@@ -1305,10 +1360,6 @@ export type Database = {
       }
     }
     Views: {
-      v_student_totals: {
-        Row: { student_email: string | null; student_name: string | null; total_hours: number | null }
-        Relationships: []
-      }
       leaderboard_totals: {
         Row: {
           display_name: string | null
@@ -1325,48 +1376,24 @@ export type Database = {
           },
         ]
       }
+      v_student_totals: {
+        Row: {
+          student_email: string | null
+          student_name: string | null
+          total_hours: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hours_entries_student_email_roster_fkey"
+            columns: ["student_email"]
+            isOneToOne: false
+            referencedRelation: "roster"
+            referencedColumns: ["email"]
+          },
+        ]
+      }
     }
     Functions: {
-      add_crew_members: {
-        Args: { p_actor: string; p_crew_id: string; p_emails: string[] }
-        Returns: number
-      }
-      create_crew: {
-        Args: { p_actor: string; p_class_year: number | null; p_club_name: string | null; p_kind: string; p_location: string | null; p_name: string }
-        Returns: string
-      }
-      create_crew_practice: {
-        Args: { p_actor: string; p_added: Json; p_crew_id: string; p_series: Json }
-        Returns: Json
-      }
-      remove_crew_members: {
-        Args: { p_actor: string; p_crew_id: string; p_emails: string[] }
-        Returns: number
-      }
-      archive_event: {
-        Args: { p_actor: string; p_id: string }
-        Returns: undefined
-      }
-      archive_opportunity: {
-        Args: { p_actor: string; p_id: string }
-        Returns: undefined
-      }
-      delete_event: {
-        Args: { p_actor: string; p_id: string }
-        Returns: undefined
-      }
-      delete_opportunity: {
-        Args: { p_actor: string; p_id: string }
-        Returns: undefined
-      }
-      check_in_atomic: {
-        Args: { p_actor: string; p_device: string; p_signup_id: string }
-        Returns: undefined
-      }
-      clear_checkin_device: {
-        Args: { p_actor: string; p_reason: string; p_signup_id: string }
-        Returns: undefined
-      }
       active_signup_counts: {
         Args: { p_ids: string[] }
         Returns: {
@@ -1374,8 +1401,22 @@ export type Database = {
           opportunity_id: string
         }[]
       }
+      add_asb_table_member: {
+        Args: { p_actor: string; p_student_email: string; p_table_id: string }
+        Returns: undefined
+      }
+      add_crew_members: {
+        Args: { p_actor: string; p_crew_id: string; p_emails: string[] }
+        Returns: number
+      }
       adjust_hours_bulk: {
-        Args: { p_actor: string; p_batch_id: string; p_emails: string[]; p_hours: number; p_note: string }
+        Args: {
+          p_actor: string
+          p_batch_id: string
+          p_emails: string[]
+          p_hours: number
+          p_note: string
+        }
         Returns: Json
       }
       apply_series_schedule_reconciliation: {
@@ -1391,6 +1432,23 @@ export type Database = {
           p_series_id: string
         }
         Returns: Json
+      }
+      archive_event: {
+        Args: { p_actor: string; p_id: string }
+        Returns: undefined
+      }
+      archive_opportunity: {
+        Args: { p_actor: string; p_id: string }
+        Returns: undefined
+      }
+      at_risk_period_hours: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          email: string
+          last_shift_on: string
+          name: string
+          period_hours: number
+        }[]
       }
       begin_login_throttle_attempt: {
         Args: {
@@ -1415,13 +1473,22 @@ export type Database = {
         }
         Returns: Json
       }
-      check_confirmed_counts: {
-        Args: never
-        Returns: number
+      change_account_email: {
+        Args: { p_actor: string; p_from: string; p_to: string }
+        Returns: undefined
+      }
+      check_confirmed_counts: { Args: never; Returns: number }
+      check_in_atomic: {
+        Args: { p_actor: string; p_device: string; p_signup_id: string }
+        Returns: undefined
       }
       cleanup_login_throttle_buckets: {
         Args: { p_limit?: number }
         Returns: number
+      }
+      clear_checkin_device: {
+        Args: { p_actor: string; p_reason: string; p_signup_id: string }
+        Returns: undefined
       }
       clear_login_throttle_subject: {
         Args: {
@@ -1430,6 +1497,42 @@ export type Database = {
           p_subject_digest: string
         }
         Returns: number
+      }
+      create_asb_table: {
+        Args: { p_actor: string; p_name: string }
+        Returns: string
+      }
+      create_crew: {
+        Args: {
+          p_actor: string
+          p_class_year: number
+          p_club_name: string
+          p_kind: string
+          p_location: string
+          p_name: string
+        }
+        Returns: string
+      }
+      create_crew_practice: {
+        Args: {
+          p_actor: string
+          p_added: Json
+          p_crew_id: string
+          p_series: Json
+        }
+        Returns: Json
+      }
+      delete_asb_table: {
+        Args: { p_actor: string; p_table_id: string }
+        Returns: undefined
+      }
+      delete_event: {
+        Args: { p_actor: string; p_id: string }
+        Returns: undefined
+      }
+      delete_opportunity: {
+        Args: { p_actor: string; p_id: string }
+        Returns: undefined
       }
       display_name: { Args: { full_name: string }; Returns: string }
       gz_lock_and_gate: {
@@ -1478,12 +1581,15 @@ export type Database = {
         Returns: {
           attended: boolean | null
           cancelled_at: string | null
+          checkin_device: string | null
           client_request_id: string | null
           created_at: string
           id: string
           opportunity_id: string
           overlap_exempt: boolean
           promoted_at: string | null
+          reflected_at: string | null
+          reflection: string | null
           seq: number
           shift_range: unknown
           slot: string
@@ -1513,15 +1619,6 @@ export type Database = {
         Args: { p_actor: string; p_code_hash: string; p_email: string }
         Returns: string
       }
-      at_risk_period_hours: {
-        Args: { p_from: string; p_to: string }
-        Returns: {
-          email: string
-          last_shift_on: string
-          name: string
-          period_hours: number
-        }[]
-      }
       leaderboard_students: {
         Args: never
         Returns: {
@@ -1530,15 +1627,6 @@ export type Database = {
           name: string
           total_hours: number
         }[]
-      }
-      // Hand-written for migration 0054: verify with CI regen.
-      change_account_email: {
-        Args: { p_actor: string; p_from: string; p_to: string }
-        Returns: undefined
-      }
-      upsert_student_profile: {
-        Args: { p_email: string; p_fields?: Json; p_if_rostered?: boolean; p_name: string }
-        Returns: undefined
       }
       permanently_delete_student: {
         Args: { p_actor: string; p_email: string }
@@ -1554,8 +1642,24 @@ export type Database = {
         Returns: undefined
       }
       redeem_reset_code: {
-        Args: { p_code_hash: string; p_email: string; p_new_password_hash: string }
+        Args: {
+          p_code_hash: string
+          p_email: string
+          p_new_password_hash: string
+        }
         Returns: boolean
+      }
+      remove_asb_table_member: {
+        Args: { p_actor: string; p_student_email: string; p_table_id: string }
+        Returns: undefined
+      }
+      remove_crew_members: {
+        Args: { p_actor: string; p_crew_id: string; p_emails: string[] }
+        Returns: number
+      }
+      rename_asb_table: {
+        Args: { p_actor: string; p_name: string; p_table_id: string }
+        Returns: undefined
       }
       reset_login_throttle_pair: {
         Args: { p_key_version: number; p_pair_digest: string; p_scope: string }
@@ -1578,42 +1682,35 @@ export type Database = {
         Args: { p_actor: string; p_attended: boolean; p_signup_id: string }
         Returns: undefined
       }
-      // Hand-written for migration 0044 (#152): verify with CI regen.
-      create_asb_table: {
-        Args: { p_actor: string; p_name: string }
-        Returns: string
+      set_attendance_bulk: {
+        Args: {
+          p_actor: string
+          p_batch_id: string
+          p_marks: Json
+          p_opportunity_id: string
+        }
+        Returns: Json
       }
-      rename_asb_table: {
-        Args: { p_actor: string; p_name: string; p_table_id: string }
-        Returns: undefined
-      }
-      delete_asb_table: {
-        Args: { p_actor: string; p_table_id: string }
-        Returns: undefined
-      }
-      add_asb_table_member: {
-        Args: { p_actor: string; p_student_email: string; p_table_id: string }
-        Returns: undefined
-      }
-      remove_asb_table_member: {
-        Args: { p_actor: string; p_student_email: string; p_table_id: string }
-        Returns: undefined
-      }
-      set_lta_status: {
-        Args: { p_actor: string; p_done: boolean; p_table_id: string; p_week_start: string }
-        Returns: undefined
-      }
-      // Hand-written for migration 0047 (#173): verify with CI regen.
       set_lta_rota: {
-        Args: { p_actor: string; p_table_id: string | null; p_week_start: string }
+        Args: { p_actor: string; p_table_id: string; p_week_start: string }
         Returns: undefined
       }
       set_lta_skip_date: {
-        Args: { p_actor: string; p_day: string; p_reason: string | null; p_skip: boolean }
+        Args: {
+          p_actor: string
+          p_day: string
+          p_reason: string
+          p_skip: boolean
+        }
         Returns: undefined
       }
-      swap_lta_rota: {
-        Args: { p_actor: string; p_from_week: string | null; p_table_a: string; p_table_b: string }
+      set_lta_status: {
+        Args: {
+          p_actor: string
+          p_done: boolean
+          p_table_id: string
+          p_week_start: string
+        }
         Returns: undefined
       }
       set_school_day: {
@@ -1629,15 +1726,6 @@ export type Database = {
         Args: { p_email: string; p_signup_id: string; p_text: string }
         Returns: Json
       }
-      set_attendance_bulk: {
-        Args: {
-          p_actor: string
-          p_batch_id: string
-          p_marks: Json
-          p_opportunity_id: string
-        }
-        Returns: Json
-      }
       signup_atomic: {
         Args: {
           p_actor: string
@@ -1648,6 +1736,15 @@ export type Database = {
           p_wants_reminder: boolean
         }
         Returns: Json
+      }
+      swap_lta_rota: {
+        Args: {
+          p_actor: string
+          p_from_week: string
+          p_table_a: string
+          p_table_b: string
+        }
+        Returns: undefined
       }
       undo_hours_batch: {
         Args: { p_actor: string; p_batch_id: string }
@@ -1667,6 +1764,17 @@ export type Database = {
         }
         Returns: Json
       }
+      upsert_student_profile: {
+        Args: {
+          p_email: string
+          p_fields?: Json
+          p_if_rostered?: boolean
+          p_name: string
+        }
+        Returns: undefined
+      }
+      valid_grade_bands: { Args: { p_value: Json }; Returns: boolean }
+      valid_grading_periods: { Args: { p_value: Json }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never
