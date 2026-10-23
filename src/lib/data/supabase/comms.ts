@@ -1,60 +1,13 @@
 import type { DataAPI } from "../api";
 import { writeError } from "../errors";
 import { NotFoundError, pacificToday } from "../core";
-import { ClubRow, SafeClubRow, AnnouncementRow, StudentMessageRow, studentMessageFromRow, clubFromRow, safeClubFromRow, announcementFromRow } from "./rows";
+import { AnnouncementRow, StudentMessageRow, studentMessageFromRow, announcementFromRow } from "./rows";
 import { client, logAudit } from "./helpers";
 
-export const clubsDb: Pick<
+export const commsDb: Pick<
   DataAPI,
-  "submitClubForm" | "listClubForms" | "listClubsPublic" | "listAnnouncements" | "createAnnouncement" | "deleteAnnouncement" | "listStudentMessages" | "sendStudentMessage"
+  "listAnnouncements" | "createAnnouncement" | "deleteAnnouncement" | "listStudentMessages" | "sendStudentMessage"
 > = {
-  async submitClubForm(input) {
-    const sb = client();
-    const { data, error } = await sb.from("club_submissions").insert({
-      club_name: input.clubName, category: input.category, advisor1: input.advisor1, advisor2: input.advisor2 ?? null,
-      president_name: input.presidentName, president_phone: input.presidentPhone,
-      president_email: input.presidentEmail, club_email: input.clubEmail ?? null,
-      social_handle: input.socialHandle ?? null, meeting_schedule: input.meetingSchedule,
-      meeting_location: input.meetingLocation, submitted_by: input.submittedBy,
-      school_year: input.schoolYear, review_status: "pending",
-    }).select().single();
-    if (error) {
-      // Unique violation (23505) = the club_submissions_school_year_club_name
-      // index (migration 0006) already has a row for this school_year +
-      // lower(club_name) — the real guard behind the JS-level "did you mean
-      // to update?" check in actions.ts, which only reads-then-checks and
-      // can't by itself stop two concurrent submissions of the same new club
-      // from both passing.
-      if (error.code === "23505") {
-        throw new Error(`"${input.clubName}" has already been filed for ${input.schoolYear}.`);
-      }
-      throw new Error(`club_submissions insert failed: ${error.message}`);
-    }
-    const c = clubFromRow(data as ClubRow);
-    await logAudit(sb, input.submittedBy, "club.submit", "club", c.id, `Club form filed: ${c.clubName}`);
-    return c;
-  },
-
-  async listClubForms() {
-    const sb = client();
-    const { data, error } = await sb.from("club_submissions").select("*").order("club_name", { ascending: true });
-    if (error) throw new Error(`club_submissions list failed: ${error.message}`);
-    return (data ?? []).map((r) => clubFromRow(r as ClubRow));
-  },
-
-  async listClubsPublic() {
-    const sb = client();
-    // P0: an unmoderated ("pending") or deferred submission must never reach
-    // the public page — only what the ASB advisor has actually approved.
-    const { data, error } = await sb
-      .from("club_submissions")
-      .select("id, club_name, category, advisor1, advisor2, president_name, social_handle, meeting_schedule, meeting_location, school_year")
-      .eq("review_status", "approved")
-      .order("club_name", { ascending: true });
-    if (error) throw new Error(`club_submissions public list failed: ${error.message}`);
-    return (data ?? []).map((r) => safeClubFromRow(r as SafeClubRow));
-  },
-
   async listAnnouncements(opts) {
     const sb = client();
     let q = sb.from("announcements").select("*");
