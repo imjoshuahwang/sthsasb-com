@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/data";
+import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { getCachedRoster } from "@/lib/data/admin-cache";
 import { isStudentEmail } from "@/lib/students";
 import { GRADE_LEVELS } from "@/lib/types";
@@ -19,7 +20,7 @@ const SIGNUP_COLUMNS: ReportColumn[] = [
 ];
 const HOURS_COLUMNS: ReportColumn[] = [
   { id: "name", label: "Student" }, { id: "email", label: "Email" }, { id: "grade", label: "Grade" },
-  { id: "hours", label: "Hours", numeric: true },
+  { id: "hours", label: "Hours", numeric: true }, { id: "goal", label: "Goal", numeric: true },
 ];
 
 function viewHref(f: ReportFilters, view: string) {
@@ -30,7 +31,9 @@ function viewHref(f: ReportFilters, view: string) {
 
 export default async function AdminReportsPage({ searchParams }: PageProps<"/admin/reports">) {
   const f = parseFilters(await searchParams);
-  const [opps, roster] = await Promise.all([db.listOpportunities({ includeHidden: true }), getCachedRoster()]);
+  const [opps, roster, settings] = await Promise.all([
+    db.listOpportunities({ includeHidden: true }), getCachedRoster(), db.getSettings(),
+  ]);
   const students = roster.filter((s) => isStudentEmail(s.email));
 
   const events = await db.getEventsByIds([...new Set(opps.map((o) => o.eventId))]);
@@ -39,7 +42,7 @@ export default async function AdminReportsPage({ searchParams }: PageProps<"/adm
   let columns = HOURS_COLUMNS;
   let rows: Record<string, string | number>[];
   if (f.view === "hours") {
-    rows = hoursRows(students, f.grade);
+    rows = hoursRows(students, hoursGoalOf(settings), f.grade);
   } else {
     columns = SIGNUP_COLUMNS;
     const shifts = shiftsInScope(opps, f);

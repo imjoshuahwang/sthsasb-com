@@ -53,8 +53,8 @@ describe("hoursRows", () => {
       { email: "b@x", name: "B", totalHours: 2.5, gradeLevel: 9 },
       { email: "a@x", name: "A", totalHours: 1.25, gradeLevel: 10 },
     ] as StudentSummary[];
-    expect(hoursRows(students).map((r) => [r.email, r.hours])).toEqual([["a@x", 1.25], ["b@x", 2.5]]);
-    expect(hoursRows(students, 9).map((r) => r.email)).toEqual(["b@x"]);
+    expect(hoursRows(students, 30).map((r) => [r.email, r.hours, r.goal])).toEqual([["a@x", 1.25, 30], ["b@x", 2.5, 30]]);
+    expect(hoursRows(students, 30, 9).map((r) => r.email)).toEqual(["b@x"]);
   });
 });
 
@@ -66,7 +66,7 @@ describe("hoursRows against the student totals source", () => {
       await mockDb.adjustHours({ studentEmail: email, hours, actor: "a@sths.org" });
     }
     const students = await mockDb.listStudents();
-    const rows = hoursRows(students);
+    const rows = hoursRows(students, 25);
     expect(rows.length).toBeGreaterThan(1);
     for (const r of rows) expect(r.hours).toBe(Math.round((await mockDb.getStudentTotal(r.email)) * 100) / 100);
     expect(rows.find((r) => r.email === "r2@students.sths.org")?.hours).toBe(4.25);

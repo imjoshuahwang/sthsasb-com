@@ -77,12 +77,12 @@ export function signupRows(opts: {
     .map(({ at, ...row }) => (void at, row));
 }
 
-export type HoursRow = { name: string; email: string; grade: number | ""; hours: number };
+export type HoursRow = { name: string; email: string; grade: number | ""; hours: number; goal: number };
 
-/** One row per student, hours straight from the student totals (same source as the leaderboard). */
-export function hoursRows(students: StudentSummary[], grade?: GradeLevel): HoursRow[] {
+/** One row per student, hours straight from the student totals (same source as the leaderboard), with the staff-set goal. */
+export function hoursRows(students: StudentSummary[], goal: number, grade?: GradeLevel): HoursRow[] {
   return students
     .filter((s) => !grade || s.gradeLevel === grade)
-    .map((s) => ({ name: s.name, email: s.email, grade: s.gradeLevel ?? ("" as const), hours: Math.round(s.totalHours * 100) / 100 }))
+    .map((s) => ({ name: s.name, email: s.email, grade: s.gradeLevel ?? ("" as const), hours: Math.round(s.totalHours * 100) / 100, goal }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
