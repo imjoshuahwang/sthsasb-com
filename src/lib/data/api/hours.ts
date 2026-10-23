@@ -1,3 +1,4 @@
+import type { AtRiskStudent } from "../core/at-risk";
 import type { HoursEntry, HoursRequest, Leaderboard } from "../../types";
 
 export interface HoursAPI {
@@ -30,6 +31,10 @@ export interface HoursAPI {
   leaderboard(): Promise<Leaderboard>;
   /** One student's earned total (voided and future-dated rows excluded), 0 if none. */
   getStudentTotal(email: string): Promise<number>;
+  /** Active roster students projected to miss the open grading period's target,
+   *  worst first (#211). Empty outside the `at_risk_lead_days` window before the
+   *  period closes; students who met the target are never listed. One totals pass. */
+  listAtRiskStudents(now?: Date): Promise<AtRiskStudent[]>;
   /** A student's self-reported ask for hours ASB didn't track directly.
    *  Lands in the triage deck as a "hours_request" card until resolved. */
   createHoursRequest(input: {
