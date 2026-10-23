@@ -19,6 +19,9 @@ export interface SignupsAPI {
    *  student's ACTIVE signups. Lets a caller (e.g. the Gatsby cancel route)
    *  tell "unknown id" apart from "not yours" apart from "already cancelled". */
   getSignup(signupId: string): Promise<Signup | null>;
+  /** The student's own one-line reflection on a shift they attended (max 280, up to
+   *  7 days after it ends). Blank clears it. Staff cannot call this. */
+  setReflection(input: { signupId: string; studentEmail: string; text: string }): Promise<{ reflection: string | null; reflectedAt: string | null }>;
   setAttendance(input: { signupId: string; attended: boolean; actor: string }): Promise<void>;
   /** Many attendance marks as one seam (staff bulk mark and undo). Applied in
    *  order through the same guarded path as setAttendance; the first refusal

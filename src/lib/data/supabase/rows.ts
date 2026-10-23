@@ -66,6 +66,7 @@ export interface SignupRow {
   id: string; opportunity_id: string; student_email: string; student_name: string;
   state: SignupState; attended: boolean | null; wants_reminder: boolean;
   created_at: string; state_changed_by: string | null; state_reason: string | null;
+  reflection?: string | null; reflected_at?: string | null;
 }
 
 export interface HoursRow {
@@ -185,6 +186,7 @@ export function signupFromRow(r: SignupRow): import("../../types").Signup {
     studentName: r.student_name, state: r.state, attended: r.attended,
     wantsReminder: r.wants_reminder, createdAt: r.created_at,
     stateChangedBy: r.state_changed_by, stateReason: r.state_reason,
+    reflection: r.reflection ?? null, reflectedAt: r.reflected_at ?? null,
   };
 }
 

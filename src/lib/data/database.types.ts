@@ -927,6 +927,8 @@ export type Database = {
           opportunity_id: string
           overlap_exempt: boolean
           promoted_at: string | null
+          reflected_at: string | null
+          reflection: string | null
           seq: number
           shift_range: unknown
           slot: string
@@ -946,6 +948,8 @@ export type Database = {
           opportunity_id: string
           overlap_exempt?: boolean
           promoted_at?: string | null
+          reflected_at?: string | null
+          reflection?: string | null
           shift_range: unknown
           slot?: string
           state?: string
@@ -964,6 +968,8 @@ export type Database = {
           opportunity_id?: string
           overlap_exempt?: boolean
           promoted_at?: string | null
+          reflected_at?: string | null
+          reflection?: string | null
           shift_range?: unknown
           slot?: string
           state?: string
@@ -1414,6 +1420,10 @@ export type Database = {
       set_lta_status: {
         Args: { p_actor: string; p_done: boolean; p_table_id: string; p_week_start: string }
         Returns: undefined
+      }
+      set_signup_reflection: {
+        Args: { p_email: string; p_signup_id: string; p_text: string }
+        Returns: Json
       }
       set_school_day: {
         Args: {

@@ -169,6 +169,15 @@
         "using errcode = 'GZ010'",
         "opportunities_board_idx"
       ]
+    },
+    {
+      "file": "supabase/migrations/0044_shift_reflection.sql",
+      "mustContain": [
+        "add column if not exists reflection text",
+        "create or replace function public.set_signup_reflection(",
+        "create trigger signups_reflection_guard",
+        "using errcode = 'GZ023'"
+      ]
     }
   ]
 }
