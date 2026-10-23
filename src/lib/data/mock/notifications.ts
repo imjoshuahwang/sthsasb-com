@@ -2,7 +2,7 @@ import type { DataAPI } from "../api";
 import type { NotificationKind } from "../../types";
 import { id, store, type Store } from "./store";
 
-/** Mirrors the inserts inside cancel_signup and resolve_triage_credit_decision (0043). */
+/** Mirrors the inserts inside cancel_signup and resolve_triage_credit_decision (0045). */
 export function pushNotification(s: Store, studentEmail: string, kind: NotificationKind, body: string): void {
   s.notifications.unshift({
     id: id(s, "nt"), studentEmail: studentEmail.trim().toLowerCase(), kind, body,

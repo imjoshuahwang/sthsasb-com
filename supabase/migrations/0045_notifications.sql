@@ -1,11 +1,12 @@
--- 0043: in-app notifications (#155, epic #139). Idempotent, one transaction.
+-- 0045: in-app notifications (#155, epic #139). Idempotent, one transaction.
 -- Written in the same transaction as waitlist promotion (cancel_signup) and hours-request
 -- resolution (resolve_triage_credit_decision). Both functions below are the live bodies
 -- (0032 and 0039) plus one insert each. No email, no push.
--- The live permanently_delete_student is the 0030 body (0038 only patches a body that lacks
--- gatsby.purge, so it is a no-op after 0030); it ends with delete from public.roster, and the
--- FK below cascades, so a student's notifications are purged without a new function body. No audit trigger on purpose (bodies name events, not PII).
--- Rollback: re-apply cancel_signup from 0032 and resolve_triage_credit_decision from 0039,
+-- permanently_delete_student is the live 0030 body (0038 only patches a body that lacks
+-- gatsby.purge) plus one explicit notifications delete, belt-and-braces beside the roster FK cascade.
+-- No audit trigger on purpose (bodies name events, not PII).
+-- Rollback: re-apply cancel_signup from 0032, resolve_triage_credit_decision from 0039 and
+-- permanently_delete_student from 0030,
 -- then drop table public.notifications.
 begin;
 
@@ -98,6 +99,74 @@ begin
  else return jsonb_build_object('ok',false,'message','Unknown card.'); end if;
  return jsonb_build_object('ok',true,'message',v_message,'history_id',v_history);
 end; $$;
+
+create or replace function public.permanently_delete_student(
+  p_email text,
+  p_actor text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_catalog
+as $$
+declare
+  v_email text := lower(btrim(p_email));
+  v_signup_ids uuid[];
+  v_request_ids uuid[];
+  v_hour_ids uuid[];
+begin
+  perform set_config('gatsby.actor', coalesce(p_actor, ''), true);
+
+  -- Lock the parent before taking child snapshots: a concurrent child write
+  -- holds a key-share lock on this row, so it finishes first or waits and then
+  -- fails its foreign-key check.
+  perform 1 from public.roster where email = v_email for update;
+  if not found then
+    raise exception 'No student found for that email.' using errcode = 'GZ009';
+  end if;
+  perform set_config('gatsby.purge', 'on', true);
+
+  select coalesce(array_agg(id), '{}'::uuid[]) into v_signup_ids
+  from public.signups where student_email = v_email;
+  select coalesce(array_agg(id), '{}'::uuid[]) into v_request_ids
+  from public.hours_requests where student_email = v_email;
+  select coalesce(array_agg(id), '{}'::uuid[]) into v_hour_ids
+  from public.hours_entries where student_email = v_email;
+
+  delete from public.triage_history
+  where card_id in (select 'att:' || id::text from unnest(v_signup_ids) as ids(id))
+     or card_id in (select 'hoursreq:' || id::text from unnest(v_request_ids) as ids(id));
+  delete from public.triage_decisions
+  where card_id in (select 'att:' || id::text from unnest(v_signup_ids) as ids(id))
+     or card_id in (select 'hoursreq:' || id::text from unnest(v_request_ids) as ids(id));
+  delete from public.triage_snoozes
+  where card_id in (select 'att:' || id::text from unnest(v_signup_ids) as ids(id))
+     or card_id in (select 'hoursreq:' || id::text from unnest(v_request_ids) as ids(id));
+
+  delete from public.student_messages where student_email = v_email;
+  delete from public.notifications where student_email = v_email;
+  delete from public.hours_entries where student_email = v_email;
+  delete from public.hours_requests where student_email = v_email;
+  delete from public.signups where student_email = v_email;
+  delete from public.students where email = v_email;
+  delete from public.accounts where email = v_email;
+  delete from public.roster where email = v_email;
+
+  delete from public.audit_log
+  where actor = v_email
+     or entity_id = v_email
+     or entity_id in (select id::text from unnest(v_signup_ids) as ids(id))
+     or entity_id in (select id::text from unnest(v_request_ids) as ids(id))
+     or entity_id in (select id::text from unnest(v_hour_ids) as ids(id));
+  insert into public.audit_log (actor, action, entity, entity_id, detail)
+  values (p_actor, 'student.permanently_deleted', 'student', 'permanently-deleted',
+    'A student record was permanently deleted');
+end;
+$$;
+
+alter function public.permanently_delete_student(text, text) owner to postgres;
+revoke all on function public.permanently_delete_student(text, text) from public, anon, authenticated;
+grant execute on function public.permanently_delete_student(text, text) to service_role;
 
 revoke all on function public.cancel_signup(uuid, text, boolean, text, text) from public, anon, authenticated;
 grant execute on function public.cancel_signup(uuid, text, boolean, text, text) to service_role;

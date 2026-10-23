@@ -23,5 +23,4 @@ export interface DataAPI extends
   AdminAPI,
   CalendarAPI,
   SlipsAPI,
-
   NotificationsAPI {}
