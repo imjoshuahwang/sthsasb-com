@@ -268,7 +268,7 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         const r = await put("  Set up\ntables\u0007and chairs ");
         expect(r.reflection).toBe("Set up tables and chairs");
         expect(r.reflectedAt).toEqual(expect.any(String));
-        expect((await api.getSignup(ra.id))!.reflection).toBe("Set up tables and chairs");
+        expect((await api.listSignupsForStudent(a.email)).find((x) => x.id === ra.id)!.reflection).toBe("Set up tables and chairs");
         await expect(put("x".repeat(281))).rejects.toMatchObject({ status: 400 });
         expect(await put("   ")).toEqual({ reflection: null, reflectedAt: null });
         await api.setAttendance({ signupId: ra.id, attended: false, actor: "admin" });
