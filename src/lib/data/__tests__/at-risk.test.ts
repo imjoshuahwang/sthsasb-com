@@ -60,7 +60,7 @@ describe("at-risk list (#211)", () => {
 });
 
 describe("migration 0047", () => {
-  const sql = readFileSync("supabase/migrations/0047_at_risk_lead_days.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/0048_at_risk_lead_days.sql", "utf8");
   it("adds the setting key and a service_role-only RPC over active roster rows", () => {
     expect(sql).toContain("'at_risk_lead_days'");
     expect(sql).toContain("function public.at_risk_period_hours(p_from date, p_to date)");
