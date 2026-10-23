@@ -24,6 +24,7 @@ export function cancellationRows(
         id: event.id, at: event.at, studentName: rosterNames.get(signup.studentEmail.toLowerCase()) ?? signup.studentName,
         shiftTitle: shift.title, shiftId: shift.id, startsAt: shift.startsAt,
         hasOpenSeat: shift.confirmedCount < shift.capacity,
+        hasShortCrew: shift.confirmedCount === 0,
         isLate: hoursBeforeStart >= 0 && hoursBeforeStart <= 86_400_000,
         isNew: !seenAt || event.at > seenAt,
       }];

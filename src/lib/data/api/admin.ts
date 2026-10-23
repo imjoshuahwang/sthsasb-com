@@ -11,6 +11,7 @@ export interface CancellationFeedRow {
   shiftId: string;
   startsAt: string;
   hasOpenSeat: boolean;
+  hasShortCrew: boolean;
   isLate: boolean;
   isNew: boolean;
 }

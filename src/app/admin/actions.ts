@@ -15,3 +15,4 @@ export {
 export type { EventPlanSummary } from "./calendar/actions";
 export { createAnnouncementAction, deleteAnnouncementAction } from "./announcements-actions";
 export { setStudentGradeAction } from "./students/grade-actions";
+export { markCancellationsSeen } from "./cancellation-actions";

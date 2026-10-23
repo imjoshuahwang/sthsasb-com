@@ -21,7 +21,7 @@ describe("advisor cancellation feed", () => {
     await mockDb.cancelSignup({ signupId: "signup", actor: student });
     await mockDb.cancelSignup({ signupId: "signup", actor: student });
     const first = await mockDb.getCancellationFeed(staff, now);
-    expect(first.rows).toEqual([expect.objectContaining({ studentName: "Ada Lovelace", shiftTitle: "Rally setup", isLate: true, hasOpenSeat: true, isNew: true })]);
+    expect(first.rows).toEqual([expect.objectContaining({ studentName: "Ada Lovelace", shiftTitle: "Rally setup", isLate: true, hasOpenSeat: true, hasShortCrew: true, isNew: true })]);
     await mockDb.markCancellationFeedSeen(staff, first.rows[0].at);
     expect((await mockDb.getCancellationFeed(staff, now)).rows[0].isNew).toBe(false);
     expect((await mockDb.getCancellationFeed("other@esuhsd.org", now)).rows[0].isNew).toBe(true);
@@ -43,12 +43,37 @@ describe("advisor cancellation feed", () => {
       return undefined;
     });
     const feed = await supabaseDb.getCancellationFeed(staff, now);
-    expect(feed.rows).toEqual([expect.objectContaining({ studentName: "Ada Lovelace", isLate: true, hasOpenSeat: true, isNew: true })]);
+    expect(feed.rows).toEqual([expect.objectContaining({ studentName: "Ada Lovelace", isLate: true, hasOpenSeat: true, hasShortCrew: false, isNew: true })]);
     expect(fake.on("audit_log")[0].filters).toEqual(expect.arrayContaining([
       { method: "eq", args: ["action", "signup.cancel"] },
       { method: "limit", args: [50] },
     ]));
     await supabaseDb.markCancellationFeedSeen(staff, feed.rows[0].at);
     expect(fake.on("app_settings", "upsert")[0].payload).toMatchObject({ key: `cancel_seen:${staff}`, value: feed.rows[0].at });
+  });
+
+  it("uses the supplied clock for Supabase's 24-hour boundary and per-staff new cursor", async () => {
+    vi.setSystemTime(new Date("2027-01-01T00:00:00.000Z"));
+    fake.respondWith((c) => {
+      if (c.table === "audit_log") return { data: [
+        { id: "at-boundary", at: now.toISOString(), entity_id: "s1" },
+        { id: "past-boundary", at: "2026-10-22T17:59:59.999Z", entity_id: "s1" },
+      ] };
+      if (c.table === "app_settings") return { data: { value: "2026-10-22T17:59:59.999Z" } };
+      if (c.table === "signups") return { data: [{ id: "s1", student_email: student, student_name: "Ada", opportunity_id: "o1" }] };
+      if (c.table === "opportunities") return { data: [{ id: "o1", title: "Rally setup", starts_at: "2026-10-23T18:00:00.000Z", capacity: 2, confirmed_count: 0 }] };
+      if (c.table === "roster") return { data: [] };
+      return undefined;
+    });
+
+    const feed = await supabaseDb.getCancellationFeed(staff, now);
+    expect(feed.rows).toEqual([
+      expect.objectContaining({ id: "at-boundary", isLate: true, isNew: true, hasOpenSeat: true, hasShortCrew: true }),
+      expect.objectContaining({ id: "past-boundary", isLate: false, isNew: false, hasOpenSeat: true, hasShortCrew: true }),
+    ]);
+    expect(fake.on("audit_log")[0].filters).toEqual(expect.arrayContaining([
+      { method: "gte", args: ["at", "2026-09-22T18:00:00.000Z"] },
+      { method: "lte", args: ["at", now.toISOString()] },
+    ]));
   });
 });

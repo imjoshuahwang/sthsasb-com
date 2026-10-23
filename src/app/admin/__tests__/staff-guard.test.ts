@@ -33,10 +33,12 @@ import * as signups from "../signups/actions";
 import * as hours from "../hours/actions";
 import * as students from "../students/actions";
 import * as tables from "../tables/actions";
+import * as cancellation from "../cancellation-actions";
+import { markCancellationsSeen } from "../actions";
 
 // Add new admin action modules here; every exported function is covered.
 const MODULES: Record<string, Record<string, unknown>> = {
-  opportunities, triage, calendar, announcements, grade, signups, hours, students, tables,
+  opportunities, triage, calendar, announcements, grade, signups, hours, students, tables, cancellation,
 };
 
 const ACTIONS = Object.entries(MODULES).flatMap(([mod, ns]) =>
@@ -70,7 +72,12 @@ describe("admin actions require staff", () => {
   });
   it("covers a meaningful number of actions", () => {
     // Exact on purpose: update when adding or removing admin actions.
-    expect(ACTIONS.length).toBe(42);
+    expect(ACTIONS.length).toBe(43);
+  });
+  it("rejects a non-staff cancellation cursor through the admin actions export", async () => {
+    state.getSession.mockResolvedValue(SESSIONS["student session"]);
+    await expect(markCancellationsSeen("2026-10-22T17:00:00.000Z")).rejects.toThrow("Not signed in as ASB staff.");
+    expect(state.calls).toEqual(["getSession"]);
   });
   for (const [label, session] of Object.entries(SESSIONS)) {
     describe(label, () => {

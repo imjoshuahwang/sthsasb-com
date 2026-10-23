@@ -7,6 +7,7 @@ import { isStudentEmail, properName } from "@/lib/students";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { schoolDateOf } from "@/lib/opportunities/schedule";
 import { AuditBadge } from "@/components/admin/audit-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
 import { RuleSkeleton } from "@/components/shell/rule-skeleton";
@@ -316,9 +317,10 @@ async function RecentCancellations() {
       {feed.rows.map((row) => <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
         <span className="font-medium text-foreground">{row.studentName}</span>
         <Link href={`/admin/signups?opportunityId=${encodeURIComponent(row.shiftId)}`} className="text-primary hover:underline">{row.shiftTitle}</Link>
-        {row.isNew && <span className="badge badge-primary badge-sm">New</span>}
-        {row.isLate && <span className="badge badge-warning badge-sm">Late cancel</span>}
-        {row.hasOpenSeat && <span className="badge badge-outline badge-sm">Open seat</span>}
+        {row.isNew && <Badge>New</Badge>}
+        {row.isLate && <Badge variant="warn">Late cancel</Badge>}
+        {row.hasOpenSeat && <Badge variant="outline">Open seat</Badge>}
+        {row.hasShortCrew && <Badge variant="destructive">Short crew</Badge>}
         <time dateTime={row.at} className="ml-auto text-xs text-muted-foreground">{new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(row.at))}</time>
       </li>)}
     </ul>
