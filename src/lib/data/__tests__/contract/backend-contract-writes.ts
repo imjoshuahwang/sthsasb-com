@@ -69,6 +69,21 @@ export function describeWriteContract(getApi: () => DataAPI) {
       await expect(api.issueResetCode({ email: email("ghost"), codeHash: h(5), actor: "a" })).rejects.toThrow();
     });
 
+    it("calendar tokens: one active hash per student, regenerating revokes the old one, unknown student rejected", async () => {
+      const api = getApi();
+      const h = (n: number) => new Uint8Array(32).fill(n);
+      const e = await mk();
+      expect(await api.getCalendarTokenInfo(e)).toBeNull();
+      await api.issueCalendarToken({ email: e, tokenHash: h(21), actor: e });
+      expect(await api.findCalendarTokenOwner(h(21))).toBe(e);
+      expect(await api.getCalendarTokenInfo(e)).not.toBeNull();
+      await api.issueCalendarToken({ email: e, tokenHash: h(22), actor: e });
+      expect(await api.findCalendarTokenOwner(h(21))).toBeNull();
+      expect(await api.findCalendarTokenOwner(h(22))).toBe(e);
+      expect(await api.findCalendarTokenOwner(h(23))).toBeNull();
+      await expect(api.issueCalendarToken({ email: email("ghost"), tokenHash: h(24), actor: "a" })).rejects.toThrow();
+    });
+
     it("setAccountName renames the account", async () => {
       const api = getApi();
       const e = await mk("Old Name");

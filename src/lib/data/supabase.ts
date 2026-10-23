@@ -24,6 +24,7 @@ import { adminDb } from "./supabase/admin";
 import { calendarDb } from "./supabase/calendar";
 import { notificationsDb } from "./supabase/notifications";
 import { tablesDb } from "./supabase/tables";
+import { calendarFeedDb } from "./supabase/calendar-feed";
 import { bindSupabaseDb } from "./supabase/registry";
 
 export { NotFoundError, pacificToday } from "./core";
@@ -44,6 +45,7 @@ export const supabaseDb: DataAPI = {
   ...slipsDb,
   ...notificationsDb,
   ...tablesDb,
+  ...calendarFeedDb,
 };
 
 bindSupabaseDb(supabaseDb);

@@ -113,6 +113,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     const signupIds = new Set(s.signups.filter((signup) => signup.studentEmail === normalized).map((signup) => signup.id));
     const requestIds = new Set(s.hoursRequests.filter((request) => request.studentEmail === normalized).map((request) => request.id));
     const hourIds = new Set(s.hours.filter((entry) => entry.studentEmail === normalized).map((entry) => entry.id));
+    s.calendarTokens = s.calendarTokens.filter((t) => t.email !== normalized);
     s.studentMessages = s.studentMessages.filter((message) => message.studentEmail !== normalized);
     s.notifications = s.notifications.filter((n) => n.studentEmail !== normalized);
     s.hours = s.hours.filter((entry) => entry.studentEmail !== normalized);
