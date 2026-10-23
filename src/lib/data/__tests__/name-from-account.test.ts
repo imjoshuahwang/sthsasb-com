@@ -118,6 +118,7 @@ describe("supabase backend takes names from the account", () => {
     });
     const r = await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "r@s.org", ...forged });
     expect(fake.on("students", "upsert")).toHaveLength(0);
+    expect(fake.on("upsert_student_profile", "rpc")).toHaveLength(0);
     const payload = fake.on("signup_atomic", "rpc")[0].payload as Record<string, unknown>;
     expect(JSON.stringify(payload)).not.toContain("Forged Name");
     expect(payload).not.toHaveProperty("p_student_name");

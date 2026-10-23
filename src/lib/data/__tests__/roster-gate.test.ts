@@ -21,7 +21,7 @@ describe("roster gate (#245)", () => {
   });
 
   it("supabase profile write surfaces the friendly message, not the raw FK text", async () => {
-    fake.respondWith((c) => c.table === "students" && c.op === "upsert" ? { error: FK } : undefined);
+    fake.respondWith((c) => c.table === "upsert_student_profile" ? { error: FK } : undefined);
     await expect(supabaseDb.setStudentProfile(profile)).rejects.toThrow(ROSTER_MISSING_MESSAGE);
   });
 
