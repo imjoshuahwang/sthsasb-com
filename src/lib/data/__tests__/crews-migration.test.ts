@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
-const raw = await readFile("supabase/migrations/0048_practice_crews.sql", "utf8");
+const raw = await readFile("supabase/migrations/0050_practice_crews.sql", "utf8");
 const sql = raw.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim().toLowerCase();
 const fn = (name: string) => sql.match(new RegExp(`create or replace function public\\.${name}\\(.*?end;? ?\\$\\$;`))?.[0] ?? "";
 
-describe("0048 practice crews migration (#179)", () => {
+describe("0050 practice crews migration (#179)", () => {
   it("is one transaction with a rollback note", () => {
     expect(raw).toMatch(/rollback/i);
     expect(sql).toMatch(/^begin;/);

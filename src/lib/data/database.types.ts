@@ -1,4 +1,4 @@
-// Hand-edited for #178 (roster.slip_school_year, opportunity_events.requires_slip) and crew tables/RPCs (0048, #179): verify with CI regen.
+// Hand-edited for #178 (roster.slip_school_year, opportunity_events.requires_slip) and crew tables/RPCs (0050, #179): verify with CI regen.
 export type Json =
   | string
   | number

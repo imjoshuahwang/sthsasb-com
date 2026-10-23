@@ -1,5 +1,5 @@
 // Practice-crew rules shared by the mock backend and the crew RPCs (migration
-// 0048, #179). Pure: no I/O, no clock reads (callers pass `now`).
+// 0050, #179). Pure: no I/O, no clock reads (callers pass `now`).
 
 import { DataRejection } from "../errors";
 import { paletteHex } from "../../../components/admin/opportunity-colors";

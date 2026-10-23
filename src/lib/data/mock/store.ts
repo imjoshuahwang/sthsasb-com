@@ -48,7 +48,7 @@ export interface Store {
    *  it produced (`series_id` is `on delete set null` in the migration), so
    *  the mock clears `seriesId` rather than dropping shifts. */
   series: OpportunitySeries[];
-  /** Mirrors public.crews / crew_members / crew_practices (0048). */
+  /** Mirrors public.crews / crew_members / crew_practices (0050). */
   crews: Crew[];
   crewMembers: { crewId: string; email: string }[];
   crewPractices: { crewId: string; seriesId: string }[];
