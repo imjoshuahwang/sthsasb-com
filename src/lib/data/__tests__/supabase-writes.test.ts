@@ -126,6 +126,19 @@ describe("atomic RPC paths leave no partial write when the RPC fails (no network
       .rejects.toMatchObject({ name: "NotFoundError", status: 404 });
   });
 
+  it("a device check-in calls check_in_atomic and maps GZ013 to a 409; staff clear is one audited RPC (#186)", async () => {
+    await supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "qr:a@x.test", deviceId: "dev1" });
+    expect(fake.on("check_in_atomic")[0].payload).toEqual({ p_signup_id: SU, p_device: "dev1", p_actor: "qr:a@x.test" });
+    expect(fake.on("set_attendance_atomic")).toHaveLength(0);
+    fake.reset();
+    fake.respondWith((c) => c.kind === "rpc" && c.table === "check_in_atomic" ? { error: { code: "GZ013", message: "This phone already checked in someone else for this shift. Ask your ASB advisor." } } : undefined);
+    await expect(supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "qr:b@x.test", deviceId: "dev1" }))
+      .rejects.toMatchObject({ name: "DataRejection", status: 409, message: expect.stringMatching(/phone already checked in someone else/) });
+    fake.reset();
+    await supabaseDb.clearCheckinDevice({ signupId: SU, actor: "staff@x.test", reason: "shared phone" });
+    expect(fake.on("clear_checkin_device")[0].payload).toEqual({ p_signup_id: SU, p_actor: "staff@x.test", p_reason: "shared phone" });
+  });
+
   it("setAttendanceMany calls set_attendance_atomic once per signup, in order, and nothing else", async () => {
     fake.respondWith((c) => c.table === "signups" ? { data: null } : undefined);
     await supabaseDb.setAttendanceMany({ marks: [{ signupId: SU, attended: false }, { signupId: "su-2", attended: false }], actor: "admin" });

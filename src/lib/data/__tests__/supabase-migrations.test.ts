@@ -183,3 +183,20 @@ describe("0030 roster identity (#141)", () => {
     expect(readFileSync(resolve(process.cwd(), "supabase/migrations/0030_roster_identity.sql"), "utf8")).toContain("Apply after 0029 and before 0033");
   });
 });
+
+describe("0047 checkin device (#186)", () => {
+  const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/0047_checkin_device.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+  it("adds the column and a partial unique index per shift", () => {
+    expect(sql).toMatch(/add column if not exists checkin_device text/);
+    expect(sql).toMatch(/create unique index if not exists signups_checkin_device_uniq\s+on public\.signups \(opportunity_id, checkin_device\) where checkin_device is not null/);
+  });
+  it("refuses a second student with GZ013 and never touches the staff RPC", () => {
+    expect(sql).toMatch(/errcode = 'GZ013'/);
+    expect(sql).not.toMatch(/replace function public\.set_attendance_(atomic|bulk)/);
+  });
+  it("audits the clear and is service_role only", () => {
+    expect(sql).toContain("'signup.checkin_device_clear'");
+    expect(sql).toMatch(/revoke all on function public\.check_in_atomic\(uuid, text, text\), public\.clear_checkin_device\(uuid, text, text\)\s+from public, anon, authenticated/);
+    expect(sql).toMatch(/grant execute on function public\.check_in_atomic[^;]*to service_role/);
+  });
+});

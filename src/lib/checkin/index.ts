@@ -10,6 +10,7 @@ import "server-only";
 // actor `qr:<student email>` on the signup.attendance row (no migration).
 
 import { db as defaultDb, type DataAPI } from "@/lib/data";
+import { DataRejection } from "@/lib/data/errors";
 import {
   checkinShiftState, nextCheckinRotationMs, signCheckinToken, verifyCheckinToken,
 } from "@/lib/data/core/checkin-token";
@@ -33,7 +34,7 @@ export function checkinSecret(): string {
 
 export type CheckinFailure =
   | "unknown-shift" | "expired" | "signed-out" | "early" | "ended"
-  | "no-signup" | "wrong-shift" | "waitlisted" | "marked-absent";
+  | "no-signup" | "wrong-shift" | "waitlisted" | "marked-absent" | "device-used";
 
 export type CheckinOutcome =
   | { ok: true; already: boolean; title: string }
@@ -49,11 +50,12 @@ const MESSAGES: Record<CheckinFailure, string> = {
   "wrong-shift": "You are signed up for a different shift. Scan the code for your own shift.",
   "waitlisted": "You are on the waitlist for this shift. Ask your ASB advisor.",
   "marked-absent": "Staff marked you absent for this shift. See an ASB staff member.",
+  "device-used": "This phone already checked in someone else for this shift. Ask your ASB advisor.",
 };
 const fail = (reason: CheckinFailure, title?: string): CheckinOutcome => ({ ok: false, reason, message: MESSAGES[reason], title });
 
 export async function checkIn(
-  input: { opportunityId: string; token: string; student: { email: string } | null; nowMs?: number; secret?: string },
+  input: { opportunityId: string; token: string; student: { email: string } | null; deviceId?: string | null; nowMs?: number; secret?: string },
   deps: { db: CheckinDb } = { db: defaultDb },
 ): Promise<CheckinOutcome> {
   const nowMs = input.nowMs ?? Date.now();
@@ -73,7 +75,12 @@ export async function checkIn(
   if (signup.attended === false) return fail("marked-absent", opp.title);
   if (signup.attended === true) return { ok: true, already: true, title: opp.title };
 
-  await deps.db.setAttendance({ signupId: signup.id, attended: true, actor: `qr:${input.student.email}` });
+  try {
+    await deps.db.setAttendance({ signupId: signup.id, attended: true, actor: `qr:${input.student.email}`, deviceId: input.deviceId });
+  } catch (e) {
+    if (e instanceof DataRejection && e.status === 409 && /phone already checked in/.test(e.message)) return fail("device-used", opp.title);
+    throw e;
+  }
   return { ok: true, already: false, title: opp.title };
 }
 
