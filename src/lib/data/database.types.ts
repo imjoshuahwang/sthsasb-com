@@ -1,4 +1,4 @@
-// Hand-edited for #178 (roster.slip_school_year, opportunity_events.requires_slip): verify with CI regen.
+// Hand-edited for #178 (roster.slip_school_year, opportunity_events.requires_slip) and crew tables/RPCs (0048, #179): verify with CI regen.
 export type Json =
   | string
   | number
@@ -279,6 +279,125 @@ export type Database = {
           submitted_by?: string
         }
         Relationships: []
+      }
+      crew_members: {
+        Row: {
+          added_at: string
+          added_by: string
+          crew_id: string
+          student_email: string
+        }
+        Insert: {
+          added_at?: string
+          added_by: string
+          crew_id: string
+          student_email: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string
+          crew_id?: string
+          student_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crew_members_crew_id_fkey"
+            columns: ["crew_id"]
+            isOneToOne: false
+            referencedRelation: "crews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crew_members_student_email_fkey"
+            columns: ["student_email"]
+            isOneToOne: false
+            referencedRelation: "roster"
+            referencedColumns: ["email"]
+          },
+        ]
+      }
+      crew_practices: {
+        Row: {
+          created_at: string
+          created_by: string
+          crew_id: string
+          id: string
+          series_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          crew_id: string
+          id?: string
+          series_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          crew_id?: string
+          id?: string
+          series_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crew_practices_crew_id_fkey"
+            columns: ["crew_id"]
+            isOneToOne: false
+            referencedRelation: "crews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crew_practices_series_id_fkey"
+            columns: ["series_id"]
+            isOneToOne: true
+            referencedRelation: "opportunity_series"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crews: {
+        Row: {
+          archived_at: string | null
+          class_year: number | null
+          club_name: string | null
+          created_at: string
+          created_by: string
+          event_id: string
+          id: string
+          kind: string
+          name: string
+        }
+        Insert: {
+          archived_at?: string | null
+          class_year?: number | null
+          club_name?: string | null
+          created_at?: string
+          created_by: string
+          event_id: string
+          id?: string
+          kind: string
+          name: string
+        }
+        Update: {
+          archived_at?: string | null
+          class_year?: number | null
+          club_name?: string | null
+          created_at?: string
+          created_by?: string
+          event_id?: string
+          id?: string
+          kind?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crews_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "opportunity_events"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       hours_batches: {
         Row: {
@@ -1187,6 +1306,22 @@ export type Database = {
       }
     }
     Functions: {
+      add_crew_members: {
+        Args: { p_actor: string; p_crew_id: string; p_emails: string[] }
+        Returns: number
+      }
+      create_crew: {
+        Args: { p_actor: string; p_class_year: number | null; p_club_name: string | null; p_kind: string; p_location: string | null; p_name: string }
+        Returns: string
+      }
+      create_crew_practice: {
+        Args: { p_actor: string; p_added: Json; p_crew_id: string; p_series: Json }
+        Returns: Json
+      }
+      remove_crew_members: {
+        Args: { p_actor: string; p_crew_id: string; p_emails: string[] }
+        Returns: number
+      }
       archive_event: {
         Args: { p_actor: string; p_id: string }
         Returns: undefined

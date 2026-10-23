@@ -80,3 +80,25 @@ export async function saveShiftReflection(signupId: string, text: string): Promi
     return { ok: false, message: publicActionError(err, "Couldn't save that.") };
   }
 }
+
+/** Crew members only: the backend rejects anyone else with a friendly sentence
+ *  (crewRejection / rosterRejection are DataRejections, so publicActionError
+ *  passes them through). Hours credit through the normal signUp + attendance path. */
+export async function checkInCrewPracticeAction(opportunityId: string): Promise<SignUpResult> {
+  const session = await getSession();
+  if (!session) return { ok: false, reason: "unauthenticated" };
+
+  try {
+    const signup = await db.checkInCrewPractice({
+      opportunityId,
+      studentEmail: session.email,
+      actor: session.email,
+    });
+    revalidatePath(`/o/${opportunityId}`);
+    revalidatePath("/me");
+    revalidatePublicBoardsSwr();
+    return { ok: true, signup };
+  } catch (err) {
+    return { ok: false, reason: "error", message: publicActionError(err, "Couldn't check you in.") };
+  }
+}

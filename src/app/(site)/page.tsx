@@ -14,6 +14,7 @@ import { loadStudentStreak } from "@/lib/student-streak";
 import { StreakLine } from "@/components/streak-line";
 import { GoalCelebration } from "@/components/goal-celebration";
 import { MyTableSection } from "@/components/student/my-table-cards";
+import { CrewCard } from "@/components/student/crew-card";
 import { OpportunityMessageBanner } from "@/components/student/opportunity-message-banner";
 
 export default async function Home() {
@@ -48,9 +49,10 @@ export default async function Home() {
       getCachedActiveAnnouncements(),
       db.getHours(session.email),
       db.getSettings(),
+      db.getMyCrews(session.email),
     ])
-    : Promise.resolve([[], [], [], { entries: [], total: 0 }, {}] as [never[], never[], never[], { entries: never[]; total: number }, Record<string, never>]);
-  const [board, [mySignups, messages, announcements, hours, settings]] = await Promise.all([
+    : Promise.resolve([[], [], [], { entries: [], total: 0 }, {}, []] as [never[], never[], never[], { entries: never[]; total: number }, Record<string, never>, never[]]);
+  const [board, [mySignups, messages, announcements, hours, settings, myCrews]] = await Promise.all([
     boardPromise,
     studentDataPromise,
   ]);
@@ -81,6 +83,7 @@ export default async function Home() {
             <GoalCelebration total={hours.total} goal={goal} />
           </HoursProgress>
           {nextShift ? <NextShift signup={nextShift} /> : null}
+          <CrewCard crews={myCrews} />
         </div>
       ) : null}
       <header className="flex flex-col gap-3">

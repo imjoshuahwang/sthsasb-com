@@ -42,6 +42,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/admin/opportunities", label: "Opportunities", icon: "CalendarDays", section: "Events" },
   { href: "/admin/signups", label: "Signups", icon: "ClipboardList" },
   { href: "/admin/calendar", label: "Calendar", icon: "CalendarRange" },
+  { href: "/admin/crews", label: "Crews", icon: "Users" },
   { href: "/admin/hours", label: "Hours", icon: "Timer", section: "People" },
   // Two sub-tabs of one page, not two pages: /admin/hours already renders a
   // Students/Staff population toggle, and these drive it via ?tab= so each
