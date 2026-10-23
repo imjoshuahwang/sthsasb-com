@@ -77,7 +77,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     su.state = asAdmin ? "removed_admin" : "cancelled_self";
     su.stateChangedBy = actor;
     su.stateReason = reason ?? null;
-    // Promotes the waitlist head, once; cancel_signup notifies them in the same step (0043).
+    // Promotes the waitlist head, once; cancel_signup notifies them in the same step (0045_notifications.sql).
     for (const head of reslot(s, su.opportunityId)) {
       pushNotification(s, head.studentEmail, "promoted", `A spot opened up. You are confirmed for ${opp.title}.`);
     }

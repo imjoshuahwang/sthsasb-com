@@ -32,20 +32,16 @@ export function NotificationBell({ notifications }: { notifications: Notificatio
         ) : null}
       </PopoverTrigger>
       <PopoverContent align="end" aria-label="Notifications" className="max-h-[70dvh] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto">
-        {notifications.length === 0 ? (
-          <p className="px-1 py-2 text-muted-foreground">Nothing yet.</p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {notifications.map((n) => (
-              <li key={n.id} className="px-1 py-2">
-                <p className="text-sm text-foreground">{n.body}</p>
-                <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                  {new Date(n.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" })}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ul className="divide-y divide-border">
+          {notifications.map((n) => (
+            <li key={n.id} className="px-1 py-2">
+              <p className="text-sm text-foreground">{n.body}</p>
+              <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                {new Date(n.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Los_Angeles" })}
+              </p>
+            </li>
+          ))}
+        </ul>
       </PopoverContent>
     </Popover>
   );

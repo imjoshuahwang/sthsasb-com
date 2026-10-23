@@ -426,7 +426,7 @@ export type Database = {
           },
         ]
       }
-      // notifications: hand-written to match 0043 (verify with CI regen).
+      // notifications: hand-written to match 0045_notifications.sql (verify with CI regen).
       notifications: {
         Row: {
           body: string
