@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
+import type { DayType } from "@/lib/data/core/school-calendar";
 import { cn } from "@/lib/utils";
 import { createEventPlanAction } from "@/app/admin/actions";
 import { StepDetails } from "./step-details";
@@ -35,10 +36,13 @@ export function PlannerDialog({
   open,
   onOpenChange,
   recovery,
+  dayTypes,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   recovery: PlannerDraftRecovery | null;
+  /** Calendar days that break the weekday pattern (minimum, no school). */
+  dayTypes?: Record<string, DayType>;
 }) {
   const [step, setStep] = useState(() => recovery?.step ?? 0);
   const [draft, setDraft] = useState<PlannerDraft>(() => recovery?.draft ?? emptyDraft());
@@ -145,7 +149,7 @@ export function PlannerDialog({
 
         <div className="-mr-2 flex min-h-0 flex-1 flex-col overflow-x-visible overflow-y-auto pr-2">
           {step === 0 && <StepDetails draft={draft} patch={patch} />}
-          {step === 1 && <StepShifts draft={draft} patch={patch} preview={preview} />}
+          {step === 1 && <StepShifts draft={draft} patch={patch} preview={preview} dayTypes={dayTypes} />}
           {step === 2 && <StepReview draft={draft} preview={preview} />}
         </div>
 

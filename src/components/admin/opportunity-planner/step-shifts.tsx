@@ -18,6 +18,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { MAX_SCHEDULE_SPAN_DAYS } from "@/lib/types";
+import type { DayType } from "@/lib/data/core/school-calendar";
+import { PRESET_LABELS, dayTypeOf, presetFor, startTimeWarning, type PresetKind } from "@/lib/bell-schedule";
 import {
   ORDINAL_OPTIONS,
   SCHEDULE_KIND_LABELS,
@@ -65,10 +67,12 @@ export function StepShifts({
   draft,
   patch,
   preview,
+  dayTypes,
 }: {
   draft: PlannerDraft;
   patch: (p: Partial<PlannerDraft>) => void;
   preview: SchedulePreview;
+  dayTypes?: Record<string, DayType>;
 }) {
   const errors = numericErrors(draft);
   const selectedDates = useMemo(
@@ -77,6 +81,12 @@ export function StepShifts({
   );
 
   const repeats = draft.kind !== "dates";
+  // Advice only, never a block: the first date that doesn't fit its bell schedule.
+  const timeWarnings = preview.dates.flatMap((date) => {
+    const w = startTimeWarning(date, draft.startTime, dayTypes);
+    return w ? [`${format(civilToLocalNoon(date), "MMM d")} ${w}`] : [];
+  });
+  const presetDayType = preview.dates[0] ? dayTypeOf(preview.dates[0], dayTypes) : null;
   const firstSelectableDate = format(startOfToday(), "yyyy-MM-dd");
 
   return (
@@ -303,6 +313,31 @@ export function StepShifts({
               value={draft.startTime}
               onChange={(e) => patch({ startTime: e.target.value })}
             />
+            <div className="flex gap-1.5" role="group" aria-label="Time presets">
+              {(Object.keys(PRESET_LABELS) as PresetKind[]).map((kind) => {
+                const preset = presetFor(kind, presetDayType);
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    disabled={!preset}
+                    onClick={() => preset && patch(preset)}
+                    className="rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground ring-1 ring-border transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                  >
+                    {PRESET_LABELS[kind]}
+                  </button>
+                );
+              })}
+            </div>
+            {timeWarnings.length > 0 && (
+              <p role="status" className="flex items-start gap-1.5 text-xs text-amber-700">
+                <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                <span>
+                  {timeWarnings[0]}
+                  {timeWarnings.length > 1 ? ` (+${timeWarnings.length - 1} more)` : ""}
+                </span>
+              </p>
+            )}
           </div>
           <NumberField
             id="plan-duration"
