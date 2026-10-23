@@ -17,6 +17,8 @@ import { AtRiskPanel } from "@/components/admin/at-risk-panel";
 import { AnnouncementsPanel } from "@/components/admin/announcements-panel";
 import { cn } from "@/lib/utils";
 import { DashboardAuditTime } from "./dashboard-audit-time";
+import { getSession } from "@/lib/auth";
+import { CancellationSeen } from "./cancellation-seen";
 import { FIRST_RUN_STEPS, isFirstRun, rankContributors, upcomingState } from "./dashboard-model";
 
 // Zero-value metrics are dropped, so the surviving tiles have to expand to
@@ -82,6 +84,12 @@ export default function AdminDashboardPage() {
       <Panel title="Recent changes">
         <Suspense fallback={<RuleSkeleton rows={5} />}>
           <RecentChanges />
+        </Suspense>
+      </Panel>
+
+      <Panel title="Recent cancellations">
+        <Suspense fallback={<RuleSkeleton rows={3} />}>
+          <RecentCancellations />
         </Suspense>
       </Panel>
     </div>
@@ -293,6 +301,28 @@ async function RecentChanges() {
       ))}
     </ul>
   );
+}
+
+async function RecentCancellations() {
+  const session = await getSession();
+  if (!session?.isStaff) return null;
+  const feed = await db.getCancellationFeed(session.email, new Date());
+  if (feed.rows.length === 0) return <PanelEmpty title="No recent cancellations" />;
+  const latest = feed.rows[0].at;
+  return <>
+    {feed.rows.some((row) => row.isNew) && <CancellationSeen at={latest} />}
+    <ul className="divide-y divide-border">
+      {feed.rows.map((row) => <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-sm">
+        <span className="font-medium text-foreground">{row.studentName}</span>
+        <Link href={`/admin/signups?opportunityId=${encodeURIComponent(row.shiftId)}`} className="text-primary hover:underline">{row.shiftTitle}</Link>
+        {row.isNew && <span className="badge badge-primary badge-sm">New</span>}
+        {row.isLate && <span className="badge badge-warning badge-sm">Late cancel</span>}
+        {row.hasOpenSeat && <span className="badge badge-outline badge-sm">Open seat</span>}
+        <time dateTime={row.at} className="ml-auto text-xs text-muted-foreground">{new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date(row.at))}</time>
+      </li>)}
+    </ul>
+    <Link href="/admin/audit" className="self-end px-4 py-3 text-sm text-primary hover:underline">Full audit →</Link>
+  </>;
 }
 
 function RecentChangeRow({ event }: { event: Awaited<ReturnType<typeof getCachedAudit>>[number] }) {
