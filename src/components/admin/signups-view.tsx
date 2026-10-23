@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { schoolMonthDay } from "@/lib/school-format";
 import {
@@ -164,6 +165,9 @@ export function SignupsView({
               <span>· {selectedOpportunity.waitlistCount} waitlisted</span>
             )}
             <span>· {selectedOpportunity.location}</span>
+            <Link href={`/admin/checkin/${selectedOpportunity.id}`} className="font-medium text-foreground underline underline-offset-4 hover:no-underline">
+              QR check-in
+            </Link>
           </div>
         )}
 
