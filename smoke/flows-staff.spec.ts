@@ -15,6 +15,8 @@ test("staff attendance: mark attended, then undo", async ({ page, checkA11y }) =
   await mark.click();
   const attended = page.getByRole("button", { name: "Attended", exact: true }).filter({ visible: true }).first();
   await expect(attended).toBeVisible();
+  // The undo toast arrives after the server action settles; axe must see it fully faded in.
+  await expect(page.locator("[data-sonner-toast]").getByRole("button", { name: "Undo" })).toBeVisible();
   await checkA11y("/admin/signups after marking attended");
   // One tap, no confirm step: a ticked row toggles back the same way.
   await attended.click();
