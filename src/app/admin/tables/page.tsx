@@ -5,6 +5,7 @@ import { weekEnd } from "@/lib/data/core/lta-rota";
 import { addDays } from "@/lib/data/core/lta-plan";
 import { isStudentEmail } from "@/lib/students";
 import { PageHeader } from "@/components/shell/page-header";
+import { Badge } from "@/components/ui/badge";
 import { TablesBoard } from "@/components/admin/tables-board";
 import { buildLtaGrid, buildRotaRows, termWeeks, upcomingWeeks } from "./grid-model";
 
@@ -44,8 +45,8 @@ export default async function AdminTablesPage() {
                 {entries.map((entry) => <li key={entry.weekStart} className="border-t border-border pt-2 text-sm">
                   <div className="flex flex-wrap items-center gap-2 font-medium">
                     <time dateTime={entry.ltaDate}>{entry.ltaDate}</time>
-                    {entry.overdue && <span className="badge badge-warning">Plan overdue</span>}
-                    {!entry.plan && !entry.overdue && <span className="badge badge-ghost">No plan</span>}
+                    {entry.overdue && <Badge variant="warn">Plan overdue</Badge>}
+                    {!entry.plan && !entry.overdue && <Badge variant="outline">No plan</Badge>}
                   </div>
                   {entry.plan && <dl className="mt-2 grid gap-1 sm:grid-cols-2">
                     {([['Activity', entry.plan.activity], ['Speakers', entry.plan.speakers], ['Music', entry.plan.music], ['Lawn games', entry.plan.games], ['Where', entry.plan.space], ['Notes', entry.plan.notes]] as const)

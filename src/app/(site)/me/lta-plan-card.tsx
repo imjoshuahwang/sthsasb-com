@@ -2,6 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import type { LtaPlanEntry, LtaPlan } from "@/lib/data/core/lta-plan";
 import { saveLtaPlanAction, saveLtaRecapAction } from "./lta-plan-actions";
 
@@ -43,13 +46,13 @@ export function LtaPlanCard({ entry, today }: { entry: LtaPlanEntry; today: stri
             <label key={key} className="grid gap-1 text-sm font-medium">
               {label}
               {key === "notes" ? (
-                <textarea className="textarea textarea-bordered w-full" maxLength={max} value={plan[key]} onChange={(e) => setPlan({ ...plan, [key]: e.target.value })} />
+                <Textarea maxLength={max} value={plan[key]} onChange={(e) => setPlan({ ...plan, [key]: e.target.value })} />
               ) : (
-                <input className="input input-bordered w-full" maxLength={max} required={key === "activity"} value={plan[key]} onChange={(e) => setPlan({ ...plan, [key]: e.target.value })} />
+                <Input maxLength={max} required={key === "activity"} value={plan[key]} onChange={(e) => setPlan({ ...plan, [key]: e.target.value })} />
               )}
             </label>
           ))}
-          <button className="btn btn-primary sm:col-span-2" disabled={pending} type="submit">Save plan</button>
+          <Button className="sm:col-span-2" disabled={pending} type="submit">Save plan</Button>
         </form>
       ) : entry.plan ? (
         <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
@@ -59,11 +62,11 @@ export function LtaPlanCard({ entry, today }: { entry: LtaPlanEntry; today: stri
       {canRecap && (
         <form className="mt-5 grid gap-2" onSubmit={(e) => { e.preventDefault(); submit("recap"); }}>
           <h3 className="text-sm font-semibold">Recap</h3>
-          {[0, 1, 2].map((i) => <input key={i} aria-label={`Recap line ${i + 1}`} className="input input-bordered w-full" maxLength={120} value={recap[i] ?? ""} onChange={(e) => setRecap([0, 1, 2].map((j) => j === i ? e.target.value : recap[j] ?? ""))} />)}
-          <button className="btn btn-outline" disabled={pending} type="submit">Save recap</button>
+          {[0, 1, 2].map((i) => <Input key={i} aria-label={`Recap line ${i + 1}`} maxLength={120} value={recap[i] ?? ""} onChange={(e) => setRecap([0, 1, 2].map((j) => j === i ? e.target.value : recap[j] ?? ""))} />)}
+          <Button variant="outline" disabled={pending} type="submit">Save recap</Button>
         </form>
       )}
-      {error && <p role="alert" className="mt-2 text-sm text-error">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
     </section>
   );
 }
