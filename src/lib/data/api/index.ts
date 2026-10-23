@@ -10,6 +10,7 @@ import type { AdminAPI } from "./admin";
 import type { CalendarAPI } from "./calendar";
 import type { SlipsAPI } from "./slips";
 import type { NotificationsAPI } from "./notifications";
+import type { TablesAPI } from "./tables";
 
 export interface DataAPI extends
   AccountsAPI,
@@ -23,4 +24,5 @@ export interface DataAPI extends
   AdminAPI,
   CalendarAPI,
   SlipsAPI,
-  NotificationsAPI {}
+  NotificationsAPI,
+  TablesAPI {}

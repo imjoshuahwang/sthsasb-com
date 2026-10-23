@@ -167,3 +167,4 @@ export function decodeCardId(cardId: string): CardRef | null {
   }
   return null;
 }
+export * from "./tables";
