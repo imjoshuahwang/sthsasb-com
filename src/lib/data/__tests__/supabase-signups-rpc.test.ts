@@ -72,6 +72,25 @@ describe("signups go through the Postgres RPCs", () => {
     expect(fake.calls.filter((c) => c.kind === "from" && c.op !== "select")).toHaveLength(0);
   });
 
+  it("cancelSignup on a vanished signup throws the mock's 404 text", async () => {
+    fake.respondWith((c) => c.table === "cancel_signup" ? { error: { code: "P0002", message: "That signup is gone." } } : undefined);
+    await expect(supabaseDb.cancelSignup({ signupId: "s1", actor: "a@x.test" }))
+      .rejects.toMatchObject({ name: "NotFoundError", status: 404, message: "signup s1 not found" });
+  });
+
+  it("signUp maps a roster FK from signup_atomic to the friendly 422 (callRpc, not a local unwrap)", async () => {
+    fake.respondWith((c) => c.table === "signup_atomic" ? { error: { code: "23503", message: 'violates foreign key constraint "signups_student_email_roster_fkey"' } } : undefined);
+    await expect(supabaseDb.signUp({ opportunityId: "o1", studentEmail: "a@x.test" }))
+      .rejects.toMatchObject({ name: "DataRejection", status: 422 });
+  });
+
+  it("no signups write remains in the supabase signups module", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../supabase/signups.ts", import.meta.url), "utf8");
+    expect(src).not.toMatch(/from\("signups"\)\s*\.(insert|update|upsert|delete)/);
+    expect(src).not.toMatch(/function unwrap/);
+  });
+
   it("setAttendance calls set_attendance_bulk with one mark; unticking clears to null", async () => {
     fake.respondWith((c) => c.table === "set_attendance_bulk" ? { data: { ok: true } } : c.table === "signups" ? { data: { opportunity_id: "o1" } } : undefined);
     await supabaseDb.setAttendance({ signupId: "s1", attended: false, actor: "t@x.test" });

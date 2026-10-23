@@ -105,7 +105,7 @@ describe("supabase backend takes names from the account", () => {
     await expect(supabaseDb.adjustHours({ studentEmail: "x@s.org", hours: 1, actor: "t" })).rejects.toThrow(/roster/i);
   });
 
-  it("signUp files the student under the roster name and sends no caller-chosen name to signup_atomic", async () => {
+  it("signUp sends no caller-chosen name to signup_atomic (the RPC files the roster name) and writes no students row", async () => {
     const signup = {
       id: "s1", opportunity_id: "o1", student_email: "r@s.org", student_name: "Roster Name", state: "active", attended: null,
       wants_reminder: false, created_at: "2031-01-01T00:00:00Z", state_changed_by: null, state_reason: null,
@@ -117,7 +117,7 @@ describe("supabase backend takes names from the account", () => {
       return undefined;
     });
     const r = await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "r@s.org", ...forged });
-    expect(fake.on("students", "upsert")[0].payload).toMatchObject({ name: "Roster Name" });
+    expect(fake.on("students", "upsert")).toHaveLength(0);
     const payload = fake.on("signup_atomic", "rpc")[0].payload as Record<string, unknown>;
     expect(JSON.stringify(payload)).not.toContain("Forged Name");
     expect(payload).not.toHaveProperty("p_student_name");
