@@ -9,8 +9,7 @@ import { HoursProgress, NextShift, nextShiftOf } from "@/components/hours-progre
 import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { gradeBandsOf, gradeForecastLine } from "@/lib/data/core/grade-forecast";
 import { PaceLine } from "@/components/pace-line";
-import { gradingPeriodsOf } from "@/lib/data/core/pace-line";
-import { currentPeriod, hoursInPeriod } from "@/lib/data/core/pace-line";
+import { currentPeriod, gradingPeriodsOf, hoursInPeriod } from "@/lib/data/core/pace-line";
 import { rankShifts } from "@/lib/data/core/rank-shifts";
 import { BestNextShift } from "@/components/student/best-next-shift";
 import { schoolDateOf } from "@/lib/opportunities/schedule";
