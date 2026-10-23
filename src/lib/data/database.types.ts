@@ -185,7 +185,7 @@ export type Database = {
         Relationships: []
       }
       calendar_tokens: {
-        // Hand-written to match supabase/migrations/0043_calendar_tokens.sql; verify with CI regen (npm run schema:generate).
+        // Hand-written to match supabase/migrations/0046_calendar_tokens.sql; verify with CI regen (npm run schema:generate).
         Row: {
           created_at: string
           email: string

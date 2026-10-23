@@ -34,7 +34,7 @@ export interface Store {
   accounts: Map<string, Account>;
   /** Reset codes (migration 0037). Mirrors public.reset_codes. */
   resetCodes: ResetCodeRow[];
-  /** Calendar feed tokens (migration 0043). Mirrors public.calendar_tokens. */
+  /** Calendar feed tokens (migration 0046). Mirrors public.calendar_tokens. */
   calendarTokens: CalendarTokenRow[];
   /** The plan the ASB advisor thinks of ("Homecoming setup"). Mirrors
    *  `public.opportunity_events` from migration 0013. Every Opportunity points
