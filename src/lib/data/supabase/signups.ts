@@ -20,7 +20,7 @@ export async function assertNotWaitlisted(signupId: string) {
 
 export const signupsDb: Pick<
   DataAPI,
-  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "setAttendance" | "setAttendanceMany" | "setReflection"
+  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "setAttendance" | "clearCheckinDevice" | "setAttendanceMany" | "setReflection"
 > = {
   async signUp({ opportunityId, studentEmail, requestId }) {
     const sb = client();
@@ -108,8 +108,19 @@ export const signupsDb: Pick<
     return results;
   },
 
-  async setAttendance({ signupId, attended, actor }) {
+  async clearCheckinDevice({ signupId, actor, reason }) {
+    unwrap("clear_checkin_device", await client().rpc("clear_checkin_device",
+      { p_signup_id: signupId, p_actor: actor, p_reason: reason }));
+  },
+
+  async setAttendance({ signupId, attended, actor, deviceId }) {
     if (attended) await assertNotWaitlisted(signupId);
+    // Student check-in (#186): one RPC that refuses a second student on this phone (GZ013).
+    if (deviceId && attended) {
+      unwrap("check_in_atomic", await client().rpc("check_in_atomic",
+        { p_signup_id: signupId, p_device: deviceId, p_actor: actor }));
+      return;
+    }
     // One transaction in the database (migration 0023): waitlist guard,
     // attendance flag, hours award/removal and audit row commit or roll back
     // together.

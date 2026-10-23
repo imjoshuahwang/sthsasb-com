@@ -4,6 +4,7 @@ import { schoolMonthDayTime } from "@/lib/school-format";
 import { CheckIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ClearDeviceDialog } from "@/components/admin/clear-device-dialog";
 import { ReflectionLine } from "@/components/admin/reflection-line";
 import { RemoveSignupDialog } from "@/components/admin/remove-signup-dialog";
 import type { ResolvedSignup } from "@/lib/types";
@@ -90,6 +91,7 @@ export function AttendanceRow({
         </Button>
       </div>
       <div className="flex items-center sm:justify-end">
+        <ClearDeviceDialog signupId={signup.id} studentName={signup.studentName} />
         <RemoveSignupDialog signupId={signup.id} studentName={signup.studentName} />
       </div>
       {signup.reflection?.trim() && (

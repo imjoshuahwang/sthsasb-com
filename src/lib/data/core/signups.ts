@@ -6,7 +6,7 @@ import { DataRejection } from "../errors";
 
 export type GzCode =
   | "GZ001" | "GZ002" | "GZ003" | "GZ004" | "GZ005"
-  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ012" | "GZ021" | "GZ022" | "GZ023" | "GZ024";
+  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ012" | "GZ013" | "GZ021" | "GZ022" | "GZ023" | "GZ024";
 
 type Detail = Record<string, string | number>;
 
@@ -29,6 +29,7 @@ export const GZ_ERRORS: Record<GzCode, { status: number; message: (d?: Detail) =
   GZ009: { status: 403, message: () => "We can't find you on the roster. See your ASB advisor." },
   GZ010: { status: 409, message: (d) => `${d?.detail ?? "This has signups and credit"}. Archive it instead.` },
   GZ012: { status: 409, message: () => "This event needs a permission slip on file." },
+  GZ013: { status: 409, message: () => "This phone already checked in someone else for this shift. Ask your ASB advisor." },
   GZ022: { status: 409, message: () => "You can only reflect on a shift you attended." },
   GZ023: { status: 409, message: () => "Reflections close 7 days after the shift." },
   GZ024: { status: 400, message: () => "Keep it to 280 characters." },

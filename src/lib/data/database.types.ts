@@ -1,4 +1,5 @@
 // Hand-edited for #178 (roster.slip_school_year, opportunity_events.requires_slip), crew tables/RPCs (0050, #179) and #197 (roster.last_seen_at, 0051): verify with CI regen.
+// Hand-edited for #186 (signups.checkin_device, check_in_atomic, clear_checkin_device): verify with CI regen.
 export type Json =
   | string
   | number
@@ -7,6 +8,7 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
+// checkin_device + check_in_atomic/clear_checkin_device (0052) are hand-added: verify with CI regen (npm run schema:generate).
 export type Database = {
   public: {
     Tables: {
@@ -1043,6 +1045,7 @@ export type Database = {
         Row: {
           attended: boolean | null
           cancelled_at: string | null
+          checkin_device: string | null
           client_request_id: string | null
           created_at: string
           id: string
@@ -1064,6 +1067,7 @@ export type Database = {
         Insert: {
           attended?: boolean | null
           cancelled_at?: string | null
+          checkin_device?: string | null
           client_request_id?: string | null
           created_at?: string
           id?: string
@@ -1084,6 +1088,7 @@ export type Database = {
         Update: {
           attended?: boolean | null
           cancelled_at?: string | null
+          checkin_device?: string | null
           client_request_id?: string | null
           created_at?: string
           id?: string
@@ -1339,6 +1344,14 @@ export type Database = {
       }
       delete_opportunity: {
         Args: { p_actor: string; p_id: string }
+        Returns: undefined
+      }
+      check_in_atomic: {
+        Args: { p_actor: string; p_device: string; p_signup_id: string }
+        Returns: undefined
+      }
+      clear_checkin_device: {
+        Args: { p_actor: string; p_reason: string; p_signup_id: string }
         Returns: undefined
       }
       active_signup_counts: {

@@ -28,6 +28,7 @@ export default defineConfig({
       RESET_CODE_PEPPER: "smoke-only-reset-pepper-0123456789abcdef0123",
       ADMIN_EMAILS: "phamma@esuhsd.org",
       SMOKE_FORCE_ERROR: "1",
+      SMOKE_LIVE_CHECKIN: "1",
     },
   },
 });

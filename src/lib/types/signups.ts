@@ -21,6 +21,8 @@ export interface Signup {
    *  0031 (signups.slot, signups.seq). Optional so Supabase rows need not set them. */
   slot?: "confirmed" | "waitlist";
   seq?: number;
+  /** Mock backend only: mirrors signups.checkin_device (0052). Never mapped from Supabase rows. */
+  checkinDevice?: string | null;
   clientRequestId?: string;
 }
 
