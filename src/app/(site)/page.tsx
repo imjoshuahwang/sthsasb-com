@@ -10,6 +10,10 @@ import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { gradeBandsOf, gradeForecastLine } from "@/lib/data/core/grade-forecast";
 import { PaceLine } from "@/components/pace-line";
 import { gradingPeriodsOf } from "@/lib/data/core/pace-line";
+import { currentPeriod, hoursInPeriod } from "@/lib/data/core/pace-line";
+import { rankShifts } from "@/lib/data/core/rank-shifts";
+import { BestNextShift } from "@/components/student/best-next-shift";
+import { schoolDateOf } from "@/lib/opportunities/schedule";
 import { loadStudentStreak } from "@/lib/student-streak";
 import { StreakLine } from "@/components/streak-line";
 import { GoalCelebration } from "@/components/goal-celebration";
@@ -50,9 +54,11 @@ export default async function Home() {
       db.getHours(session.email),
       db.getSettings(),
       db.getMyCrews(session.email),
+      db.getSignupGrade(session.email),
+      db.getSlipStatus(session.email),
     ])
-    : Promise.resolve([[], [], [], { entries: [], total: 0 }, {}, []] as [never[], never[], never[], { entries: never[]; total: number }, Record<string, never>, never[]]);
-  const [board, [mySignups, messages, announcements, hours, settings, myCrews]] = await Promise.all([
+    : Promise.resolve([[], [], [], { entries: [], total: 0 }, {}, [], null, false] as [never[], never[], never[], { entries: never[]; total: number }, Record<string, never>, never[], null, false]);
+  const [board, [mySignups, messages, announcements, hours, settings, myCrews, signupGrade, slipOnFile]] = await Promise.all([
     boardPromise,
     studentDataPromise,
   ]);
@@ -71,6 +77,25 @@ export default async function Home() {
   // eslint-disable-next-line react-hooks/purity -- per-request render, see above
   const streak = isStudent ? await loadStudentStreak(mySignups, Date.now()) : null;
   const goal = hoursGoalOf(settings);
+  const today = schoolDateOf(new Date());
+  const periods = gradingPeriodsOf(settings);
+  const current = currentPeriod(periods, today);
+  const gap = current && current.period.closes_on >= today
+    ? Math.max(0, current.period.target_hours - hoursInPeriod(hours.entries, current.start, current.period.closes_on))
+    : null;
+  const eligibleEvents = gap && !slipOnFile
+    ? await db.getEventsByIds([...new Set(opportunities.map((shift) => shift.eventId))])
+    : [];
+  const slipRequired = new Set(eligibleEvents.filter((event) => event.requiresSlip).map((event) => event.id));
+  // eslint-disable-next-line react-hooks/purity -- per-request server render, as with buckets above
+  const recommendationNow = Date.now();
+  const ranked = gap !== null && signupGrade ? rankShifts(signupGrade,
+    opportunities.filter((shift) => {
+      const day = schoolDateOf(shift.startsAt);
+      return !slipRequired.has(shift.eventId) && current
+        && (current.start === null || day >= current.start) && day <= current.period.closes_on;
+    }),
+    mySignups.map((signup) => ({ ...signup.opportunity, id: signup.opportunityId })), gap, recommendationNow) : [];
 
   return (
     <Container className="flex flex-col gap-6 py-10">
@@ -83,6 +108,7 @@ export default async function Home() {
             <GoalCelebration total={hours.total} goal={goal} />
           </HoursProgress>
           {nextShift ? <NextShift signup={nextShift} /> : null}
+          {gap !== null ? <BestNextShift shifts={ranked} gap={gap} /> : null}
           <CrewCard crews={myCrews} />
         </div>
       ) : null}

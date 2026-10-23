@@ -1,7 +1,7 @@
 import type { Signup } from "../../types";
 import type { DataAPI } from "../api";
 import { DataRejection } from "../errors";
-import { NotFoundError, assertAttendanceAllowed, assertCanReflect, cleanReflection, assertSlipForSignup, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, gzRejection, overlapRejection } from "../core";
+import { NotFoundError, assertAttendanceAllowed, assertCanReflect, cleanReflection, assertSlipForSignup, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, gzRejection, overlapRejection, assertEligible } from "../core";
 import { id, store, log, reslot } from "./store";
 import { pushNotification } from "./notifications";
 import { assertRostered, resolve, resolveStudentName } from "./helpers";
@@ -29,6 +29,8 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     // purpose; adding an `await` here would reopen the double-signup race the
     // comment above guards against.
     assertSignupOpen(opp);
+    if (opp.archivedAt || (opp.publishAt && Date.parse(opp.publishAt) > Date.now()) || Date.parse(opp.startsAt) <= Date.now()) throw gzRejection("GZ001");
+    assertEligible(s.roster.get(studentEmail.toLowerCase())?.gradeLevel, opp.eligibleGrades);
     // Permission slip (#178): same refusal as the 0043 trigger. Sync on purpose, like the checks around it.
     assertSlipForSignup(s.events.find((e) => e.id === opp.eventId)?.requiresSlip, slipOnFileFor(s, studentEmail));
 
