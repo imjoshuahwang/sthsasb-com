@@ -5,7 +5,7 @@ import { assertSlipGate } from "./slips";
 import { mapPostgresError } from "../core/signups";
 import { OpportunityRow, SignupRow, oppFromRow, signupFromRow } from "./rows";
 import { client, resolveRows, resolveForOpportunity, fetchActiveSignupRows, chunk, touchStudent, resolveStudentName, fetchAllRows, fetchOpportunityRow } from "./helpers";
-import { DataRejection, rosterFkRejection } from "../errors";
+import { rosterFkRejection } from "../errors";
 
 /** Triage fails fast on a waitlisted card before the credit RPC runs; the
  *  database refuses it too (GZ005). */
@@ -42,8 +42,8 @@ export const signupsDb: Pick<
     // Permission slip (#178): early, friendly mirror of the 0043 trigger (GZ012),
     // which still fires inside signup_atomic's insert and is the real enforcement.
     const gateRow = await fetchOpportunityRow(sb, opportunityId);
-    if (!gateRow) throw new DataRejection(404, "That opportunity no longer exists.");
-    await assertSlipGate(oppFromRow(gateRow).eventId, studentEmail);
+    // A missing row is signup_atomic's to report.
+    if (gateRow) await assertSlipGate(oppFromRow(gateRow).eventId, studentEmail);
     await touchStudent(sb, studentEmail, await resolveStudentName(sb, studentEmail));
     // Gate, roster, grade, overlap, slot and idempotency all live in
     // signup_atomic. A repeat (same request id, or same student + shift)
