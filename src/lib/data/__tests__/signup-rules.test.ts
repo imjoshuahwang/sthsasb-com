@@ -51,7 +51,8 @@ describe("core signup rules", () => {
     expect(mapPostgresError({ code: "23514", message: 'violates check constraint "opportunities_confirmed_count_check"' })?.status).toBe(409);
     expect(mapPostgresError({ code: "23514", message: "other check" })).toBeNull();
     expect(mapPostgresError({ code: "42P01" })).toBeNull();
-    expect(Object.keys(GZ_ERRORS)).toHaveLength(16);
+    expect(Object.keys(GZ_ERRORS)).toHaveLength(19);
+    expect(mapPostgresError({ code: "GZ016" })?.message).toBe("That time is full. You still have your original spot.");
   });
 });
 

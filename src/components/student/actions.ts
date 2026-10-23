@@ -35,6 +35,23 @@ export async function signUpForOpportunity(opportunityId: string): Promise<SignU
   }
 }
 
+export async function moveMySignup(fromSignupId: string, opportunityId: string): Promise<SignUpResult> {
+  const session = await getSession();
+  if (!session) return { ok: false, reason: "unauthenticated" };
+  try {
+    const source = (await db.listSignupsForStudent(session.email)).find((s) => s.id === fromSignupId);
+    if (!source) return { ok: false, reason: "error", message: "That signup is no longer yours to move." };
+    const signup = await db.signUp({ opportunityId, studentEmail: session.email, fromSignupId });
+    revalidatePath(`/o/${source.opportunityId}`);
+    revalidatePath(`/o/${opportunityId}`);
+    revalidatePath("/me");
+    revalidatePublicBoardsSwr();
+    return { ok: true, signup };
+  } catch (err) {
+    return { ok: false, reason: "error", message: publicActionError(err, "Couldn't move that signup.") };
+  }
+}
+
 export type CancelResult = { ok: true } | { ok: false; message: string };
 
 export async function cancelMySignup(signupId: string, opportunityId: string): Promise<CancelResult> {

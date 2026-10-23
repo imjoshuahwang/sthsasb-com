@@ -452,6 +452,55 @@ export function describeSignupRulesContract(getApi: () => DataAPI) {
   const who = () => ({ email: email("rule"), name: uniq("Name ") });
 
   describe("signup rules", () => {
+    it("moves to an open event date and promotes the source waitlist", async () => {
+      const api = getApi();
+      const plan = await api.createEventPlan({ event: eventInput(), series: { template: template({ capacity: 1 }), schedule: { kind: "dates", dates: DATES } }, status: "open", actor: "admin" });
+      const [a, b] = plan.shifts;
+      const owner = who(), waiter = who();
+      await api.createAccount({ email: owner.email, name: owner.name, passwordHash: "h", role: "student" });
+      await api.createAccount({ email: waiter.email, name: waiter.name, passwordHash: "h", role: "student" });
+      const first = await api.signUp({ opportunityId: a.id, studentEmail: owner.email });
+      const waiting = await api.signUp({ opportunityId: a.id, studentEmail: waiter.email });
+      const moved = await api.signUp({ opportunityId: b.id, studentEmail: owner.email, fromSignupId: first.id });
+      expect(moved.slot).toBe("confirmed");
+      expect((await api.listSignups(a.id)).map((s) => [s.id, s.slot])).toEqual([[waiting.id, "confirmed"]]);
+      expect((await api.listSignups(b.id)).map((s) => s.id)).toEqual([moved.id]);
+    });
+
+    it("keeps the source when the target is full or a concurrent signup takes its last seat", async () => {
+      const api = getApi();
+      const plan = await api.createEventPlan({ event: eventInput(), series: { template: template({ capacity: 1 }), schedule: { kind: "dates", dates: DATES } }, status: "open", actor: "admin" });
+      const [a, b, c] = plan.shifts;
+      const owner = who(), other = who();
+      for (const s of [owner, other]) await api.createAccount({ email: s.email, name: s.name, passwordHash: "h", role: "student" });
+      const first = await api.signUp({ opportunityId: a.id, studentEmail: owner.email });
+      await api.signUp({ opportunityId: b.id, studentEmail: other.email });
+      await expect(api.signUp({ opportunityId: b.id, studentEmail: owner.email, fromSignupId: first.id }))
+        .rejects.toMatchObject({ status: 409, message: "That time is full. You still have your original spot." });
+      const race = await Promise.allSettled([
+        api.signUp({ opportunityId: c.id, studentEmail: owner.email, fromSignupId: first.id }),
+        api.signUp({ opportunityId: c.id, studentEmail: other.email }),
+      ]);
+      expect((await api.listSignups(c.id)).filter((s) => s.slot === "confirmed")).toHaveLength(1);
+      expect((await api.listSignupsForStudent(owner.email))).toHaveLength(1);
+      expect(race.filter((r) => r.status === "fulfilled")).toHaveLength(2);
+      const onC = (await api.listSignups(c.id)).find((s) => s.studentEmail === owner.email);
+      expect((await api.listSignups(a.id)).some((s) => s.id === first.id)).toBe(!onC);
+    });
+
+    it("does not move a marked signup or a signup owned by another student", async () => {
+      const api = getApi();
+      const plan = await api.createEventPlan({ event: eventInput(), series: { template: template(), schedule: { kind: "dates", dates: DATES } }, status: "open", actor: "admin" });
+      const [a, b] = plan.shifts;
+      const owner = who(), other = who();
+      for (const s of [owner, other]) await api.createAccount({ email: s.email, name: s.name, passwordHash: "h", role: "student" });
+      const first = await api.signUp({ opportunityId: a.id, studentEmail: owner.email });
+      await expect(api.signUp({ opportunityId: b.id, studentEmail: other.email, fromSignupId: first.id })).rejects.toMatchObject({ status: 409 });
+      await api.setAttendance({ signupId: first.id, attended: true, actor: "admin" });
+      await expect(api.signUp({ opportunityId: b.id, studentEmail: owner.email, fromSignupId: first.id })).rejects.toMatchObject({ status: 409, code: "GZ004" });
+      expect((await api.listSignups(a.id)).map((s) => s.id)).toContain(first.id);
+    });
+
     it("overlap is a 409 naming the clash; back-to-back is allowed", async () => {
       const api = getApi();
       const s = who();

@@ -20,6 +20,15 @@ describe("signups go through the Postgres RPCs", () => {
     expect(r).toMatchObject({ id: "s1", slot: "waitlist", position: 2, studentName: "Ann" });
   });
 
+  it("sends a move through signup_atomic in one call and maps a full target", async () => {
+    fake.respondWith((c) => c.table === "signup_atomic" ? { error: { code: "GZ016", message: "That time is full. You still have your original spot." } } : undefined);
+    await expect(supabaseDb.signUp({ opportunityId: "o2", studentEmail: "a@x.test", fromSignupId: "s1" }))
+      .rejects.toMatchObject({ status: 409, code: "GZ016" });
+    expect(rpcs("signup_atomic")).toHaveLength(1);
+    expect(rpcs("signup_atomic")[0].payload).toMatchObject({ p_opportunity_id: "o2", p_from_signup_id: "s1" });
+    expect(fake.calls.filter((c) => c.kind === "from" && c.op !== "select")).toHaveLength(0);
+  });
+
   it("maps GZ errors to the shared catalog (status and warm copy)", async () => {
     fake.respondWith((c) => c.table === "signup_atomic" ? { error: { code: "GZ003", message: "You're already signed up for Rally at that time." } } : undefined);
     await expect(supabaseDb.signUp({ opportunityId: "o1", studentEmail: "a@x.test" }))

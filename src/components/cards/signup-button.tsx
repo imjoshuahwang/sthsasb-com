@@ -7,10 +7,11 @@ import { toast } from "sonner";
 import { Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cancelMySignup, signUpForOpportunity } from "@/components/student/actions";
+import { cancelMySignup, moveMySignup, signUpForOpportunity } from "@/components/student/actions";
+import { formatShiftDayTime } from "@/components/cards/opportunity-format";
 import { BonusNote, bonusMathLabel } from "@/components/cards/bonus-badge";
 import { cn } from "@/lib/utils";
-import type { OpportunityStatus, ResolvedSignup } from "@/lib/types";
+import type { OpportunityStatus, OpportunityWithCounts, ResolvedSignup } from "@/lib/types";
 
 export interface SignupButtonProps {
   opportunityId: string;
@@ -27,6 +28,8 @@ export interface SignupButtonProps {
   hasSession: boolean;
   /** The signed-in student's own signup for this opportunity, if any. Never another student's. */
   existingSignup: ResolvedSignup | null;
+  startsAt?: string;
+  moveOptions?: OpportunityWithCounts[];
   /** Where /login should send the student back to after signing in. */
   returnTo: string;
   className?: string;
@@ -41,12 +44,15 @@ export function SignupButton({
   bonusHours = 0,
   hasSession,
   existingSignup,
+  startsAt,
+  moveOptions = [],
   returnTo,
   className,
 }: SignupButtonProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
+  const [moving, setMoving] = useState(false);
   // One shift, one signup: everything below acts on this single opportunityId,
   // and there is no control anywhere that submits more than one. The bonus
   // note is per-date for the same reason.
@@ -114,6 +120,30 @@ export function SignupButton({
             </Button>
           )}
         </div>
+        {existingSignup.attended === null && (!startsAt || !hasStarted(startsAt)) && moveOptions.length > 0 ? (
+          <div className="mt-2">
+            <Button variant="ghost" onClick={() => setMoving((value) => !value)} disabled={pending}>Move to another time</Button>
+            {moving ? <ul className="mt-2 divide-y divide-border border-y border-border">
+              {moveOptions.map((option) => <li key={option.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="text-sm text-foreground">{formatShiftDayTime(option.startsAt)}</span>
+                <Button variant="outline" disabled={pending} onClick={() => {
+                  startTransition(async () => {
+                    const res = await moveMySignup(existingSignup.id, option.id);
+                    if (!res.ok) { toast.error(res.reason === "error" ? res.message : "You're not signed in."); return; }
+                    setMoving(false);
+                    toast.success("Moved to another time.", { duration: 5000, action: {
+                      label: "Undo",
+                      onClick: () => startTransition(async () => {
+                        const back = await moveMySignup(res.signup.id, opportunityId);
+                        if (!back.ok) toast.error(back.reason === "error" ? back.message : "You're not signed in.");
+                      }),
+                    } });
+                  });
+                }}>Move here</Button>
+              </li>)}
+            </ul> : null}
+          </div>
+        ) : null}
         {bonusHours > 0 ? (
           <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-amber-800 ">
             <Star aria-hidden="true" className="mt-px size-3.5 shrink-0 fill-amber-400 text-amber-500" />
@@ -166,4 +196,8 @@ function StatusChip({ signup }: { signup: ResolvedSignup }) {
 
 function hasEnded(endsAt?: string) {
   return !!endsAt && new Date(endsAt).getTime() < Date.now();
+}
+
+function hasStarted(startsAt: string) {
+  return new Date(startsAt).getTime() <= Date.now();
 }

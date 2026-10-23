@@ -1610,6 +1610,7 @@ export type Database = {
           p_opportunity_id: string
           p_request_id: string
           p_staff_override?: boolean
+          p_from_signup_id?: string | null // verify with CI regen
           p_wants_reminder: boolean
         }
         Returns: Json
