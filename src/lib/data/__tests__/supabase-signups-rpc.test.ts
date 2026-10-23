@@ -26,6 +26,35 @@ describe("signups go through the Postgres RPCs", () => {
       .rejects.toMatchObject({ name: "DataRejection", status: 409, message: "You're already signed up for Rally at that time." });
   });
 
+  describe("permission slip gate (#178) ahead of signup_atomic", () => {
+    const oppRow = { id: "o1", event_id: "e1", title: "Rally", hours_value: 2 };
+    // A slip-required event; the roster's slip year is the current one or absent.
+    const arrange = (slipYear: string | null) => fake.respondWith((c) => {
+      if (c.table === "opportunities") return { data: oppRow };
+      if (c.table === "opportunity_events") return { data: { requires_slip: true } };
+      if (c.table === "app_settings") return { data: { value: "2099-00" } };
+      if (c.table === "roster") return { data: { slip_school_year: slipYear } };
+      if (c.table === "signup_atomic") return { data: { signup: row, slot: "confirmed", position: 1 } };
+      return undefined;
+    });
+
+    it("refuses 409 GZ012 and never calls signup_atomic when the event needs a slip and none is on file", async () => {
+      arrange(null);
+      const e = await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "a@x.test" }).then(() => null, (x) => x);
+      expect(e).toMatchObject({ name: "DataRejection", status: 409, code: "GZ012" });
+      expect(rpcs("signup_atomic")).toHaveLength(0);
+      // The gate looked up the opportunity's event, so the `if (gateRow)` branch ran.
+      expect(fake.on("opportunity_events", "select")[0].filters).toContainEqual({ method: "eq", args: ["id", "e1"] });
+    });
+
+    it("calls signup_atomic when the event needs a slip and one is on file for the current year", async () => {
+      arrange("2099-00");
+      const r = await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "a@x.test" });
+      expect(rpcs("signup_atomic")).toHaveLength(1);
+      expect(r).toMatchObject({ id: "s1", slot: "confirmed" });
+    });
+  });
+
   it("cancelSignup calls cancel_signup with the staff flag and message", async () => {
     fake.respondWith((c) => c.table === "cancel_signup" ? { data: { ok: true } } : undefined);
     await supabaseDb.cancelSignup({ signupId: "s1", actor: "t@x.test", asAdmin: true, reason: "dup", studentMessage: "hi" });
