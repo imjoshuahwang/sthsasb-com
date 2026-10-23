@@ -1,6 +1,5 @@
-import { resolveTrustedClientAddress } from "@/lib/auth/throttle";
 import { db } from "@/lib/data";
-import { feedLimiter } from "@/lib/calendar-feed/limiter";
+import { feedLimiter, feedLimitKey } from "@/lib/calendar-feed/limiter";
 import { buildIcs, type IcsEvent } from "@/lib/calendar-feed/ics";
 import { hashCalendarToken } from "@/lib/calendar-feed/token";
 
@@ -11,10 +10,10 @@ const NOT_FOUND = () => new Response("Not found", { status: 404, headers: { "Cac
 const TOO_MANY = () => new Response("Too many requests", { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
 
 export async function GET(request: Request, ctx: { params: Promise<{ token: string }> }) {
-  if (!feedLimiter.hit(resolveTrustedClientAddress(request.headers) ?? "unknown")) return TOO_MANY();
   const { token: raw } = await ctx.params;
   const token = raw.replace(/\.ics$/i, "");
   if (!token) return NOT_FOUND();
+  if (!feedLimiter.hit(feedLimitKey(request.headers, token))) return TOO_MANY();
 
   const email = await db.findCalendarTokenOwner(hashCalendarToken(token));
   if (!email) return NOT_FOUND();

@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { issueCalendarFeedAction } from "./actions";
 
 export function webcalUrl(url: string): string {
@@ -31,10 +30,10 @@ export function CalendarFeedView({
       <h2 id="calendar-feed-heading" className="label text-muted-foreground">Calendar feed</h2>
       {url ? (
         <div className="flex flex-col gap-2">
-          <Label htmlFor="calendar-feed-url" className="text-xs">Your private link (shown once)</Label>
           <div className="flex gap-2">
             <Input
               id="calendar-feed-url"
+              aria-label="Your private link"
               readOnly
               value={url}
               className="h-9 font-mono text-xs"
