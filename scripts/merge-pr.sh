@@ -79,7 +79,12 @@ echo "PR #$PR merged."
 git push origin --delete "$HEAD_BRANCH" >/dev/null 2>&1 || echo "note: could not delete remote branch $HEAD_BRANCH (best effort)" >&2
 
 # Fresh main check: origin/main must contain the PR's merge commit first.
-MERGE_OID=$(gh pr view "$PR" --json mergeCommit -q .mergeCommit.oid 2>/dev/null)
+MERGE_OID=""
+for try in 1 2 3 4 5; do
+  MERGE_OID=$(gh pr view "$PR" --json mergeCommit -q .mergeCommit.oid 2>/dev/null)
+  [ -n "$MERGE_OID" ] && [ "$MERGE_OID" != null ] && break
+  sleep 3
+done
 if [ -z "$MERGE_OID" ] || [ "$MERGE_OID" = null ]; then echo "cannot read PR #$PR merge commit" >&2; exit 1; fi
 for try in 1 2 3 4 5; do
   git fetch origin --quiet || exit 1
