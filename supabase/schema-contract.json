@@ -144,7 +144,7 @@
         ]
     },
     {
-      "file": "supabase/migrations/0046_calendar_tokens.sql",
+      "file": "supabase/migrations/0047_calendar_tokens.sql",
       "mustContain": [
         "create table if not exists public.calendar_tokens",
         "check (octet_length(token_hash) = 32)",

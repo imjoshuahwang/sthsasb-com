@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/0046_calendar_tokens.sql"), "utf8").replace(/--.*$/gm, "").toLowerCase();
+const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/0047_calendar_tokens.sql"), "utf8").replace(/--.*$/gm, "").toLowerCase();
 
 describe("0043 calendar_tokens migration (#205)", () => {
   it("stores only a 32-byte hash, one active token per student", () => {
