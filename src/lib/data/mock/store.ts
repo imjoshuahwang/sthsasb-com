@@ -71,6 +71,9 @@ export interface Store {
   asbTables: { id: string; name: string }[];
   tableMembers: { tableId: string; email: string }[];
   ltaRecords: { tableId: string; weekStart: string; markedBy: string; markedAt: string }[];
+  /** Mirrors public.lta_rota and lta_skip_dates (0047). */
+  ltaRota: { weekStart: string; tableId: string }[];
+  ltaSkipDates: { day: string; reason: string | null; markedBy: string; markedAt: string }[];
   /** email -> registration-time profile (grade, student ID, ASB period,
    *  officer seat). The only place any of that is stored. */
   studentProfiles: Map<string, StudentProfile>;
@@ -195,7 +198,7 @@ export function seed(): Store {
     roster: new Map(), rosterImports: [],
     schoolDays: new Map(buildSchoolDaySeed().map((d) => [d.day, d])),
     settings: new Map(Object.entries(SEED_SETTINGS)),
-    asbTables: [], tableMembers: [], ltaRecords: [],
+    asbTables: [], tableMembers: [], ltaRecords: [], ltaRota: [], ltaSkipDates: [],
     seq: 1000, planSeq: 2000, signupSeq: 1, confirmedCounts: new Map(),
   };
   // Seeded logins, so localhost and Vercel previews are click-through without

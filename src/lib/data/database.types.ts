@@ -1017,6 +1017,19 @@ export type Database = {
         }
         Relationships: []
       }
+      // Hand-written for migration 0047 (#173): verify with CI regen.
+      lta_rota: {
+        Row: { created_at: string; table_id: string; week_start: string }
+        Insert: { created_at?: string; table_id: string; week_start: string }
+        Update: { created_at?: string; table_id?: string; week_start?: string }
+        Relationships: []
+      }
+      lta_skip_dates: {
+        Row: { day: string; marked_at: string; marked_by: string; reason: string | null }
+        Insert: { day: string; marked_at?: string; marked_by: string; reason?: string | null }
+        Update: { day?: string; marked_at?: string; marked_by?: string; reason?: string | null }
+        Relationships: []
+      }
       school_days: {
         Row: {
           day: string
@@ -1579,6 +1592,19 @@ export type Database = {
       }
       set_lta_status: {
         Args: { p_actor: string; p_done: boolean; p_table_id: string; p_week_start: string }
+        Returns: undefined
+      }
+      // Hand-written for migration 0047 (#173): verify with CI regen.
+      set_lta_rota: {
+        Args: { p_actor: string; p_table_id: string | null; p_week_start: string }
+        Returns: undefined
+      }
+      set_lta_skip_date: {
+        Args: { p_actor: string; p_day: string; p_reason: string | null; p_skip: boolean }
+        Returns: undefined
+      }
+      swap_lta_rota: {
+        Args: { p_actor: string; p_from_week: string | null; p_table_a: string; p_table_b: string }
         Returns: undefined
       }
       set_school_day: {

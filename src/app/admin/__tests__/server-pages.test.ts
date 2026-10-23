@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const adminState = vi.hoisted(() => ({
   listOpportunities: vi.fn(),
+  listTables: vi.fn(),
+  listLtaSlots: vi.fn(),
   listClubForms: vi.fn(),
   listTriageHistory: vi.fn(),
   getCachedRoster: vi.fn(),
@@ -13,6 +15,8 @@ const adminState = vi.hoisted(() => ({
 vi.mock("@/lib/data", () => ({
   db: {
     listOpportunities: adminState.listOpportunities,
+    listTables: adminState.listTables,
+    listLtaSlots: adminState.listLtaSlots,
     listClubForms: adminState.listClubForms,
     listTriageHistory: adminState.listTriageHistory,
   },
@@ -86,6 +90,8 @@ function opportunity() {
 beforeEach(() => {
   vi.clearAllMocks();
   adminState.listOpportunities.mockResolvedValue([]);
+  adminState.listTables.mockResolvedValue([]);
+  adminState.listLtaSlots.mockResolvedValue([]);
   adminState.listClubForms.mockResolvedValue([]);
   adminState.listTriageHistory.mockResolvedValue([]);
   adminState.getCachedRoster.mockResolvedValue([]);
