@@ -138,7 +138,7 @@ describe("LTA rota mock backend", () => {
 });
 
 describe("migration 0047 shape", () => {
-  const code = readFileSync(resolve(process.cwd(), "supabase/migrations/0047_lta_rota.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+  const code = readFileSync(resolve(process.cwd(), "supabase/migrations/0053_lta_rota.sql"), "utf8").replace(/^\s*--.*$/gm, "");
   const RPCS = [
     ["set_lta_rota", "date, uuid, text"],
     ["set_lta_skip_date", "date, boolean, text, text"],
