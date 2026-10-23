@@ -20,7 +20,7 @@ import { StepDetails } from "./step-details";
 import { StepShifts } from "./step-shifts";
 import { StepReview } from "./step-review";
 import {
-  buildSchedule, buildTemplate, detailsComplete, emptyDraft, previewSchedule,
+  buildPlanShifts, detailsComplete, emptyDraft, previewSchedule,
   type PlannerDraft,
 } from "./planner-model";
 import { isDraftDirty, nextHint, numericErrors } from "./planner-guards";
@@ -90,7 +90,7 @@ export function PlannerDialog({
           color: draft.color,
           requiresSlip: draft.requiresSlip,
         },
-        series: { template: buildTemplate(draft), schedule: buildSchedule(draft) },
+        ...buildPlanShifts(draft),
         status,
       });
       if (!result.ok) {

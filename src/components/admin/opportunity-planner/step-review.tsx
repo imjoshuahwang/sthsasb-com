@@ -41,7 +41,7 @@ export function StepReview({
         {draft.welcomeMessage.trim() ? (
           <p className="text-sm text-muted-foreground">{draft.welcomeMessage.trim()}</p>
         ) : null}
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-muted-foreground sm:grid-cols-4">
+        {draft.roles.length === 0 && <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-muted-foreground sm:grid-cols-4">
           <Fact icon={<MapPinIcon className="size-3.5" aria-hidden />} label="Where" value={draft.defaultLocation} />
           <Fact icon={<ClockIcon className="size-3.5" aria-hidden />} label="Length" value={durationLabel(draft.durationMinutes)} />
           <Fact icon={<UsersIcon className="size-3.5" aria-hidden />} label="Spots" value={`${draft.capacity} per shift`} />
@@ -50,7 +50,7 @@ export function StepReview({
             label="Credit"
             value={draft.bonusHours > 0 ? `${credit}h (${draft.hoursValue} + ${draft.bonusHours} bonus)` : `${credit}h`}
           />
-        </dl>
+        </dl>}
       </div>
 
       <p aria-live="polite" className="text-sm font-medium text-foreground">
@@ -58,9 +58,9 @@ export function StepReview({
       </p>
 
       <ol className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
-        {preview.occurrences.map((occ) => (
-          <li key={occ.date} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2 text-sm">
-            <span className="text-foreground">{format(civilToLocalNoon(occ.date), "EEE, MMM d, yyyy")}</span>
+        {preview.occurrences.map((occ, index) => (
+          <li key={`${occ.date}-${index}`} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2 text-sm">
+            <span className="text-foreground">{format(civilToLocalNoon(occ.date), "EEE, MMM d, yyyy")}{occ.template ? ` · ${occ.template.title} · ${occ.template.capacity} spots` : ""}</span>
             <span className={cn("shrink-0 font-mono text-xs tabular-nums text-muted-foreground")}>
               {formatSchoolTime(occ.startsAt)}–{formatSchoolTime(occ.endsAt)}
             </span>

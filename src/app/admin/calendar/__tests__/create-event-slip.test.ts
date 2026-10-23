@@ -52,3 +52,17 @@ describe("series template patch", () => {
     expect(h.updateSeries.mock.calls[0][0].template).toEqual({ title: "X" });
   });
 });
+
+describe("event-day roles", () => {
+  it("passes explicit shifts and their capacities through the create action", async () => {
+    const shift = {
+      startsAt: "2026-10-16T23:00:00.000Z",
+      endsAt: "2026-10-17T01:00:00.000Z",
+      template: { title: "Tickets", description: "", location: "Gym", startTime: "16:00",
+        durationMinutes: 120, capacity: 3, hoursValue: 2, bonusHours: 0 },
+    };
+    const result = await createEventPlanAction({ event, series: null, shifts: [shift], status: "draft" });
+    expect(result.ok).toBe(true);
+    expect(h.createEventPlan.mock.calls[0][0]).toMatchObject({ series: null, shifts: [shift] });
+  });
+});
