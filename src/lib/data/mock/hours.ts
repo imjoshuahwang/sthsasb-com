@@ -58,8 +58,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     // the CHECK constraint in migration 0015.
     assertHoursAdjustment(hours);
     // Same path as the Supabase side: a one-student batch, so the same roster
-    // rule (GZ009 -> 403) applies and the entry carries a batch id.
-    assertRostered(store(), studentEmail);
+    // rule (GZ009 -> 403, raised by adjustHoursBulk) applies and the entry carries a batch id.
     const batchId = givenBatchId ?? crypto.randomUUID();
     const res = await hoursDb.adjustHoursBulk({ batchId, emails: [studentEmail], hours, note, actor });
     const s = store();

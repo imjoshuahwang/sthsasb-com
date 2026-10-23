@@ -54,7 +54,9 @@ describe("roster gate (#245)", () => {
   it("mock writes refuse an email with no roster row", async () => {
     const ghost = "ghost@students.esuhsd.org";
     const rejects = (p: Promise<unknown>) => expect(p).rejects.toMatchObject({ name: "DataRejection", message: ROSTER_MISSING_MESSAGE });
-    await rejects(mockDb.adjustHours({ studentEmail: ghost, hours: 1, note: "x", actor: "a" }));
+    // adjustHours goes through adjust_hours_bulk's GZ009 twin: 403 naming the email, like supabase.
+    await expect(mockDb.adjustHours({ studentEmail: ghost, hours: 1, note: "x", actor: "a" }))
+      .rejects.toMatchObject({ name: "DataRejection", status: 403, message: `Some students are not on the roster: ${ghost}.` });
     await rejects(mockDb.createHoursRequest({ studentEmail: ghost, studentName: "Ghost", hours: 1, justification: "helped out at the event" }));
     await rejects(mockDb.setStudentGrade({ email: ghost, name: "Ghost", gradeLevel: 10, actor: "a" }));
     await rejects(mockDb.sendStudentMessage({ studentEmail: ghost, body: "hi", author: "a" }));
