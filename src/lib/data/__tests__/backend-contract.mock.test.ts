@@ -10,6 +10,8 @@ describeBackendContract("mock", () => {
   delete (globalThis as { __asbStore?: unknown }).__asbStore;
   return {
     ...rosterOnWrite({ ...mockDb }, { except: ["adjustHours"] }),
+    // Supabase rosters a student at createAccount; the mock twin does it here (recap needs the roster row, #197).
+    createAccount: (i) => { if (i.role === "student") seedMockRoster(i.email); return mockDb.createAccount(i); },
     setStudentProfile: (i) => { seedMockRoster(i.email); return mockDb.setStudentProfile(i); },
     setStudentGrade: (i) => { seedMockRoster(i.email); return mockDb.setStudentGrade(i); },
   };

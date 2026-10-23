@@ -153,6 +153,8 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
         studentEmail: req.studentEmail,
         hours: req.hours, note: req.justification, actor,
       });
+      const stored = s.hours.find((h) => h.id === entry.id);
+      if (stored) stored.requestId = req.id; // mirrors hours_entries.request_id (0039)
       awardedHoursEntryId = entry.id;
     }
     pushNotification(s, req.studentEmail, decision === "approved" ? "hours_approved" : "hours_denied",

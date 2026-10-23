@@ -23,6 +23,7 @@ import { triageDb } from "./supabase/triage";
 import { adminDb } from "./supabase/admin";
 import { calendarDb } from "./supabase/calendar";
 import { notificationsDb } from "./supabase/notifications";
+import { recapDb } from "./supabase/recap";
 import { tablesDb } from "./supabase/tables";
 import { bindSupabaseDb } from "./supabase/registry";
 
@@ -43,6 +44,7 @@ export const supabaseDb: DataAPI = {
   ...calendarDb,
   ...slipsDb,
   ...notificationsDb,
+  ...recapDb,
   ...tablesDb,
 };
 

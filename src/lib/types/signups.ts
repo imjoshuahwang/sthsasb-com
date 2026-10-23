@@ -13,6 +13,8 @@ export interface Signup {
   createdAt: string; // click order — decides confirmed vs waitlist
   stateChangedBy?: string | null;
   stateReason?: string | null;
+  /** Mock only: when it left active (mirrors signups.cancelled_at). */
+  cancelledAt?: string | null;
   /** Mock backend only: stored slot and insertion order, mirroring migration
    *  0031 (signups.slot, signups.seq). Optional so Supabase rows need not set them. */
   slot?: "confirmed" | "waitlist";
