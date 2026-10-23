@@ -30,6 +30,12 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
     describeWriteContract(() => api);
 
     const student = (p = "stu") => ({ email: email(p), name: uniq("Name ") });
+    // Hours writes need a roster row (0030 FK; adjust_hours_bulk raises GZ009 without one); createAccount adds it.
+    const rostered = async () => {
+      const s = student();
+      await api.createAccount({ email: s.email, name: s.name, passwordHash: "h", role: "student" });
+      return s;
+    };
 
     describe("school calendar", () => {
       const sampled: [string, string | null][] = [
@@ -228,7 +234,7 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
       });
 
       it("adjustHours adds a manual entry and enforces the +/-999 bound", async () => {
-        const s = student();
+        const s = await rostered();
         const h = await api.adjustHours({ studentEmail: s.email, hours: 1.5, note: "n", actor: "admin" });
         expect(h.source).toBe("admin_manual");
         expect((await api.getHours(s.email)).total).toBe(1.5);
@@ -236,19 +242,17 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
           api.adjustHours({ studentEmail: s.email, hours: 1000, actor: "admin" }),
         ).rejects.toThrow();
       });
+
+      it("adjustHours refuses an email that is not on the roster and writes nothing", async () => {
+        await expect(api.adjustHours({ studentEmail: email("ghost"), hours: 1, actor: "admin" }))
+          .rejects.toMatchObject({ status: 403 });
+        expect((await api.getHours(email("ghost"))).total).toBe(0);
+      });
     });
 
     describe("hours batches", () => {
       async function rosterPair() {
-        const run = Date.now() % 1_000_000;
-        const tag = crypto.randomUUID().slice(0, 8);
-        const rows = [1, 2].map((n) => ({
-          email: `hb${tag}${n}@students.esuhsd.org`, studentId: String(10_000_000 + run * 10 + n).slice(-9),
-          firstName: "Ro", lastName: "Ster", gradeLevel: 10,
-        }));
-        const dry = await api.upsertRosterBatch({ rows, dryRun: true, actor: "admin", fileName: "hb.csv" });
-        await api.upsertRosterBatch({ rows, dryRun: false, actor: "admin", fileName: "hb.csv", diffHash: dry.hash });
-        return [rows[0].email, rows[1].email];
+        return [(await rostered()).email, (await rostered()).email];
       }
 
       it("bulk adjust replays on the same batch id, undoes once, and voided rows leave totals", async () => {
@@ -287,7 +291,7 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
 
     describe("hours requests", () => {
       it("create -> approve grants hours exactly once; deny grants nothing", async () => {
-        const s = student();
+        const s = await rostered();
         const req = await api.createHoursRequest({
           studentEmail: s.email, studentName: s.name, hours: 4, justification: "Food drive",
         });
@@ -301,7 +305,7 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect((await api.getHours(s.email)).total).toBe(4);
         expect((await api.listHoursRequests({ status: "approved" })).map((r) => r.id)).toContain(req.id);
 
-        const s2 = student();
+        const s2 = await rostered();
         const r2 = await api.createHoursRequest({ studentEmail: s2.email, studentName: s2.name, hours: 2, justification: "x" });
         expect((await api.resolveHoursRequest({ requestId: r2.id, decision: "denied", actor: "admin" })).awardedHoursEntryId).toBeNull();
         expect((await api.getHours(s2.email)).total).toBe(0);
@@ -310,7 +314,7 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
 
     describe("triage", () => {
       it("a pending hours request appears as a card; resolve then undo round-trips", async () => {
-        const s = student();
+        const s = await rostered();
         const req = await api.createHoursRequest({
           studentEmail: s.email, studentName: s.name, hours: 3, justification: "Poster crew",
         });

@@ -213,6 +213,16 @@ export function resolveStudentName(s: Store, email: string): string {
   return s.importedPeople.get(key)?.trim() || s.accounts.get(key)?.name?.trim() || key;
 }
 
+/** The name the adjust_hours_bulk RPC files an entry under: the roster row's
+ *  generated display_name (0030: preferred-or-first + last), else the email.
+ *  Accounts and renames are deliberately not consulted, as in SQL. */
+export function rosterName(s: Store, email: string): string {
+  const key = email.trim().toLowerCase();
+  const r = s.roster.get(key);
+  const given = r?.preferredName?.trim() || r?.firstName;
+  return (given && r?.lastName ? `${given} ${r.lastName}`.trim() : "") || key;
+}
+
 /** Mock twin of the students/hours/signups/messages roster FKs (0030). */
 export function assertRostered(s: { roster: Map<string, unknown> }, email: string): void {
   if (!s.roster.has(email.trim().toLowerCase())) throw new DataRejection(422, ROSTER_MISSING_MESSAGE);

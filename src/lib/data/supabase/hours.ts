@@ -4,7 +4,7 @@ import { assertHoursAdjustment, assertHoursRequest, mapPostgresError, rosterReje
 import { writeError } from "../errors";
 import { buildLeaderboard, earnedEntries, isEarned } from "../derive";
 import { HoursRow, HoursRequestRow, hoursFromRow, hoursRequestFromRow } from "./rows";
-import { client, logAudit, touchStudent, resolveStudentName, fetchAllRows, chunk } from "./helpers";
+import { client, logAudit, touchStudent, fetchAllRows, chunk } from "./helpers";
 import { toGradeLevel } from "../../students";
 import { db } from "./registry";
 
@@ -86,7 +86,7 @@ export const hoursDb: Pick<
     return { students, windowTotal: students.reduce((t, st) => t + st.total, 0) };
   },
 
-  async adjustHours({ studentEmail, hours, note, actor, source }) {
+  async adjustHours({ studentEmail, hours, note, actor, batchId: givenBatchId }) {
     // A sane bound, independent of whatever the caller already checked
     // (actions.ts/admin-hours only reject zero/NaN): hours_entries.hours is
     // numeric(6,2), capped at 9999.99, so a typo like 50000 (meant to be 5.0)
@@ -97,14 +97,23 @@ export const hoursDb: Pick<
     // write path can hand the column a bad value either.
     assertHoursAdjustment(hours);
     const sb = client();
-    const studentName = await resolveStudentName(sb, studentEmail);
-    await touchStudent(sb, studentEmail, studentName);
-    const { data, error } = await sb.from("hours_entries").insert({
-      student_email: studentEmail, student_name: studentName, hours,
-      note: note ?? null, source: source ?? "admin_manual", created_by: actor,
-    }).select().single();
-    if (error) throw writeError("hours_entries insert", error);
+    // One-student batch through the 0033 RPC: it resolves the roster name and
+    // inserts under its own batch id, so no direct hours_entries write is left.
+    // The id is the idempotency key: a caller that reuses one gets the first
+    // entry back (replayed), not a second credit. Without one, a retry made
+    // after a lost response mints a fresh id and would credit twice.
+    const batchId = givenBatchId ?? crypto.randomUUID();
+    const { data: rpcData, error } = await sb.rpc("adjust_hours_bulk", {
+      p_batch_id: batchId, p_emails: [studentEmail], p_hours: hours, p_note: note || null, p_actor: actor,
+    });
+    if (error) throw hoursRpcError(error, "adjust_hours_bulk");
+    const replayed = (rpcData as { replayed?: boolean } | null)?.replayed === true;
+    const { data, error: readError } = await sb.from("hours_entries").select("*")
+      .eq("batch_id", batchId).eq("student_email", studentEmail.trim().toLowerCase()).single();
+    if (readError) throw new Error(`hours_entries read failed: ${readError.message}`);
     const entry = hoursFromRow(data as HoursRow);
+    const studentName = entry.studentName;
+    if (replayed) return entry;
     await logAudit(sb, actor, "hours.adjust", "hours", entry.id, `${hours >= 0 ? "+" : ""}${hours}h for ${studentName}${note ? ` — ${note}` : ""}`);
     return entry;
   },
@@ -112,7 +121,7 @@ export const hoursDb: Pick<
   async adjustHoursBulk({ batchId, emails, hours, note, actor }) {
     assertHoursAdjustment(hours);
     const { data, error } = await client().rpc("adjust_hours_bulk", {
-      p_batch_id: batchId, p_emails: emails, p_hours: hours, p_note: note ?? "", p_actor: actor,
+      p_batch_id: batchId, p_emails: emails, p_hours: hours, p_note: note || null, p_actor: actor,
     });
     if (error) throw hoursRpcError(error, "adjust_hours_bulk");
     const r = data as { inserted: number; entry_count?: number; replayed?: boolean };

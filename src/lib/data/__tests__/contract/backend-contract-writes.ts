@@ -316,9 +316,13 @@ export function describeWriteContract(getApi: () => DataAPI) {
   });
 
   describe("triage, messages, import", () => {
+    // Crediting hours needs a roster row (0030 FK), and createAccount adds one.
+    const enroll = (api: DataAPI, s: { studentEmail: string; studentName: string }) =>
+      api.createAccount({ email: s.studentEmail, name: s.studentName, passwordHash: "h", role: "student" });
     const resolveTwo = async (api: DataAPI) => {
       const s1 = { studentEmail: email("t1"), studentName: "T One" };
       const s2 = { studentEmail: email("t2"), studentName: "T Two" };
+      await enroll(api, s1); await enroll(api, s2);
       const r1 = await api.createHoursRequest({ ...s1, hours: 3, justification: "a" });
       const r2 = await api.createHoursRequest({ ...s2, hours: 2, justification: "b" });
       const d1 = await api.resolveTriageCard({ cardId: `hoursreq:${r1.id}`, decision: "yes", actor: "admin" });
@@ -330,6 +334,7 @@ export function describeWriteContract(getApi: () => DataAPI) {
     it("undoTriageFrom on a lone decision reverts it; a repeat or unknown id reports ok:false", async () => {
       const api = getApi();
       const s = { studentEmail: email("t0"), studentName: "T Zero" };
+      await enroll(api, s);
       const r = await api.createHoursRequest({ ...s, hours: 3, justification: "a" });
       const d = await api.resolveTriageCard({ cardId: `hoursreq:${r.id}`, decision: "yes", actor: "admin" });
       if (!d.ok) throw new Error("resolve failed");

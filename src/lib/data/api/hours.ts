@@ -16,7 +16,8 @@ export interface HoursAPI {
   }>;
   adjustHours(input: {
     studentEmail: string; hours: number; note?: string; actor: string;
-    source?: HoursEntry["source"];
+    /** Idempotency key: repeating an id returns the first entry and adds nothing. Made up if omitted. */
+    batchId?: string;
   }): Promise<HoursEntry>;
   /** One batch of the same +/- adjustment for many students, all or nothing.
    *  The caller makes up `batchId`; sending the same id again replays instead of

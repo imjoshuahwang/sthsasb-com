@@ -164,7 +164,7 @@ describe("supabase reads past the 1,000-row cap", () => {
     expect(cards.map((c) => c.id)).toContain("hoursreq:r1");
   });
 
-  it("snooze clearing and touchStudent surface errors", async () => {
+  it("snooze clearing surfaces errors", async () => {
     state.respond = (call) => {
       if (call.table === "triage_snoozes" && call.op === "delete") return { data: null, error: { message: "snooze delete denied" } };
       if (call.table === "roster" && call.op === "select") return { data: { email: "a@students.sths.org" }, error: null };
@@ -173,8 +173,6 @@ describe("supabase reads past the 1,000-row cap", () => {
     };
     await expect(supabaseDb.resolveTriageCard({ cardId: "x", decision: "yes", actor: "a@sths.org" }))
       .rejects.toThrow("snooze delete denied");
-    await expect(supabaseDb.adjustHours({ studentEmail: "a@students.sths.org", hours: 1, actor: "a@sths.org" }))
-      .rejects.toThrow("students denied");
   });
 
   it("listHoursRequests filters by studentEmail, case-insensitively", async () => {
