@@ -159,8 +159,9 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     const su = s.signups.find((x) => x.id === signupId);
     if (!su || su.studentEmail.toLowerCase() !== studentEmail.toLowerCase()) throw new NotFoundError(`signup ${signupId} not found`);
     const opp = s.opportunities.find((o) => o.id === su.opportunityId);
+    if (!opp) throw new NotFoundError(`opportunity ${su.opportunityId} not found`);
     assertCanReflect({
-      state: su.state, attended: su.attended, endsAt: opp?.endsAt ?? "", now: Date.now(),
+      state: su.state, attended: su.attended, endsAt: opp.endsAt, now: Date.now(),
       hasLiveCredit: s.hours.some((h) => h.signupId === signupId && !h.voidedAt),
     });
     const clean = cleanReflection(text);

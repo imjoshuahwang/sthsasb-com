@@ -28,8 +28,9 @@ describe("pickReflectionShift", () => {
   it("skips unattended, future and expired shifts", () => {
     expect(pickReflectionShift([row("a", 1, { attended: null }), row("f", -1), row("x", 8)], NOW)).toBeNull();
   });
-  it("shows nothing once the latest shift is reflected", () => {
-    expect(pickReflectionShift([row("a", 1, { reflection: "Good" }), row("b", 3)], NOW)).toBeNull();
+  it("keeps a reflected shift reachable inside the window so it can be edited", () => {
+    expect(pickReflectionShift([row("a", 1, { reflection: "Good" }), row("b", 3)], NOW)?.id).toBe("a");
+    expect(pickReflectionShift([row("a", 8, { reflection: "Good" })], NOW)).toBeNull();
   });
 });
 
@@ -42,9 +43,13 @@ describe("ReflectionForm", () => {
   });
   afterEach(() => { host.remove(); vi.unstubAllGlobals(); });
   const btn = (t: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === t) as HTMLButtonElement;
-  const mount = (el: HTMLElement) => act(() => { createRoot(el).render(createElement(ReflectionForm, { signupId: "s1", title: "Library" })); });
+  const mount = (el: HTMLElement, initial?: string | null) => act(() => { createRoot(el).render(createElement(ReflectionForm, { signupId: "s1", title: "Library", initial })); });
+  const type = async (ta: HTMLTextAreaElement, v: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(ta, v);
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 
-  it("saves the text, then goes away", async () => {
+  it("saves the text, then shows it with an Edit control", async () => {
     save.mockResolvedValue({ ok: true, reflection: "Fun" });
     mount(host);
     expect(host.textContent).toContain("How did it go?");
@@ -56,7 +61,34 @@ describe("ReflectionForm", () => {
     });
     await act(async () => { btn("Save").click(); });
     expect(save).toHaveBeenCalledWith("s1", "Fun");
-    expect(host.textContent).toBe("");
+    expect(host.textContent).toContain("Fun");
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(btn("Edit")).toBeTruthy();
+  });
+
+  it("a saved reflection shows read-only, Edit opens the form prefilled, Save updates it", async () => {
+    save.mockResolvedValue({ ok: true, reflection: "Great" });
+    mount(host, "Fun");
+    expect(host.textContent).toContain("Fun");
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(btn("Dismiss")).toBeUndefined();
+    await act(async () => { btn("Edit").click(); });
+    const ta = host.querySelector("textarea")!;
+    expect(ta.value).toBe("Fun");
+    await type(ta, "Great");
+    await act(async () => { btn("Save").click(); });
+    expect(save).toHaveBeenCalledWith("s1", "Great");
+    expect(host.textContent).toContain("Great");
+    expect(host.querySelector("textarea")).toBeNull();
+  });
+
+  it("Cancel leaves the saved text untouched", async () => {
+    mount(host, "Fun");
+    await act(async () => { btn("Edit").click(); });
+    await type(host.querySelector("textarea")!, "Changed");
+    await act(async () => { btn("Cancel").click(); });
+    expect(save).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("Fun");
   });
 
   it("dismiss hides it and stays hidden on the next visit", async () => {

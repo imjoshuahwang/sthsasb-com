@@ -116,10 +116,10 @@ export const REFLECTION_MAX = 280;
 export const REFLECTION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** One plain line: control characters (newlines too) become spaces, ends trimmed;
- *  blank = null (clears it). Same as set_signup_reflection (0046). */
+ *  blank = null (clears it). Length counts code points, like char_length. Same as set_signup_reflection (0046). */
 export function cleanReflection(raw: string | null | undefined): string | null {
   const t = (raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim();
-  if (t.length > REFLECTION_MAX) throw gzRejection("GZ024");
+  if ([...t].length > REFLECTION_MAX) throw gzRejection("GZ024");
   return t || null;
 }
 

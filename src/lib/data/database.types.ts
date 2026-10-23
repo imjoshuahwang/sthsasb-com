@@ -1434,6 +1434,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_signup_reflection: {
+        Args: { p_email: string; p_signup_id: string; p_text: string }
+        Returns: Json
+      }
       set_attendance_bulk: {
         Args: {
           p_actor: string
