@@ -9,6 +9,7 @@ const ALL_ADMIN_PATHS = [
   "/admin",
   "/admin/opportunities",
   "/admin/calendar",
+  "/admin/crews",
   "/admin/triage",
   "/admin/signups",
   "/admin/hours",

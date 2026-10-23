@@ -5,6 +5,7 @@ import { DEFAULT_SHIFT_LOCATION } from "../../types";
 import { slotSignups, type HoursBatch } from "../core";
 import type { TriageHistoryRow } from "./helpers";
 import type { RosterRecord } from "../core/roster";
+import type { Crew } from "../api/crews";
 import { SEED_CLUBS } from "../seed/clubs";
 import { buildSchoolDaySeed, SEED_SETTINGS } from "../core/school-calendar-seed";
 import type { SchoolDay } from "../api/calendar";
@@ -47,6 +48,10 @@ export interface Store {
    *  it produced (`series_id` is `on delete set null` in the migration), so
    *  the mock clears `seriesId` rather than dropping shifts. */
   series: OpportunitySeries[];
+  /** Mirrors public.crews / crew_members / crew_practices (0050). */
+  crews: Crew[];
+  crewMembers: { crewId: string; email: string }[];
+  crewPractices: { crewId: string; seriesId: string }[];
   opportunities: Opportunity[];
   signups: Signup[];
   hours: HoursEntry[];
@@ -136,7 +141,7 @@ export function reslot(s: Store, opportunityId: string): Signup[] {
 }
 
 /** Id for a parent event ("ev") or a series ("sr") — see Store.planSeq. */
-export function planId(s: Store, prefix: "ev" | "sr") {
+export function planId(s: Store, prefix: "ev" | "sr" | "cr") {
   s.planSeq += 1;
   return `${prefix}_${s.planSeq.toString(36).padStart(4, "0")}`;
 }
@@ -183,6 +188,7 @@ export function seed(): Store {
     resetCodes: [],
     calendarTokens: [],
     events: [], series: [],
+    crews: [], crewMembers: [], crewPractices: [],
     opportunities: [], signups: [], hours: [], hoursBatches: new Map(), hoursRequests: [], clubs: [], audit: [],
     announcements: [], studentMessages: [], notifications: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
