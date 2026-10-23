@@ -50,11 +50,11 @@ export function BonusBadge({ bonusHours, className }: { bonusHours: number; clas
     <Badge
       variant="outline"
       className={cn(
-        "t-badge-pop border-amber-500/50 bg-amber-50 text-amber-800 ",
+        "t-badge-pop border-daisy bg-accent text-caution",
         className,
       )}
     >
-      <Star aria-hidden="true" className="fill-amber-400 text-amber-500" />
+      <Star aria-hidden="true" className="fill-daisy text-daisy" />
       {bonusLabel(bonusHours)}
     </Badge>
   );
@@ -75,11 +75,11 @@ export function BonusNote({
   return (
     <p
       className={cn(
-        "flex items-start gap-1.5 text-xs leading-relaxed text-amber-800 ",
+        "flex items-start gap-1.5 text-xs leading-relaxed text-caution",
         className,
       )}
     >
-      <Star aria-hidden="true" className="mt-px size-3.5 shrink-0 fill-amber-400 text-amber-500" />
+      <Star aria-hidden="true" className="mt-px size-3.5 shrink-0 fill-daisy text-daisy" />
       <span className="min-w-0">
         <span className="font-medium">{bonusLabel(bonusHours)}</span> for this date —{" "}
         {bonusMathLabel(hoursValue, bonusHours)} when your attendance is confirmed.

@@ -115,8 +115,8 @@ export function SignupButton({
           )}
         </div>
         {bonusHours > 0 ? (
-          <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-amber-800 ">
-            <Star aria-hidden="true" className="mt-px size-3.5 shrink-0 fill-amber-400 text-amber-500" />
+          <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-caution">
+            <Star aria-hidden="true" className="mt-px size-3.5 shrink-0 fill-daisy text-daisy" />
             <span className="min-w-0">
               Bonus hours locked in for this date — {bonusMathLabel(hoursValue, bonusHours)} once your
               attendance is confirmed.

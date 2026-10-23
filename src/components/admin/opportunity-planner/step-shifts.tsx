@@ -355,7 +355,7 @@ export function StepShifts({
               })}
             </div>
             {timeWarnings.length > 0 && (
-              <p role="status" className="flex items-start gap-1.5 text-xs text-amber-700">
+              <p role="status" className="flex items-start gap-1.5 text-xs text-caution">
                 <AlertCircleIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                 <span>
                   {timeWarnings[0]}
