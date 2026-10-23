@@ -256,6 +256,9 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
           return { o, a, b, ra, rb };
         };
 
+        const attendedOf = async (email: string, signupId: string) =>
+          (await api.listSignupsForStudent(email)).find((x) => x.id === signupId)?.attended;
+
         it("refuses a second student on the same device for the same shift", async () => {
           const { b, ra, rb } = await twoOnOneShift();
           const d = phone();
@@ -263,7 +266,7 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
           await expect(api.setAttendance({ signupId: rb.id, attended: true, actor: "qr:b", deviceId: d }))
             .rejects.toMatchObject({ name: "DataRejection", status: 409, message: expect.stringMatching(/phone already checked in someone else/) });
           expect((await api.getHours(b.email)).total).toBe(0);
-          expect((await api.getSignup(rb.id))?.attended).toBeNull();
+          expect(await attendedOf(b.email, rb.id)).toBeNull();
         });
 
         it("treats the same student retrying on the same device as a no-op", async () => {
@@ -280,26 +283,26 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
           const d = phone();
           await api.setAttendance({ signupId: one.ra.id, attended: true, actor: "qr:a", deviceId: d });
           await api.setAttendance({ signupId: two.rb.id, attended: true, actor: "qr:b", deviceId: d });
-          expect((await api.getSignup(two.rb.id))?.attended).toBe(true);
+          expect(await attendedOf(two.b.email, two.rb.id)).toBe(true);
         });
 
         it("lets staff mark the second student anyway, audited", async () => {
-          const { ra, rb } = await twoOnOneShift();
+          const { b, ra, rb } = await twoOnOneShift();
           const d = phone();
           await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
           await api.setAttendance({ signupId: rb.id, attended: true, actor: "staff@example.test" });
-          expect((await api.getSignup(rb.id))?.attended).toBe(true);
+          expect(await attendedOf(b.email, rb.id)).toBe(true);
           const audit = await api.listAudit(200);
           expect(audit.some((e) => e.entityId === rb.id && e.action === "signup.attendance" && e.actor === "staff@example.test")).toBe(true);
         });
 
         it("clearCheckinDevice frees the phone for that shift and audits the reason", async () => {
-          const { ra, rb } = await twoOnOneShift();
+          const { b, ra, rb } = await twoOnOneShift();
           const d = phone();
           await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
           await api.clearCheckinDevice({ signupId: ra.id, actor: "staff@example.test", reason: "shared phone" });
           await api.setAttendance({ signupId: rb.id, attended: true, actor: "qr:b", deviceId: d });
-          expect((await api.getSignup(rb.id))?.attended).toBe(true);
+          expect(await attendedOf(b.email, rb.id)).toBe(true);
           const audit = await api.listAudit(200);
           expect(audit.some((e) => e.entityId === ra.id && e.action === "signup.checkin_device_clear" && e.actor === "staff@example.test" && /shared phone/.test(e.detail))).toBe(true);
         });

@@ -458,7 +458,7 @@ export function seed(): Store {
         });
         s.signups.push({
           id: id(s, "su"), opportunityId: live.id, studentEmail: email, studentName: name,
-          state: "active", attended: null, wantsReminder: false, createdAt: ago(1),
+          state: "active", attended: null, createdAt: ago(1),
         });
       }
     }
