@@ -18,10 +18,14 @@ export class DataRejection extends Error {
   /** HTTP status an API route should answer with. */
   readonly status: number;
 
-  constructor(status: number, message: string) {
+  /** Stable machine code (GZ004, ...) when the rule has one; same on both backends. */
+  readonly code?: string;
+
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.name = "DataRejection";
     this.status = status;
+    this.code = code;
   }
 }
 

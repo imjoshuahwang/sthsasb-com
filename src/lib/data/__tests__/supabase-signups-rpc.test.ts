@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { supabaseDb, setClientForTests } from "../supabase";
+import { GZ_ERRORS } from "../core";
 import { createFakeSupabase } from "./fake-supabase";
 
 const fake = createFakeSupabase();
@@ -31,6 +32,15 @@ describe("signups go through the Postgres RPCs", () => {
     expect(rpcs("cancel_signup")[0].payload).toEqual({
       p_signup_id: "s1", p_actor: "t@x.test", p_as_staff: true, p_reason: "dup", p_student_message: "hi",
     });
+  });
+
+  it("cancelSignup maps cancel_signup's GZ004 to the mock's refusal (409, code, warm copy)", async () => {
+    fake.respondWith((c) => c.table === "cancel_signup"
+      ? { error: { code: "GZ004", message: "This shift already started. Ask your ASB advisor to change it." } } : undefined);
+    const e = await supabaseDb.cancelSignup({ signupId: "s1", actor: "a@x.test" }).then(() => null, (x) => x);
+    expect(e).toMatchObject({ name: "DataRejection", status: 409, code: "GZ004", message: GZ_ERRORS.GZ004.message() });
+    // The RPC owns the rule: nothing else was written.
+    expect(fake.calls.filter((c) => c.kind === "from" && c.op !== "select")).toHaveLength(0);
   });
 
   it("setAttendance calls set_attendance_bulk with one mark; unticking clears to null", async () => {

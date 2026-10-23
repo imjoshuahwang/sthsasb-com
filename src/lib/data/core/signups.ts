@@ -33,7 +33,7 @@ export const GZ_ERRORS: Record<GzCode, { status: number; message: (d?: Detail) =
 };
 
 export function gzRejection(code: GzCode, detail?: Detail): DataRejection {
-  return new DataRejection(GZ_ERRORS[code].status, GZ_ERRORS[code].message(detail));
+  return new DataRejection(GZ_ERRORS[code].status, GZ_ERRORS[code].message(detail), code);
 }
 
 /** Maps a Postgres/PostgREST error {code,message} to the DataRejection the
@@ -47,7 +47,7 @@ export function mapPostgresError(err: { code?: string | null; message?: string |
   if (code === "22023") return new DataRejection(400, "Select at least one student.");
   if (code in GZ_ERRORS) {
     const c = code as GzCode;
-    return new DataRejection(GZ_ERRORS[c].status, err.message?.trim() || GZ_ERRORS[c].message());
+    return new DataRejection(GZ_ERRORS[c].status, err.message?.trim() || GZ_ERRORS[c].message(), c);
   }
   if (code === "23P01") return gzRejection("GZ003");
   if (code === "23514" && /confirmed_count/.test(err.message ?? "")) return gzRejection("GZ006");
