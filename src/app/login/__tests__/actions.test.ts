@@ -1,17 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const loginState = vi.hoisted(() => ({ getAccount: vi.fn(), getStudentProfile: vi.fn(), matchRoster: vi.fn(), hasRosterRow: vi.fn(async () => true), createAccount: vi.fn(), setCookie: vi.fn(), verifyPassword: vi.fn(), mintSessionCookie: vi.fn(() => "signed-cookie"), deriveRole: vi.fn(), beginThrottle: vi.fn(async () => ({ allowed: true })), resetThrottle: vi.fn(async () => undefined), emitForSubject: vi.fn(), address: vi.fn(() => "192.0.2.1"), verifySession: vi.fn(), getCookie: vi.fn(), bump: vi.fn(async () => undefined), redirect: vi.fn((path: string) => { throw new Error(`NEXT_REDIRECT:${path}`); }) }));
+const loginState = vi.hoisted(() => ({ getAccount: vi.fn(), getStudentProfile: vi.fn(), matchRoster: vi.fn(), rosterIdentity: vi.fn(), hasRosterRow: vi.fn(async () => true), createAccount: vi.fn(), setCookie: vi.fn(), verifyPassword: vi.fn(), mintSessionCookie: vi.fn(() => "signed-cookie"), deriveRole: vi.fn(), beginThrottle: vi.fn(async () => ({ allowed: true })), resetThrottle: vi.fn(async () => undefined), emitForSubject: vi.fn(), address: vi.fn(() => "192.0.2.1"), verifySession: vi.fn(), getCookie: vi.fn(), bump: vi.fn(async () => undefined), redirect: vi.fn((path: string) => { throw new Error(`NEXT_REDIRECT:${path}`); }) }));
 vi.mock("next/headers", () => ({ cookies: vi.fn(async () => ({ set: loginState.setCookie, delete: vi.fn(), get: loginState.getCookie })), headers: vi.fn(async () => new Headers()) }));
 vi.mock("next/navigation", () => ({ redirect: loginState.redirect }));
-vi.mock("@/lib/data", () => ({ db: { createAccount: loginState.createAccount, getAccount: loginState.getAccount, getStudentProfile: loginState.getStudentProfile, matchRoster: loginState.matchRoster, hasRosterRow: loginState.hasRosterRow, bumpSessionGeneration: loginState.bump } }));
+vi.mock("@/lib/data", () => ({ db: { createAccount: loginState.createAccount, getAccount: loginState.getAccount, getStudentProfile: loginState.getStudentProfile, matchRoster: loginState.matchRoster, rosterIdentity: loginState.rosterIdentity, hasRosterRow: loginState.hasRosterRow, bumpSessionGeneration: loginState.bump } }));
 vi.mock("@/lib/ops/events", () => ({ emitOperationalEvent: vi.fn(), emitOperationalEventForSubject: loginState.emitForSubject, normalizeOperationalError: () => "unknown" }));
 vi.mock("@/lib/auth", () => ({ allowedStudentDomain: () => "students.esuhsd.org", deriveRole: loginState.deriveRole, isStaffDomainEmail: (email: string) => email.endsWith("@esuhsd.org"), isStudentDomainEmail: (email: string) => email.endsWith("@students.esuhsd.org"), isWellFormedEmail: (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) }));
 vi.mock("@/lib/auth/session", () => ({ mintSessionCookie: loginState.mintSessionCookie, verifySessionCookie: loginState.verifySession, sessionCookieOptions: { httpOnly: true }, SESSION_COOKIE: "asb_session" }));
 vi.mock("@/lib/auth/password", () => ({ hashPassword: vi.fn(), verifyPassword: loginState.verifyPassword, DUMMY_HASH: "dummy-hash", safeEqual: (a: string, b: string) => a === b }));
 vi.mock("@/lib/auth/redirect", () => ({ resolveRedirect: () => "/admin" }));
 vi.mock("@/lib/auth/throttle", () => ({ beginLoginThrottle: loginState.beginThrottle, resetLoginThrottlePair: loginState.resetThrottle, resolveTrustedClientAddress: loginState.address, distributedThrottleEnabled: () => process.env.AUTH_THROTTLE_ENABLED === "true", THROTTLED_MESSAGE: "Too many attempts. Try again in 15 minutes." }));
-import { register, signIn, signOut } from "../actions";
+import { lookupRoster, register, signIn, signOut } from "../actions";
 function form(email: string, password: string) { const data = new FormData(); data.set("email", email); data.set("password", password); data.set("next", ""); return data; }
 beforeEach(() => { delete process.env.AUTH_THROTTLE_ENABLED; vi.clearAllMocks(); loginState.verifyPassword.mockResolvedValue(true); });
+describe("roster lookup at sign-up (#162)", () => {
+  beforeEach(() => { loginState.deriveRole.mockReturnValue("student"); });
+  it("returns only the short name and grade on a hit", async () => {
+    loginState.rosterIdentity.mockResolvedValue({ fullName: "Maya Torres", shortName: "Maya T.", gradeLevel: 10 });
+    await expect(lookupRoster("Maya@students.esuhsd.org", "12345678")).resolves.toEqual({ shortName: "Maya T.", gradeLevel: 10 });
+    expect(loginState.rosterIdentity).toHaveBeenCalledWith({ email: "maya@students.esuhsd.org", studentId: "12345678" });
+  });
+  it("says what to do on a miss", async () => {
+    loginState.rosterIdentity.mockResolvedValue(null);
+    await expect(lookupRoster("maya@students.esuhsd.org", "12345678")).resolves.toEqual({ error: "We could not find that ID. Check it, or ask your ASB advisor." });
+  });
+  it("does not look up a malformed ID", async () => {
+    await expect(lookupRoster("maya@students.esuhsd.org", "123")).resolves.toEqual({ error: "Student ID must be 8 digits." });
+    expect(loginState.rosterIdentity).not.toHaveBeenCalled();
+  });
+});
 describe("signIn", () => {
   it("rejects malformed email and overlong passwords before account or scrypt work", async () => { await expect(signIn(undefined, form("not-an-email", "password"))).resolves.toEqual({ error: "Incorrect email or password." }); await expect(signIn(undefined, form("staff@esuhsd.org", "x".repeat(129)))).resolves.toEqual({ error: "Incorrect email or password." }); expect(loginState.getAccount).not.toHaveBeenCalled(); expect(loginState.verifyPassword).not.toHaveBeenCalled(); });
   it("mints an active staff account's exact session generation", async () => { loginState.deriveRole.mockReturnValue("staff"); loginState.getAccount.mockResolvedValue({ email: "staff@esuhsd.org", name: "Advisor", passwordHash: "hash", status: "active", sessionGeneration: 7 }); await expect(signIn(undefined, form("staff@esuhsd.org", "password"))).rejects.toThrow("NEXT_REDIRECT:/admin"); expect(loginState.mintSessionCookie).toHaveBeenCalledWith({ email: "staff@esuhsd.org", name: "Advisor", profileComplete: true, sessionGeneration: 7 }); });

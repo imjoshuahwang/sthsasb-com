@@ -37,6 +37,24 @@ export type RosterRecord = {
   importBatch: string | null;
 };
 
+export type RosterIdentity = { fullName: string; shortName: string; gradeLevel: number | null };
+
+/** What a student sees at sign-up: "Maya T." (preferred name wins), plus the
+ *  full name the account is created under. Shared by mock and Supabase. */
+export function rosterIdentity(r: { firstName: string; lastName: string; preferredName: string | null; gradeLevel: number | null }): RosterIdentity {
+  const first = r.firstName.trim();
+  const last = r.lastName.trim();
+  const given = r.preferredName?.trim() || first;
+  return { fullName: `${first} ${last}`.trim(), shortName: last ? `${given} ${last[0].toUpperCase()}.` : given, gradeLevel: r.gradeLevel };
+}
+
+/** Identity for a student known only by a single display name (a students/profile
+ *  row with no roster row): first word is the given name, the rest the surname. */
+export function rosterIdentityFromName(name: string, gradeLevel: number | null): RosterIdentity {
+  const [first = "", ...rest] = name.trim().split(/\s+/);
+  return rosterIdentity({ firstName: first, lastName: rest.join(" "), preferredName: null, gradeLevel });
+}
+
 export const DEFAULT_STUDENT_DOMAIN = "students.esuhsd.org";
 
 /** Small deterministic string hash (the mock has no md5; only the dry-run to

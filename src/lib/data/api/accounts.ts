@@ -1,3 +1,4 @@
+import type { RosterIdentity } from "../core/roster";
 import type { Account, AccountStatus, GradeLevel, Role, StudentProfile, StudentSummary } from "../../types";
 
 export interface AccountsAPI {
@@ -19,6 +20,9 @@ export interface AccountsAPI {
   /** True only when a roster row has this email AND this student ID (#102).
    *  Rows with no ID on file never match. */
   matchRoster(input: { email: string; studentId: string }): Promise<boolean>;
+  /** Identity for exactly the set matchRoster accepts (roster row, else an
+   *  existing student profile with this ID), else null (#162). */
+  rosterIdentity(input: { email: string; studentId: string }): Promise<RosterIdentity | null>;
   /** True when a roster row exists for this email (0030: the identity table
    *  every student-email FK points at). */
   hasRosterRow(email: string): Promise<boolean>;

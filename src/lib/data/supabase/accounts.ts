@@ -1,4 +1,5 @@
 import type { DataAPI } from "../api";
+import { rosterIdentity, rosterIdentityFromName } from "../core/roster";
 import type { AccountStatus, OfficerRole, OfficerScope, StudentSummary } from "../../types";
 import { writeError } from "../errors";
 import { toGradeLevel } from "../../students";
@@ -10,7 +11,7 @@ const toBytea = (b: Uint8Array) => `\\x${[...b].map((x) => x.toString(16).padSta
 
 export const accountsDb: Pick<
   DataAPI,
-  "getAccount" | "bumpSessionGeneration" | "createAccount" | "issueResetCode" | "redeemResetCode" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
+  "getAccount" | "bumpSessionGeneration" | "createAccount" | "issueResetCode" | "redeemResetCode" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "rosterIdentity" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
 > = {
   async getAccount(email) {
     const sb = client();
@@ -93,6 +94,23 @@ export const accountsDb: Pick<
     if (fromStudents.error) throw new Error(`students select failed: ${fromStudents.error.message}`);
     if (fromStudents.data) return true;
     return false;
+  },
+
+  async rosterIdentity({ email, studentId }) {
+    const id = studentId.trim();
+    if (!id) return null;
+    const normalized = email.trim().toLowerCase();
+    const sb = client();
+    const { data, error } = await sb.from("roster").select("first_name,last_name,preferred_name,grade_level")
+      .eq("email", normalized).eq("student_id", id).maybeSingle();
+    if (error) throw new Error(`roster select failed: ${error.message}`);
+    if (data) return rosterIdentity({ firstName: data.first_name, lastName: data.last_name, preferredName: data.preferred_name, gradeLevel: data.grade_level });
+    // Same set matchRoster accepts: an existing student row with this ID.
+    const fromStudents = await sb.from("students").select("name,grade_level").eq("email", normalized).eq("student_id", id).maybeSingle();
+    if (fromStudents.error) throw new Error(`students select failed: ${fromStudents.error.message}`);
+    if (!fromStudents.data) return null;
+    const row = fromStudents.data as { name: string | null; grade_level: number | null };
+    return rosterIdentityFromName(row.name?.trim() || normalized.split("@")[0], row.grade_level ?? null);
   },
 
   async hasRosterRow(email) {

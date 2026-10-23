@@ -1,5 +1,6 @@
 import type { Account, StudentProfile, StudentSummary } from "../../types";
 import type { DataAPI } from "../api";
+import { rosterIdentity, rosterIdentityFromName } from "../core/roster";
 import { earnedEntries } from "../derive";
 import { DataRejection, ROSTER_MISSING_MESSAGE } from "../errors";
 import { store, log } from "./store";
@@ -8,7 +9,7 @@ import { RESET_CODE_MAX_ATTEMPTS, RESET_CODE_TTL_MS, resetCodeNoStudent, resetCo
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const live = (r: { usedAt?: number; revokedAt?: number }) => r.usedAt === undefined && r.revokedAt === undefined;
 
-export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "issueResetCode" | "redeemResetCode" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
+export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "issueResetCode" | "redeemResetCode" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "rosterIdentity" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
   async getAccount(email) {
     return store().accounts.get(email.trim().toLowerCase()) ?? null;
   },
@@ -72,6 +73,19 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     const rostered = store().roster.get(normalized);
     if (rostered?.studentId === id) return true;
     return store().studentProfiles.get(normalized)?.studentId === id;
+  },
+  async rosterIdentity({ email, studentId }) {
+    const id = studentId.trim();
+    if (!id) return null;
+    const normalized = email.trim().toLowerCase();
+    const s = store();
+    const row = s.roster.get(normalized);
+    if (row?.studentId === id) return rosterIdentity(row);
+    // Same set matchRoster accepts: an existing student profile with this ID.
+    const profile = s.studentProfiles.get(normalized);
+    if (profile?.studentId !== id) return null;
+    const name = s.accounts.get(normalized)?.name?.trim() || s.importedPeople.get(normalized)?.trim() || normalized.split("@")[0];
+    return rosterIdentityFromName(name, profile.gradeLevel);
   },
   async hasRosterRow(email) {
     return store().roster.has(email.trim().toLowerCase());

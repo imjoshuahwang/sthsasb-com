@@ -15,11 +15,11 @@ import {
 } from "@/components/student/officer-flow";
 import type { GradeLevel, OfficerRole, OfficerScope } from "@/lib/types";
 import { useShake } from "@/lib/use-shake";
-import { register, type AuthActionState } from "./actions";
+import { lookupRoster, register, type AuthActionState } from "./actions";
 
 type LeadStep = "account" | "profile";
 type Step = LeadStep | OfficerStep;
-type BasicsField = "name" | "grade" | "studentId" | "email" | "password" | "confirmPassword" | "asbPeriod";
+type BasicsField = "grade" | "confirm" | "studentId" | "email" | "password" | "confirmPassword" | "asbPeriod";
 type BasicsError = { field: BasicsField | null; message: string; resultId?: number };
 
 const serverResultIds = new WeakMap<object, number>();
@@ -44,8 +44,8 @@ const ACCOUNT_FIELDS: BasicsField[] = ["email", "password", "confirmPassword"];
 
 export const BASICS_ERROR_SUMMARY_ID = "registration-basics-error";
 export const BASICS_FIELD_IDS: Record<BasicsField, string> = {
-  name: "wiz-name",
   grade: "wiz-grade",
+  confirm: "wiz-confirm",
   studentId: "wiz-student-id-0",
   email: "wiz-email",
   password: "wiz-password",
@@ -68,21 +68,24 @@ export function validateAccount(
   return null;
 }
 
+export function validateStudentId(studentId: string): BasicsError | null {
+  return /^\d{8}$/.test(studentId.trim()) ? null : { field: "studentId", message: "Student ID must be 8 digits." };
+}
+
+/** Runs once the roster has answered: the student must confirm the match. */
 export function validateProfile({
-  name, gradeLevel, studentId, asbPeriod,
-}: { name: string; gradeLevel: GradeLevel | ""; studentId: string; asbPeriod: string }): BasicsError | null {
-  if (name.trim().length < 2) return { field: "name", message: "Enter your full name." };
+  confirmed, gradeLevel, asbPeriod,
+}: { confirmed: boolean; gradeLevel: GradeLevel | ""; asbPeriod: string }): BasicsError | null {
+  if (!confirmed) return { field: "confirm", message: "Confirm this is you." };
   if (!gradeLevel) return { field: "grade", message: "Select your grade." };
-  if (!/^\d{8}$/.test(studentId.trim())) return { field: "studentId", message: "Student ID must be 8 digits." };
   if (!asbPeriod) return { field: "asbPeriod", message: "Select your ASB period." };
   return null;
 }
 
 export function registrationErrorField(message: string): BasicsField | null {
   const error = message.toLowerCase();
-  if (error.includes("full name")) return "name";
   if (error.includes("grade")) return "grade";
-  if (error.includes("student id")) return "studentId";
+  if (error.includes("student id") || error.includes("roster")) return "studentId";
   if (error.includes("email")) return "email";
   if (error.includes("password")) return "password";
   if (error.includes("asb period")) return "asbPeriod";
@@ -101,12 +104,14 @@ export function RegisterWizard({ next, studentDomain, onStaffClick }: { next: st
   const { ref: shakeRef, shake } = useShake<HTMLDivElement>();
   const flow = useOfficerFlow<LeadStep>(LEAD_STEPS);
   const { step, dir: stepDir, goTo: goToStep } = flow;
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [studentId, setStudentId] = useState("");
   const [gradeLevel, setGradeLevel] = useState<GradeLevel | "">("");
+  const [found, setFound] = useState<{ id: string; shortName: string; rosterGrade: GradeLevel | null } | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [looking, setLooking] = useState(false);
   const [asbPeriod, setAsbPeriod] = useState("");
   const [basicsError, setBasicsError] = useState<BasicsError | null>(null);
   const [dismissedServerResult, setDismissedServerResult] = useState<AuthActionState>(undefined);
@@ -115,6 +120,10 @@ export function RegisterWizard({ next, studentDomain, onStaffClick }: { next: st
   const error = useMemo(() => basicsError ?? (serverError ? {
     field: registrationErrorField(serverError), message: serverError, resultId: serverResultId(state),
   } : null), [basicsError, serverError, state]);
+
+  const lookupId = `${email.trim().toLowerCase()}|${studentId.trim()}`;
+  const match = found?.id === lookupId ? found : null;
+  const effectiveGrade: GradeLevel | "" = match?.rosterGrade ?? gradeLevel;
 
   const visibleStep: Step = error?.field ? (ACCOUNT_FIELDS.includes(error.field) ? "account" : "profile") : step;
 
@@ -127,12 +136,11 @@ export function RegisterWizard({ next, studentDomain, onStaffClick }: { next: st
 
   function submit(overrides: { officerScope: OfficerScope; officerRole: OfficerRole | null }) {
     const formData = new FormData();
-    formData.set("name", name);
     formData.set("email", email);
     formData.set("password", password);
     formData.set("next", next);
     formData.set("studentId", studentId);
-    formData.set("gradeLevel", String(gradeLevel));
+    formData.set("gradeLevel", String(effectiveGrade));
     formData.set("asbPeriod", asbPeriod);
     formData.set("officerScope", overrides.officerScope);
     formData.set("officerRole", overrides.officerRole ?? "");
@@ -149,6 +157,27 @@ export function RegisterWizard({ next, studentDomain, onStaffClick }: { next: st
     }
     setBasicsError(null);
     goToStep(to);
+  }
+
+  async function findMe() {
+    const invalidId = validateStudentId(studentId);
+    if (invalidId) return advance(invalidId, "profile");
+    setBasicsError(null);
+    setLooking(true);
+    try {
+      const result = await lookupRoster(email, studentId);
+      if ("error" in result) {
+        setBasicsError({ field: "studentId", message: result.error });
+        shake();
+        return;
+      }
+      setFound({ id: lookupId, shortName: result.shortName, rosterGrade: (result.gradeLevel as GradeLevel | null) ?? null });
+      setConfirmed(false);
+    } catch {
+      setBasicsError({ field: "studentId", message: "We couldn't check that ID. Try again." });
+    } finally {
+      setLooking(false);
+    }
   }
 
   function clearFieldError(field: BasicsField) {
@@ -200,28 +229,37 @@ export function RegisterWizard({ next, studentDomain, onStaffClick }: { next: st
         <div key="profile" className="t-step flex flex-col gap-4" data-dir={stepDir}>
           {summary(true)}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="wiz-name">Full name</Label>
-            <Input id="wiz-name" autoComplete="name" value={name} onChange={(e) => { clearFieldError("name"); setName(e.target.value); }} aria-invalid={invalid("name")} aria-describedby={describes("name")} placeholder="Alex Tran" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="wiz-grade">Grade</Label>
-            <Select value={String(gradeLevel)} onValueChange={(v) => { clearFieldError("grade"); setGradeLevel(Number(v) as GradeLevel); }}>
-              <SelectTrigger id="wiz-grade" className="w-full" aria-invalid={invalid("grade")} aria-describedby={describes("grade")}>
-                <SelectValue placeholder="Select grade">
-                  {gradeLevel ? GRADE_OPTIONS.find((g) => g.value === gradeLevel)?.label : "Select grade"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {GRADE_OPTIONS.map((g) => (
-                  <SelectItem key={g.value} value={String(g.value)}>{g.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
             <Label htmlFor="wiz-student-id-0">Student ID</Label>
             <StudentIdInput id="wiz-student-id" value={studentId} onChange={(value) => { clearFieldError("studentId"); setStudentId(value); }} errorDescriptionId={describes("studentId")} />
           </div>
+          {match && (
+            <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
+              <p className="font-medium">Is this you? {match.shortName}{match.rosterGrade ? `, grade ${match.rosterGrade}` : ""}</p>
+              {!match.rosterGrade && (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="wiz-grade">Grade</Label>
+                  <Select value={String(gradeLevel)} onValueChange={(v) => { clearFieldError("grade"); setGradeLevel(Number(v) as GradeLevel); }}>
+                    <SelectTrigger id="wiz-grade" className="w-full" aria-invalid={invalid("grade")} aria-describedby={describes("grade")}>
+                      <SelectValue placeholder="Select grade">
+                        {gradeLevel ? GRADE_OPTIONS.find((g) => g.value === gradeLevel)?.label : "Select grade"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {GRADE_OPTIONS.map((g) => (
+                        <SelectItem key={g.value} value={String(g.value)}>{g.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <div className="flex gap-2">
+                <Button id="wiz-confirm" type="button" variant={confirmed ? "default" : "outline"} aria-pressed={confirmed} aria-invalid={invalid("confirm")} aria-describedby={describes("confirm")} onClick={() => { clearFieldError("confirm"); setConfirmed(true); }}>
+                  Yes, that&apos;s me
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => { setFound(null); setConfirmed(false); }}>Not me</Button>
+              </div>
+            </div>
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="wiz-period">ASB period</Label>
             <Select value={asbPeriod} onValueChange={(v) => { clearFieldError("asbPeriod"); setAsbPeriod(v ?? ""); }}>
@@ -235,7 +273,7 @@ export function RegisterWizard({ next, studentDomain, onStaffClick }: { next: st
               </SelectContent>
             </Select>
           </div>
-          <Button type="button" onClick={() => advance(validateProfile({ name, gradeLevel, studentId, asbPeriod }), "ask_officer")} className="mt-1">Next</Button>
+          <Button type="button" disabled={looking} onClick={() => match ? advance(validateProfile({ confirmed, gradeLevel: effectiveGrade, asbPeriod }) ?? (asbPeriod ? null : { field: "asbPeriod", message: "Select your ASB period." }), "ask_officer") : findMe()} className="mt-1">Next</Button>
           <button type="button" onClick={() => goToStep("account")} className={quietLink}>
             &larr; Back
           </button>

@@ -231,6 +231,16 @@ describe("Supabase data reads", () => {
       mockState.respond = () => ({ data: null, error: { message: "boom" } });
       await expect(supabaseDb.matchRoster({ email: "k@students.esuhsd.org", studentId: "1" })).rejects.toThrow("roster select failed: boom");
     });
+    it("rosterIdentity reads the roster row and matches the mock's short name and grade (#162)", async () => {
+      const seen: string[] = [];
+      mockState.respond = ({ table }) => { seen.push(table); return { data: table === "roster" ? { first_name: "Maya", last_name: "Torres", preferred_name: null, grade_level: 10 } : null, error: null }; };
+      expect(await supabaseDb.rosterIdentity({ email: "Maya@students.esuhsd.org", studentId: " 12345678 " }))
+        .toEqual({ fullName: "Maya Torres", shortName: "Maya T.", gradeLevel: 10 });
+      expect(seen).toEqual(["roster"]);
+      mockState.respond = () => ({ data: null, error: null });
+      expect(await supabaseDb.rosterIdentity({ email: "k@students.esuhsd.org", studentId: "12345678" })).toBeNull();
+      expect(await supabaseDb.rosterIdentity({ email: "k@students.esuhsd.org", studentId: " " })).toBeNull();
+    });
     it("listPendingStaff maps pending staff rows", async () => {
       mockState.respond = ({ table }) => { expect(table).toBe("accounts"); return { data: [row("staff", "pending")], error: null }; };
       const out = await supabaseDb.listPendingStaff();
