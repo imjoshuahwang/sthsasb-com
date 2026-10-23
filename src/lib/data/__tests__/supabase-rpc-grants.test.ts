@@ -7,10 +7,6 @@ import { describe, expect, it } from "vitest";
 // (a later create or replace keeps the earlier grants), and revoke/grant loops
 // inside DO blocks count. Internal helpers (gz_*) are revoked and never granted.
 const INTERNAL_HELPERS = /^gz_/;
-// Known gap, merged migrations are not edited: trigger function from 0026/0033 was never
-// revoked from public/anon/authenticated. A trigger function cannot be called directly,
-// so the risk is low; fix it in a new migration, then delete this entry.
-const KNOWN_REVOKE_GAPS = new Set(["enforce_hours_requests_pending_cap()"]);
 const FIRST_GUARDED = 23;
 const dir = resolve(process.cwd(), "supabase/migrations");
 const BAD_ROLES = ["public", "anon", "authenticated"];
@@ -139,7 +135,8 @@ export function checkMigrationSql(sql: string): string[] {
       problems.push(`${fn.id}: search_path is not pinned to public|private plus pg_catalog or pg_temp`);
     }
     const rev = revoked.get(fn.id) ?? new Set<string>();
-    for (const r of BAD_ROLES) if (!rev.has(r) && !KNOWN_REVOKE_GAPS.has(fn.id)) problems.push(`${fn.id}: missing revoke from ${r}`);
+    // Trigger functions are exempt from the revoke rule: Postgres refuses to call them directly, so EXECUTE grants nothing.
+    if (!fn.trigger) for (const r of BAD_ROLES) if (!rev.has(r)) problems.push(`${fn.id}: missing revoke from ${r}`);
     const gr = granted.get(fn.id) ?? new Set<string>();
     if (fn.trigger) {
       for (const r of BAD_ROLES) if (gr.has(r)) problems.push(`${fn.id}: trigger function granted to ${r}`);

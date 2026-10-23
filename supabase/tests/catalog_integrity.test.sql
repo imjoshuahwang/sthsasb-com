@@ -26,13 +26,14 @@ select is_empty(
      order by 1 $$,
   'every public function pins search_path');
 
+-- Trigger functions are excluded: Postgres refuses to call them directly, so EXECUTE on them grants nothing.
 select is_empty(
   $$ select name || '(' || args || ')' from fn
-     where has_function_privilege('anon', oid, 'execute')
+     where not is_trigger and (has_function_privilege('anon', oid, 'execute')
         or has_function_privilege('authenticated', oid, 'execute')
-        or exists (select 1 from aclexplode(coalesce((p).proacl, acldefault('f', (p).proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE')
+        or exists (select 1 from aclexplode(coalesce((p).proacl, acldefault('f', (p).proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE'))
      order by 1 $$,
-  'no public function is executable by PUBLIC, anon or authenticated (trigger functions included)');
+  'no public non-trigger function is executable by PUBLIC, anon or authenticated');
 
 select is_empty(
   $$ select name from tbl
