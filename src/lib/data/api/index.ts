@@ -14,6 +14,7 @@ import type { TablesAPI } from "./tables";
 import type { CalendarFeedAPI } from "./calendar-feed";
 import type { CrewsAPI } from "./crews";
 import type { RecapAPI } from "./recap";
+import type { RotaAPI } from "./rota";
 
 export interface DataAPI extends
   AccountsAPI,
@@ -31,4 +32,5 @@ export interface DataAPI extends
   RecapAPI,
   TablesAPI,
   CalendarFeedAPI,
-  CrewsAPI {}
+  CrewsAPI,
+  RotaAPI {}

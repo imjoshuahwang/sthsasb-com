@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 export interface CalendarEntry {
   id: string;
   date: string; // yyyy-MM-dd
-  kind: "shift";
+  kind: "shift" | "lta";
   title: string;
   detail: string;
   color: string;

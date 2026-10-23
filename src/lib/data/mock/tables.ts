@@ -71,6 +71,7 @@ export const tablesDb: TablesAPI = {
     s.asbTables = s.asbTables.filter((x) => x.id !== tableId);
     s.tableMembers = s.tableMembers.filter((m) => m.tableId !== tableId);
     s.ltaRecords = s.ltaRecords.filter((r) => r.tableId !== tableId);
+    s.ltaRota = s.ltaRota.filter((r) => r.tableId !== tableId);
     log(s, actor, "tables.delete", "asb_table", tableId, `Deleted table ${t.name}`);
   },
   async addTableMember({ tableId, studentEmail, actor }) {

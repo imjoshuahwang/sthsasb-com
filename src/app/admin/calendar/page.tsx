@@ -3,11 +3,14 @@ import { Suspense } from "react";
 import { format } from "date-fns";
 import { AlertTriangleIcon, ClockIcon } from "lucide-react";
 import { db } from "@/lib/data";
+import { pacificToday } from "@/lib/data/core";
 import { CalendarQrLauncher } from "@/components/admin/calendar-qr-launcher";
 import { MonthCalendar, type CalendarEntry } from "@/components/admin/month-calendar";
 import { NewEventButton } from "@/components/admin/opportunity-planner/planner-launcher";
 import { NewEventButtonWithCalendar } from "@/components/admin/opportunity-planner/load-day-types";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
+import { weekKeyOf } from "@/lib/data/core/tables";
+import type { LtaSlot } from "@/lib/data/core/lta-rota";
 import { schoolDateOf, schoolDateSchema } from "@/lib/opportunities/schedule";
 import { cn } from "@/lib/utils";
 import type { OpportunityWithCounts } from "@/lib/types";
@@ -34,6 +37,21 @@ function toCalendarEntry(o: OpportunityWithCounts, now: number): CalendarEntry {
   };
 }
 
+function ltaCalendarEntry(slot: LtaSlot, tableName: string): CalendarEntry {
+  return {
+    id: `lta-${slot.date}`,
+    date: slot.date,
+    kind: "lta",
+    title: `LTA: ${tableName}`,
+    detail: "Lunch",
+    color: "var(--forest)",
+    href: "/admin/tables",
+    muted: false,
+  };
+}
+
+const shiftDay = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
 // Bucketing below is keyed off Date.now(), so the "upcoming"/"needs
 // staffing" widgets have to be true the moment the page renders.
 export const dynamic = "force-dynamic";
@@ -58,9 +76,12 @@ export default function AdminCalendarPage({ searchParams }: { searchParams: Cale
 }
 
 async function CalendarContent({ searchParams: searchParamsPromise }: { searchParams: CalendarSearchParams }) {
-  const [searchParams, opportunities] = await Promise.all([
+  const today = pacificToday();
+  const [searchParams, opportunities, tables, slots] = await Promise.all([
     searchParamsPromise,
     db.listOpportunities({ includeHidden: true }),
+    db.listTables(),
+    db.listLtaSlots(weekKeyOf(shiftDay(today, -150)), weekKeyOf(shiftDay(today, 400))),
   ]);
   const rawMonth = searchParams.month;
   const candidateMonth = typeof rawMonth === "string" ? rawMonth : Array.isArray(rawMonth) ? rawMonth[0] : null;
@@ -73,7 +94,11 @@ async function CalendarContent({ searchParams: searchParamsPromise }: { searchPa
   // to past between the calendar mapping and the summary bucketing below.
   // eslint-disable-next-line react-hooks/purity -- per-request render, see `dynamic` above
   const now = Date.now();
-  const entries = opportunities.map((opportunity) => toCalendarEntry(opportunity, now));
+  const names = new Map(tables.map((t) => [t.id, t.name]));
+  const entries = [
+    ...opportunities.map((opportunity) => toCalendarEntry(opportunity, now)),
+    ...slots.flatMap((slot) => (names.has(slot.tableId) ? [ltaCalendarEntry(slot, names.get(slot.tableId)!)] : [])),
+  ];
   const dayEntries = selectedDate ? entries.filter((e) => e.date === selectedDate) : [];
 
   const buckets = bucketOpportunities(opportunities, now);

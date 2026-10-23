@@ -19,6 +19,7 @@ import { recapDb } from "./mock/recap";
 import { tablesDb } from "./mock/tables";
 import { calendarFeedDb } from "./mock/calendar-feed";
 import { crewsDb } from "./mock/crews";
+import { rotaDb } from "./mock/rota";
 
 export { NotFoundError, pacificToday };
 export { DEMO_STUDENT, DEMO_STUDENT_PASSWORD } from "./mock/store";
@@ -39,4 +40,5 @@ export const mockDb: DataAPI = {
   ...tablesDb,
   ...calendarFeedDb,
   ...crewsDb,
+  ...rotaDb,
 };

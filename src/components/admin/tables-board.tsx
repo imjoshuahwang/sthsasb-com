@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CheckIcon, XIcon } from "lucide-react";
+import { CheckIcon, DotIcon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,8 @@ import {
   addTableMemberAction, createTableAction, deleteTableAction,
   removeTableMemberAction, renameTableAction, setLtaStatusAction,
 } from "@/app/admin/tables/actions";
-import type { LtaGridRow } from "@/app/admin/tables/grid-model";
+import { RotaEditor } from "@/components/admin/rota-editor";
+import type { LtaGridRow, RotaRow } from "@/app/admin/tables/grid-model";
 import type { AsbTable } from "@/lib/data/api/tables";
 import type { TableSummary } from "@/lib/data/core/tables";
 import { cn } from "@/lib/utils";
@@ -22,12 +23,13 @@ export interface TablesBoardProps {
   weeks: string[];
   currentWeek: string;
   roster: { email: string; name: string }[];
+  rotaRows: RotaRow[];
 }
 
 const dayFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const dayLabel = (key: string) => dayFmt.format(new Date(`${key}T00:00:00Z`));
 
-export function TablesBoard({ tables, summaries, grid, weeks, currentWeek, roster }: TablesBoardProps) {
+export function TablesBoard({ tables, summaries, grid, weeks, currentWeek, roster, rotaRows }: TablesBoardProps) {
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState("");
   const seated = new Set(tables.flatMap((t) => t.members.map((m) => m.email)));
@@ -98,6 +100,8 @@ export function TablesBoard({ tables, summaries, grid, weeks, currentWeek, roste
         ))}
       </section>
 
+      {tables.length > 0 && <RotaEditor tables={tables} rows={rotaRows} currentWeek={currentWeek} />}
+
       {tables.length > 0 && (
         <section className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full text-sm">
@@ -122,15 +126,15 @@ export function TablesBoard({ tables, summaries, grid, weeks, currentWeek, roste
                     {row?.cells.map((cell) => (
                       <td key={cell.weekKey} className="px-1 py-1 text-center">
                         <button
-                          type="button" disabled={pending}
+                          type="button" disabled={pending || cell.weekKey > currentWeek}
                           aria-pressed={cell.done}
-                          aria-label={`${table.name}, week of ${dayLabel(cell.weekKey)}: ${cell.done ? "done" : "not run"}`}
+                          aria-label={`${table.name}, week of ${dayLabel(cell.weekKey)}: ${cell.done ? "done" : "not run"}${cell.planned ? ", scheduled" : ""}`}
                           className={cn(
                             "inline-flex size-8 items-center justify-center rounded-lg border",
-                            cell.done ? "border-transparent bg-muted text-forest" : "border-border text-transparent hover:bg-muted",
+                            cell.done ? "border-transparent bg-muted text-forest" : cell.planned ? "border-forest/40 text-forest" : "border-border text-transparent hover:bg-muted",
                           )}
                           onClick={() => run(() => setLtaStatusAction({ tableId: table.id, weekKey: cell.weekKey, done: !cell.done }))}
-                        ><CheckIcon className="size-4" /></button>
+                        >{cell.planned && !cell.done ? <DotIcon className="size-5" /> : <CheckIcon className="size-4" />}</button>
                       </td>
                     ))}
                     <td className="px-3 py-2 whitespace-nowrap">{sum?.lastLta ? dayLabel(sum.lastLta) : "Never"}</td>
