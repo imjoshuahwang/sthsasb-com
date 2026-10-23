@@ -1,6 +1,6 @@
 import type { DataAPI } from "../api";
 import type { Opportunity, ResolvedSignup } from "../../types";
-import { NotFoundError, assertAttendanceAllowed } from "../core";
+import { NotFoundError, assertAttendanceAllowed, cleanReflection } from "../core";
 import { assertSlipGate } from "./slips";
 import { mapPostgresError } from "../core/signups";
 import { OpportunityRow, SignupRow, oppFromRow, signupFromRow } from "./rows";
@@ -35,7 +35,7 @@ function unwrap<T = unknown>(fn: string, res: { data: unknown; error: { code?: s
 
 export const signupsDb: Pick<
   DataAPI,
-  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"
+  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany" | "setReflection"
 > = {
   async signUp({ opportunityId, studentEmail, wantsReminder, requestId }) {
     const sb = client();
@@ -146,6 +146,13 @@ export const signupsDb: Pick<
       p_marks: [{ signup_id: signupId, attended: attended ? true : null }],
       p_actor: actor, p_batch_id: crypto.randomUUID(),
     }));
+  },
+
+  async setReflection({ signupId, studentEmail, text }) {
+    cleanReflection(text); // same too-long refusal as the mock, before the round trip
+    const r = unwrap<{ reflection: string | null; reflected_at: string | null }>("set_signup_reflection", await client().rpc("set_signup_reflection",
+      { p_signup_id: signupId, p_email: studentEmail, p_text: text }));
+    return { reflection: r.reflection, reflectedAt: r.reflected_at };
   },
 
   async setAttendanceMany({ marks, actor }) {

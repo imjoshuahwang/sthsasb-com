@@ -257,6 +257,25 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect((await api.getHours(b.email)).total).toBe(0);
       });
 
+      it("setReflection: own present row only, plain one line, clears on blank, voided or absent rejects", async () => {
+        const o = await api.createOpportunity(shift());
+        const [a, b] = [student(), student()];
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+        const put = (text: string, who = a.email) => api.setReflection({ signupId: ra.id, studentEmail: who, text });
+        await expect(put("learned a lot")).rejects.toMatchObject({ status: 409, message: expect.stringContaining("attended") });
+        await api.setAttendance({ signupId: ra.id, attended: true, actor: "admin" });
+        await expect(put("hi", b.email)).rejects.toThrow();
+        const r = await put("  Set up\ntables\u0007and chairs ");
+        expect(r.reflection).toBe("Set up tables and chairs");
+        expect(r.reflectedAt).toEqual(expect.any(String));
+        expect((await api.getSignup(ra.id))!.reflection).toBe("Set up tables and chairs");
+        await expect(put("x".repeat(281))).rejects.toMatchObject({ status: 400 });
+        expect(await put("   ")).toEqual({ reflection: null, reflectedAt: null });
+        await api.setAttendance({ signupId: ra.id, attended: false, actor: "admin" });
+        await expect(put("late")).rejects.toMatchObject({ status: 409 });
+      });
+
       it("adjustHours adds a manual entry and enforces the +/-999 bound", async () => {
         const s = await rostered();
         const h = await api.adjustHours({ studentEmail: s.email, hours: 1.5, note: "n", actor: "admin" });

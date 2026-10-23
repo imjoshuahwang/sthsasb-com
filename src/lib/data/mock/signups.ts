@@ -1,13 +1,13 @@
 import type { Signup } from "../../types";
 import type { DataAPI } from "../api";
 import { DataRejection } from "../errors";
-import { NotFoundError, assertAttendanceAllowed, assertSlipForSignup, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, overlapRejection } from "../core";
+import { NotFoundError, assertAttendanceAllowed, assertCanReflect, cleanReflection, assertSlipForSignup, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, overlapRejection } from "../core";
 import { id, store, log, reslot } from "./store";
 import { pushNotification } from "./notifications";
 import { assertRostered, resolve, resolveStudentName } from "./helpers";
 import { slipOnFileFor } from "./slips";
 
-export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"> = {
+export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany" | "setReflection"> = {
   async signUp({ opportunityId, studentEmail, wantsReminder, requestId }) {
     const s = store();
     // Always the name on file, never one the caller sent (sync on purpose).
@@ -153,6 +153,21 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
       `${su.studentName}: ${attended
         ? `attended (+${total}h — ${base}h base + ${bonus}h bonus)`
         : "marked not attended"}`);
+  },
+  async setReflection({ signupId, studentEmail, text }) {
+    const s = store();
+    const su = s.signups.find((x) => x.id === signupId);
+    if (!su || su.studentEmail.toLowerCase() !== studentEmail.toLowerCase()) throw new NotFoundError(`signup ${signupId} not found`);
+    const opp = s.opportunities.find((o) => o.id === su.opportunityId);
+    if (!opp) throw new NotFoundError(`opportunity ${su.opportunityId} not found`);
+    assertCanReflect({
+      state: su.state, attended: su.attended, endsAt: opp.endsAt, now: Date.now(),
+      hasLiveCredit: s.hours.some((h) => h.signupId === signupId && !h.voidedAt),
+    });
+    const clean = cleanReflection(text);
+    su.reflection = clean;
+    su.reflectedAt = clean ? new Date().toISOString() : null;
+    return { reflection: su.reflection, reflectedAt: su.reflectedAt };
   },
   async setAttendanceMany({ marks, actor }) {
     // Synchronous per mark; a single store turn, so no other request can

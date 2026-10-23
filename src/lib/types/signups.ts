@@ -13,6 +13,9 @@ export interface Signup {
   createdAt: string; // click order — decides confirmed vs waitlist
   stateChangedBy?: string | null;
   stateReason?: string | null;
+  /** One plain line the student adds after a shift (max 280). Null until written. */
+  reflection?: string | null;
+  reflectedAt?: string | null;
   /** Mock backend only: stored slot and insertion order, mirroring migration
    *  0031 (signups.slot, signups.seq). Optional so Supabase rows need not set them. */
   slot?: "confirmed" | "waitlist";

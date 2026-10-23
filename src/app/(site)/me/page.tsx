@@ -16,6 +16,7 @@ import { SignupRow } from "./signup-row";
 import { RequestHoursForm } from "./request-hours-form";
 import { CalendarFeed } from "./calendar-feed";
 import { sourceLabel } from "@/lib/my-hours";
+import { ReflectionPrompt } from "@/components/student/reflection-prompt";
 
 export default async function MyHoursPage() {
   const session = await getSession();
@@ -69,6 +70,8 @@ export default async function MyHoursPage() {
           </p>
         ) : null}
       </section>
+
+      <ReflectionPrompt signups={mySignups} now={now} />
 
       <RequestHoursForm />
 

@@ -45,6 +45,7 @@ export function shiftsInScope(opps: Opportunity[], f: ReportFilters): Opportunit
 type Person = Pick<StudentSummary, "name" | "gradeLevel" | "totalHours">;
 export type SignupRow = {
   event: string; shift: string; date: string; name: string; email: string; grade: number | ""; status: string;
+  reflection: string; reflectedAt: string;
 };
 
 /** Signup rows for the Coming and Attended views. Only people in `people`
@@ -69,6 +70,8 @@ export function signupRows(opts: {
       email: s.studentEmail,
       grade: person.gradeLevel ?? "",
       status: opts.view === "attended" ? "Attended" : s.slot === "confirmed" ? "Confirmed" : `Waitlist ${s.position}`,
+      reflection: s.reflection?.trim() ?? "",
+      reflectedAt: s.reflection?.trim() && s.reflectedAt ? schoolDay(s.reflectedAt) : "",
       at: shift.startsAt,
     });
   }

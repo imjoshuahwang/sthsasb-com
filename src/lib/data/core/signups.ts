@@ -6,7 +6,7 @@ import { DataRejection } from "../errors";
 
 export type GzCode =
   | "GZ001" | "GZ002" | "GZ003" | "GZ004" | "GZ005"
-  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ012" | "GZ021";
+  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ012" | "GZ021" | "GZ022" | "GZ023" | "GZ024";
 
 type Detail = Record<string, string | number>;
 
@@ -29,6 +29,9 @@ export const GZ_ERRORS: Record<GzCode, { status: number; message: (d?: Detail) =
   GZ009: { status: 403, message: () => "We can't find you on the roster. See your ASB advisor." },
   GZ010: { status: 409, message: (d) => `${d?.detail ?? "This has signups and credit"}. Archive it instead.` },
   GZ012: { status: 409, message: () => "This event needs a permission slip on file." },
+  GZ022: { status: 409, message: () => "You can only reflect on a shift you attended." },
+  GZ023: { status: 409, message: () => "Reflections close 7 days after the shift." },
+  GZ024: { status: 400, message: () => "Keep it to 280 characters." },
   GZ021: { status: 409, message: () => "Hours can't be deleted. Void the entry instead." },
 };
 
@@ -107,4 +110,21 @@ export function assertEligible(grade: number | null | undefined, eligibleGrades:
     const hi = Math.max(...eligibleGrades);
     throw gzRejection("GZ002", { grades: lo === hi ? String(lo) : `${lo}-${hi}` });
   }
+}
+
+export const REFLECTION_MAX = 280;
+export const REFLECTION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** One plain line: control characters (newlines too) become spaces, ends trimmed;
+ *  blank = null (clears it). Length counts code points, like char_length. Same as set_signup_reflection (0048). */
+export function cleanReflection(raw: string | null | undefined): string | null {
+  const t = (raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim();
+  if ([...t].length > REFLECTION_MAX) throw gzRejection("GZ024");
+  return t || null;
+}
+
+/** Present, active, unvoided credit, and inside 7 days after the shift ends. */
+export function assertCanReflect(input: { state: string; attended: boolean | null; hasLiveCredit: boolean; endsAt: string; now: number | string | Date }): void {
+  if (input.state !== "active" || input.attended !== true || !input.hasLiveCredit) throw gzRejection("GZ022");
+  if (new Date(input.now).getTime() > Date.parse(input.endsAt) + REFLECTION_WINDOW_MS) throw gzRejection("GZ023");
 }
