@@ -31,7 +31,7 @@ export function NotificationBell({ notifications }: { notifications: Notificatio
           </span>
         ) : null}
       </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[70dvh] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto">
+      <PopoverContent align="end" aria-label="Notifications" className="max-h-[70dvh] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto">
         {notifications.length === 0 ? (
           <p className="px-1 py-2 text-muted-foreground">Nothing yet.</p>
         ) : (
