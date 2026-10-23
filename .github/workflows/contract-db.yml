@@ -30,6 +30,8 @@ jobs:
           version: 2.121.0
       - name: Start local Supabase
         run: supabase start
+      - name: Run pgTAP catalog integrity tests
+        run: supabase test db
       - name: Run contract suite on local Supabase
         run: npm run test:contract-db
       - name: Run DB integrity proofs
