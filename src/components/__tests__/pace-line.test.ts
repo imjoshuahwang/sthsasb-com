@@ -28,4 +28,11 @@ describe("PaceLine (#203)", () => {
     const html = await render([{ createdAt: "2026-08-20T20:00:00Z", hours: 3.5 }]);
     expect(html).toMatch(/S1 closes Dec 18, 8\.5 hrs/);
   });
+  it("renders nothing, and reads no calendar, once the last period has closed", async () => {
+    expect(await render([], periods, "2027-06-04")).toBe("");
+    expect(m.listSchoolDays).not.toHaveBeenCalled();
+  });
+  it("still shows the last period on its closing day", async () => {
+    expect(await render([], periods, "2027-06-03")).toContain("Sign up for a shift to start");
+  });
 });
