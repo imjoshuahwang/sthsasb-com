@@ -122,7 +122,7 @@ test("student", async ({ page }, info) => {
   const href = await page.locator('a[href^="/o/"]').first().getAttribute("href");
   expect.soft(href, `${p} student: /o/<id> link in Archive menu`).toBeTruthy();
   if (href) await visit(page, errors, p, "student", { path: href });
-  for (const path of ["/leaderboard", "/clubs", "/clubs/form"]) await visit(page, errors, p, "student", { path });
+  for (const path of ["/leaderboard"]) await visit(page, errors, p, "student", { path });
 
   // Logout: the control may live in a profile menu.
   await page.goto("/me");
@@ -150,7 +150,7 @@ const STAFF_ROUTES: Check[] = [
   { path: "/admin" }, { path: "/admin/triage" }, { path: "/admin/signups", primary: TOOL },
   { path: "/admin/hours", primary: TOOL }, { path: "/admin/students", primary: TOOL },
   { path: "/admin/students/atran12%40students.esuhsd.org" }, { path: "/admin/calendar" },
-  { path: "/admin/opportunities", primary: TOOL }, { path: "/admin/clubs", primary: TOOL },
+  { path: "/admin/opportunities", primary: TOOL },
   { path: "/admin/settings" }, { path: "/admin/audit", primary: TOOL },
 ];
 

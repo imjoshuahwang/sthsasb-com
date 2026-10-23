@@ -16,7 +16,7 @@ import { NotificationBell } from "@/components/shell/notification-bell";
 import type { Notification, SessionUser } from "@/lib/types";
 
 export interface StudentSidebarProps {
-  /** Null for anonymous visitors — "/", "/leaderboard", and "/clubs" are all
+  /** Null for anonymous visitors — "/" and "/leaderboard" are both
    *  reachable signed out (see src/app/(site)/page.tsx). The footer swaps to
    *  a "Sign in" prompt instead of the profile popover in that case. */
   session: SessionUser | null;

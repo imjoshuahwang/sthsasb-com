@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const adminState = vi.hoisted(() => ({
   listOpportunities: vi.fn(),
-  listClubForms: vi.fn(),
   listTriageHistory: vi.fn(),
   getCachedRoster: vi.fn(),
   getCachedTriageCards: vi.fn(),
@@ -13,7 +12,6 @@ const adminState = vi.hoisted(() => ({
 vi.mock("@/lib/data", () => ({
   db: {
     listOpportunities: adminState.listOpportunities,
-    listClubForms: adminState.listClubForms,
     listTriageHistory: adminState.listTriageHistory,
   },
 }));
@@ -86,7 +84,6 @@ function opportunity() {
 beforeEach(() => {
   vi.clearAllMocks();
   adminState.listOpportunities.mockResolvedValue([]);
-  adminState.listClubForms.mockResolvedValue([]);
   adminState.listTriageHistory.mockResolvedValue([]);
   adminState.getCachedRoster.mockResolvedValue([]);
   adminState.getCachedTriageCards.mockResolvedValue([]);
@@ -136,7 +133,6 @@ describe("admin server pages", () => {
     AdminTriagePage();
 
     expect(adminState.getCachedTriageCards).toHaveBeenCalledOnce();
-    expect(adminState.listClubForms).toHaveBeenCalledOnce();
     expect(adminState.listTriageHistory).toHaveBeenCalledOnce();
   });
 });

@@ -49,7 +49,7 @@ export function resolveRedirect(next: string | null | undefined, role: Role): st
   // `next` means "resume the route this person was trying to reach", not
   // "reuse the previous visitor's surface". A staff member can reach /login
   // from a public/student page (for example, an opportunity's Sign Up button),
-  // but sending them back to /me or /clubs/form after authentication makes it
+  // but sending them back to /me or /leaderboard after authentication makes it
   // look like their role was lost. Staff/admin accounts resume only admin
   // routes; students can resume every non-admin route.
   if (role === "student") return isAdminPath(safe) ? roleHomePath(role) : safe;

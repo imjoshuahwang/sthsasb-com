@@ -23,10 +23,6 @@ afterEach(() => {
 });
 
 function independentReadSpies(started: string[]) {
-  vi.spyOn(supabaseDb, "listClubForms").mockImplementation(async () => {
-    started.push("clubs");
-    return [];
-  });
   vi.spyOn(supabaseDb, "leaderboard").mockImplementation(async () => {
     started.push("leaderboard");
     return { classStandings: [] } as never;
@@ -101,10 +97,6 @@ function opportunity(id: string) {
 describe("triage data loading", () => {
   it("starts every read that does not require opportunity ids together", () => {
     const calls: string[] = [];
-    vi.spyOn(supabaseDb, "listClubForms").mockImplementation(async () => {
-      calls.push("clubs");
-      return [];
-    });
     vi.spyOn(supabaseDb, "leaderboard").mockImplementation(async () => {
       calls.push("leaderboard");
       return { classStandings: [] } as never;
@@ -132,7 +124,6 @@ describe("triage data loading", () => {
     startTriageIndependentReads(sb as never);
 
     expect(calls).toEqual([
-      "clubs",
       "leaderboard",
       "triage_decisions",
       "triage_snoozes",
@@ -149,7 +140,6 @@ describe("triage data loading", () => {
     await expect(supabaseDb.listTriageCards()).resolves.toEqual([]);
 
     expect(started).toEqual([
-      "clubs",
       "leaderboard",
       "triage_decisions",
       "triage_snoozes",
@@ -170,7 +160,6 @@ describe("triage data loading", () => {
 
     const load = supabaseDb.listTriageCards();
     expect(started).toEqual([
-      "clubs",
       "leaderboard",
       "triage_decisions",
       "triage_snoozes",
@@ -182,7 +171,6 @@ describe("triage data loading", () => {
     await expect(load).resolves.toEqual([]);
 
     expect(started).toEqual([
-      "clubs",
       "leaderboard",
       "triage_decisions",
       "triage_snoozes",
@@ -203,14 +191,13 @@ describe("triage data loading", () => {
     await expect(supabaseDb.listTriageCards()).rejects.toThrow(
       "signups select failed: connection reset",
     );
-    expect(started.slice(0, 5)).toEqual([
-      "clubs",
+    expect(started.slice(0, 4)).toEqual([
       "leaderboard",
       "triage_decisions",
       "triage_snoozes",
       "hours requests",
     ]);
-    expect(started[5]).toBe("signups");
+    expect(started[4]).toBe("signups");
   });
 
   it("surfaces a triage-decision read failure", async () => {

@@ -70,7 +70,7 @@ describe("first run", () => {
 
 describe("orange is for attendance only", () => {
   it("tones only the attendance tile as warn", async () => {
-    state.getCachedTriageCards.mockResolvedValue([{ kind: "attendance" }, { kind: "staffing" }, { kind: "club_review" }]);
+    state.getCachedTriageCards.mockResolvedValue([{ kind: "attendance" }, { kind: "staffing" }]);
     state.getCachedRoster.mockResolvedValue([{ email: "a@students.esuhsd.org", name: "A", totalHours: 0 }]);
     const out = await MetricTiles();
     const tiles = walk(out).filter((e) => typeof e.type !== "string" && "label" in (e.props as object));

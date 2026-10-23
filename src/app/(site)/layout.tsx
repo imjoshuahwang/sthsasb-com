@@ -3,7 +3,7 @@ import { getSession } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
 /**
- * Layout for every student-facing route (home, /me, /leaderboard, /clubs,
+ * Layout for every student-facing route (home, /me, /leaderboard,
  * /o/[id]) — NOT /login, which moved to its own top-level
  * src/app/login/ so it can render minimal pre-auth chrome instead of this
  * shell (see src/app/login/layout.tsx).

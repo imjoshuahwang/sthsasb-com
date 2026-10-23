@@ -101,11 +101,10 @@ describe("core rules", () => {
   it("cardId codec round-trips every card kind", () => {
     const cases = [
       { kind: "hours_request", id: "abc-1" }, { kind: "attendance", id: "su_9" },
-      { kind: "staffing", id: "op:7" }, { kind: "club_review", id: null },
+      { kind: "staffing", id: "op:7" },
     ] as const;
     for (const c of cases) expect(decodeCardId(encodeCardId(c))).toEqual(c);
     expect(encodeCardId({ kind: "hours_request", id: "z" })).toBe("hoursreq:z");
-    expect(encodeCardId({ kind: "club_review", id: null })).toBe("clubs:pending");
     expect(decodeCardId("nonsense")).toBeNull();
   });
 });

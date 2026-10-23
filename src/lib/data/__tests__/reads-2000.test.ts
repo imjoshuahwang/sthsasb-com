@@ -157,7 +157,7 @@ describe("supabase reads past the 1,000-row cap", () => {
           voucher_note: null, status: "pending", created_at: "2026-09-01T00:00:00.000Z", resolved_at: null, resolved_by: null,
         }], error: null };
       }
-      if (call.table === "students" || call.table === "clubs" || call.table === "club_submissions") return { data: null, error: { message: "boom" } };
+      if (call.table === "students") return { data: null, error: { message: "boom" } };
       return { data: [], error: null };
     };
     const cards = await supabaseDb.listTriageCards();

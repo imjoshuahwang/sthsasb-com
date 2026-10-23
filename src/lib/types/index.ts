@@ -1,5 +1,5 @@
-// Domain vocabulary for sthsasb.com. Every surface (student, admin, Gatsby API,
-// clubs) builds against these shapes. The mock backend implements them today;
+// Domain vocabulary for sthsasb.com. Every surface (student, admin, Gatsby API)
+// builds against these shapes. The mock backend implements them today;
 // the Supabase backend replaces it behind the same interface.
 
 export * from "./opportunities";

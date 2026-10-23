@@ -15,7 +15,7 @@
 //
 // This Proxy exists for what those two miss: a student with an existing,
 // still-valid 30-day session cookie who opens a bookmark or types a URL
-// straight into a DEEPER route (/me, /clubs, /o/[id], /leaderboard) without
+// straight into a DEEPER route (/me, /o/[id], /leaderboard) without
 // passing through sign-in or Home first. A layout-level check can't do this
 // instead: (site)/layout.tsx wraps /login and /welcome too, and Next 16
 // layouts can't read the current pathname (see
