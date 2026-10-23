@@ -56,16 +56,6 @@ export async function revertOneTriageEntry(
     const { error: deleteError } = await sb.from("triage_decisions").delete().eq("card_id", r.cardId);
     if (deleteError) throw new Error(`triage_decisions delete failed: ${deleteError.message}`);
     await logAudit(sb, actor, "triage.undo", "triage_card", r.cardId, "Undid staffing decision — back in the queue");
-  } else if (r.kind === "clubs_batch") {
-    const decidedStatus = row.decision === "yes" ? "approved" : "deferred";
-    const { data, error } = await sb.from("club_submissions")
-      .update({ review_status: "pending", reviewed_by: null, reviewed_at: null })
-      .in("id", r.clubIds).eq("review_status", decidedStatus)
-      .select("id");
-    if (error) throw new Error(`club_submissions revert failed: ${error.message}`);
-    const reverted = (data ?? []).length;
-    if (reverted === 0) return { ok: false, message: "Those club files have all changed since — nothing to undo." };
-    await logAudit(sb, actor, "triage.undo", "club", "batch", `Undid batch club decision — ${reverted} file(s) back to pending`);
   } else {
     const { data, error } = await sb.from("triage_snoozes").select("card_id").eq("card_id", r.cardId).maybeSingle();
     if (error) throw new Error(`triage_snoozes select failed: ${error.message}`);

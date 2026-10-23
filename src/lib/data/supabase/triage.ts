@@ -17,7 +17,6 @@ import { assertNotWaitlisted } from "./signups";
  */
 export function startTriageIndependentReads(sb: SupabaseClient) {
   return {
-    clubs: db().listClubForms(),
     leaderboard: db().leaderboard(),
     decided: sb.from("triage_decisions").select("card_id"),
     snoozed: sb.from("triage_snoozes").select("card_id, until").gt("until", new Date().toISOString()),
@@ -67,16 +66,14 @@ export const triageDb: Pick<
         signupsByOpportunity.set(o.id, resolveRows(grouped.get(o.id) ?? [], o.capacity));
       }
     }
-    // Clubs and standings only decorate the queue; if either read fails the
-    // rest of the cards (and the hours-request cards) must still load.
-    const [clubsResult, leaderboardResult, decided, snoozed, pendingRequests] = await Promise.all([
-      Promise.allSettled([independentReads.clubs]).then(([r]) => r),
+    // Standings only decorate the queue; if the read fails the rest of the
+    // cards (and the hours-request cards) must still load.
+    const [leaderboardResult, decided, snoozed, pendingRequests] = await Promise.all([
       Promise.allSettled([independentReads.leaderboard]).then(([r]) => r),
       independentReads.decided,
       independentReads.snoozed,
       independentReads.pendingRequests,
     ]);
-    const clubs = clubsResult.status === "fulfilled" ? clubsResult.value : [];
     const classStandings = leaderboardResult.status === "fulfilled" ? leaderboardResult.value.classStandings : [];
     if (decided.error) throw new Error(`triage_decisions list failed: ${decided.error.message}`);
     if (snoozed.error) throw new Error(`triage_snoozes list failed: ${snoozed.error.message}`);
@@ -85,12 +82,11 @@ export const triageDb: Pick<
       now: Date.now(),
       opportunities,
       signupsByOpportunity,
-      clubs,
       decidedCardIds: new Set((decided.data ?? []).map((r) => r.card_id as string)),
       standings: classStandings,
     });
     // Hours requests aren't part of derive.ts's buildTriageCards (that stays
-    // opportunity/club shaped) — built here and prepended, since like
+    // opportunity shaped) — built here and prepended, since like
     // attendance they directly award hours and should be cleared first.
     const requestCards = buildHoursRequestCards(pendingRequests);
     return [...requestCards, ...cards].filter((c) => !snoozedIds.has(c.id));
@@ -142,22 +138,6 @@ export const triageDb: Pick<
         yes ? `Delegated "${row.title}" for staffing` : `Left "${row.title}" unstaffed`);
       const message = yes ? `${row.title} delegated` : `${row.title} left as is`;
       const historyId = await insertTriageHistory(sb, session, cardId, decision, message, actor, { kind: "staffing", cardId });
-      return { ok: true, message, historyId };
-    }
-
-    if (cardId === "clubs:pending") {
-      const { data, error } = await sb.from("club_submissions")
-        .update({ review_status: yes ? "approved" : "deferred", reviewed_by: actor, reviewed_at: new Date().toISOString() })
-        .eq("review_status", "pending")
-        .select("id");
-      if (error) throw new Error(`club_submissions review update failed: ${error.message}`);
-      const n = (data ?? []).length;
-      if (n === 0) return { ok: false, message: "Nothing pending." };
-      const clubIds = (data ?? []).map((r) => (r as { id: string }).id);
-      await logAudit(sb, actor, yes ? "club.approve" : "club.defer", "club", "batch",
-        `${n} club ${n === 1 ? "file" : "files"} ${yes ? "approved" : "deferred"}`);
-      const message = `${n} ${yes ? "approved" : "deferred"}`;
-      const historyId = await insertTriageHistory(sb, session, cardId, decision, message, actor, { kind: "clubs_batch", clubIds });
       return { ok: true, message, historyId };
     }
 

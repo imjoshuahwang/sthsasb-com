@@ -40,21 +40,17 @@ export function pacificToday(): string {
 
 /** What to restore when a triage decision is reverted: an explicit snapshot
  *  of the before-state, not "the opposite" of the decision. Attendance's
- *  before-state is null, not false, and a batch club decision has to name
- *  which clubs it touched so a later revert doesn't stomp ones some other
- *  admin has since re-reviewed. */
+ *  before-state is null, not false. */
 export type TriageRevertData =
   | { kind: "attendance"; signupId: string }
   | { kind: "hours_request"; requestId: string; awardedHoursEntryId: string | null }
   | { kind: "staffing"; cardId: string }
-  | { kind: "clubs_batch"; clubIds: string[] }
   | { kind: "snooze"; cardId: string };
 
 export function triageKindFromCardId(cardId: string): TriageCard["kind"] {
   if (cardId.startsWith("hoursreq:")) return "hours_request";
   if (cardId.startsWith("att:")) return "attendance";
-  if (cardId.startsWith("staff:")) return "staffing";
-  return "club_review"; // only "clubs:pending" is left
+  return "staffing";
 }
 
 /** Active signups ordered by createdAt: the first `capacity` are confirmed,
@@ -150,17 +146,15 @@ export function assertAttendanceAllowed(input: { attended: boolean; slot: Resolv
 export type CardRef =
   | { kind: "hours_request"; id: string }
   | { kind: "attendance"; id: string }
-  | { kind: "staffing"; id: string }
-  | { kind: "club_review"; id: null };
+  | { kind: "staffing"; id: string };
 
 const CARD_PREFIX = { hours_request: "hoursreq:", attendance: "att:", staffing: "staff:" } as const;
 
 export function encodeCardId(ref: CardRef): string {
-  return ref.kind === "club_review" ? "clubs:pending" : `${CARD_PREFIX[ref.kind]}${ref.id}`;
+  return `${CARD_PREFIX[ref.kind]}${ref.id}`;
 }
 
 export function decodeCardId(cardId: string): CardRef | null {
-  if (cardId === "clubs:pending") return { kind: "club_review", id: null };
   for (const kind of ["hours_request", "attendance", "staffing"] as const) {
     const p = CARD_PREFIX[kind];
     if (cardId.startsWith(p) && cardId.length > p.length) return { kind, id: cardId.slice(p.length) };

@@ -21,7 +21,7 @@ vi.mock("@/lib/data/admin-cache", () => ({
 }));
 vi.mock("@/lib/data/public-cache", () => ({
   revalidatePublicAnnouncements: vi.fn(), revalidatePublicOpportunities: vi.fn(),
-  revalidatePublicLeaderboard: vi.fn(), revalidatePublicClubs: vi.fn(), revalidatePublicBoards: vi.fn(),
+  revalidatePublicLeaderboard: vi.fn(), revalidatePublicBoards: vi.fn(),
 }));
 
 import * as opportunities from "../opportunities/actions";
