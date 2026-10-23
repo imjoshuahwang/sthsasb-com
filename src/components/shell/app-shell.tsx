@@ -2,6 +2,7 @@ import { Sidebar } from "@/components/shell/sidebar";
 import { StudentSidebar } from "@/components/shell/student-sidebar";
 import { AdminRouteTransition } from "@/components/motion/admin-route-transition";
 import { Container } from "@/components/shell/container";
+import { db } from "@/lib/data";
 import type { SessionUser } from "@/lib/types";
 
 /**
@@ -52,9 +53,11 @@ export async function StudentShell({
   session: SessionUser | null;
   children: React.ReactNode;
 }) {
+  // A failed read must never take the page down; the bell just shows empty.
+  const notifications = session ? await db.listNotifications(session.email).catch(() => []) : [];
   return (
     <div className="flex min-h-dvh">
-      <StudentSidebar session={session} />
+      <StudentSidebar session={session} notifications={notifications} />
       {/* Same fixed-mobile-trigger clearance as AdminShell above — every
           (site) page supplies its own Container/padding, so this can't be
           folded into one shared component the way the trigger button itself

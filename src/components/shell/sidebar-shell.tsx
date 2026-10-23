@@ -28,6 +28,8 @@ export interface SidebarShellProps {
   logo: React.ReactNode;
   /** Footer block (profile popover, sign-in prompt, ...). */
   footer: React.ReactNode;
+  /** Optional control at the right of the mobile top bar (the student bell). */
+  topBarAction?: React.ReactNode;
 }
 
 export function SidebarShell({
@@ -35,6 +37,7 @@ export function SidebarShell({
   logoHref,
   logo,
   footer,
+  topBarAction,
 }: SidebarShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -101,7 +104,9 @@ export function SidebarShell({
           <Menu className="size-5" />
         </button>
         <Link href={logoHref} className="mx-auto flex items-center [&_img]:h-8">{logo}</Link>
-        <span className="label min-w-11 truncate text-right text-muted-foreground">{currentNavLabel(pathname, items)}</span>
+        {topBarAction ?? (
+          <span className="label min-w-11 truncate text-right text-muted-foreground">{currentNavLabel(pathname, items)}</span>
+        )}
       </header>
 
       <aside

@@ -51,3 +51,15 @@ export async function cancelMySignup(signupId: string, opportunityId: string): P
     return { ok: false, message: publicActionError(err, "Couldn't cancel that signup.") };
   }
 }
+
+/** Marks the signed-in student's notifications read (#155). Own email only, from the session. */
+export async function markMyNotificationsRead(): Promise<void> {
+  const session = await getSession();
+  if (!session) return;
+  try {
+    await db.markNotificationsRead(session.email);
+    revalidatePath("/", "layout");
+  } catch {
+    // Best effort: the badge simply stays until the next open.
+  }
+}

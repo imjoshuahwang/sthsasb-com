@@ -1,5 +1,5 @@
 import type { DataAPI } from "../api";
-import type { Notification, NotificationKind } from "../../types";
+import type { NotificationKind } from "../../types";
 import { id, store, type Store } from "./store";
 
 /** Mirrors the inserts inside cancel_signup and resolve_triage_credit_decision (0042). */
