@@ -149,6 +149,7 @@ test("staff issues a one-time reset code; the student reset screen is reachable"
   const status = page.getByRole("status").filter({ hasText: `Code for ${STUDENT.email}` });
   await expect(status).toBeVisible();
   expect((await status.locator("strong").innerText()).trim()).toMatch(/^\d{6}$/);
+  await expect(page).toHaveTitle(/./);
   await checkA11y("/admin/settings security tab with a code");
 
   await page.getByLabel("Student email").fill("nobody@students.esuhsd.org");
