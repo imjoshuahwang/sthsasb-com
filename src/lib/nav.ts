@@ -51,6 +51,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     activeParam: { key: "tab", value: "students", isDefault: true } },
   { href: "/admin/hours?tab=staff", label: "Staff", icon: "Briefcase", indent: true,
     activeParam: { key: "tab", value: "staff" } },
+  { href: "/admin/reports", label: "Reports", icon: "FileSpreadsheet" },
   // No Clubs entry: /admin/clubs still renders for anyone who types the URL.
   { href: "/admin/audit", label: "Audit", icon: "ScrollText", section: "Admin" },
   { href: "/admin/settings", label: "Settings", icon: "Settings" },

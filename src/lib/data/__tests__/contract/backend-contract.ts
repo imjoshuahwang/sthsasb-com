@@ -137,6 +137,29 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect(await api.listSignupsForStudent(a.email)).toHaveLength(0);
       });
 
+      it("listSignupsForOpportunities matches per-shift listSignups, skips cancelled rows, and does not double duplicate ids", async () => {
+        const o1 = await api.createOpportunity(shift({ capacity: 1 }));
+        const later = Date.now() + 96 * HOUR;
+        const o2 = await api.createOpportunity(
+          shift({ capacity: 2, startsAt: new Date(later).toISOString(), endsAt: new Date(later + 2 * HOUR).toISOString() }),
+        );
+        const [a, b, c] = [student(), student(), student()];
+        await api.signUp({ opportunityId: o1.id, studentEmail: a.email });
+        await api.signUp({ opportunityId: o1.id, studentEmail: b.email });
+        const gone = await api.signUp({ opportunityId: o2.id, studentEmail: a.email });
+        await api.signUp({ opportunityId: o2.id, studentEmail: c.email });
+        await api.cancelSignup({ signupId: gone.id, actor: a.email });
+
+        const key = (r: { id: string; opportunityId: string; slot: string; position: number }) =>
+          `${r.opportunityId}:${r.id}:${r.slot}:${r.position}`;
+        const bulk = await api.listSignupsForOpportunities([o1.id, o2.id, o1.id]);
+        const perShift = [...(await api.listSignups(o1.id)), ...(await api.listSignups(o2.id))];
+        expect(bulk.map(key).sort()).toEqual(perShift.map(key).sort());
+        expect(bulk).toHaveLength(3);
+        expect(bulk.some((r) => r.id === gone.id)).toBe(false);
+        expect(await api.listSignupsForOpportunities([])).toEqual([]);
+      });
+
       it("signUp rejects an unknown or non-open opportunity", async () => {
         const closed = await api.createOpportunity(shift({ status: "closed" }));
         const s = student();

@@ -3,7 +3,7 @@ import type { Opportunity, ResolvedSignup } from "../../types";
 import { DataRejection, writeError } from "../errors";
 import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
 import { OpportunityRow, SignupRow, oppFromRow, signupFromRow } from "./rows";
-import { callRpc, client, logAudit, resolveRows, fetchOpportunityRow, fetchActiveSignupRows, resolveForOpportunity, touchStudent, resolveStudentName, fetchAllRows } from "./helpers";
+import { callRpc, client, logAudit, resolveRows, fetchOpportunityRow, fetchActiveSignupRows, resolveForOpportunity, chunk, touchStudent, resolveStudentName, fetchAllRows } from "./helpers";
 
 /** The waitlist is a derived slot (position vs capacity), which the 0023 RPC's
  *  state check cannot see, so the guard stays here and mirrors the mock. */
@@ -20,7 +20,7 @@ export async function assertNotWaitlisted(signupId: string) {
 
 export const signupsDb: Pick<
   DataAPI,
-  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"
+  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"
 > = {
   async signUp({ opportunityId, studentEmail, wantsReminder }) {
     const sb = client();
@@ -138,6 +138,25 @@ export const signupsDb: Pick<
 
   async listSignups(opportunityId) {
     return resolveForOpportunity(client(), opportunityId);
+  },
+
+  async listSignupsForOpportunities(opportunityIds) {
+    const sb = client();
+    const out: ResolvedSignup[] = [];
+    // Per 200-id chunk: one capacity query plus the paged signup read, so the
+    // query count never grows with the number of shifts or signups per shift.
+    for (const ids of chunk([...new Set(opportunityIds)], 200)) {
+      const [capacities, rows] = await Promise.all([
+        fetchAllRows<{ id: string; capacity: number }>("opportunities select failed", (from, to) =>
+          sb.from("opportunities").select("id, capacity").in("id", ids).order("id", { ascending: true }).range(from, to)),
+        fetchActiveSignupRows(sb, ids),
+      ]);
+      const capOf = new Map(capacities.map((o) => [o.id, o.capacity]));
+      const by = new Map<string, SignupRow[]>();
+      for (const r of rows) by.set(r.opportunity_id, [...(by.get(r.opportunity_id) ?? []), r]);
+      for (const [oppId, list] of by) out.push(...resolveRows(list, capOf.get(oppId) ?? 0));
+    }
+    return out;
   },
 
   async listSignupsForStudent(studentEmail) {

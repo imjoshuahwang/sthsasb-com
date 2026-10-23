@@ -115,6 +115,29 @@ describe("supabase reads past the 1,000-row cap", () => {
     expect(out.get(emailOf(449))?.total).toBe(1);
   });
 
+  it("listSignupsForOpportunities chunks ids and pages past 1,000 signups with a bounded query count", async () => {
+    const ids = Array.from({ length: 450 }, (_, i) => `opp${i}`);
+    const rows = Array.from({ length: 1200 }, (_, i) => ({
+      id: `su${i}`, opportunity_id: "opp0", student_email: emailOf(i), student_name: `S${i}`,
+      state: "active", attended: null, wants_reminder: false, created_at: "2026-01-01T00:00:00.000Z",
+      state_changed_by: null, state_reason: null,
+    }));
+    state.respond = (call) => {
+      const asked = call.filters.find((f) => f.kind === "in")?.value as string[];
+      if (call.table === "opportunities") return { data: asked.map((id) => ({ id, capacity: 2000 })), error: null };
+      if (call.table === "signups") return asked.includes("opp0") ? paged(rows, call) : { data: [], error: null };
+      return { data: [], error: null };
+    };
+
+    const out = await supabaseDb.listSignupsForOpportunities(ids);
+
+    expect(out).toHaveLength(1200);
+    const sizes = state.calls.map((c) => (c.filters.find((f) => f.kind === "in")?.value as string[]).length);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(200);
+    // 3 id chunks x (1 capacity page + signup pages), plus the one extra page for the 1,200 rows.
+    expect(state.calls.length).toBeLessThanOrEqual(8);
+  });
+
   it("triage history query is bounded to today, not the whole table", async () => {
     state.respond = () => ({ data: [], error: null });
     await supabaseDb.listTriageHistory();

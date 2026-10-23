@@ -8,6 +8,9 @@ export interface SignupsAPI {
     signupId: string; actor: string; asAdmin?: boolean; reason?: string; studentMessage?: string;
   }): Promise<void>;
   listSignups(opportunityId: string): Promise<ResolvedSignup[]>;
+  /** Active signups, slotted confirmed/waitlist, for MANY shifts in a fixed
+   *  number of queries (staff Reports). Same resolution as listSignups. */
+  listSignupsForOpportunities(opportunityIds: string[]): Promise<ResolvedSignup[]>;
   listSignupsForStudent(studentEmail: string): Promise<(ResolvedSignup & { opportunity: Opportunity })[]>;
   /** Fetch one signup by id regardless of state (active, cancelled, or
    *  admin-removed) — unlike listSignupsForStudent, which only returns a
