@@ -24,7 +24,7 @@ export function SlipChip({ student, onChange }: { student: StudentHoursRow; onCh
     if (!result.ok) { toast.error(result.error); return; }
     onChange(student.email, next);
   }
-  return <button type="button" onClick={flip} disabled={pending} aria-label={`Permission slip for ${student.displayLabel}: ${student.slipOnFile ? "on file" : "missing"}. Tap to change.`} className="inline-flex min-h-8 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"><Badge variant={student.slipOnFile ? "secondary" : "outline"} className={cn(student.slipOnFile ? "t-status-success" : "text-muted-foreground")}>{student.slipOnFile ? "Slip on file" : "Slip missing"}</Badge></button>;
+  return <button type="button" onClick={flip} disabled={pending} aria-label={`${student.slipOnFile ? "Slip on file" : "Slip missing"} for ${student.displayLabel}. Tap to change.`} className="inline-flex min-h-8 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"><Badge variant={student.slipOnFile ? "secondary" : "outline"} className={cn(student.slipOnFile ? "t-status-success" : "text-muted-foreground")}>{student.slipOnFile ? "Slip on file" : "Slip missing"}</Badge></button>;
 }
 
 export function highlightText(value: string, query: string) {
