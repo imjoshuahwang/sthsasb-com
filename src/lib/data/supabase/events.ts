@@ -1,4 +1,5 @@
 import type { DataAPI } from "../api";
+import { validateShiftDetails } from "../core/shift-details";
 import type { OpportunityStatus, SchoolDate } from "../../types";
 import { daysBetweenSchoolDates, expandSchedule, schoolDateOf, schoolWallClockToInstant, shiftDateBy } from "../../opportunities";
 import { OpportunityRow, OpportunityEventRow, OpportunitySeriesRow, oppFromRow, eventFromRow } from "./rows";
@@ -92,6 +93,8 @@ export const eventsDb: Pick<
    * reverse.
    */
   async createEventPlan({ event, series, shifts, status, publishAt, imageUrl, actor }) {
+    if (series?.template) validateShiftDetails(series.template.details);
+    for (const shift of shifts ?? []) validateShiftDetails(shift.template.details);
     const sb = client();
 
     // Expanded first, on purpose — see the doc comment above. expandSchedule
@@ -113,7 +116,7 @@ export const eventsDb: Pick<
       if (series?.schedule) {
         const t = series.template;
         const { data: serData, error: serErr } = await sb.from("opportunity_series").insert({
-          event_id: eventRow.id, title: t.title, description: t.description, location: t.location,
+          event_id: eventRow.id, title: t.title, description: t.description, details: t.details ?? "", location: t.location,
           start_time: t.startTime, duration_minutes: t.durationMinutes, capacity: t.capacity,
           hours_value: t.hoursValue, bonus_hours: t.bonusHours, schedule: series.schedule,
           created_by: actor,
@@ -217,7 +220,7 @@ export const eventsDb: Pick<
         const newId = crypto.randomUUID();
         seriesIdMap.set(s.id, newId);
         seriesRows.push({
-          id: newId, event_id: newEvent.id, title: s.title, description: s.description,
+          id: newId, event_id: newEvent.id, title: s.title, description: s.description, details: s.details ?? "",
           location: s.location, start_time: s.start_time, duration_minutes: s.duration_minutes,
           capacity: s.capacity, hours_value: s.hours_value, bonus_hours: s.bonus_hours,
           schedule: { kind: "dates", dates }, created_by: actor,

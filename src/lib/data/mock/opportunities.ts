@@ -1,6 +1,7 @@
 import type { Opportunity } from "../../types";
 import type { DataAPI } from "../api";
 import { assertCapacity, assertEndsAfterStarts, NotFoundError } from "../core";
+import { validateShiftDetails } from "../core/shift-details";
 import { id, wrapEvent, store, log, reslot } from "./store";
 import { resolve, withCounts, assertDeletable, archiveShifts } from "./helpers";
 
@@ -18,6 +19,7 @@ export const opportunitiesDb: Pick<DataAPI, "listOpportunities" | "getOpportunit
     return o ? withCounts(s, o) : null;
   },
   async createOpportunity(input) {
+    validateShiftDetails(input.details);
     const s = store();
     const { eventId, seriesId, bonusHours, ...rest } = input;
     const createdAt = new Date().toISOString();
@@ -33,7 +35,7 @@ export const opportunitiesDb: Pick<DataAPI, "listOpportunities" | "getOpportunit
     if (eventId && !existing) throw new Error("That event no longer exists.");
     const parent = existing ?? wrapEvent(s, { ...rest, createdAt });
     const o: Opportunity = {
-      ...rest, id: id(s, "op"), createdAt,
+      ...rest, details: rest.details ?? "", id: id(s, "op"), createdAt,
       eventId: parent.id, seriesId: seriesId ?? null, bonusHours: bonusHours ?? 0,
     };
     s.opportunities.push(o);
@@ -41,6 +43,7 @@ export const opportunitiesDb: Pick<DataAPI, "listOpportunities" | "getOpportunit
     return o;
   },
   async updateOpportunity(oid, patch, actor) {
+    validateShiftDetails(patch.details);
     const s = store();
     const o = s.opportunities.find((x) => x.id === oid);
     if (!o) throw new Error("opportunity not found");

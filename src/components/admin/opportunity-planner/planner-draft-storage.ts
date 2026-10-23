@@ -34,7 +34,7 @@ const plannerDraftSchema = z.object({
   requiresSlip: z.boolean().default(false),
   eventKind: z.enum(["", "prom", "homecoming", "saint_showdown", "club_rush", "college_fair"]).default(""),
   roles: z.array(z.object({
-    title: z.string(), description: z.string(), location: z.string(), startTime: timeSchema,
+    title: z.string(), description: z.string(), details: z.string().max(500).optional(), location: z.string(), startTime: timeSchema,
     durationMinutes: z.number().finite().int().min(1).max(1_440),
     capacity: z.number().finite().int().min(1).max(10_000),
     hoursValue: z.number().finite().min(0).max(10_000),
@@ -51,6 +51,7 @@ const plannerDraftSchema = z.object({
   ordinal: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(-1)]),
   weekday: z.number().finite().int().min(0).max(6),
   description: z.string().max(5_000),
+  details: z.string().max(500).default(""),
   startTime: timeSchema,
   durationMinutes: z.number().finite().int().min(1).max(1_440),
   capacity: z.number().finite().int().min(1).max(10_000),

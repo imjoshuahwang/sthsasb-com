@@ -126,6 +126,7 @@ export function buildShift(
     id: id(s, "op"),
     title: input.template.title,
     description: input.template.description,
+    details: input.template.details ?? "",
     location: input.template.location,
     category: input.category,
     startsAt: input.startsAt,
@@ -152,6 +153,7 @@ export function templateOf(o: Opportunity): ShiftTemplate {
   return {
     title: o.title,
     description: o.description,
+    details: o.details,
     location: o.location,
     startTime: schoolTimeOf(o.startsAt),
     durationMinutes: Math.max(1, Math.round(elapsed / 60_000)),
@@ -168,6 +170,7 @@ export function templateOf(o: Opportunity): ShiftTemplate {
 export function applyTemplate(o: Opportunity, patch: Partial<ShiftTemplate>) {
   if (patch.title !== undefined) o.title = patch.title;
   if (patch.description !== undefined) o.description = patch.description;
+  if (patch.details !== undefined) o.details = patch.details;
   if (patch.location !== undefined) o.location = patch.location;
   if (patch.capacity !== undefined) o.capacity = patch.capacity;
   if (patch.hoursValue !== undefined) o.hoursValue = patch.hoursValue;

@@ -15,6 +15,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { updateOpportunityAction, updateSeriesAction } from "@/app/admin/actions";
@@ -52,6 +53,7 @@ export function EditShiftDialog({
   const [scope, setScope] = useState<SeriesEditScope | null>(null);
   const [title, setTitle] = useState(shift.title);
   const [location, setLocation] = useState(shift.location);
+  const [details, setDetails] = useState(shift.details ?? "");
   const [startTime, setStartTime] = useState(schoolTimeOf(shift.startsAt));
   const [durationMinutes, setDurationMinutes] = useState(
     Math.max(1, Math.round((new Date(shift.endsAt).getTime() - new Date(shift.startsAt).getTime()) / 60000)),
@@ -70,9 +72,9 @@ export function EditShiftDialog({
             seriesId: shift.seriesId as string,
             opportunityId: shift.id,
             scope: scope as SeriesEditScope,
-            template: { title, location, startTime, durationMinutes, capacity, hoursValue, bonusHours },
+            template: { title, location, details, startTime, durationMinutes, capacity, hoursValue, bonusHours },
           })
-        : await updateOpportunityAction(shift.id, { title, location, capacity, hoursValue, bonusHours });
+        : await updateOpportunityAction(shift.id, { title, location, details, capacity, hoursValue, bonusHours });
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -135,6 +137,10 @@ export function EditShiftDialog({
           <div className="grid gap-1.5">
             <Label htmlFor="edit-location">Location</Label>
             <Input id="edit-location" value={location} onChange={(e) => setLocation(e.target.value)} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="edit-details">Shift details</Label>
+            <Textarea id="edit-details" maxLength={500} value={details} onChange={(e) => setDetails(e.target.value)} />
           </div>
           {inSeries && (
             <div className="grid grid-cols-2 gap-3">

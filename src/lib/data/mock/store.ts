@@ -250,7 +250,7 @@ export function seed(): Store {
     const createdAt = ago(24 * 7);
     const parent = wrapEvent(s, { ...o, createdBy: ADMIN, createdAt });
     const full: Opportunity = {
-      ...o, id: id(s, "op"), createdBy: ADMIN, createdAt,
+      ...o, details: o.details ?? "", id: id(s, "op"), createdBy: ADMIN, createdAt,
       eventId: parent.id, seriesId: null, bonusHours: 0,
     };
     s.opportunities.push(full);

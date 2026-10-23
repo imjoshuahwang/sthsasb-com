@@ -26,6 +26,7 @@ export function SignupRow({ signup }: { signup: ResolvedSignup & { opportunity: 
           {formatOpportunityWhen(signup.opportunity.startsAt, signup.opportunity.endsAt)} ·{" "}
           {signup.opportunity.location}
         </p>
+        {signup.opportunity.details ? <p className="mt-2 whitespace-pre-wrap break-words text-sm text-foreground">{signup.opportunity.details}</p> : null}
       </div>
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <BonusBadge bonusHours={signup.opportunity.bonusHours} />

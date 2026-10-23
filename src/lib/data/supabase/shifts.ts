@@ -74,7 +74,7 @@ export const attachCounts = countsFor;
  *  locked down by 0039) and the 0031 slot/seq/shift_range/overlap_exempt
  *  columns, which belong to signups. Adding a column here is a decision. */
 export const OPPORTUNITY_WRITE_COLUMNS = [
-  "event_id", "series_id", "title", "description", "location", "category", "starts_at", "ends_at",
+  "event_id", "series_id", "title", "description", "details", "location", "category", "starts_at", "ends_at",
   "capacity", "hours_value", "bonus_hours", "color", "image_url", "status", "publish_at", "created_by",
 ] as const;
 export type OpportunityWriteColumn = typeof OPPORTUNITY_WRITE_COLUMNS[number];
@@ -103,6 +103,7 @@ export function shiftInsert(input: {
     series_id: input.seriesId,
     title: input.template.title,
     description: input.template.description,
+    details: input.template.details ?? "",
     location: input.template.location,
     category: input.category,
     starts_at: input.startsAt,
@@ -123,7 +124,7 @@ export function shiftInsert(input: {
  *  re-stamp an existing occurrence onto a different date. */
 export function templateOfRow(r: OpportunityRow): ShiftTemplate {
   return {
-    title: r.title, description: r.description, location: r.location,
+    title: r.title, description: r.description, details: r.details ?? "", location: r.location,
     startTime: schoolTimeOf(r.starts_at),
     durationMinutes: Math.max(
       1, Math.round((new Date(r.ends_at).getTime() - new Date(r.starts_at).getTime()) / 60_000),

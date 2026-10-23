@@ -5,15 +5,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mySignup } from "./fixtures";
 
 const cancelMySignup = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
-vi.mock("@/components/student/actions", () => ({ cancelMySignup, signUpForOpportunity: vi.fn() }));
+const signUpForOpportunity = vi.hoisted(() => vi.fn(async () => ({ ok: true, signup: { slot: "confirmed" } })));
+const success = vi.hoisted(() => vi.fn());
+vi.mock("@/components/student/actions", () => ({ cancelMySignup, signUpForOpportunity }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success } }));
 
 import { SignupButton } from "../signup-button";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement | null = null;
-afterEach(() => { host?.remove(); host = null; cancelMySignup.mockClear(); });
+afterEach(() => { host?.remove(); host = null; cancelMySignup.mockClear(); signUpForOpportunity.mockClear(); success.mockClear(); });
 
 const btn = (el: HTMLElement, text: string) =>
   [...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === text) as HTMLButtonElement | undefined;
@@ -51,6 +53,12 @@ describe("signup button board states", () => {
     });
     return host;
   };
+
+  it("shows shift details in the signup confirmation", async () => {
+    const el = render({ details: "Bring gloves. Meet at the gym." });
+    await act(async () => { btn(el, "Sign Up")!.click(); });
+    expect(success).toHaveBeenCalledWith("Signup confirmed", { description: "Bring gloves. Meet at the gym." });
+  });
 
   it("shows a chip for a confirmed signup and a waitlisted one", () => {
     expect(render({ existingSignup: mySignup }).textContent).toContain("You're in");
