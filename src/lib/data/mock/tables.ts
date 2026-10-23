@@ -1,5 +1,7 @@
 import type { AsbTable, LtaRecord, MyTable, TablesAPI } from "../api/tables";
 import { pacificToday } from "../core";
+import { computeTableStandings, tableLeaderboardVisibleOf } from "../core/table-standings";
+import { calendarDb } from "./calendar";
 import { summarizeTables, tableRejection, validateTableName, validateWeekKey, weekKeyOf } from "../core/tables";
 import { id, log, store, type Store } from "./store";
 
@@ -114,6 +116,19 @@ export const tablesDb: TablesAPI = {
     if (!done) return null;
     const saved = s.ltaRecords.find((r) => r.tableId === tableId && r.weekStart === weekKey)!;
     return { ...saved };
+  },
+  async getTableStandings({ today = pacificToday() } = {}) {
+    const s = store();
+    return {
+      leaderboardVisible: tableLeaderboardVisibleOf(await calendarDb.getSettings()),
+      rows: computeTableStandings(s.asbTables, s.ltaRecords, today),
+    };
+  },
+  async getTableLeaderboardVisible() {
+    return tableLeaderboardVisibleOf(await calendarDb.getSettings());
+  },
+  async setTableLeaderboardVisible({ visible, actor }) {
+    await calendarDb.setSetting({ key: "table_leaderboard_visible", value: visible, actor });
   },
   async getMyTable(email, weekKey = weekKeyOf(pacificToday())): Promise<MyTable | null> {
     const s = store();

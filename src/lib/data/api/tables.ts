@@ -1,3 +1,4 @@
+import type { TableStanding } from "../core/table-standings";
 import type { TableSummary } from "../core/tables";
 
 export interface TableMember {
@@ -47,4 +48,14 @@ export interface TablesAPI {
   setLtaStatus(input: { tableId: string; weekKey: string; done: boolean; actor: string }): Promise<LtaRecord | null>;
   /** The student's own table, or null. `weekKey` defaults to this Pacific week. */
   getMyTable(email: string, weekKey?: string): Promise<MyTable | null>;
+  /** Every table's LTA ring and rank, best first (#175). `today` defaults to the Pacific date. Rings stay even when the leaderboard is hidden. */
+  getTableStandings(input?: { today?: string }): Promise<TableStandings>;
+  /** The advisor setting: true unless staff hid the leaderboard. */
+  getTableLeaderboardVisible(): Promise<boolean>;
+  setTableLeaderboardVisible(input: { visible: boolean; actor: string }): Promise<void>;
+}
+
+export interface TableStandings {
+  leaderboardVisible: boolean;
+  rows: TableStanding[];
 }

@@ -1,6 +1,8 @@
 import type { AsbTable, LtaRecord, MyTable, TablesAPI, TableMember } from "../api/tables";
 import { pacificToday } from "../core";
-import { summarizeTables, tableRejection, validateTableName, validateWeekKey, weekKeyOf, type TableErrorCode } from "../core/tables";
+import { computeTableStandings, tableLeaderboardVisibleOf } from "../core/table-standings";
+import { summarizeTables, tableRejection, termRangeOf, validateTableName, validateWeekKey, weekKeyOf, type TableErrorCode } from "../core/tables";
+import { calendarDb } from "./calendar";
 import { DataRejection } from "../errors";
 import { client } from "./helpers";
 
@@ -110,6 +112,16 @@ export const tablesDb: TablesAPI = {
     const [saved] = await readRecords(weekKey, weekKey).then((rs) => rs.filter((r) => r.tableId === tableId));
     if (!saved) throw new Error(`set_lta_status wrote no record for ${tableId} ${weekKey}`);
     return saved;
+  },
+  async getTableStandings({ today = pacificToday() } = {}) {
+    const [tables, records, settings] = await Promise.all([readTables(), readRecords(weekKeyOf(termRangeOf(today).from)), calendarDb.getSettings()]);
+    return { leaderboardVisible: tableLeaderboardVisibleOf(settings), rows: computeTableStandings(tables, records, today) };
+  },
+  async getTableLeaderboardVisible() {
+    return tableLeaderboardVisibleOf(await calendarDb.getSettings());
+  },
+  async setTableLeaderboardVisible({ visible, actor }) {
+    await calendarDb.setSetting({ key: "table_leaderboard_visible", value: visible, actor });
   },
   async getMyTable(email, weekKey = weekKeyOf(pacificToday())): Promise<MyTable | null> {
     const { data, error } = await client().from("asb_table_members").select("table_id").eq("student_email", email.trim().toLowerCase()).maybeSingle();

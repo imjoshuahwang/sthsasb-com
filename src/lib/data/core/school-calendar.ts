@@ -9,7 +9,7 @@ import { validateGradingPeriods } from "./pace-line";
 export const DAY_TYPES = ["regular", "odd", "even", "minimum", "no_school"] as const;
 export type DayType = (typeof DAY_TYPES)[number];
 
-export const SETTING_KEYS = ["hours_goal", "school_year", "advisor_label", "bell_times", "student_email_domain", "grade_bands", "grading_periods", "at_risk_lead_days"] as const;
+export const SETTING_KEYS = ["hours_goal", "school_year", "advisor_label", "bell_times", "student_email_domain", "grade_bands", "grading_periods", "at_risk_lead_days", "table_leaderboard_visible"] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
 export const MAX_DAY_NOTE = 200;
@@ -46,6 +46,7 @@ export function validateSetting(key: unknown, value: unknown): void {
   const ok =
     key === "hours_goal" ? typeof value === "number" && Number.isFinite(value) && value >= 1 && value <= 500
     : key === "at_risk_lead_days" ? typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 60
+    : key === "table_leaderboard_visible" ? typeof value === "boolean"
     : key === "school_year" ? typeof value === "string" && /^\d{4}-\d{2}$/.test(value)
     : key === "bell_times" ? typeof value === "object" && value !== null && !Array.isArray(value)
     : typeof value === "string";
