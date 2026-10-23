@@ -2,10 +2,28 @@ import type { TriageCard, TriageHistoryEntry } from "../../types";
 import type { DataAPI } from "../api";
 import { schoolDateOf } from "../../opportunities";
 import { buildHoursRequestCards, buildTriageCards } from "../derive";
+import { flagHoursRequests, flagsAuditNote, shiftsByEmailOf } from "../core";
+import { calendarDb } from "./calendar";
 import { hoursDb } from "./hours";
 import { signupsDb } from "./signups";
 import { id, store, log } from "./store";
 import { recordTriageHistory, revertOneTriageEntry, resolve } from "./helpers";
+
+const signupsOf = (s: ReturnType<typeof store>) =>
+  new Map(s.opportunities.map((o) => [o.id, resolve(s, o.id)] as const));
+
+/** Flags for every pending hours request, from rows already in the store. */
+async function pendingFlags(signupsByOpportunity: ReturnType<typeof signupsOf>) {
+  const s = store();
+  const settings = await calendarDb.getSettings();
+  return flagHoursRequests(s.hoursRequests.filter((r) => r.status === "pending"), {
+    today: schoolDateOf(new Date()),
+    schoolYear: typeof settings.school_year === "string" ? settings.school_year : undefined,
+    allRequests: s.hoursRequests,
+    entries: s.hours.filter((h) => !h.voidedAt),
+    shiftsByEmail: shiftsByEmailOf(s.opportunities, signupsByOpportunity),
+  });
+}
 
 export const triageDb: Pick<DataAPI, "listTriageCards" | "resolveTriageCard" | "listTriageHistory" | "undoTriageDecision" | "undoTriageFrom"> = {
   async listTriageCards(): Promise<TriageCard[]> {
@@ -24,7 +42,7 @@ export const triageDb: Pick<DataAPI, "listTriageCards" | "resolveTriageCard" | "
     // Hours requests aren't part of derive.ts's buildTriageCards (that stays
     // opportunity shaped) — built here and prepended, since like
     // attendance they directly award hours and should be cleared first.
-    const requestCards = buildHoursRequestCards(s.hoursRequests);
+    const requestCards = buildHoursRequestCards(s.hoursRequests, await pendingFlags(signupsByOpportunity));
     const now = Date.now();
     return [...requestCards, ...cards].filter((c) => {
       const until = s.triageSnoozedUntil.get(c.id);
@@ -62,9 +80,11 @@ export const triageDb: Pick<DataAPI, "listTriageCards" | "resolveTriageCard" | "
       const requestId = cardId.slice("hoursreq:".length);
       const req = s.hoursRequests.find((r) => r.id === requestId);
       if (!req || req.status !== "pending") return { ok: false, message: "That request is gone." };
+      const seen = yes ? (await pendingFlags(signupsOf(s))).get(requestId) : undefined;
       const { awardedHoursEntryId } = await hoursDb.resolveHoursRequest({
         requestId, decision: yes ? "approved" : "denied", actor,
       });
+      if (seen) log(s, actor, "hours_request.flags", "hours_request", requestId, flagsAuditNote(seen));
       const message = yes
         ? `+${req.hours}h approved for ${req.studentName}` : `Denied request from ${req.studentName}`;
       const historyId = recordTriageHistory(

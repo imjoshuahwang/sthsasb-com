@@ -1,5 +1,9 @@
 export type TriageKind = "attendance" | "staffing" | "hours_request";
 
+/** Why an hours request deserves a second look (warn-only; never blocks a
+ *  decision). Computed read-side when the deck loads, never stored. */
+export type TriageFlag = "duplicate" | "large" | "future_or_old" | "no_shift_match";
+
 /**
  * One decision card in the Gatsby triage deck. `id` is deterministic — it
  * encodes the kind and the subject — so a decision can be replayed against
@@ -16,6 +20,8 @@ export interface TriageCard {
   /** hours_request cards only: who asked and for how many hours (bulk preview). */
   studentName?: string;
   hours?: number;
+  /** hours_request cards only: odd-request flags; absent when clean. */
+  flags?: TriageFlag[];
 }
 
 /** "remind_later" is the only outcome resolveTriageCard persists without

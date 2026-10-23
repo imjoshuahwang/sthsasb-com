@@ -444,6 +444,19 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect(again.ok).toBe(false);
       });
 
+      it("a flagged hours request carries flags on its card and still approves (#194)", async () => {
+        const s = await rostered();
+        const req = await api.createHoursRequest({
+          studentEmail: s.email, studentName: s.name, hours: 2, justification: "Tabling 2030-01-05",
+        });
+        const cardId = `hoursreq:${req.id}`;
+        const card = (await api.listTriageCards()).find((c) => c.id === cardId);
+        expect(card?.flags).toEqual(expect.arrayContaining(["future_or_old", "no_shift_match"]));
+        const res = await api.resolveTriageCard({ cardId, decision: "yes", actor: "admin" });
+        expect(res.ok).toBe(true);
+        expect((await api.getHours(s.email)).total).toBe(2);
+      });
+
       it("resolveTriageCard on an unknown card reports ok:false", async () => {
         const res = await api.resolveTriageCard({ cardId: "hoursreq:nope", decision: "yes", actor: "admin" });
         expect(res.ok).toBe(false);

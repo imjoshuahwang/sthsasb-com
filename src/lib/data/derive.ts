@@ -6,7 +6,7 @@ import {
   GRADE_LABELS, GRADE_LEVELS,
   type ClassStanding, type GradeLevel, type HoursRequest, type Leaderboard,
   type Opportunity, type ResolvedSignup, type StaffBoard, type StudentSummary,
-  type TriageCard,
+  type TriageCard, type TriageFlag,
 } from "../types";
 import { roundHours } from "../my-hours";
 import { encodeCardId } from "./core";
@@ -203,7 +203,9 @@ export function buildTriageCards(input: TriageInputs): TriageCard[] {
 
 /** Pending hours requests as triage cards, oldest first. Like attendance they
  *  award hours, so callers prepend them to the deck. */
-export function buildHoursRequestCards(requests: HoursRequest[]): TriageCard[] {
+export function buildHoursRequestCards(
+  requests: HoursRequest[], flagsById?: ReadonlyMap<string, TriageFlag[]>,
+): TriageCard[] {
   return requests
     .filter((r) => r.status === "pending")
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -217,5 +219,6 @@ export function buildHoursRequestCards(requests: HoursRequest[]): TriageCard[] {
       noLabel: "Deny",
       studentName: r.studentName,
       hours: r.hours,
+      ...(flagsById?.has(r.id) ? { flags: flagsById.get(r.id) } : {}),
     }));
 }
