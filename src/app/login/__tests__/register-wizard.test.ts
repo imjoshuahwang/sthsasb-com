@@ -4,10 +4,11 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const actionState = vi.hoisted(() => ({ error: undefined as string | undefined }));
+const actionState = vi.hoisted(() => ({ error: undefined as string | undefined, lookup: { shortName: "Alex T.", gradeLevel: 11 } as { shortName: string; gradeLevel: number | null } | { error: string } }));
 
 vi.mock("../actions", () => ({
   register: vi.fn(async () => actionState.error ? { error: actionState.error } : undefined),
+  lookupRoster: vi.fn(async () => actionState.lookup),
 }));
 vi.mock("@/components/ui/button", async () => {
   const React = await import("react");
@@ -60,6 +61,7 @@ let root: Root;
 
 beforeEach(async () => {
   actionState.error = undefined;
+  actionState.lookup = { shortName: "Alex T.", gradeLevel: 11 };
   container = document.createElement("div");
   document.body.replaceChildren(container);
   root = createRoot(container);
@@ -94,13 +96,17 @@ async function fillAccount(email = "alex@students.esuhsd.org") {
   await change(container.querySelector("#wiz-confirm-password")!, "long-enough");
 }
 
+async function fillId() {
+  for (const [index, digit] of [..."12345678"].entries()) {
+    await change(container.querySelector(`#wiz-student-id-${index}`)!, digit);
+  }
+}
+
 async function fillProfile(withId = true) {
-  await change(container.querySelector("#wiz-name")!, "Alex Tran");
-  await click("11th grade");
   if (withId) {
-    for (const [index, digit] of [..."12345678"].entries()) {
-      await change(container.querySelector(`#wiz-student-id-${index}`)!, digit);
-    }
+    await fillId();
+    await click("Next");
+    await click("Yes, that's me");
   }
   await click("Period 5");
 }
@@ -122,7 +128,45 @@ describe("RegisterWizard stepped flow", () => {
     await change(container.querySelector("#wiz-email")!, "alex@students.esuhsd.org");
     await click("Next");
     expect(container.textContent).toContain("Step 2 of 4");
-    expect(container.querySelector("#wiz-name")).not.toBeNull();
+    expect(container.querySelector("#wiz-student-id-0")).not.toBeNull();
+    expect(container.querySelector("#wiz-name")).toBeNull();
+    expect(container.querySelector("#wiz-grade")).toBeNull();
+  });
+
+  it("shows the roster match read-only and requires a confirm before moving on (#162)", async () => {
+    await fillAccount();
+    await click("Next");
+    await fillId();
+    await click("Period 5");
+    await click("Next");
+    expect(container.textContent).toContain("Is this you? Alex T., grade 11");
+    expect(container.querySelector("#wiz-grade")).toBeNull();
+    await click("Next");
+    expect(container.textContent).toContain("Step 2 of 4");
+    expect(container.querySelector("#registration-basics-error")!.textContent).toContain("Confirm this is you.");
+    await click("Yes, that's me");
+    await click("Next");
+    expect(container.textContent).toContain("Step 3 of 4");
+  });
+
+  it("shows the advisor message and stays put when the ID is not on the roster (#162)", async () => {
+    actionState.lookup = { error: "We could not find that ID. Check it, or ask your ASB advisor." };
+    await fillAccount();
+    await click("Next");
+    await fillId();
+    await click("Next");
+    expect(container.querySelector("#registration-basics-error")!.textContent).toContain("ask your ASB advisor");
+    expect(container.textContent).not.toContain("Is this you?");
+    expect(container.textContent).toContain("Step 2 of 4");
+  });
+
+  it("asks for a grade only when the roster has none (#162)", async () => {
+    actionState.lookup = { shortName: "Alex T.", gradeLevel: null };
+    await fillAccount();
+    await click("Next");
+    await fillId();
+    await click("Next");
+    expect(container.querySelector("#wiz-grade")).not.toBeNull();
   });
 
   it("sets autocomplete attributes", async () => {
@@ -132,7 +176,6 @@ describe("RegisterWizard stepped flow", () => {
     expect(attr("#wiz-confirm-password")).toBe("new-password");
     await fillAccount();
     await click("Next");
-    expect(attr("#wiz-name")).toBe("name");
   });
 
   it("counts officer steps as 3 and 4 of 4", async () => {
@@ -199,6 +242,8 @@ describe("RegisterWizard rendered validation behavior", () => {
     await change(container.querySelector("#wiz-email")!, "other@students.esuhsd.org");
     await click("Next");
     await click("Next");
+    await click("Yes, that's me");
+    await click("Next");
     await click("No");
 
     const summary = container.querySelector("#registration-basics-error")!;
@@ -226,6 +271,8 @@ describe("RegisterWizard rendered validation behavior", () => {
     await change(container.querySelector<HTMLInputElement>("#wiz-email")!, "new@students.esuhsd.org");
     actionState.error = undefined;
     await click("Next");
+    await click("Next");
+    await click("Yes, that's me");
     await click("Next");
     await click("No");
     expect(container.querySelector("#registration-basics-error")).toBeNull();

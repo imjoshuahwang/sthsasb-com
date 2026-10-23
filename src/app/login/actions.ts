@@ -30,7 +30,29 @@ function throttleError(scope: "signin" | "register", t: Throttle): { error: stri
 }
 const addressOf = (h: Headers) => resolveTrustedClientAddress(h) ?? "unknown";
 
+const STUDENT_ID_RE = /^\d{8}$/;
+const STUDENT_ID_MESSAGE = "Student ID must be 8 digits.";
+const ROSTER_LOOKUP_MISS = "We could not find that ID. Check it, or ask your ASB advisor.";
 const PENDING_MESSAGE = "Your staff account is awaiting approval. An ASB admin will approve it, then you can sign in.";
+
+export type RosterLookup = { shortName: string; gradeLevel: number | null } | { error: string };
+
+/** Sign-up step 2 (#162): the typed email and ID come back as "Maya T." and a grade,
+ *  never the full name. Shares register's bucket so it can't be used to dial the roster. */
+export async function lookupRoster(emailInput: string, studentIdInput: string): Promise<RosterLookup> {
+  const email = String(emailInput ?? "").trim().toLowerCase();
+  const studentId = String(studentIdInput ?? "").trim();
+  if (!STUDENT_ID_RE.test(studentId)) return { error: STUDENT_ID_MESSAGE };
+  if (!isWellFormedEmail(email) || deriveRole(email) !== "student") return { error: `Use your @${allowedStudentDomain()} school email.` };
+  const address = addressOf(await headers());
+  if (underLockout("register", email, address)) return { error: "Too many attempts. Try again in 15 minutes." };
+  const identity = await db.rosterIdentity({ email, studentId });
+  if (!identity) {
+    recordFailure("register", email, address);
+    return { error: ROSTER_LOOKUP_MISS };
+  }
+  return { shortName: identity.shortName, gradeLevel: identity.gradeLevel };
+}
 
 export type AuthActionState = { error: string } | undefined;
 
@@ -49,15 +71,12 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   });
   if (!raw.success) return { error: "Check your info and try again." };
 
-  const name = collapseWhitespace(raw.data.name);
+  let name = collapseWhitespace(raw.data.name);
   const email = raw.data.email.trim().toLowerCase();
   const password = raw.data.password;
   const inviteCode = raw.data.inviteCode.trim();
   const next = raw.data.next || null;
 
-  if (name.length < 2 || name.length > 80) {
-    return { error: "Enter your full name (2-80 characters)." };
-  }
   if (!isWellFormedEmail(email)) {
     return { error: "Enter a valid email." };
   }
@@ -87,16 +106,21 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
 
   let studentProfile: StudentProfileInput | null = null;
   if (role === "student") {
-    const parsed = parseStudentProfile(raw.data);
-    if ("error" in parsed) return { error: parsed.error };
-    studentProfile = parsed.profile;
+    const studentId = raw.data.studentId.trim();
+    if (!STUDENT_ID_RE.test(studentId)) return { error: STUDENT_ID_MESSAGE };
     // School email proof (#102): the email and student ID must both match a
     // roster row an admin imported. One generic message, so a wrong ID and a
     // missing person look the same.
-    if (!(await db.matchRoster({ email, studentId: parsed.profile.studentId }))) {
+    if (!(await db.matchRoster({ email, studentId }))) {
       recordFailure("register", email, address);
       return { error: "We couldn't find you on the ASB roster. Check your school email and student ID, or ask ASB staff to add you." };
     }
+    // The account links to the roster row (#162): its name and grade win over anything typed.
+    const identity = await db.rosterIdentity({ email, studentId });
+    if (identity?.fullName) name = collapseWhitespace(identity.fullName);
+    const parsed = parseStudentProfile({ ...raw.data, gradeLevel: identity?.gradeLevel ? String(identity.gradeLevel) : raw.data.gradeLevel });
+    if ("error" in parsed) return { error: parsed.error };
+    studentProfile = parsed.profile;
   }
 
 
@@ -118,6 +142,9 @@ export async function register(_prev: AuthActionState, formData: FormData): Prom
   // them indistinguishable to the user. They need different handling —
   // a duplicate is the user's problem (go sign in), a profile-write failure
   // is ours (the account now exists; don't strand it).
+  if (name.length < 2 || name.length > 80) {
+    return { error: "Enter your full name (2-80 characters)." };
+  }
   const passwordHash = await hashPassword(password);
   let newAccount: Awaited<ReturnType<typeof db.createAccount>>;
   try {
