@@ -76,6 +76,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     assertCanCancel({ asStaff: !!asAdmin, attended: su.attended, startsAt: opp.startsAt, now: Date.now() });
     su.state = asAdmin ? "removed_admin" : "cancelled_self";
     su.stateChangedBy = actor;
+    su.cancelledAt = new Date().toISOString();
     su.stateReason = reason ?? null;
     // Promotes the waitlist head, once; cancel_signup notifies them in the same step (0045_notifications.sql).
     for (const head of reslot(s, su.opportunityId)) {

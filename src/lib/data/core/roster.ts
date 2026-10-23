@@ -37,6 +37,8 @@ export type RosterRecord = {
   importBatch: string | null;
   /** School year of the permission slip on file (#178); on file iff it equals the current school_year. */
   slipSchoolYear?: string | null;
+  /** Last session start or dismiss on student home (0048, #197); null = never visited. */
+  lastSeenAt?: string | null;
 };
 
 export type RosterIdentity = { fullName: string; shortName: string; gradeLevel: number | null };

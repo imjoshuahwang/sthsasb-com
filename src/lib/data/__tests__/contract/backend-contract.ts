@@ -420,6 +420,96 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
       });
     });
 
+    describe("since you were last here (#197)", () => {
+      const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+      const kinds = async (e: string) => (await api.recapSince(e)).lines.map((l) => l.kind);
+
+      it("first ever visit is empty, and the first markSeen only stamps last_seen_at", async () => {
+        const s = await rostered();
+        await api.adjustHours({ studentEmail: s.email, hours: 2, actor: "admin" });
+        expect(await api.recapSince(s.email)).toEqual({ since: null, lines: [] });
+        expect(await api.markSeen(s.email)).toBe(true);
+        expect((await api.recapSince(s.email)).since).toBeTruthy();
+        expect((await api.recapSince(s.email)).lines).toEqual([]);
+      });
+
+      it("no changes since last visit is empty", async () => {
+        const s = await rostered();
+        await api.markSeen(s.email, { now: ago(HOUR) });
+        expect((await api.recapSince(s.email)).lines).toEqual([]);
+      });
+
+      it("new hours plus a decided request show as two lines; the approved request's own entry is not counted twice", async () => {
+        const s = await rostered();
+        await api.markSeen(s.email, { now: ago(HOUR) });
+        await api.adjustHours({ studentEmail: s.email, hours: 2, actor: "admin" });
+        const req = await api.createHoursRequest({ studentEmail: s.email, studentName: s.name, hours: 4, justification: "Food drive" });
+        expect(await kinds(s.email)).toEqual(["hours"]);
+        await api.resolveHoursRequest({ requestId: req.id, decision: "approved", actor: "admin" });
+        const { lines } = await api.recapSince(s.email);
+        expect(lines.map((l) => l.kind)).toEqual(["hours", "requests"]);
+        expect(lines[0]).toMatchObject({ count: 1, text: "+2h added" });
+        expect(lines[1]).toMatchObject({ count: 1, text: "1 request approved" });
+      });
+
+      it("denied requests, promotions, staff removals and new events each get one line", async () => {
+        const [a, b] = [await rostered(), await rostered()];
+        await api.markSeen(a.email, { now: ago(HOUR) });
+        await api.markSeen(b.email, { now: ago(HOUR) });
+        const o = await api.createOpportunity(shift({ capacity: 1, status: "open" }));
+        await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+        const ra = (await api.listSignupsForStudent(a.email))[0];
+        await api.cancelSignup({ signupId: ra.id, actor: "admin", asAdmin: true });
+        expect(rb.slot).toBe("waitlist");
+        expect(await kinds(a.email)).toEqual(["shifts", "events"]);
+        expect(await kinds(b.email)).toEqual(["shifts", "events"]);
+        const req = await api.createHoursRequest({ studentEmail: b.email, studentName: b.name, hours: 1, justification: "x" });
+        await api.resolveHoursRequest({ requestId: req.id, decision: "denied", actor: "admin" });
+        const lines = (await api.recapSince(b.email)).lines;
+        expect(lines.map((l) => l.kind)).toEqual(["requests", "shifts", "events"]);
+        expect(lines[0].text).toBe("1 request denied");
+        expect(lines.length).toBeLessThanOrEqual(4);
+      });
+
+      it("a draft shift is not a new event", async () => {
+        const s = await rostered();
+        await api.markSeen(s.email, { now: ago(HOUR) });
+        await api.createOpportunity(shift({ status: "draft" }));
+        expect(await kinds(s.email)).toEqual([]);
+      });
+
+      it("markSeen is once per session: a repeat is a no-op, and a second tab never erases unseen items", async () => {
+        const s = await rostered();
+        expect(await api.markSeen(s.email)).toBe(true);
+        expect(await api.markSeen(s.email)).toBe(false);
+        // A stale stamp is a new session, but only moves forward when nothing is unseen.
+        const t = await rostered();
+        await api.markSeen(t.email, { now: ago(HOUR) });
+        await api.adjustHours({ studentEmail: t.email, hours: 1, actor: "admin" });
+        const before = (await api.recapSince(t.email)).since;
+        expect(await api.markSeen(t.email)).toBe(false);
+        expect(await kinds(t.email)).toEqual(["hours"]);
+        expect((await api.recapSince(t.email)).since).toBe(before);
+        // Explicit dismiss always moves it.
+        expect(await api.markSeen(t.email, { dismiss: true })).toBe(true);
+        expect(await kinds(t.email)).toEqual([]);
+      });
+
+      it("an old stamp with nothing unseen moves forward at the next session start", async () => {
+        const s = await rostered();
+        await api.markSeen(s.email, { now: ago(HOUR) });
+        expect(await api.markSeen(s.email)).toBe(true);
+        expect(await api.markSeen(s.email)).toBe(false);
+      });
+
+      it("an unrostered email is empty and markSeen is a no-op", async () => {
+        const e = email("ghost");
+        expect(await api.recapSince(e)).toEqual({ since: null, lines: [] });
+        expect(await api.markSeen(e, { dismiss: true })).toBe(false);
+      });
+    });
+
     describe("audit", () => {
       it("records an action with its actor, newest first", async () => {
         const a = await api.createAnnouncement({ body: uniq("audit "), createdBy: "audit-actor@example.test" });
