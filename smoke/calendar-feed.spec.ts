@@ -1,6 +1,8 @@
 import { expect, login, STUDENT, test } from "./fixtures";
 
 test("/me issues a calendar link once and regenerating revokes the old one", async ({ page }) => {
+  // A repeat run (or the other viewport project) already has a link, so Regenerate asks first.
+  page.on("dialog", (d) => d.accept());
   await login(page, STUDENT);
   await page.goto("/me");
   const section = page.getByRole("region", { name: "Calendar feed" });
@@ -15,7 +17,6 @@ test("/me issues a calendar link once and regenerating revokes the old one", asy
   expect(ok.status()).toBe(200);
   expect(ok.headers()["content-type"]).toContain("text/calendar");
 
-  page.once("dialog", (d) => d.accept());
   await section.getByRole("button", { name: /^regenerate link$/i }).click();
   await expect(async () => {
     const second = new URL(await field.inputValue()).pathname;
