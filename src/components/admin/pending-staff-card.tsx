@@ -22,7 +22,7 @@ export function PendingStaffCard({ pending }: { pending: { email: string; name: 
   return (
     <ul className="flex flex-col gap-2">
       {pending.map((a) => (
-        <li key={a.email} className="flex items-center justify-between gap-3 rounded-xl bg-muted/20 p-3 ring-1 ring-foreground/10">
+        <li key={a.email} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted p-3">
           <span className="min-w-0 text-sm">
             <span className="block truncate text-foreground">{a.name}</span>
             <span className="block truncate text-muted-foreground">{a.email}</span>

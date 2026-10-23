@@ -16,6 +16,7 @@ import { AtRiskLeadDaysCard } from "@/components/admin/at-risk-lead-days-card";
 import { atRiskLeadDaysOf } from "@/lib/data/core/at-risk";
 import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { RosterUpload } from "./roster-upload";
+import { PageHeader } from "@/components/shell/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const SETTINGS_TABS = ["security", "approvals", "roster", "hours", "hotkeys"] as const;
@@ -60,10 +61,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground">Account security and keyboard shortcuts for this dashboard.</p>
-      </div>
+      <PageHeader title="Settings" subtitle="Account security and keyboard shortcuts for this dashboard." />
 
       <Tabs defaultValue={defaultTab} orientation="vertical" className="flex-col items-stretch gap-6 sm:flex-row sm:items-start">
         <TabsList variant="line" className="w-full shrink-0 sm:w-40">
