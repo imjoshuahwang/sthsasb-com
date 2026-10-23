@@ -73,7 +73,7 @@ test("hosted labels require one matching safe confirmation and remain dry-run", 
     const rejectedResult = rejected("check", "--ledger", ledger, ...args);
     assert.doesNotMatch(rejectedResult.stderr, /secret|release;|other/);
   }
-});
+}, 30_000); // spawns node eight times; the 5s default flakes on a loaded machine
 
 test("unknown, empty, malformed, and output-writing flags fail closed", () => {
   for (const args of [

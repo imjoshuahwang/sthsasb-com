@@ -182,7 +182,7 @@ if [ ${#skipped[@]} -gt 0 ]; then
   SKIP_TXT="SKIPPED: $(printf '%s\n' "${skipped[@]}" | sed 's/^contract-db:.*/contract-db/' | sort -u | paste -sd, -)"
   echo "WARNING: ${#skipped[@]} step(s) SKIPPED, not verified."
 fi
-if [ $STATE = success ]; then DESC="pass $npass/$nran"; else DESC="FAIL: ${blocking_fail[*]} ${blocking_skipped[*]}"; DESC=${DESC% }; fi
+if [ $STATE = success ]; then DESC="pass $npass/$nran"; else DESC="FAIL: ${blocking_fail[*]:-} ${blocking_skipped[*]:-}"; DESC=${DESC% }; fi
 [ ${#nb_fail[@]} -gt 0 ] && DESC="$DESC; non-blocking FAIL: ${nb_fail[*]}"
 [ -n "$SKIP_TXT" ] && DESC="$DESC; $SKIP_TXT"
 DESC="$DESC; $(fmt "$TOTAL")"
