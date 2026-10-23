@@ -80,6 +80,18 @@ on conflict (email) do nothing;
 -- ---------------------------------------------------------------------------
 -- Students (profile directory — account-bound local fixtures)
 -- ---------------------------------------------------------------------------
+-- students.email references the roster identity (migration 0030).
+insert into public.roster (email, student_id, first_name, last_name, active, source) values
+  ('alex@example.test', '900000001', 'Alex', 'Example', true, 'manual'),
+  ('bailey@example.test', '900000002', 'Bailey', 'Example', true, 'manual'),
+  ('casey@example.test', '900000003', 'Casey', 'Example', true, 'manual'),
+  ('devan@example.test', '900000004', 'Devan', 'Example', true, 'manual'),
+  ('elena@example.test', '900000005', 'Elena', 'Example', true, 'manual'),
+  ('felix@example.test', '900000006', 'Felix', 'Example', true, 'manual'),
+  ('gia@example.test', '900000007', 'Gia', 'Example', true, 'manual'),
+  ('hugo@example.test', '900000008', 'Hugo', 'Example', true, 'manual')
+on conflict (email) do nothing;
+
 insert into public.students (email, name) values
   ('alex@example.test', 'Alex Example'),
   ('bailey@example.test', 'Bailey Example'),
@@ -95,16 +107,16 @@ on conflict (email) do nothing;
 -- Signups — fills Football Game Concessions to 6 confirmed + 2 waitlist
 -- (capacity 6, 8 active signups, ordered by created_at).
 -- ---------------------------------------------------------------------------
-insert into public.signups (id, opportunity_id, student_email, student_name, state, attended, wants_reminder, created_at)
+insert into public.signups (id, opportunity_id, student_email, student_name, state, slot, attended, wants_reminder, created_at)
 values
-  ('00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000006', 'alex@example.test', 'Alex Example', 'active', null, true,  '2026-08-21T00:15:00Z'),
-  ('00000000-0000-4000-8000-000000000102', '00000000-0000-4000-8000-000000000006', 'bailey@example.test', 'Bailey Example', 'active', null, false, '2026-08-21T01:15:00Z'),
-  ('00000000-0000-4000-8000-000000000103', '00000000-0000-4000-8000-000000000006', 'casey@example.test', 'Casey Example', 'active', null, true,  '2026-08-21T02:15:00Z'),
-  ('00000000-0000-4000-8000-000000000104', '00000000-0000-4000-8000-000000000006', 'devan@example.test', 'Devan Example', 'active', null, false, '2026-08-21T03:15:00Z'),
-  ('00000000-0000-4000-8000-000000000105', '00000000-0000-4000-8000-000000000006', 'elena@example.test', 'Elena Example', 'active', null, true,  '2026-08-21T04:15:00Z'),
-  ('00000000-0000-4000-8000-000000000106', '00000000-0000-4000-8000-000000000006', 'felix@example.test', 'Felix Example', 'active', null, false, '2026-08-21T05:15:00Z'),
-  ('00000000-0000-4000-8000-000000000107', '00000000-0000-4000-8000-000000000006', 'gia@example.test', 'Gia Example', 'active', null, true,  '2026-08-21T06:15:00Z'),
-  ('00000000-0000-4000-8000-000000000108', '00000000-0000-4000-8000-000000000006', 'hugo@example.test', 'Hugo Example', 'active', null, false, '2026-08-21T07:15:00Z')
+  ('00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000006', 'alex@example.test', 'Alex Example', 'active', 'confirmed', null, true,  '2026-08-21T00:15:00Z'),
+  ('00000000-0000-4000-8000-000000000102', '00000000-0000-4000-8000-000000000006', 'bailey@example.test', 'Bailey Example', 'active', 'confirmed', null, false, '2026-08-21T01:15:00Z'),
+  ('00000000-0000-4000-8000-000000000103', '00000000-0000-4000-8000-000000000006', 'casey@example.test', 'Casey Example', 'active', 'confirmed', null, true,  '2026-08-21T02:15:00Z'),
+  ('00000000-0000-4000-8000-000000000104', '00000000-0000-4000-8000-000000000006', 'devan@example.test', 'Devan Example', 'active', 'confirmed', null, false, '2026-08-21T03:15:00Z'),
+  ('00000000-0000-4000-8000-000000000105', '00000000-0000-4000-8000-000000000006', 'elena@example.test', 'Elena Example', 'active', 'confirmed', null, true,  '2026-08-21T04:15:00Z'),
+  ('00000000-0000-4000-8000-000000000106', '00000000-0000-4000-8000-000000000006', 'felix@example.test', 'Felix Example', 'active', 'confirmed', null, false, '2026-08-21T05:15:00Z'),
+  ('00000000-0000-4000-8000-000000000107', '00000000-0000-4000-8000-000000000006', 'gia@example.test', 'Gia Example', 'active', 'waitlist', null, true,  '2026-08-21T06:15:00Z'),
+  ('00000000-0000-4000-8000-000000000108', '00000000-0000-4000-8000-000000000006', 'hugo@example.test', 'Hugo Example', 'active', 'waitlist', null, false, '2026-08-21T07:15:00Z')
 on conflict (id) do nothing;
 
 -- A couple of signups on the Tuesday shift (opportunity 0001).
