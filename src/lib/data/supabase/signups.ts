@@ -109,16 +109,16 @@ export const signupsDb: Pick<
   },
 
   async clearCheckinDevice({ signupId, actor, reason }) {
-    unwrap("clear_checkin_device", await client().rpc("clear_checkin_device",
-      { p_signup_id: signupId, p_actor: actor, p_reason: reason }));
+    await callRpc(client().rpc("clear_checkin_device",
+      { p_signup_id: signupId, p_actor: actor, p_reason: reason }), "clear_checkin_device", signupId);
   },
 
   async setAttendance({ signupId, attended, actor, deviceId }) {
     if (attended) await assertNotWaitlisted(signupId);
     // Student check-in (#186): one RPC that refuses a second student on this phone (GZ013).
     if (deviceId && attended) {
-      unwrap("check_in_atomic", await client().rpc("check_in_atomic",
-        { p_signup_id: signupId, p_device: deviceId, p_actor: actor }));
+      await callRpc(client().rpc("check_in_atomic",
+        { p_signup_id: signupId, p_device: deviceId, p_actor: actor }), "check_in_atomic", signupId);
       return;
     }
     // One transaction in the database (migration 0023): waitlist guard,
