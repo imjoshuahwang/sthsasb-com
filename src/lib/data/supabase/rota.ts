@@ -1,6 +1,6 @@
 import type { RotaAPI } from "../api/rota";
 import { pacificToday } from "../core";
-import { generateLtaSlots, ltaRotaRejection, nextLtaSlot, validateSkipDay, validateSkipReason, validateWeekKey, type LtaRotaErrorCode } from "../core/lta-rota";
+import { generateLtaSlots, ltaRotaRejection, nextLtaHorizon, nextLtaSlot, weekEnd, validateSkipDay, validateSkipReason, validateWeekKey, type LtaRotaErrorCode } from "../core/lta-rota";
 import { weekKeyOf } from "../core/tables";
 import { DataRejection } from "../errors";
 import { client } from "./helpers";
@@ -26,7 +26,7 @@ async function readSkips(from: string, to: string) {
 }
 
 async function slots(fromWeek: string, toWeek: string) {
-  const to = new Date(Date.parse(`${toWeek}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
+  const to = weekEnd(toWeek);
   const [rota, skips] = await Promise.all([readRota(fromWeek, toWeek), readSkips(fromWeek, to)]);
   return generateLtaSlots(rota, new Set(skips.map((d) => d.day)), fromWeek, toWeek);
 }
@@ -63,6 +63,6 @@ export const rotaDb: RotaAPI = {
     const { data, error } = await client().from("asb_table_members").select("table_id").eq("student_email", email.trim().toLowerCase()).maybeSingle();
     if (error) throw new Error(`asb_table_members read failed: ${error.message}`);
     if (!data) return null;
-    return nextLtaSlot(await slots(weekKeyOf(today), "9999-12-27"), data.table_id, today);
+    return nextLtaSlot(await slots(weekKeyOf(today), nextLtaHorizon(weekKeyOf(today))), data.table_id, today);
   },
 };

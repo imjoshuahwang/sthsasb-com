@@ -1,6 +1,7 @@
 import { db } from "@/lib/data";
 import { pacificToday } from "@/lib/data/core";
 import { weekKeyOf } from "@/lib/data/core/tables";
+import { weekEnd } from "@/lib/data/core/lta-rota";
 import { isStudentEmail } from "@/lib/students";
 import { PageHeader } from "@/components/shell/page-header";
 import { TablesBoard } from "@/components/admin/tables-board";
@@ -18,7 +19,7 @@ export default async function AdminTablesPage() {
     db.listLtaRecords(weeks[0], lastWeek),
     db.listStudents(),
     db.listLtaRota(weeks[0], lastWeek),
-    db.listLtaSkipDates(rotaWeeks[0], lastWeek),
+    db.listLtaSkipDates(rotaWeeks[0], weekEnd(lastWeek)),
   ]);
   const roster = students.filter((s) => isStudentEmail(s.email)).map(({ email, name }) => ({ email, name }))
     .sort((a, b) => a.name.localeCompare(b.name));

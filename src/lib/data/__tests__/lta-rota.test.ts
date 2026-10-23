@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { mockDb } from "../mock";
-import { generateLtaSlots, LTA_DAYS, LTA_ROTA_ERRORS, nextLtaSlot, swapRotaWeeks } from "../core/lta-rota";
+import { generateLtaSlots, LTA_DAYS, LTA_ROTA_ERRORS, nextLtaHorizon, nextLtaSlot, swapRotaWeeks, weekEnd } from "../core/lta-rota";
 import { seedMockRoster } from "./seed-roster";
 
 const actor = "advisor@esuhsd.org";
@@ -65,6 +65,16 @@ describe("swapRotaWeeks and nextLtaSlot (pure)", () => {
     expect(nextLtaSlot(slots, "t1", "2026-10-14")?.date).toBe("2026-10-27");
     expect(nextLtaSlot(slots, "t1", "2026-10-28")).toBeNull();
     expect(nextLtaSlot(slots, "nope", "2026-10-01")).toBeNull();
+  });
+});
+
+describe("query bounds (review #325)", () => {
+  it("weekEnd closes the week on Sunday so last-week skips are read", () => {
+    expect(weekEnd("2026-11-02")).toBe("2026-11-08");
+  });
+  it("next-LTA horizon is a finite ISO date a year out", () => {
+    expect(nextLtaHorizon("2026-11-02")).toBe("2027-11-01");
+    expect(weekEnd(nextLtaHorizon("2026-11-02"))).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
 
@@ -137,7 +147,7 @@ describe("LTA rota mock backend", () => {
   });
 });
 
-describe("migration 0047 shape", () => {
+describe("migration 0053 shape", () => {
   const code = readFileSync(resolve(process.cwd(), "supabase/migrations/0053_lta_rota.sql"), "utf8").replace(/^\s*--.*$/gm, "");
   const RPCS = [
     ["set_lta_rota", "date, uuid, text"],

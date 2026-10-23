@@ -1,6 +1,6 @@
 import type { RotaAPI } from "../api/rota";
 import { pacificToday } from "../core";
-import { generateLtaSlots, ltaRotaRejection, nextLtaSlot, swapRotaWeeks, validateSkipDay, validateSkipReason, validateWeekKey } from "../core/lta-rota";
+import { generateLtaSlots, ltaRotaRejection, nextLtaHorizon, nextLtaSlot, swapRotaWeeks, validateSkipDay, validateSkipReason, validateWeekKey } from "../core/lta-rota";
 import { weekKeyOf } from "../core/tables";
 import { log, store, type Store } from "./store";
 
@@ -55,9 +55,9 @@ export const rotaDb: RotaAPI = {
     const s = store();
     requireActor(actor);
     if (fromWeek) validateWeekKey(fromWeek);
+    if (tableA === tableB) throw ltaRotaRejection("GZ195");
     requireTable(s, tableA);
     requireTable(s, tableB);
-    if (tableA === tableB) throw ltaRotaRejection("GZ195");
     s.ltaRota = swapRotaWeeks(s.ltaRota, tableA, tableB, fromWeek);
     log(s, actor, "tables.swap_rota", "asb_table", tableA, `Swapped rota weeks with table ${tableB}`);
   },
@@ -66,7 +66,7 @@ export const rotaDb: RotaAPI = {
     const member = s.tableMembers.find((m) => m.email === email.trim().toLowerCase());
     if (!member) return null;
     const from = weekKeyOf(today);
-    const slots = generateLtaSlots(s.ltaRota, new Set(s.ltaSkipDates.map((d) => d.day)), from, "9999-12-27");
+    const slots = generateLtaSlots(s.ltaRota, new Set(s.ltaSkipDates.map((d) => d.day)), from, nextLtaHorizon(from));
     return nextLtaSlot(slots, member.tableId, today);
   },
 };
