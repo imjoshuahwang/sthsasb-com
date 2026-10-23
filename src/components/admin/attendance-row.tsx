@@ -91,7 +91,7 @@ export function AttendanceRow({
         </Button>
       </div>
       <div className="flex items-center sm:justify-end">
-        <ClearDeviceDialog signupId={signup.id} studentName={signup.studentName} />
+        {signup.checkinDevice && <ClearDeviceDialog signupId={signup.id} studentName={signup.studentName} />}
         <RemoveSignupDialog signupId={signup.id} studentName={signup.studentName} />
       </div>
       {signup.reflection?.trim() && (

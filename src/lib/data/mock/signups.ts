@@ -110,6 +110,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     const s = store();
     const su = s.signups.find((x) => x.id === signupId);
     if (!su) throw new NotFoundError(`signup ${signupId} not found`);
+    if (!su.checkinDevice) return;
     su.checkinDevice = null;
     log(s, actor, "signup.checkin_device_clear", "signup", signupId,
       `${su.studentName} phone cleared: ${reason.trim() || "no reason given"}`);

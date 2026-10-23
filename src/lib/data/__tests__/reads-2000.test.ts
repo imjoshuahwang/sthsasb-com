@@ -62,6 +62,19 @@ describe("supabase reads past the 1,000-row cap", () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
   });
 
+  it("carries a bound phone through single-shift and bulk attendance reads", async () => {
+    const row = {
+      id: "su1", opportunity_id: "opp1", student_email: "s1@example.test", student_name: "Sam",
+      state: "active", attended: true, wants_reminder: false, created_at: "2026-01-01T00:00:00.000Z",
+      state_changed_by: null, state_reason: null, checkin_device: "phone-1",
+    };
+    state.respond = (call) => call.table === "opportunities"
+      ? { data: call.range ? [{ id: "opp1", capacity: 2 }] : { id: "opp1", capacity: 2 }, error: null }
+      : call.table === "signups" ? paged([row], call) : { data: [], error: null };
+    expect((await supabaseDb.listSignups("opp1"))[0].checkinDevice).toBe("phone-1");
+    expect((await supabaseDb.listSignupsForOpportunities(["opp1"]))[0].checkinDevice).toBe("phone-1");
+  });
+
   it("listStudents returns all 1,001 students and accounts, totals from v_student_totals, never scanning hours or signups", async () => {
     const students = Array.from({ length: 1001 }, (_, i) => ({
       email: emailOf(i), name: `S${i}`, grade_level: null, student_id: null, asb_period: null,

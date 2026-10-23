@@ -307,6 +307,14 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
           const audit = await api.listAudit(200);
           expect(audit.some((e) => e.entityId === ra.id && e.action === "signup.checkin_device_clear" && e.actor === "staff@example.test" && /shared phone/.test(e.detail))).toBe(true);
         });
+
+        it("clearCheckinDevice on an unbound signup is a no-op without an audit row", async () => {
+          const { ra } = await twoOnOneShift();
+          const before = (await api.listAudit(200)).filter((e) => e.entityId === ra.id && e.action === "signup.checkin_device_clear");
+          await api.clearCheckinDevice({ signupId: ra.id, actor: "staff@example.test", reason: "already clear" });
+          const after = (await api.listAudit(200)).filter((e) => e.entityId === ra.id && e.action === "signup.checkin_device_clear");
+          expect(after).toEqual(before);
+        });
       });
 
       it("setAttendance(true) refuses a waitlisted student", async () => {
