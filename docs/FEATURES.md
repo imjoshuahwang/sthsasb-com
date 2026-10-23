@@ -61,7 +61,6 @@ Staff and admin share `/admin`. The admin allowlist holds the destructive action
 | Permanently delete student (name confirm) | `permanentlyDeleteStudentAction`, migrations 0021/0022 | works (permanently-delete tests) |
 | Send student a note | `sendStudentNoteAction`, migration 0020 | unverified |
 | Announcements create/delete | `create/deleteAnnouncementAction` | works (announcements-model tests) |
-| Clubs table | `admin/clubs` | unverified, hidden from nav |
 | Settings | `admin/settings` | unverified |
 | Audit log viewer | `admin/audit`, `lib/audit-actors.ts` | works (audit-table, audit-actors tests) |
 
