@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { OPPORTUNITY_COLORS } from "@/components/admin/opportunity-colors";
 import { CATEGORIES, DEFAULT_SHIFT_LOCATION } from "@/lib/types";
 import type { PlannerDraft } from "./planner-model";
+import { EVENT_KINDS } from "./event-role-templates";
 
 export function StepDetails({
   draft,
@@ -50,6 +51,19 @@ export function StepDetails({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <Label htmlFor="plan-event-kind">Event kind</Label>
+          <Select value={draft.eventKind || undefined} onValueChange={(v) => patch({
+            eventKind: v as PlannerDraft["eventKind"], roles: [],
+            defaultLocation: v === "prom" && draft.defaultLocation === DEFAULT_SHIFT_LOCATION
+              ? "Off campus" : draft.defaultLocation,
+          })}>
+            <SelectTrigger id="plan-event-kind" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>{EVENT_KINDS.map((kind) => (
+              <SelectItem key={kind.value} value={kind.value}>{kind.label}</SelectItem>
+            ))}</SelectContent>
+          </Select>
+        </div>
         <div className="grid gap-1.5">
           <Label htmlFor="plan-category">Category</Label>
           <Select value={draft.category} onValueChange={(v) => patch({ category: (v as string) ?? "" })}>

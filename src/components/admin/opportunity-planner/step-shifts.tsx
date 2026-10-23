@@ -11,6 +11,7 @@
 import { useMemo } from "react";
 import { format, startOfToday } from "date-fns";
 import { AlertCircleIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +27,7 @@ import {
   WEEKDAY_LABELS,
   civilToLocalNoon,
   durationLabel,
+  addStandardRoles,
   localDateToCivil,
   shiftCountLabel,
   type MonthlyMode,
@@ -82,9 +84,9 @@ export function StepShifts({
 
   const repeats = draft.kind !== "dates";
   // Advice only, never a block: the first date that doesn't fit its bell schedule.
-  const timeWarnings = preview.dates.flatMap((date) => {
-    const w = startTimeWarning(date, draft.startTime, dayTypes);
-    return w ? [`${format(civilToLocalNoon(date), "MMM d")} ${w}`] : [];
+  const timeWarnings = preview.occurrences.flatMap((occurrence) => {
+    const w = startTimeWarning(occurrence.date, occurrence.template?.startTime ?? draft.startTime, dayTypes);
+    return w ? [`${format(civilToLocalNoon(occurrence.date), "MMM d")} ${occurrence.template?.title ?? "Shift"}: ${w}`] : [];
   });
   const presetDayType = preview.dates[0] ? dayTypeOf(preview.dates[0], dayTypes) : null;
   const firstSelectableDate = format(startOfToday(), "yyyy-MM-dd");
@@ -300,7 +302,30 @@ export function StepShifts({
         </div>
       )}
 
-      <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
+      {draft.eventKind && (
+        <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
+          <Button type="button" variant="outline" disabled={draft.roles.length > 0} onClick={() => patch({ roles: addStandardRoles(draft).roles })}>
+            Add standard roles
+          </Button>
+          {draft.roles.map((role, index) => {
+            const update = (change: Partial<typeof role>) => patch({ roles: draft.roles.map((item, i) => i === index ? { ...item, ...change } : item) });
+            return (
+              <div key={index} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-2">
+                <div className="grid gap-1"><Label htmlFor={`role-title-${index}`}>Role</Label><Input id={`role-title-${index}`} value={role.title} onChange={(e) => update({ title: e.target.value })} /></div>
+                <div className="grid gap-1"><Label htmlFor={`role-location-${index}`}>Location</Label><Input id={`role-location-${index}`} value={role.location} onChange={(e) => update({ location: e.target.value })} /></div>
+                <div className="grid gap-1"><Label htmlFor={`role-time-${index}`}>Starts at</Label><Input id={`role-time-${index}`} type="time" value={role.startTime} onChange={(e) => update({ startTime: e.target.value })} /></div>
+                <NumberField id={`role-duration-${index}`} label="Length (minutes)" value={role.durationMinutes} min={1} onChange={(n) => update({ durationMinutes: n })} />
+                <NumberField id={`role-capacity-${index}`} label="Spots" value={role.capacity} min={1} onChange={(n) => update({ capacity: n })} />
+                <NumberField id={`role-hours-${index}`} label="Base credit (hours)" value={role.hoursValue} min={0} step={0.5} onChange={(n) => update({ hoursValue: n })} />
+                <NumberField id={`role-bonus-${index}`} label="Bonus hours" value={role.bonusHours} min={0} step={0.5} onChange={(n) => update({ bonusHours: n })} />
+                <div className="grid gap-1 sm:col-span-2"><Label htmlFor={`role-description-${index}`}>Description</Label><Textarea id={`role-description-${index}`} value={role.description} onChange={(e) => update({ description: e.target.value })} /></div>
+                <Button type="button" variant="ghost" onClick={() => patch({ roles: draft.roles.filter((_, i) => i !== index) })}>Remove role</Button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {draft.roles.length === 0 && <div className="flex flex-col gap-3 rounded-lg border border-border p-3">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           Every shift
         </p>
@@ -387,7 +412,7 @@ export function StepShifts({
             rows={2}
           />
         </div>
-      </div>
+      </div>}
 
       <p
         aria-live="polite"

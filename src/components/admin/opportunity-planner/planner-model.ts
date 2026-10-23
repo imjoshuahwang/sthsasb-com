@@ -22,6 +22,7 @@ import {
   type ShiftTemplate,
 } from "@/lib/types";
 import { DEFAULT_OPPORTUNITY_COLOR } from "@/components/admin/opportunity-colors";
+import { EVENT_ROLE_TEMPLATES, type EventKind, type EventRole } from "./event-role-templates";
 
 export type ScheduleKind = OpportunitySchedule["kind"];
 export type MonthlyMode = "day_of_month" | "weekday_of_month";
@@ -54,6 +55,8 @@ export interface PlannerDraft {
   defaultLocation: string;
   color: string;
   requiresSlip: boolean;
+  eventKind: EventKind | "";
+  roles: EventRole[];
 
   // Step 2 — the repeat rule
   kind: ScheduleKind;
@@ -105,6 +108,8 @@ export function emptyDraft(today: SchoolDate = todaySchoolDate()): PlannerDraft 
     defaultLocation: DEFAULT_SHIFT_LOCATION,
     color: DEFAULT_OPPORTUNITY_COLOR,
     requiresSlip: false,
+    eventKind: "",
+    roles: [],
 
     kind: "dates",
     dates: [],
@@ -124,6 +129,30 @@ export function emptyDraft(today: SchoolDate = todaySchoolDate()): PlannerDraft 
     hoursValue: DEFAULT_SHIFT_HOURS_VALUE,
     bonusHours: 0,
   };
+}
+
+export function addStandardRoles(d: PlannerDraft): PlannerDraft {
+  if (!d.eventKind) return d;
+  return {
+    ...d,
+    roles: EVENT_ROLE_TEMPLATES[d.eventKind].map((preset) => ({
+      ...buildTemplate(d), ...preset, hoursValue: preset.durationMinutes / 60,
+    })),
+  };
+}
+
+export function buildPlanShifts(d: PlannerDraft): {
+  series: { template: ShiftTemplate; schedule: OpportunitySchedule } | null;
+  shifts?: { startsAt: string; endsAt: string; template: ShiftTemplate }[];
+} {
+  const schedule = buildSchedule(d);
+  if (d.roles.length === 0) return { series: { template: buildTemplate(d), schedule } };
+  const shifts = d.roles.flatMap((template) => expandSchedule(schedule, template).map((occurrence) => ({
+    startsAt: occurrence.startsAt,
+    endsAt: occurrence.endsAt,
+    template,
+  })));
+  return { series: null, shifts };
 }
 
 export function buildSchedule(d: PlannerDraft): OpportunitySchedule {
@@ -177,7 +206,7 @@ export function buildTemplate(d: PlannerDraft): ShiftTemplate {
 
 export interface SchedulePreview {
   dates: SchoolDate[];
-  occurrences: ScheduledOccurrence[];
+  occurrences: (ScheduledOccurrence & { template?: ShiftTemplate })[];
   /** A sentence someone can act on, never a raw Zod issue. */
   error: string | null;
 }
@@ -198,13 +227,24 @@ export function previewSchedule(d: PlannerDraft): SchedulePreview {
   if (d.kind === "weekly" && d.weekdays.length === 0) {
     return { ...empty, error: "Pick at least one weekday." };
   }
+  if (d.roles.some((role) => !role.title.trim() || !role.location.trim())) {
+    return { ...empty, error: "Give every role a name and location." };
+  }
+  if (d.roles.some((role) => !Number.isInteger(role.capacity) || role.capacity < 1 ||
+    !Number.isFinite(role.hoursValue) || role.hoursValue < 0 ||
+    !Number.isFinite(role.bonusHours) || role.bonusHours < 0)) {
+    return { ...empty, error: "Give every role valid spots and credit." };
+  }
   try {
     const schedule = buildSchedule(d);
-    const occurrences = expandSchedule(schedule, buildTemplate(d));
+    const occurrences = d.roles.length > 0
+      ? d.roles.flatMap((role) => expandSchedule(schedule, role).map((occurrence) => ({ ...occurrence, template: role })))
+      : expandSchedule(schedule, buildTemplate(d));
+    occurrences.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     if (occurrences.length === 0) {
       return { ...empty, error: "That rule doesn't land on any date in this range. Try a later end date." };
     }
-    return { dates: occurrences.map((occurrence) => occurrence.date), occurrences, error: null };
+    return { dates: [...new Set(occurrences.map((occurrence) => occurrence.date))], occurrences, error: null };
   } catch (e) {
     return { ...empty, error: friendlyScheduleError(e) };
   }

@@ -15,6 +15,7 @@ export type NumericErrors = Partial<
 
 export function numericErrors(d: PlannerDraft): NumericErrors {
   const out: NumericErrors = {};
+  if (d.roles.length > 0) return out;
   if (!Number.isFinite(d.durationMinutes)) out.durationMinutes = "Enter a duration in minutes.";
   else if (!Number.isInteger(d.durationMinutes)) out.durationMinutes = "Use whole minutes.";
   else if (d.durationMinutes < 1 || d.durationMinutes > 1440) out.durationMinutes = "Between 1 and 1,440 minutes.";

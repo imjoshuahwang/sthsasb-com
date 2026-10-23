@@ -42,6 +42,11 @@ const createEventPlanSchema = z.object({
     .object({ template: shiftTemplateActionSchema, schedule: opportunityScheduleSchema })
     .nullable()
     .optional(),
+  shifts: z.array(z.object({
+    startsAt: z.string().datetime(),
+    endsAt: z.string().datetime(),
+    template: shiftTemplateActionSchema,
+  })).optional(),
   status: z.enum(["draft", "scheduled", "open"]),
   publishAt: z.string().nullable().optional(),
 });
@@ -75,6 +80,7 @@ export async function createEventPlanAction(
     const plan = await db.createEventPlan({
       event: { ...parsed.event, createdBy: session.email },
       series: parsed.series ?? null,
+      shifts: parsed.shifts,
       status: parsed.status as OpportunityStatus,
       publishAt:
         parsed.status === "scheduled" && parsed.publishAt
