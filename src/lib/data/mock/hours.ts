@@ -59,6 +59,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     assertHoursAdjustment(hours);
     // Same path as the Supabase side: a one-student batch, so the same roster
     // rule (GZ009 -> 403) applies and the entry carries a batch id.
+    assertRostered(store(), studentEmail);
     const batchId = givenBatchId ?? crypto.randomUUID();
     const res = await hoursDb.adjustHoursBulk({ batchId, emails: [studentEmail], hours, note, actor });
     const s = store();

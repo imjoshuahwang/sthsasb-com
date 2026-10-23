@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mockDb } from "../mock";
 import { supabaseDb, setClientForTests } from "../supabase";
-import { rosterOnWrite } from "./seed-roster";
+import { rosterOnWrite, seedMockRoster } from "./seed-roster";
+import { store } from "../mock/store";
 import { createFakeSupabase } from "./fake-supabase";
 
 // A caller can no longer choose the name a signup or hours entry is filed
@@ -21,7 +22,31 @@ describe("mock backend takes names from the account", () => {
     const su = await mockDb.signUp({ opportunityId: o.id, studentEmail: "real@students.sths.org", ...forged });
     expect(su.studentName).toBe("Real Account");
     const h = await mockDb.adjustHours({ studentEmail: "real@students.sths.org", hours: 1, actor: "t", ...forged });
-    expect(h.studentName).toBe("Real Account");
+    // adjustHours files under the roster's display_name, exactly like adjust_hours_bulk (accounts are not consulted).
+    expect(h.studentName).toBe("Test Student");
+  });
+
+  it("adjustHours and adjustHoursBulk file the same roster display name and store an empty note as null", async () => {
+    const e = "pref@students.sths.org";
+    seedMockRoster(e);
+    store().roster.set(e, { ...store().roster.get(e)!, firstName: "Legal", preferredName: " Pref ", lastName: "Last" });
+    await mockDb.createAccount({ email: e, name: "Account Name", passwordHash: "h", role: "student" });
+    const one = await mockDb.adjustHours({ studentEmail: e, hours: 1, note: "", actor: "t" });
+    await mockDb.adjustHoursBulk({ batchId: crypto.randomUUID(), emails: [e], hours: 1, note: "", actor: "t" });
+    const entries = (await mockDb.getHours(e)).entries;
+    expect(entries.map((x) => x.studentName)).toEqual(["Pref Last", "Pref Last"]);
+    expect(entries.map((x) => x.note)).toEqual([null, null]);
+    expect(one.note).toBeNull();
+  });
+
+  it("adjustHours with a repeated batch id returns the first entry and adds nothing", async () => {
+    const e = "retry@students.sths.org";
+    seedMockRoster(e);
+    const batchId = crypto.randomUUID();
+    const a = await mockDb.adjustHours({ studentEmail: e, hours: 2, actor: "t", batchId });
+    const b = await mockDb.adjustHours({ studentEmail: e, hours: 2, actor: "t", batchId });
+    expect(b.id).toBe(a.id);
+    expect((await mockDb.getHours(e)).entries).toHaveLength(1);
   });
 });
 
@@ -47,6 +72,30 @@ describe("supabase backend takes names from the account", () => {
     expect(fake.calls.filter((c) => c.table === "hours_entries" && c.op !== "select")).toEqual([]);
     expect(fake.on("students")).toEqual([]);
     expect(fake.on("audit_log", "insert")[0].payload).toMatchObject({ action: "hours.adjust", entity_id: "h1" });
+  });
+
+  it("adjustHours sends a caller batch id and a null note, and a replay neither re-audits nor reads a second row", async () => {
+    const row = { id: "h1", student_email: "r@s.org", student_name: "Roster Name", hours: 1, note: null, source: "admin_manual", created_by: "t", created_at: new Date().toISOString() };
+    fake.respondWith((c) => {
+      if (c.table === "adjust_hours_bulk") return { data: { inserted: 0, entry_count: 1, replayed: true } };
+      if (c.table === "hours_entries" && c.op === "select") return { data: row };
+      return undefined;
+    });
+    const batchId = "11111111-1111-4111-8111-111111111111";
+    const h = await supabaseDb.adjustHours({ studentEmail: "R@s.org", hours: 1, note: "", actor: "t", batchId });
+    expect(h.id).toBe("h1");
+    const [rpc] = fake.on("adjust_hours_bulk", "rpc");
+    expect(rpc.payload).toMatchObject({ p_batch_id: batchId, p_note: null });
+    const [read] = fake.on("hours_entries", "select");
+    expect(read.filters).toContainEqual({ method: "eq", args: ["batch_id", batchId] });
+    expect(read.filters).toContainEqual({ method: "eq", args: ["student_email", "r@s.org"] });
+    expect(fake.on("audit_log", "insert")).toEqual([]);
+  });
+
+  it("adjustHoursBulk stores an empty note as null too", async () => {
+    fake.respondWith((c) => c.table === "adjust_hours_bulk" ? { data: { inserted: 1 } } : undefined);
+    await supabaseDb.adjustHoursBulk({ batchId: crypto.randomUUID(), emails: ["r@s.org"], hours: 1, note: "", actor: "t" });
+    expect(fake.on("adjust_hours_bulk", "rpc")[0].payload).toMatchObject({ p_note: null });
   });
 
   it("adjustHours turns a roster rejection into the shared roster error", async () => {

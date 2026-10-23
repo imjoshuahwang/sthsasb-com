@@ -25,9 +25,9 @@ describe("roster gate (#245)", () => {
     await expect(supabaseDb.setStudentProfile(profile)).rejects.toThrow(ROSTER_MISSING_MESSAGE);
   });
 
-  it("supabase hours insert surfaces the friendly message", async () => {
-    fake.respondWith((c) => c.table === "hours_entries" && c.op === "insert" ? { error: FK } : undefined);
-    await expect(supabaseDb.adjustHours({ studentEmail: "ghost@students.esuhsd.org", hours: 1, note: "x", actor: "a" })).rejects.toThrow(ROSTER_MISSING_MESSAGE);
+  it("supabase adjustHours surfaces the roster rejection from adjust_hours_bulk (GZ009)", async () => {
+    fake.respondWith((c) => c.table === "adjust_hours_bulk" ? { error: { code: "GZ009", message: "Some students are not on the roster.", details: "ghost@students.esuhsd.org" } as never } : undefined);
+    await expect(supabaseDb.adjustHours({ studentEmail: "ghost@students.esuhsd.org", hours: 1, note: "x", actor: "a" })).rejects.toThrow(/not on the roster: ghost@students\.esuhsd\.org/);
   });
 
   it("hasRosterRow agrees on both backends", async () => {
