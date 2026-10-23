@@ -12,6 +12,8 @@ import { GradeBandsCard } from "@/components/admin/grade-bands-card";
 import { gradeBandsOf } from "@/lib/data/core/grade-forecast";
 import { GradingPeriodsCard } from "@/components/admin/grading-periods-card";
 import { gradingPeriodsOf } from "@/lib/data/core/pace-line";
+import { AtRiskLeadDaysCard } from "@/components/admin/at-risk-lead-days-card";
+import { atRiskLeadDaysOf } from "@/lib/data/core/at-risk";
 import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { RosterUpload } from "./roster-upload";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -53,6 +55,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
   const hoursGoal = hoursGoalOf(settings);
   const gradeBands = gradeBandsOf(settings);
   const gradingPeriods = gradingPeriodsOf(settings);
+  const atRiskLeadDays = atRiskLeadDaysOf(settings);
   const pendingStaff = session.isAdmin ? (await db.listPendingStaff()).map((a) => ({ email: a.email, name: a.name })) : [];
 
   return (
@@ -137,6 +140,14 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
               </CardHeader>
               <CardContent>
                 <GradingPeriodsCard periods={gradingPeriods} />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>At-risk window</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <AtRiskLeadDaysCard days={atRiskLeadDays} />
               </CardContent>
             </Card>
           </TabsContent>
