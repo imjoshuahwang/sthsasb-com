@@ -36,13 +36,14 @@ export function writeFlag(key: string, value: boolean) {
   for (const callback of listeners) callback();
 }
 
-/** A per-browser boolean UI preference. Server snapshot is `false`, so the
- *  markup matches on hydration and the stored value swaps in afterwards. */
-export function useLocalStorageFlag(key: string): [boolean, (next: boolean) => void] {
+/** A per-browser boolean UI preference. Server snapshot is `serverValue`
+ *  (default `false`), so the markup matches on hydration and the stored value
+ *  swaps in afterwards. */
+export function useLocalStorageFlag(key: string, serverValue = false): [boolean, (next: boolean) => void] {
   const value = useSyncExternalStore(
     subscribe,
     () => readFlag(key),
-    () => false,
+    () => serverValue,
   );
   const set = useCallback((next: boolean) => writeFlag(key, next), [key]);
   return [value, set];
