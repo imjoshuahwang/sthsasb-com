@@ -223,6 +223,65 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect((await api.getHours(a.email)).total).toBeGreaterThan(0);
       });
 
+      describe("one check-in per phone (#186)", () => {
+        const phone = () => uniq("dev");
+        const twoOnOneShift = async () => {
+          const o = await api.createOpportunity(shift({ capacity: 3 }));
+          const [a, b] = [student(), student()];
+          const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+          const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+          return { o, a, b, ra, rb };
+        };
+
+        it("refuses a second student on the same device for the same shift", async () => {
+          const { b, ra, rb } = await twoOnOneShift();
+          const d = phone();
+          await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
+          await expect(api.setAttendance({ signupId: rb.id, attended: true, actor: "qr:b", deviceId: d }))
+            .rejects.toMatchObject({ name: "DataRejection", status: 409, message: expect.stringMatching(/phone already checked in someone else/) });
+          expect((await api.getHours(b.email)).total).toBe(0);
+          expect((await api.getSignup(rb.id))?.attended).toBeNull();
+        });
+
+        it("treats the same student retrying on the same device as a no-op", async () => {
+          const { a, ra } = await twoOnOneShift();
+          const d = phone();
+          await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
+          await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
+          expect((await api.getHours(a.email)).entries).toHaveLength(1);
+        });
+
+        it("allows the same device on a different shift", async () => {
+          const one = await twoOnOneShift();
+          const two = await twoOnOneShift();
+          const d = phone();
+          await api.setAttendance({ signupId: one.ra.id, attended: true, actor: "qr:a", deviceId: d });
+          await api.setAttendance({ signupId: two.rb.id, attended: true, actor: "qr:b", deviceId: d });
+          expect((await api.getSignup(two.rb.id))?.attended).toBe(true);
+        });
+
+        it("lets staff mark the second student anyway, audited", async () => {
+          const { ra, rb } = await twoOnOneShift();
+          const d = phone();
+          await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
+          await api.setAttendance({ signupId: rb.id, attended: true, actor: "staff@example.test" });
+          expect((await api.getSignup(rb.id))?.attended).toBe(true);
+          const audit = await api.listAudit(200);
+          expect(audit.some((e) => e.entityId === rb.id && e.action === "signup.attendance" && e.actor === "staff@example.test")).toBe(true);
+        });
+
+        it("clearCheckinDevice frees the phone for that shift and audits the reason", async () => {
+          const { ra, rb } = await twoOnOneShift();
+          const d = phone();
+          await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
+          await api.clearCheckinDevice({ signupId: ra.id, actor: "staff@example.test", reason: "shared phone" });
+          await api.setAttendance({ signupId: rb.id, attended: true, actor: "qr:b", deviceId: d });
+          expect((await api.getSignup(rb.id))?.attended).toBe(true);
+          const audit = await api.listAudit(200);
+          expect(audit.some((e) => e.entityId === ra.id && e.action === "signup.checkin_device_clear" && e.actor === "staff@example.test" && /shared phone/.test(e.detail))).toBe(true);
+        });
+      });
+
       it("setAttendance(true) refuses a waitlisted student", async () => {
         const o = await api.createOpportunity(shift({ capacity: 1 }));
         const [a, b] = [student(), student()];
