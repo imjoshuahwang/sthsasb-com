@@ -1,12 +1,11 @@
 // In-memory store: one singleton on globalThis.__asbStore, reseeded on cold start.
 
-import type { Account, Announcement, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, Notification, Signup, StudentMessage, StudentProfile } from "../../types";
+import type { Account, Announcement, AuditEvent, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, Notification, Signup, StudentMessage, StudentProfile } from "../../types";
 import { DEFAULT_SHIFT_LOCATION } from "../../types";
 import { slotSignups, type HoursBatch } from "../core";
 import type { TriageHistoryRow } from "./helpers";
 import type { RosterRecord } from "../core/roster";
 import type { Crew } from "../api/crews";
-import { SEED_CLUBS } from "../seed/clubs";
 import { buildSchoolDaySeed, SEED_SETTINGS } from "../core/school-calendar-seed";
 import type { SchoolDay } from "../api/calendar";
 import { hoursAgo, seedSchoolShift } from "../seed/dates";
@@ -57,7 +56,6 @@ export interface Store {
   hours: HoursEntry[];
   hoursBatches: Map<string, HoursBatch>;
   hoursRequests: HoursRequest[];
-  clubs: ClubSubmission[];
   audit: AuditEvent[];
   announcements: Announcement[];
   studentMessages: StudentMessage[];
@@ -192,7 +190,7 @@ export function seed(): Store {
     calendarTokens: [],
     events: [], series: [],
     crews: [], crewMembers: [], crewPractices: [],
-    opportunities: [], signups: [], hours: [], hoursBatches: new Map(), hoursRequests: [], clubs: [], audit: [],
+    opportunities: [], signups: [], hours: [], hoursBatches: new Map(), hoursRequests: [], audit: [],
     announcements: [], studentMessages: [], notifications: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
     roster: new Map(), rosterImports: [],
@@ -379,29 +377,9 @@ export function seed(): Store {
     });
   }
 
-  // The real 26-27 club roster (46 rows from the district's Google Form —
-  // see seed/clubs.ts for sourcing and why presidentPhone/presidentEmail are
-  // placeholders rather than the real personal numbers/emails from the
-  // sheet). Last few are left "pending" so the triage deck's club-review
-  // card has something to show on a fresh dev server.
-  SEED_CLUBS.forEach((c, i) => {
-    const pending = i >= SEED_CLUBS.length - 3;
-    s.clubs.push({
-      id: id(s, "cl"), clubName: c.clubName, category: c.category, advisor1: c.advisor1, advisor2: c.advisor2,
-      presidentName: c.presidentName, presidentPhone: "on file", presidentEmail: "on file",
-      clubEmail: c.clubEmail, socialHandle: c.socialHandle,
-      meetingSchedule: c.meetingSchedule, meetingLocation: c.meetingLocation,
-      submittedBy: c.submittedBy, schoolYear: "2026-27", createdAt: c.createdAt,
-      reviewStatus: pending ? "pending" : "approved",
-      reviewedBy: pending ? null : ADMIN,
-      reviewedAt: pending ? null : ago(40),
-    });
-  });
-
   const seededAudit: [string, string, string, string, string][] = [
     ["opportunity.create", "opportunity", game.id, `Created "${game.title}" (${game.capacity} spots)`, ago(24 * 7 - 1)],
     ["hours.adjust", "hours", "seed", "+9.5h for Casey Nguyen — Summer inventory + orientation", ago(24 * 10)],
-    ["club.submit", "club", "seed", "Club form filed: Aerospace and Rocketry Club", ago(5)],
   ];
   for (const [action, entity, entityId, detail, at] of seededAudit) {
     s.audit.push({ id: id(s, "au"), actor: ADMIN, action, entity, entityId, detail, at });

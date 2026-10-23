@@ -8,8 +8,7 @@ import { type Store, id, log } from "./store";
 
 /** Exactly what each triage decision changed, so undo restores that instead
  *  of guessing at "the opposite" — attendance's before-state is null, not
- *  false, and a batch club decision has to name which clubs it touched so a
- *  later revert doesn't stomp ones some other admin has since re-reviewed. */
+ *  false. */
 export interface TriageHistoryRow extends TriageHistoryEntry {
   revert: TriageRevertData;
 }
@@ -64,19 +63,6 @@ export async function revertOneTriageEntry(
     if (!s.triageDecisions.has(r.cardId)) return { ok: false, message: "Already back in the queue." };
     s.triageDecisions.delete(r.cardId);
     log(s, actor, "triage.undo", "triage_card", r.cardId, "Undid staffing decision — back in the queue");
-  } else if (r.kind === "clubs_batch") {
-    const decidedStatus = entry.decision === "yes" ? "approved" : "deferred";
-    let reverted = 0;
-    for (const clubId of r.clubIds) {
-      const c = s.clubs.find((x) => x.id === clubId);
-      if (!c || c.reviewStatus !== decidedStatus) continue; // moved on since — don't stomp it
-      c.reviewStatus = "pending";
-      c.reviewedBy = null;
-      c.reviewedAt = null;
-      reverted += 1;
-    }
-    if (reverted === 0) return { ok: false, message: "Those club files have all changed since — nothing to undo." };
-    log(s, actor, "triage.undo", "club", "batch", `Undid batch club decision — ${reverted} file(s) back to pending`);
   } else {
     if (!s.triageSnoozedUntil.has(r.cardId)) return { ok: false, message: "Already back in the queue." };
     s.triageSnoozedUntil.delete(r.cardId);

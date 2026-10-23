@@ -24,15 +24,13 @@ const triageSchema = z.object({
 function triageKindOf(cardId: string): TriageCard["kind"] {
   if (cardId.startsWith("att:")) return "attendance";
   if (cardId.startsWith("hoursreq:")) return "hours_request";
-  if (cardId.startsWith("staff:")) return "staffing";
-  return "club_review";
+  return "staffing";
 }
 
 // Only these two kinds can move a student's hours total: attendance
 // decisions flip a signup's attended flag (which feeds the hours calc), and
-// hours_request decisions directly grant/deny hours. Staffing delegation and
-// club review never touch a student's hours, so re-deriving the public
-// leaderboard for those is wasted work — and briefly serves a stale
+// hours_request decisions directly grant/deny hours. Staffing delegation never touches a student's hours, so re-deriving the public
+// leaderboard for it is wasted work — and briefly serves a stale
 // re-render for everything else after every triage card, regardless of kind.
 const HOURS_AFFECTING_KINDS: ReadonlySet<TriageCard["kind"]> = new Set(["attendance", "hours_request"]);
 

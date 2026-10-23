@@ -1,13 +1,6 @@
-import type { Announcement, ClubSubmission, SafeClub, StudentMessage } from "../../types";
+import type { Announcement, StudentMessage } from "../../types";
 
-export interface ClubsAPI {
-  submitClubForm(
-    input: Omit<ClubSubmission, "id" | "createdAt" | "reviewStatus" | "reviewedBy" | "reviewedAt">,
-  ): Promise<ClubSubmission>;
-  listClubForms(): Promise<ClubSubmission[]>;
-  /** Privacy-safe projection for the public /clubs page — never returns
-   *  presidentPhone, presidentEmail, or clubEmail. */
-  listClubsPublic(): Promise<SafeClub[]>;
+export interface CommsAPI {
   /** Announcements feed the admin dashboard; activeOnly drops expired ones. */
   listAnnouncements(opts?: { activeOnly?: boolean }): Promise<Announcement[]>;
   createAnnouncement(input: {

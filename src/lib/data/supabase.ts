@@ -18,7 +18,7 @@ import { seriesDb } from "./supabase/series";
 import { signupsDb } from "./supabase/signups";
 import { slipsDb } from "./supabase/slips";
 import { hoursDb } from "./supabase/hours";
-import { clubsDb } from "./supabase/clubs";
+import { commsDb } from "./supabase/comms";
 import { triageDb } from "./supabase/triage";
 import { adminDb } from "./supabase/admin";
 import { calendarDb } from "./supabase/calendar";
@@ -41,7 +41,7 @@ export const supabaseDb: DataAPI = {
   ...seriesDb,
   ...signupsDb,
   ...hoursDb,
-  ...clubsDb,
+  ...commsDb,
   ...triageDb,
   ...adminDb,
   ...calendarDb,

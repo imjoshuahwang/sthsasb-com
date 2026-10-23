@@ -35,8 +35,7 @@ Test run: `npx vitest run` gave 35 files and 131 tests passing. `node --test tes
 | My hours (`/me`): totals, history, staff notes | `(site)/me` | unverified |
 | Request hours manually | `(site)/me/actions.ts` `requestHoursAction`, migration 0005 | unverified |
 | Leaderboard / standings | `(site)/leaderboard`, migration 0003 | unverified |
-| Clubs directory | `(site)/clubs` | unverified, **hidden from nav** (`lib/nav.ts`) |
-| Club form submit plus success page | `(site)/clubs/actions.ts` `submitClubForm` | unverified, no Daisy hand-off yet (#47) |
+| Clubs | moved to Daisy | Daisy link in student nav (`lib/nav.ts`) |
 | Student settings dialog | `components/student` | unverified |
 
 ## Staff / admin (`src/app/admin`)
@@ -62,7 +61,6 @@ Staff and admin share `/admin`. The admin allowlist holds the destructive action
 | Permanently delete student (name confirm) | `permanentlyDeleteStudentAction`, migrations 0021/0022 | works (permanently-delete tests) |
 | Send student a note | `sendStudentNoteAction`, migration 0020 | unverified |
 | Announcements create/delete | `create/deleteAnnouncementAction` | works (announcements-model tests) |
-| Clubs table | `admin/clubs` | unverified, hidden from nav |
 | Settings | `admin/settings` | unverified |
 | Audit log viewer | `admin/audit`, `lib/audit-actors.ts` | works (audit-table, audit-actors tests) |
 

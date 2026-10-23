@@ -6,7 +6,7 @@ type Rpc = keyof PublicSchema["Functions"];
 
 export const applicationRelations = [
   "accounts", "announcements", "app_settings", "asb_table_members", "asb_tables", "audit_log", "calendar_tokens",
-  "club_submissions", "crew_members", "crew_practices", "crews", "hours_entries", "hours_requests", "lta_records",
+  "crew_members", "crew_practices", "crews", "hours_entries", "hours_requests", "lta_records",
   "lta_rota", "lta_skip_dates", "notifications", "opportunities",
   "opportunity_events", "opportunity_series", "roster", "school_days", "signups",
   "student_messages", "students", "triage_decisions", "triage_history", "triage_snoozes", "v_student_totals",

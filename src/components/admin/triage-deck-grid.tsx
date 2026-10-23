@@ -18,17 +18,13 @@ export const KIND_META: Record<TriageKind, { label: string; description: string 
     label: "Staffing",
     description: "Events starting soon with nobody signed up yet.",
   },
-  club_review: {
-    label: "Club reviews",
-    description: "New club filings waiting on approval.",
-  },
   hours_request: {
     label: "Hours requests",
     description: "Self-reported hours waiting on a yes or no.",
   },
 };
 
-export const KIND_ORDER: TriageKind[] = ["attendance", "staffing", "club_review", "hours_request"];
+export const KIND_ORDER: TriageKind[] = ["attendance", "staffing", "hours_request"];
 
 // Columns follow the number of live kinds: a fixed 2-up grid left three decks
 // sitting next to an empty half-cell.
@@ -59,7 +55,7 @@ export function TriageDeckGrid({
         <div key="empty" className="animate-in fade-in motion-reduce:duration-0 col-span-full duration-200">
           <EmptyState
             title="Queue clear"
-            hint="Nothing is waiting on anyone. New attendance, staffing and club decisions show up here."
+            hint="Nothing is waiting on anyone. New attendance, staffing and hours decisions show up here."
             className="py-12"
           />
         </div>

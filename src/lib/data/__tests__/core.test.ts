@@ -11,7 +11,6 @@ describe("triageKindFromCardId", () => {
     expect(triageKindFromCardId("hoursreq:1")).toBe("hours_request");
     expect(triageKindFromCardId("att:1")).toBe("attendance");
     expect(triageKindFromCardId("staff:1")).toBe("staffing");
-    expect(triageKindFromCardId("clubs:pending")).toBe("club_review");
   });
 });
 

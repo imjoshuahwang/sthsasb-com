@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftIcon, CheckIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, XIcon } from "lucide-react";
 import { EASE_OUT_CSS } from "@/lib/ease";
 import { cn } from "@/lib/utils";
 import { KIND_META, TriageDeckGrid } from "@/components/admin/triage-deck-grid";
@@ -29,18 +29,14 @@ function stackOpacity(depth: number) {
 export function TriageDeck({
   initialCards,
   stackKind = "triage",
-  clubDuplicateHints = [],
 }: {
   initialCards: TriageCard[];
   stackKind?: "triage" | "gatsby-suggestion";
-  /** One-line hints ("X" looks similar to "Y") surfaced on club_review cards. */
-  clubDuplicateHints?: string[];
 }) {
   return (
     <TriageDeckContent
       initialCards={initialCards}
       stackKind={stackKind}
-      clubDuplicateHints={clubDuplicateHints}
     />
   );
 }
@@ -48,11 +44,9 @@ export function TriageDeck({
 function TriageDeckContent({
   initialCards,
   stackKind = "triage",
-  clubDuplicateHints = [],
 }: {
   initialCards: TriageCard[];
   stackKind?: "triage" | "gatsby-suggestion";
-  clubDuplicateHints?: string[];
 }) {
   const queue = useTriageQueue({ initialCards, stackKind });
   const { top, deckCards, leaving, showGrid, selectedKind, reduce } = queue;
@@ -178,15 +172,6 @@ function TriageDeckContent({
                       <div className="flex flex-col gap-2">
                         <p className="text-lg font-medium leading-snug text-foreground">{card.question}</p>
                         <p className={cn("text-sm text-muted-foreground", !(interactive && v.expanded) && "line-clamp-3")}>{card.context}</p>
-                        {card.kind === "club_review" && clubDuplicateHints.length > 0 ? (
-                          <div className="flex items-start gap-1.5 text-xs text-saints">
-                            <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
-                            <span>
-                              {clubDuplicateHints[0]}
-                              {clubDuplicateHints.length > 1 ? ` (+${clubDuplicateHints.length - 1} more)` : ""}
-                            </span>
-                          </div>
-                        ) : null}
                       </div>
                       <div className="flex items-center justify-between text-sm">
                         <span className="flex items-center gap-1.5 text-muted-foreground">

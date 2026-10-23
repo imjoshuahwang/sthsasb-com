@@ -7,7 +7,7 @@ import { resolveRedirect } from "@/lib/auth/redirect";
 test("staff and admins return to the admin dashboard after a student-page sign-in", () => {
   assert.equal(resolveRedirect("/", "admin"), "/admin");
   assert.equal(resolveRedirect("/me", "staff"), "/admin");
-  assert.equal(resolveRedirect("/clubs/form", "admin"), "/admin");
+  assert.equal(resolveRedirect("/leaderboard", "admin"), "/admin");
   assert.equal(resolveRedirect("/admin/hours", "staff"), "/admin/hours");
 });
 

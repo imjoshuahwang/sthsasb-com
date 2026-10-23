@@ -4,7 +4,7 @@
 
 import {
   GRADE_LABELS, GRADE_LEVELS,
-  type ClassStanding, type ClubSubmission, type GradeLevel, type HoursRequest, type Leaderboard,
+  type ClassStanding, type GradeLevel, type HoursRequest, type Leaderboard,
   type Opportunity, type ResolvedSignup, type StaffBoard, type StudentSummary,
   type TriageCard,
 } from "../types";
@@ -142,7 +142,6 @@ export interface TriageInputs {
   opportunities: Opportunity[];
   /** Active signups keyed by opportunity id, already slot-resolved. */
   signupsByOpportunity: Map<string, ResolvedSignup[]>;
-  clubs: ClubSubmission[];
   /** Card ids already decided — staffing cards are the only ones needing this. */
   decidedCardIds: Set<string>;
   standings: ClassStanding[];
@@ -150,11 +149,10 @@ export interface TriageInputs {
 
 /**
  * Builds the deck. Order is deliberate: attendance first (it is the only thing
- * that awards hours, so it blocks students), then unstaffed events, then the
- * club review batch.
+ * that awards hours, so it blocks students), then unstaffed events.
  */
 export function buildTriageCards(input: TriageInputs): TriageCard[] {
-  const { now, opportunities, signupsByOpportunity, clubs, decidedCardIds, standings } = input;
+  const { now, opportunities, signupsByOpportunity, decidedCardIds, standings } = input;
   const cards: TriageCard[] = [];
 
   const ended = opportunities
@@ -197,22 +195,6 @@ export function buildTriageCards(input: TriageInputs): TriageCard[] {
       meta: `${o.capacity} spots`,
       yesLabel: `Delegate to ${target}`,
       noLabel: "Leave it",
-    });
-  }
-
-  const pendingClubs = clubs.filter((c) => c.reviewStatus === "pending");
-  if (pendingClubs.length > 0) {
-    cards.push({
-      id: "clubs:pending",
-      kind: "club_review",
-      question: `${pendingClubs.length} pending club activation ${
-        pendingClubs.length === 1 ? "file needs" : "files need"
-      } review — approve?`,
-      context: pendingClubs.slice(0, 4).map((c) => c.clubName).join(", ") +
-        (pendingClubs.length > 4 ? `, +${pendingClubs.length - 4} more` : ""),
-      meta: null,
-      yesLabel: "Approve all",
-      noLabel: "Defer",
     });
   }
 

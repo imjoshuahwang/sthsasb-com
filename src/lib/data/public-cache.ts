@@ -4,7 +4,6 @@ import type { OpportunityWithCounts } from "@/lib/types";
 
 export const PUBLIC_OPPORTUNITIES_TAG = "public-opportunities";
 export const PUBLIC_LEADERBOARD_TAG = "public-leaderboard";
-export const PUBLIC_CLUBS_TAG = "public-clubs";
 export const PUBLIC_ANNOUNCEMENTS_TAG = "public-announcements";
 const PUBLIC_CACHE_SECONDS = 10;
 
@@ -70,12 +69,6 @@ export const getCachedPublicLeaderboard = unstable_cache(
   { tags: [PUBLIC_LEADERBOARD_TAG], revalidate: PUBLIC_CACHE_SECONDS },
 );
 
-export const getCachedPublicClubs = unstable_cache(
-  async () => db.listClubsPublic(),
-  ["public-clubs-v1"],
-  { tags: [PUBLIC_CLUBS_TAG], revalidate: PUBLIC_CACHE_SECONDS },
-);
-
 /** The shared half of /o/[id]: the shift, its visible siblings and their
  *  counts. Identical for every viewer, so a class period opening the same
  *  link costs one 3-query read per 10s instead of one per student. The
@@ -106,10 +99,6 @@ export function revalidatePublicOpportunities() {
 
 export function revalidatePublicLeaderboard() {
   revalidateTag(PUBLIC_LEADERBOARD_TAG, { expire: 0 });
-}
-
-export function revalidatePublicClubs() {
-  revalidateTag(PUBLIC_CLUBS_TAG, { expire: 0 });
 }
 
 /** Stale-while-revalidate flavour for signup writes: the next reader gets the

@@ -10,7 +10,7 @@ import { eventsDb } from "./mock/events";
 import { signupsDb } from "./mock/signups";
 import { slipsDb } from "./mock/slips";
 import { hoursDb } from "./mock/hours";
-import { clubsDb } from "./mock/clubs";
+import { commsDb } from "./mock/comms";
 import { triageDb } from "./mock/triage";
 import { adminDb } from "./mock/admin";
 import { calendarDb } from "./mock/calendar";
@@ -30,7 +30,7 @@ export const mockDb: DataAPI = {
   ...eventsDb,
   ...signupsDb,
   ...hoursDb,
-  ...clubsDb,
+  ...commsDb,
   ...triageDb,
   ...adminDb,
   ...calendarDb,

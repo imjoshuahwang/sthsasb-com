@@ -1,4 +1,4 @@
-import type { Account, AccountStatus, Announcement, AuditEvent, ClubReviewStatus, ClubSubmission, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries, OpportunityStatus, Role, SafeClub, Notification, SignupState, StudentMessage } from "../../types";
+import type { Account, AccountStatus, Announcement, AuditEvent, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries, OpportunityStatus, Role, Notification, SignupState, StudentMessage } from "../../types";
 
 // ---------------------------------------------------------------------------
 // Row <-> domain type mapping (snake_case DB columns -> camelCase types)
@@ -88,23 +88,6 @@ export interface HoursRequestRow {
 export interface AuditRow {
   id: string; actor: string; action: string; entity: string; entity_id: string;
   detail: string; at: string;
-}
-
-export interface ClubRow {
-  id: string; club_name: string; category: string; advisor1: string; advisor2: string | null;
-  president_name: string; president_phone: string; president_email: string;
-  club_email: string | null; social_handle: string | null; meeting_schedule: string;
-  meeting_location: string; submitted_by: string; school_year: string; created_at: string;
-  review_status: ClubReviewStatus | null; reviewed_by: string | null; reviewed_at: string | null;
-}
-
-// Only the columns the public /clubs page is allowed to see — selected
-// explicitly in the query below, so president_phone/president_email/
-// club_email never leave Postgres for that code path in the first place.
-export interface SafeClubRow {
-  id: string; club_name: string; category: string; advisor1: string; advisor2: string | null;
-  president_name: string; social_handle: string | null;
-  meeting_schedule: string; meeting_location: string; school_year: string;
 }
 
 export interface AnnouncementRow {
@@ -211,30 +194,6 @@ export function hoursRequestFromRow(r: HoursRequestRow): HoursRequest {
 
 export function auditFromRow(r: AuditRow): AuditEvent {
   return { id: r.id, actor: r.actor, action: r.action, entity: r.entity, entityId: r.entity_id, detail: r.detail, at: r.at };
-}
-
-export function clubFromRow(r: ClubRow): ClubSubmission {
-  return {
-    id: r.id, clubName: r.club_name, category: r.category, advisor1: r.advisor1, advisor2: r.advisor2,
-    presidentName: r.president_name, presidentPhone: r.president_phone, presidentEmail: r.president_email,
-    clubEmail: r.club_email, socialHandle: r.social_handle, meetingSchedule: r.meeting_schedule,
-    meetingLocation: r.meeting_location, submittedBy: r.submitted_by, schoolYear: r.school_year,
-    createdAt: r.created_at,
-    reviewStatus: r.review_status ?? "pending",
-    reviewedBy: r.reviewed_by, reviewedAt: r.reviewed_at,
-  };
-}
-
-// Explicit allowlist, field by field — never spread a ClubRow/ClubSubmission
-// and delete keys, so a future column added to club_submissions doesn't leak
-// onto the public /clubs page by default.
-export function safeClubFromRow(r: SafeClubRow): SafeClub {
-  return {
-    id: r.id, clubName: r.club_name, category: r.category, advisor1: r.advisor1, advisor2: r.advisor2,
-    presidentName: r.president_name, socialHandle: r.social_handle,
-    meetingSchedule: r.meeting_schedule, meetingLocation: r.meeting_location,
-    schoolYear: r.school_year,
-  };
 }
 
 export function announcementFromRow(r: AnnouncementRow): Announcement {

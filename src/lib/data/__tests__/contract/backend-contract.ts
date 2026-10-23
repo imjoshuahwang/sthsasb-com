@@ -450,25 +450,6 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
       });
     });
 
-    describe("clubs", () => {
-      it("submitClubForm then listClubForms; duplicate name+year is rejected; public list hides contacts", async () => {
-        const clubName = uniq("Chess ");
-        const input = {
-          clubName, category: "Academic", advisor1: "Mr. A", presidentName: "Pat",
-          presidentPhone: "555-0100", presidentEmail: email("pres"), meetingSchedule: "Tue",
-          meetingLocation: "Rm 1", submittedBy: "pat@example.test", schoolYear: "2099-00",
-        };
-        const c = await api.submitClubForm(input);
-        expect(c.reviewStatus).toBe("pending");
-        expect((await api.listClubForms()).map((x) => x.id)).toContain(c.id);
-        await expect(api.submitClubForm({ ...input, clubName: clubName.toUpperCase() })).rejects.toThrow();
-        for (const pub of await api.listClubsPublic()) {
-          expect(pub).not.toHaveProperty("presidentPhone");
-          expect(pub).not.toHaveProperty("presidentEmail");
-        }
-      });
-    });
-
     describe("announcements", () => {
       it("create, list, delete", async () => {
         const a = await api.createAnnouncement({ body: "  Spirit week!  ", createdBy: "admin" });

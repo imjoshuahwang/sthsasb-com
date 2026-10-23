@@ -155,7 +155,7 @@
 }
 
 @layer utilities {
-  /* Quiet per-category tint for club marks (hue from lib/clubs.ts) */
+  /* Quiet per-category tint for category marks */
   .tint {
     background-color: oklch(0.965 0.012 var(--hue));
     color: oklch(0.38 0.05 var(--hue));

@@ -5,47 +5,10 @@ import { TriageDeck } from "@/components/admin/triage-deck";
 import { TriageGestures } from "@/components/admin/triage-gestures";
 import { TriageHistoryPanel } from "@/components/admin/triage-history-panel";
 import { PageHeader } from "@/components/shell/page-header";
-import type { ClubSubmission } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
-
-// Freshmen flood similarly-named clubs most years ("Key Club" / "Key Club
-// International", "Book Club" / "STHS Book Club") — this is a deliberately
-// simple case-insensitive substring check, not real fuzzy matching. It only
-// needs to catch the obvious case and surface it to whoever's triaging.
-function normalizeClubName(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/\bclub\b/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-function isCloseClubMatch(a: string, b: string): boolean {
-  const na = normalizeClubName(a);
-  const nb = normalizeClubName(b);
-  if (!na || !nb) return false;
-  if (na === nb) return true;
-  return na.length >= 4 && nb.length >= 4 && (na.includes(nb) || nb.includes(na));
-}
-
-/** One hint per pending club that closely matches some other filing (pending
- *  or already-reviewed) — surfaced on the club_review triage card. */
-function findClubDuplicateHints(clubs: ClubSubmission[]): string[] {
-  const pending = clubs.filter((c) => c.reviewStatus === "pending");
-  const hints: string[] = [];
-  for (const p of pending) {
-    const match = clubs.find((c) => c.id !== p.id && isCloseClubMatch(c.clubName, p.clubName));
-    if (match) {
-      const matchDescriptor = match.reviewStatus === "pending" ? "another pending filing" : "an existing club";
-      hints.push(`"${p.clubName}" looks similar to ${matchDescriptor}: "${match.clubName}" — possible duplicate.`);
-    }
-  }
-  return hints;
-}
 
 export default function AdminTriagePage() {
   const cardsPromise = getCachedTriageCards();
-  const clubsPromise = db.listClubForms();
   const historyPromise = db.listTriageHistory();
 
   return (
@@ -58,7 +21,7 @@ export default function AdminTriagePage() {
           owns the row layout: with it hidden the deck gets the full width. */}
       <TriageGestures>
         <Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
-          <TriageContent cardsPromise={cardsPromise} clubsPromise={clubsPromise} />
+          <TriageContent cardsPromise={cardsPromise} />
         </Suspense>
       </TriageGestures>
 
@@ -83,18 +46,8 @@ async function TriageHeader({ cardsPromise }: { cardsPromise: ReturnType<typeof 
   );
 }
 
-async function TriageContent({
-  cardsPromise,
-  clubsPromise,
-}: {
-  cardsPromise: ReturnType<typeof getCachedTriageCards>;
-  clubsPromise: ReturnType<typeof db.listClubForms>;
-}) {
-  const [cards, clubs] = await Promise.all([cardsPromise, clubsPromise]);
-  const clubDuplicateHints = findClubDuplicateHints(clubs);
-  return (
-    <TriageDeck initialCards={cards} clubDuplicateHints={clubDuplicateHints} />
-  );
+async function TriageContent({ cardsPromise }: { cardsPromise: ReturnType<typeof getCachedTriageCards> }) {
+  return <TriageDeck initialCards={await cardsPromise} />;
 }
 
 async function TriageHistory({ historyPromise }: { historyPromise: ReturnType<typeof db.listTriageHistory> }) {

@@ -7,6 +7,7 @@
 // on /admin/hours checks `session.isAdmin` itself) has somewhere to hang a
 // sidebar-level gate without a signature change.
 
+import { DAISY_URL } from "@/lib/daisy";
 import type { Role } from "@/lib/types";
 
 export interface NavItem {
@@ -23,6 +24,8 @@ export interface NavItem {
   indent?: boolean;
   /** Section label rendered above this item (starts a new group). */
   section?: string;
+  /** True opens href in a new tab (a link out of Gatsby, never "active"). */
+  external?: boolean;
   /** Extra path prefixes that also mark this item active (e.g. "/o/"). */
   matchPrefixes?: string[];
   /** For sub-tabs that differ only by query string (Hours → Students/Staff,
@@ -54,7 +57,6 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     activeParam: { key: "tab", value: "staff" } },
   { href: "/admin/reports", label: "Reports", icon: "FileSpreadsheet" },
   { href: "/admin/tables", label: "Tables", icon: "Users" },
-  // No Clubs entry: /admin/clubs still renders for anyone who types the URL.
   { href: "/admin/audit", label: "Audit", icon: "ScrollText", section: "Admin" },
   { href: "/admin/settings", label: "Settings", icon: "Settings" },
 ];
@@ -90,7 +92,5 @@ export const STUDENT_NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Opportunities", icon: "CalendarDays", section: "Volunteer", matchPrefixes: ["/o/"] },
   { href: "/me", label: "My Hours", icon: "Timer" },
   { href: "/leaderboard", label: "Leaderboard", icon: "Trophy" },
-  // No Clubs entry: the club directory is staff-facing work-in-progress, so
-  // it is hidden from the student sidebar. /clubs still renders for anyone
-  // holding the URL — this is a nav decision, not an access-control one.
+  { href: DAISY_URL, label: "Clubs", icon: "ExternalLink", external: true },
 ];

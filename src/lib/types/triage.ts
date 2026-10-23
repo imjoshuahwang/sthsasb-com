@@ -1,4 +1,4 @@
-export type TriageKind = "attendance" | "staffing" | "club_review" | "hours_request";
+export type TriageKind = "attendance" | "staffing" | "hours_request";
 
 /**
  * One decision card in the Gatsby triage deck. `id` is deterministic — it
@@ -31,7 +31,7 @@ export type TriageDecision = "yes" | "no" | "remind_later";
  * `sessionId` groups every card decided in one continuous visit to a kind's
  * deck (minted client-side when the deck is opened) — that grouping is what
  * "undo the deck I just did" reverts. Revert-only-what's-needed-to-reverse
- * data (which signup, which hours entry, which club ids) lives server-side
+ * data (which signup, which hours entry) lives server-side
  * next to this row and is deliberately NOT part of this type — the client
  * only ever needs the id to ask for a revert, never the mechanics of one.
  */

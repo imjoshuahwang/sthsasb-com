@@ -18,12 +18,11 @@ export const triageDb: Pick<DataAPI, "listTriageCards" | "resolveTriageCard" | "
       now: Date.now(),
       opportunities: s.opportunities,
       signupsByOpportunity,
-      clubs: s.clubs,
       decidedCardIds: new Set(s.triageDecisions.keys()),
       standings: classStandings,
     });
     // Hours requests aren't part of derive.ts's buildTriageCards (that stays
-    // opportunity/club shaped) — built here and prepended, since like
+    // opportunity shaped) — built here and prepended, since like
     // attendance they directly award hours and should be cleared first.
     const requestCards = buildHoursRequestCards(s.hoursRequests);
     const now = Date.now();
@@ -93,23 +92,6 @@ export const triageDb: Pick<DataAPI, "listTriageCards" | "resolveTriageCard" | "
         yes ? `Delegated "${o.title}" for staffing` : `Left "${o.title}" unstaffed`);
       const message = yes ? `${o.title} delegated` : `${o.title} left as is`;
       const historyId = recordTriageHistory(s, session, cardId, decision, message, actor, { kind: "staffing", cardId });
-      return { ok: true, message, historyId };
-    }
-
-    if (cardId === "clubs:pending") {
-      const pending = s.clubs.filter((c) => c.reviewStatus === "pending");
-      if (pending.length === 0) return { ok: false, message: "Nothing pending." };
-      const at = new Date().toISOString();
-      const clubIds = pending.map((c) => c.id);
-      for (const c of pending) {
-        c.reviewStatus = yes ? "approved" : "deferred";
-        c.reviewedBy = actor;
-        c.reviewedAt = at;
-      }
-      log(s, actor, yes ? "club.approve" : "club.defer", "club", "batch",
-        `${pending.length} club ${pending.length === 1 ? "file" : "files"} ${yes ? "approved" : "deferred"}`);
-      const message = `${pending.length} ${yes ? "approved" : "deferred"}`;
-      const historyId = recordTriageHistory(s, session, cardId, decision, message, actor, { kind: "clubs_batch", clubIds });
       return { ok: true, message, historyId };
     }
 

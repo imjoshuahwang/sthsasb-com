@@ -5,7 +5,6 @@ const adminState = vi.hoisted(() => ({
   listOpportunities: vi.fn(),
   listTables: vi.fn(),
   listLtaSlots: vi.fn(),
-  listClubForms: vi.fn(),
   listTriageHistory: vi.fn(),
   getCachedRoster: vi.fn(),
   getCachedTriageCards: vi.fn(),
@@ -17,7 +16,6 @@ vi.mock("@/lib/data", () => ({
     listOpportunities: adminState.listOpportunities,
     listTables: adminState.listTables,
     listLtaSlots: adminState.listLtaSlots,
-    listClubForms: adminState.listClubForms,
     listTriageHistory: adminState.listTriageHistory,
   },
 }));
@@ -92,7 +90,6 @@ beforeEach(() => {
   adminState.listOpportunities.mockResolvedValue([]);
   adminState.listTables.mockResolvedValue([]);
   adminState.listLtaSlots.mockResolvedValue([]);
-  adminState.listClubForms.mockResolvedValue([]);
   adminState.listTriageHistory.mockResolvedValue([]);
   adminState.getCachedRoster.mockResolvedValue([]);
   adminState.getCachedTriageCards.mockResolvedValue([]);
@@ -142,7 +139,6 @@ describe("admin server pages", () => {
     AdminTriagePage();
 
     expect(adminState.getCachedTriageCards).toHaveBeenCalledOnce();
-    expect(adminState.listClubForms).toHaveBeenCalledOnce();
     expect(adminState.listTriageHistory).toHaveBeenCalledOnce();
   });
 });
