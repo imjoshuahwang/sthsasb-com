@@ -70,6 +70,14 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect((await api.getSettings()).grade_bands).toEqual(bands);
         await expect(api.setSetting({ key: "grade_bands", value: [bands[1], bands[0]], actor: "contract@example.test" })).rejects.toThrow(/ascend/i);
       });
+
+      it("grading_periods round-trip and reject periods that do not close in date order", async () => {
+        const periods = [{ name: "S1", closes_on: "2026-12-18", target_hours: 12 }, { name: "S2", closes_on: "2027-06-03", target_hours: 13 }];
+        await api.setSetting({ key: "grading_periods", value: periods, actor: "contract@example.test" });
+        expect((await api.getSettings()).grading_periods).toEqual(periods);
+        await expect(api.setSetting({ key: "grading_periods", value: [periods[1], periods[0]], actor: "contract@example.test" })).rejects.toThrow();
+        await expect(api.setSetting({ key: "grading_periods", value: [{ ...periods[0], target_hours: 0 }], actor: "contract@example.test" })).rejects.toThrow();
+      });
     });
 
     describe("accounts", () => {
