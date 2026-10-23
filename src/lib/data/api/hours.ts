@@ -41,7 +41,7 @@ export interface HoursAPI {
     studentEmail: string; studentName: string; hours: number; justification: string;
     voucherNote?: string | null;
   }): Promise<HoursRequest>;
-  listHoursRequests(opts?: { status?: HoursRequest["status"]; studentEmail?: string }): Promise<HoursRequest[]>;
+  listHoursRequests(opts?: { status?: HoursRequest["status"]; studentEmail?: string; studentEmails?: string[] }): Promise<HoursRequest[]>;
   /** Approving grants the hours via adjustHours (same trail as a manual admin
    *  grant); denying just resolves the request. A double-resolve on the same
    *  request must never double-grant — implementations claim the pending row

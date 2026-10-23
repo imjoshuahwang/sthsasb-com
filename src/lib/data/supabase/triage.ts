@@ -1,9 +1,10 @@
 import type { DataAPI } from "../api";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Opportunity, ResolvedSignup, TriageCard } from "../../types";
+import type { HoursRequest, Opportunity, ResolvedSignup, TriageCard, TriageFlag } from "../../types";
+import { flagHoursRequests, flagsAuditNote, shiftsByEmailOf, type TriageFlagShift } from "../core";
 import { buildHoursRequestCards, buildTriageCards } from "../derive";
 import { schoolDateOf, schoolWallClockToInstant } from "../../opportunities";
-import { SignupRow } from "./rows";
+import { HoursRequestRow, hoursRequestFromRow, SignupRow } from "./rows";
 import { callRpc, client, logAudit, TriageHistoryRow, triageHistoryEntryFromRow, insertTriageHistory, revertOneTriageEntry, resolveRows, fetchOpportunityRow, fetchActiveSignupRows } from "./helpers";
 import { db } from "./registry";
 import { assertNotWaitlisted } from "./signups";
@@ -22,6 +23,46 @@ export function startTriageIndependentReads(sb: SupabaseClient) {
     snoozed: sb.from("triage_snoozes").select("card_id, until").gt("until", new Date().toISOString()),
     pendingRequests: db().listHoursRequests({ status: "pending" }),
   };
+}
+
+/** Flags for pending requests in three batched reads (requests and hours
+ *  entries for just the involved students, settings), never one per row and
+ *  never a whole-table scan. */
+async function flagPending(
+  pending: HoursRequest[], shiftsByEmail: Map<string, TriageFlagShift[]>,
+): Promise<Map<string, TriageFlag[]>> {
+  if (pending.length === 0) return new Map();
+  const emails = [...new Set(pending.map((r) => r.studentEmail.trim().toLowerCase()))];
+  const [allRequests, hours, settings] = await Promise.all([
+    db().listHoursRequests({ studentEmails: emails }), db().getHoursForEmails(emails), db().getSettings(),
+  ]);
+  return flagHoursRequests(pending, {
+    today: schoolDateOf(new Date()),
+    schoolYear: typeof settings.school_year === "string" ? settings.school_year : undefined,
+    allRequests,
+    entries: [...hours.values()].flatMap((h) => h.entries),
+    shiftsByEmail,
+  });
+}
+
+/** The flags a pending request carries right now, for the approval's audit
+ *  note. Best-effort: a failed read must never block the decision. */
+async function flagsSeen(requestId: string): Promise<TriageFlag[] | undefined> {
+  try {
+    const { data, error } = await client().from("hours_requests").select("*")
+      .eq("id", requestId).eq("status", "pending").maybeSingle();
+    if (error || !data) return undefined;
+    const req = hoursRequestFromRow(data as HoursRequestRow);
+    const shifts = (await db().listSignupsForStudent(req.studentEmail))
+      .filter((su) => su.state === "active")
+      .map((su) => ({
+        date: schoolDateOf(su.opportunity.startsAt),
+        lengthHours: (Date.parse(su.opportunity.endsAt) - Date.parse(su.opportunity.startsAt)) / 3_600_000,
+      }));
+    return (await flagPending([req], new Map([[req.studentEmail.trim().toLowerCase(), shifts]]))).get(requestId);
+  } catch {
+    return undefined;
+  }
 }
 
 // Postgres raises "invalid input syntax for type uuid" for ids like "nope";
@@ -88,7 +129,11 @@ export const triageDb: Pick<
     // Hours requests aren't part of derive.ts's buildTriageCards (that stays
     // opportunity shaped) — built here and prepended, since like
     // attendance they directly award hours and should be cleared first.
-    const requestCards = buildHoursRequestCards(pendingRequests);
+    // Flags are best-effort decoration like clubs and standings: a failed
+    // read must not hide the requests themselves.
+    const flags = await flagPending(pendingRequests, shiftsByEmailOf(opportunities, signupsByOpportunity))
+      .catch(() => new Map<string, TriageFlag[]>());
+    const requestCards = buildHoursRequestCards(pendingRequests, flags);
     return [...requestCards, ...cards].filter((c) => !snoozedIds.has(c.id));
   },
 
@@ -116,7 +161,10 @@ export const triageDb: Pick<
     if (cardId.startsWith("hoursreq:")) {
       const requestId = cardId.slice("hoursreq:".length);
       if (!isUuid(requestId)) return { ok: false, message: "That request is gone." };
-      return resolveCredit(sb, cardId, decision, actor, session);
+      const seen = yes ? await flagsSeen(requestId) : undefined;
+      const result = await resolveCredit(sb, cardId, decision, actor, session);
+      if (result.ok && seen) await logAudit(sb, actor, "hours_request.flags", "hours_request", requestId, flagsAuditNote(seen));
+      return result;
     }
 
     if (cardId.startsWith("att:")) {

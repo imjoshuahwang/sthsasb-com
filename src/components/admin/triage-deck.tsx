@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { KIND_META, TriageDeckGrid } from "@/components/admin/triage-deck-grid";
 import { decisionRing, isTriageCardInteractive, useCardGestures } from "@/components/admin/use-card-gestures";
 import { EXIT_MS, useTriageQueue } from "@/components/admin/use-triage-queue";
+import { TriageFlagChips } from "@/components/admin/triage-flag-chips";
 import { TriageBulkApprove } from "@/components/admin/triage-deck-bulk";
 import { Button } from "@/components/ui/button";
 import type { TriageCard } from "@/lib/types";
@@ -172,6 +173,7 @@ function TriageDeckContent({
                       <div className="flex flex-col gap-2">
                         <p className="text-lg font-medium leading-snug text-foreground">{card.question}</p>
                         <p className={cn("text-sm text-muted-foreground", !(interactive && v.expanded) && "line-clamp-3")}>{card.context}</p>
+                        <TriageFlagChips flags={card.flags} />
                       </div>
                       <div className="flex items-center justify-between text-sm">
                         <span className="flex items-center gap-1.5 text-muted-foreground">

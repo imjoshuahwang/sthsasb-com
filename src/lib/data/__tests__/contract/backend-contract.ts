@@ -2,6 +2,7 @@
 // builds its own fixtures, so a Supabase-backed run can reuse it unchanged.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DataAPI } from "../../index";
+import { schoolDateOf } from "../../../opportunities/schedule";
 import { describeSignupRulesContract, describeWriteContract } from "./backend-contract-writes";
 
 let seq = 0;
@@ -420,6 +421,17 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
     });
 
     describe("triage", () => {
+      it("listHoursRequests studentEmails keeps only those students, case-insensitively (#194)", async () => {
+        const a = await rostered();
+        const b = await rostered();
+        const ra = await api.createHoursRequest({ studentEmail: a.email, studentName: a.name, hours: 1, justification: "A" });
+        const rb = await api.createHoursRequest({ studentEmail: b.email, studentName: b.name, hours: 1, justification: "B" });
+        const ids = (await api.listHoursRequests({ studentEmails: [a.email.toUpperCase()] })).map((r) => r.id);
+        expect(ids).toContain(ra.id);
+        expect(ids).not.toContain(rb.id);
+        expect(await api.listHoursRequests({ studentEmails: [] })).toEqual([]);
+      });
+
       it("a pending hours request appears as a card; resolve then undo round-trips", async () => {
         const s = await rostered();
         const req = await api.createHoursRequest({
@@ -442,6 +454,45 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
 
         const again = await api.undoTriageDecision({ historyId: res.historyId, actor: "admin" });
         expect(again.ok).toBe(false);
+      });
+
+      it("a flagged hours request carries flags on its card and still approves (#194)", async () => {
+        const s = await rostered();
+        const req = await api.createHoursRequest({
+          studentEmail: s.email, studentName: s.name, hours: 2, justification: "Tabling 2030-01-05",
+        });
+        const cardId = `hoursreq:${req.id}`;
+        const card = (await api.listTriageCards()).find((c) => c.id === cardId);
+        expect(card?.flags).toEqual(expect.arrayContaining(["future_or_old", "no_shift_match"]));
+        const res = await api.resolveTriageCard({ cardId, decision: "yes", actor: "admin" });
+        expect(res.ok).toBe(true);
+        expect((await api.getHours(s.email)).total).toBe(2);
+        const flagRows = (await api.listAudit(50)).filter((e) => e.action === "hours_request.flags" && e.entityId === req.id);
+        expect(flagRows).toHaveLength(1);
+        expect(flagRows[0].actor).toBe("admin");
+        expect(flagRows[0].detail ?? "").toMatch(/future_or_old/);
+        expect(flagRows[0].detail ?? "").toMatch(/no_shift_match/);
+      });
+
+      it("approving a clean hours request writes no hours_request.flags audit row (#194)", async () => {
+        const s = await rostered();
+        // A shift on the student's schedule today (signup closes once it ends), so the request matches one and trips no flag.
+        // Backends stamp the request with their own clock, so the shift's school day must equal "today" whatever the time: a shift starting in 5 min would land on tomorrow just before school-local midnight, so start it 5 min ago then (still open: signup closes at its end).
+        const now = Date.now();
+        const start = schoolDateOf(new Date(now + 5 * 60_000)) === schoolDateOf(new Date(now)) ? now + 5 * 60_000 : now - 5 * 60_000;
+        const o = await api.createOpportunity(shift({
+          startsAt: new Date(start).toISOString(), endsAt: new Date(start + 2 * HOUR).toISOString(),
+        }));
+        await api.signUp({ opportunityId: o.id, studentEmail: s.email });
+        const req = await api.createHoursRequest({
+          studentEmail: s.email, studentName: s.name, hours: 1, justification: "Poster crew",
+        });
+        const cardId = `hoursreq:${req.id}`;
+        expect((await api.listTriageCards()).find((c) => c.id === cardId)?.flags ?? []).toEqual([]);
+        expect((await api.resolveTriageCard({ cardId, decision: "yes", actor: "admin" })).ok).toBe(true);
+        const rows = await api.listAudit(50);
+        expect(rows.some((e) => e.action === "hours_request.approve" && e.entityId === req.id)).toBe(true);
+        expect(rows.some((e) => e.action === "hours_request.flags" && e.entityId === req.id)).toBe(false);
       });
 
       it("resolveTriageCard on an unknown card reports ok:false", async () => {
