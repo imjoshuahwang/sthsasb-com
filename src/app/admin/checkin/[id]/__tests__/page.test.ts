@@ -17,7 +17,7 @@ beforeEach(() => { s.getSession.mockReset(); s.mint.mockReset(); });
 describe("admin check-in page", () => {
   it.each([["no session", null], ["student", { isStaff: false }]])("never mints a code for %s", async (_n, session) => {
     s.getSession.mockResolvedValue(session);
-    await expect(AdminCheckinPage(props)).rejects.toThrow(/REDIRECT:\/login/);
+    await expect(AdminCheckinPage(props)).rejects.toThrow("REDIRECT:/login?next=/admin/checkin/opp1");
     expect(s.mint).not.toHaveBeenCalled();
   });
 
