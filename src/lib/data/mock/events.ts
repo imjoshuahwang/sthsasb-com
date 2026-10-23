@@ -1,11 +1,40 @@
-import type { EventPlan, Opportunity, OpportunityEvent, OpportunitySeries, OpportunityStatus } from "../../types";
+import type { EventPlan, Opportunity, OpportunityEvent, OpportunitySeries, OpportunityStatus, ShiftTemplate } from "../../types";
 import type { DataAPI } from "../api";
 import { daysBetweenSchoolDates, expandSchedule, expandScheduleDates, opportunityScheduleSchema, schoolDateOf, schoolDateSchema, schoolTimeOf, schoolWallClockToInstant, shiftDateBy, shiftTemplateSchema } from "../../opportunities";
 import { planId, store, log } from "./store";
 import { assertCapacity } from "../core";
+import { generateShiftDay } from "../core/shift-day";
 import { resolve, assertDeletable, archiveShifts, withCounts, planFor, buildShift, templateOf, applyTemplate, earliestScheduleDate } from "./helpers";
 
-export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getEventPlan" | "getEventPlanForOpportunity" | "getPublicOpportunityDetail" | "createEventPlan" | "copyEvent" | "updateSeries" | "updateEvent" | "deleteEvent" | "archiveEvent" | "listSeries"> = {
+export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getEventPlan" | "getEventPlanForOpportunity" | "getPublicOpportunityDetail" | "createEventPlan" | "createShiftDay" | "copyEvent" | "updateSeries" | "updateEvent" | "deleteEvent" | "archiveEvent" | "listSeries"> = {
+  async createShiftDay({ event, template, day, status, actor }) {
+    const slots = generateShiftDay(day);
+    const validated = shiftTemplateSchema.parse(template);
+    const s = store();
+    const seqBefore = s.seq;
+    const planSeqBefore = s.planSeq;
+    const now = new Date().toISOString();
+    try {
+      const ev: OpportunityEvent = { ...event, id: planId(s, "ev"), createdAt: now };
+      const series: OpportunitySeries[] = [];
+      const shifts: Opportunity[] = [];
+      for (const slot of slots) {
+        const t: ShiftTemplate = { ...validated, startTime: slot.startTime, durationMinutes: slot.durationMinutes, capacity: slot.capacity, hoursValue: slot.durationMinutes / 60 };
+        const sr: OpportunitySeries = { id: planId(s, "sr"), eventId: ev.id, template: t, schedule: { kind: "dates", dates: [day.date] }, createdBy: actor, createdAt: now };
+        series.push(sr);
+        shifts.push(buildShift(s, { eventId: ev.id, seriesId: sr.id, template: t, startsAt: slot.startsAt, endsAt: slot.endsAt, status, publishAt: null, imageUrl: null, color: ev.color, category: ev.category, createdBy: actor, createdAt: now }));
+      }
+      s.events.push(ev);
+      s.series.push(...series);
+      s.opportunities.push(...shifts);
+      log(s, actor, "event.create", "event", ev.id, `Created "${ev.name}" — ${shifts.length} shifts`);
+      return planFor(s, ev, true);
+    } catch (error) {
+      s.seq = seqBefore;
+      s.planSeq = planSeqBefore;
+      throw error;
+    }
+  },
   async getEventsByIds(ids) {
     const s = store();
     // Same contract as the Supabase side: deduplicate, skip unknown ids rather

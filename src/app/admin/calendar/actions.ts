@@ -7,6 +7,7 @@ import { revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { opportunityScheduleSchema, schoolDateSchema, timeOfDaySchema } from "@/lib/opportunities/schedule";
 import type { EventPlan, OpportunityStatus } from "@/lib/types";
 import { seedRoadmap, type RoadmapSeedResult } from "@/lib/roadmap";
+import { shiftDaySchema } from "@/lib/data/core/shift-day";
 import { revalidateFor } from "../revalidate";
 
 // Events, series, and recurrence — what the three-step planner writes
@@ -80,6 +81,29 @@ export async function createEventPlanAction(
         parsed.status === "scheduled" && parsed.publishAt
           ? new Date(parsed.publishAt).toISOString()
           : null,
+      actor: session.email,
+    });
+    revalidateFor("admin");
+    revalidatePublicOpportunities();
+    return summarise(plan);
+  });
+}
+
+const createShiftDaySchema = z.object({
+  event: eventDetailsSchema,
+  template: shiftTemplateActionSchema,
+  day: shiftDaySchema,
+  status: z.enum(["draft", "open"]),
+});
+
+export async function createShiftDayAction(
+  input: z.input<typeof createShiftDaySchema>,
+): Promise<ActionResult<EventPlanSummary>> {
+  return staffAction("Couldn't create those shifts.", async (session) => {
+    const parsed = createShiftDaySchema.parse(input);
+    const plan = await db.createShiftDay({
+      ...parsed,
+      event: { ...parsed.event, createdBy: session.email },
       actor: session.email,
     });
     revalidateFor("admin");

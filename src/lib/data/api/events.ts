@@ -1,6 +1,15 @@
 import type { EventPlan, OpportunityEvent, OpportunitySchedule, OpportunityStatus, OpportunityWithCounts, SchoolDate, ShiftTemplate } from "../../types";
+import type { ShiftDayInput } from "../core/shift-day";
 
 export interface EventsAPI {
+  /** One event and one editable series per time slot, committed together. */
+  createShiftDay(input: {
+    event: Omit<OpportunityEvent, "id" | "createdAt">;
+    template: ShiftTemplate;
+    day: ShiftDayInput;
+    status: OpportunityStatus;
+    actor: string;
+  }): Promise<EventPlan>;
   // --- Parent events, series, and recurrence -------------------------------
   // An Opportunity is one dated shift; an OpportunityEvent is the plan that
   // owns it. Everything below operates on the plan. Nothing below changes the

@@ -15,6 +15,7 @@ import { todayStamp } from "@/components/admin/csv";
 import { EventCard } from "@/components/admin/opportunity-planner/event-card";
 import { NewEventButton } from "@/components/admin/opportunity-planner/planner-launcher";
 import { RoadmapSeedButton } from "@/components/admin/opportunity-planner/roadmap-seed-button";
+import { ShiftDayButton } from "@/components/admin/opportunity-planner/shift-day-launcher";
 
 export function OpportunitiesGrid({ plans, dayTypes }: { plans: EventPlan[]; dayTypes?: Record<string, DayType> }) {
   const csvRows = plans.flatMap((plan) =>
@@ -50,6 +51,7 @@ export function OpportunitiesGrid({ plans, dayTypes }: { plans: EventPlan[]; day
         <div className="flex flex-wrap items-center gap-2">
           <ExportCsvButton rows={csvRows} filename={`asb-opportunities-${todayStamp()}.csv`} />
           <RoadmapSeedButton />
+          <ShiftDayButton />
           <NewEventButton dayTypes={dayTypes} />
         </div>
       </div>

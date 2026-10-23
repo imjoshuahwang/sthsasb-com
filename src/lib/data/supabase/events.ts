@@ -1,13 +1,29 @@
 import type { DataAPI } from "../api";
 import type { OpportunityStatus, SchoolDate } from "../../types";
-import { daysBetweenSchoolDates, expandSchedule, schoolDateOf, schoolWallClockToInstant, shiftDateBy } from "../../opportunities";
+import { daysBetweenSchoolDates, expandSchedule, schoolDateOf, schoolWallClockToInstant, shiftDateBy, shiftTemplateSchema } from "../../opportunities";
 import { OpportunityRow, OpportunityEventRow, OpportunitySeriesRow, oppFromRow, eventFromRow } from "./rows";
 import { client, logAudit, fetchOpportunityRow, VISIBLE_SHIFT_STATUSES, bulkActiveCounts, attachCounts, shiftInsert, templateOfRow, loadPlans } from "./helpers";
+import { generateShiftDay } from "../core/shift-day";
+import { callRpc } from "./rpc";
 
 export const eventsDb: Pick<
   DataAPI,
-  "listEventPlans" | "getEventsByIds" | "getEventPlan" | "getEventPlanForOpportunity" | "getPublicOpportunityDetail" | "createEventPlan" | "copyEvent"
+  "listEventPlans" | "getEventsByIds" | "getEventPlan" | "getEventPlanForOpportunity" | "getPublicOpportunityDetail" | "createEventPlan" | "createShiftDay" | "copyEvent"
 > = {
+  async createShiftDay({ event, template, day, status, actor }) {
+    const slots = generateShiftDay(day);
+    const validated = shiftTemplateSchema.parse(template);
+    const sb = client();
+    const eventId = await callRpc<string>(sb.rpc("create_shift_day", {
+      p_event: { name: event.name, welcome_message: event.welcomeMessage, category: event.category, default_location: event.defaultLocation, color: event.color, requires_slip: event.requiresSlip ?? false, status },
+      p_template: { title: validated.title, description: validated.description, location: validated.location, hours_value: validated.hoursValue, bonus_hours: validated.bonusHours },
+      p_slots: slots.map((slot) => ({ start_time: slot.startTime, duration_minutes: slot.durationMinutes, capacity: slot.capacity, starts_at: slot.startsAt, ends_at: slot.endsAt, date: slot.date, hours_value: slot.durationMinutes / 60 })),
+      p_actor: actor,
+    }), "create_shift_day");
+    const plans = await loadPlans(sb, { eventIds: [eventId], includeHidden: true });
+    if (!plans[0]) throw new Error("event plan not found after shift day creation");
+    return plans[0];
+  },
   async listEventPlans(opts) {
     return loadPlans(client(), { includeHidden: opts?.includeHidden });
   },

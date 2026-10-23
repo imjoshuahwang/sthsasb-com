@@ -1379,6 +1379,11 @@ export type Database = {
         }
         Returns: Json
       }
+      // verify with CI regen
+      create_shift_day: {
+        Args: { p_event: Json; p_template: Json; p_slots: Json; p_actor: string }
+        Returns: string
+      }
       begin_login_throttle_attempt: {
         Args: {
           p_key_version: number

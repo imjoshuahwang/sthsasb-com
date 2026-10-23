@@ -13,6 +13,14 @@
   ],
   "migrationAssertions": [
     {
+      "file": "supabase/migrations/9999_create_shift_day.sql",
+      "mustContain": [
+        "create or replace function public.create_shift_day(",
+        "revoke all on function public.create_shift_day(jsonb,jsonb,jsonb,text) from public, anon, authenticated",
+        "grant execute on function public.create_shift_day(jsonb,jsonb,jsonb,text) to service_role"
+      ]
+    },
+    {
       "file": "supabase/migrations/0001_init.sql",
       "mustContain": [
         "create table if not exists public.opportunities",
