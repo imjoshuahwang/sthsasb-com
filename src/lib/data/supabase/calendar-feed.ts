@@ -19,7 +19,11 @@ export const calendarFeedDb: CalendarFeedAPI = {
     const { data, error } = await client().from("calendar_tokens").select("email")
       .eq("token_hash", toBytea(tokenHash)).is("revoked_at", null).maybeSingle();
     if (error) throw new Error(`calendar_tokens read failed: ${error.message}`);
-    return data?.email ?? null;
+    if (!data) return null;
+    // A deactivated student's link stops working, same as an unknown one.
+    const roster = await client().from("roster").select("active").eq("email", data.email).maybeSingle();
+    if (roster.error) throw new Error(`roster read failed: ${roster.error.message}`);
+    return roster.data?.active ? data.email : null;
   },
   async getCalendarTokenInfo(email) {
     const { data, error } = await client().from("calendar_tokens").select("created_at")

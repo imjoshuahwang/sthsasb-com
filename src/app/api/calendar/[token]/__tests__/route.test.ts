@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { hashCalendarToken, newCalendarToken } from "@/lib/calendar-feed/token";
 import { db as mockDb } from "@/lib/data";
 import { seedMockRoster } from "@/lib/data/__tests__/seed-roster";
-
+import { store } from "@/lib/data/mock/store";
+import { feedLimiter } from "@/lib/calendar-feed/limiter";
 
 import { GET } from "../route";
 
@@ -23,7 +24,10 @@ async function shift(title: string, date: string, time = "15:00") {
 }
 
 describe("GET /api/calendar/[token]", () => {
-  beforeEach(() => { delete (globalThis as { __asbStore?: unknown }).__asbStore; });
+  beforeEach(() => {
+    delete (globalThis as { __asbStore?: unknown }).__asbStore;
+    feedLimiter.reset();
+  });
 
   async function feed() {
     seedMockRoster(EMAIL);
@@ -56,16 +60,24 @@ describe("GET /api/calendar/[token]", () => {
     expect(other.id).toBeTruthy();
   });
 
-  it("works without the .ics suffix and lists a waitlisted shift as tentative", async () => {
+  it("works without the .ics suffix and leaves out waitlisted and cancelled shifts", async () => {
     const token = await feed();
     const full = await shift("Full shift", "2027-04-01");
+    const kept = await shift("Kept shift", "2027-04-02");
+    const dropped = await shift("Dropped shift", "2027-04-03");
     seedMockRoster("first@students.esuhsd.org", "87654321");
     await mockDb.signUp({ opportunityId: full.id, studentEmail: "first@students.esuhsd.org" });
     await mockDb.signUp({ opportunityId: full.id, studentEmail: EMAIL });
+    await mockDb.signUp({ opportunityId: kept.id, studentEmail: EMAIL });
+    await mockDb.signUp({ opportunityId: dropped.id, studentEmail: EMAIL });
+    const su = (await mockDb.listSignups(dropped.id)).find((x) => x.studentEmail === EMAIL)!;
+    await mockDb.cancelSignup({ signupId: su.id, actor: EMAIL });
 
     const body = await (await call(token)).text();
-    expect(body).toContain("SUMMARY:Full shift (waitlist)");
-    expect(body).toContain("STATUS:TENTATIVE");
+    expect(body).toContain("SUMMARY:Kept shift");
+    expect(body).not.toContain("Full shift");
+    expect(body).not.toContain("Dropped shift");
+    expect(body).not.toContain("TENTATIVE");
   });
 
   it("serves an empty calendar for a student with no signups", async () => {
@@ -89,5 +101,27 @@ describe("GET /api/calendar/[token]", () => {
     }
     expect(await revoked.text()).toBe(await unknown.text());
     expect((await call(fresh)).status).toBe(200);
+  });
+
+  it("returns the same bare 404 once the roster row is no longer active", async () => {
+    const token = await feed();
+    const live = await call(token);
+    expect(live.status).toBe(200);
+    store().roster.get(EMAIL)!.active = false;
+
+    const res = await call(token);
+    const unknown = await call(newCalendarToken());
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).not.toContain("calendar");
+    expect(await res.text()).toBe(await unknown.text());
+  });
+
+  it("answers 429 after 30 requests a minute from one address", async () => {
+    const token = await feed();
+    for (let i = 0; i < 30; i++) expect((await call(token)).status).toBe(200);
+    const res = await call(token);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBeTruthy();
+    expect(res.headers.get("cache-control")).toContain("no-store");
   });
 });

@@ -13,7 +13,6 @@ export interface IcsEvent {
   location: string;
   startsAt: string; // ISO instant
   endsAt: string; // ISO instant
-  /** Waitlisted shifts are tentative until a spot opens. */
   status: "CONFIRMED" | "TENTATIVE";
 }
 

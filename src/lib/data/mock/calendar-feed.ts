@@ -17,7 +17,9 @@ export const calendarFeedDb: CalendarFeedAPI = {
   },
   async findCalendarTokenOwner(tokenHash) {
     const h = hex(tokenHash);
-    return store().calendarTokens.find((t) => t.tokenHash === h && t.revokedAt === undefined)?.email ?? null;
+    const s = store();
+    const email = s.calendarTokens.find((t) => t.tokenHash === h && t.revokedAt === undefined)?.email;
+    return email && s.roster.get(email)?.active ? email : null;
   },
   async getCalendarTokenInfo(email) {
     const row = store().calendarTokens.find((t) => t.email === email.trim().toLowerCase() && t.revokedAt === undefined);
