@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest";
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
 describe("home and shift page structure", () => {
-  it("home shows the hours strip only for a signed-in student", () => {
+  it("home shows hours progress only for a signed-in student", () => {
     const home = read("src/app/(site)/page.tsx");
-    expect(home).toMatch(/session\?\.role === "student"\s*\?\s*<HoursStrip/);
+    expect(home).toMatch(/isStudent\s*\?\s*\(\s*<div[^>]*>\s*<HoursProgress/);
     expect(home).toContain("getHours");
   });
   it("shift page is dl rows with BackLink and a sticky sign-up bar", () => {

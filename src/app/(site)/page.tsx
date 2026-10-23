@@ -5,7 +5,7 @@ import { db } from "@/lib/data";
 import { getCachedActiveAnnouncements, getCachedPublicBoard } from "@/lib/data/public-cache";
 import { getSession } from "@/lib/auth";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
-import { HoursStrip } from "@/components/cards/hours-strip";
+import { HoursProgress, NextShift, nextShiftOf } from "@/components/hours-progress";
 import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { OpportunityMessageBanner } from "@/components/student/opportunity-message-banner";
 
@@ -55,8 +55,18 @@ export default async function Home() {
   // eslint-disable-next-line react-hooks/purity -- see comment above
   const buckets = bucketOpportunities(opportunities, Date.now());
 
+  const isStudent = session?.role === "student";
+  // eslint-disable-next-line react-hooks/purity -- per-request render, see above
+  const nextShift = isStudent ? nextShiftOf(mySignups, Date.now()) : null;
+
   return (
     <Container className="flex flex-col gap-6 py-10">
+      {isStudent ? (
+        <div className="flex flex-col gap-4">
+          <HoursProgress total={hours.total} goal={hoursGoalOf(settings)} />
+          {nextShift ? <NextShift signup={nextShift} /> : null}
+        </div>
+      ) : null}
       <header className="flex flex-col gap-3">
         <p className="label text-muted-foreground">Santa Teresa High School ASB</p>
         <h1 className="max-w-2xl text-4xl font-light leading-tight tracking-tight text-foreground sm:text-5xl">
@@ -66,14 +76,15 @@ export default async function Home() {
           Pick a shift, tap Sign Up, and earn service hours.
         </p>
       </header>
-      {session?.role === "student" ? <HoursStrip total={hours.total} goal={hoursGoalOf(settings)} /> : null}
       {session?.role === "student" ? <OpportunityMessageBanner messages={messages} announcements={announcements} /> : null}
-      <OpportunityBoard
-        buckets={buckets}
-        hasSession={!!session}
-        mySignups={mine}
-        eventNames={eventNames}
-      />
+      <div id="board" className="scroll-mt-4">
+        <OpportunityBoard
+          buckets={buckets}
+          hasSession={!!session}
+          mySignups={mine}
+          eventNames={eventNames}
+        />
+      </div>
     </Container>
   );
 }
