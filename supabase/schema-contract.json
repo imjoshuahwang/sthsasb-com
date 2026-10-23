@@ -148,6 +148,7 @@
       "mustContain": [
         "create table if not exists public.calendar_tokens",
         "check (octet_length(token_hash) = 32)",
+        "references public.roster (email) on update cascade on delete cascade",
         "create unique index if not exists calendar_tokens_one_active_idx",
         "alter table public.calendar_tokens enable row level security",
         "revoke all on table public.calendar_tokens from public, anon, authenticated",

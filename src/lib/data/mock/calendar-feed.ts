@@ -8,11 +8,11 @@ export const calendarFeedDb: CalendarFeedAPI = {
   async issueCalendarToken({ email, tokenHash, actor }) {
     const s = store();
     const normalized = email.trim().toLowerCase();
-    if (s.accounts.get(normalized)?.role !== "student") throw resetCodeNoStudent();
+    if (!s.roster.get(normalized)?.active) throw resetCodeNoStudent();
     const now = Date.now();
     for (const t of s.calendarTokens) if (t.email === normalized && t.revokedAt === undefined) t.revokedAt = now;
     s.calendarTokens.push({ email: normalized, tokenHash: hex(tokenHash), createdAt: now });
-    log(s, actor.trim().toLowerCase(), "account.calendar_token_issued", "account", normalized, "Calendar feed link issued");
+    log(s, actor.trim().toLowerCase(), "student.calendar_token_issued", "student", normalized, "Calendar feed link issued");
     return { createdAt: new Date(now).toISOString() };
   },
   async findCalendarTokenOwner(tokenHash) {

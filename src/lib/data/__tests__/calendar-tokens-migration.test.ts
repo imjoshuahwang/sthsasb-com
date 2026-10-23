@@ -11,6 +11,12 @@ describe("0043 calendar_tokens migration (#205)", () => {
     expect(sql).not.toMatch(/\btoken\s+text/);
   });
 
+  it("belongs to the roster identity table, not accounts (#141)", () => {
+    expect(sql).toContain("email       text not null references public.roster (email) on update cascade on delete cascade");
+    expect(sql).not.toContain("public.accounts");
+    expect(sql).toContain("from public.roster where email = v_email for update");
+  });
+
   it("is service_role only: RLS on, anon/authenticated revoked (#171)", () => {
     expect(sql).toContain("alter table public.calendar_tokens enable row level security");
     expect(sql).toContain("revoke all on table public.calendar_tokens from public, anon, authenticated");
@@ -20,7 +26,7 @@ describe("0043 calendar_tokens migration (#205)", () => {
     expect(sql).not.toMatch(/grant [^;]* to (anon|authenticated|public)/);
   });
 
-  it("issues atomically under the account row lock, as a pinned security definer", () => {
+  it("issues atomically under the roster row lock, as a pinned security definer", () => {
     expect(sql).toContain("security definer");
     expect(sql).toContain("set search_path = public, pg_catalog");
     expect(sql).toContain("for update");

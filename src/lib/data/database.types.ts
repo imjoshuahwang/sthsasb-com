@@ -212,7 +212,7 @@ export type Database = {
             foreignKeyName: "calendar_tokens_email_fkey"
             columns: ["email"]
             isOneToOne: false
-            referencedRelation: "accounts"
+            referencedRelation: "roster"
             referencedColumns: ["email"]
           },
         ]
