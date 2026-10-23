@@ -417,6 +417,31 @@ export function seed(): Store {
     body: "Hi Alex, you're confirmed for the football concessions. Arrive 15 minutes early and check in at the Snack Shack.",
     author: "ASB Advisor", createdAt: ago(12), signupId: null,
   });
+  // Playwright only (smoke/checkin-device.spec.ts, #186): the seed shifts sit at fixed
+  // clock times, so the check-in window is rarely open. One live shift and two logged-in,
+  // signed-up students per smoke project, so the phone and laptop runs never share state.
+  if (process.env.SMOKE_LIVE_CHECKIN === "1") {
+    const pairs: [string, number][] = [["phone", 1], ["laptop", 3]];
+    const startMs = clock.getTime() - 10 * 60_000;
+    for (const [project, first] of pairs) {
+      const live = op({
+        title: `Smoke check-in ${project}`, location: "Room 803", category: "Workroom",
+        description: "Playwright check-in shift, in its check-in window right now (closed so the board never offers it).",
+        startsAt: new Date(startMs).toISOString(), endsAt: new Date(startMs + 2 * 3_600_000).toISOString(),
+        capacity: 4, hoursValue: 1, color: paletteHex("Navy"), status: "closed",
+      });
+      for (const [email, name] of roster.slice(first, first + 2)) {
+        s.accounts.set(email, {
+          email, name, passwordHash: seedPasswordHash(process.env.MOCK_STUDENT_PASSWORD?.trim() || DEMO_STUDENT_PASSWORD),
+          role: "student", sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
+        });
+        s.signups.push({
+          id: id(s, "su"), opportunityId: live.id, studentEmail: email, studentName: name,
+          state: "active", attended: null, wantsReminder: false, createdAt: ago(1),
+        });
+      }
+    }
+  }
   for (const o of s.opportunities) reslot(s, o.id);
   return s;
 }
