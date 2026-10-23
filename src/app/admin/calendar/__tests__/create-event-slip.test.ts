@@ -35,4 +35,12 @@ describe("requiresSlip passthrough", () => {
     await updateEventAction("e1", { name: "X" });
     expect(h.updateEvent.mock.calls[1][1]).not.toHaveProperty("requiresSlip");
   });
+  it("a one-field patch leaves welcomeMessage, category and requiresSlip untouched", async () => {
+    await updateEventAction("e1", { name: "X" });
+    expect(h.updateEvent.mock.calls[0][1]).toEqual({ name: "X" });
+  });
+  it("an explicit empty string still clears a field", async () => {
+    await updateEventAction("e1", { welcomeMessage: "", category: "" });
+    expect(h.updateEvent.mock.calls[0][1]).toEqual({ welcomeMessage: "", category: "" });
+  });
 });
