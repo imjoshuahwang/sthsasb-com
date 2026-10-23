@@ -401,6 +401,11 @@ export function seed(): Store {
     voucherNote: "Signed slip with Ms. Rivera", status: "pending", createdAt: ago(8),
     resolvedAt: null, resolvedBy: null,
   });
+  // Dana is on the roster but in no signup, so the football-game fill above stays at 8.
+  s.roster.set("dcruz21@students.esuhsd.org", {
+    email: "dcruz21@students.esuhsd.org", studentId: "900009", firstName: "Dana", lastName: "Cruz",
+    preferredName: null, gradeLevel: 11, active: true, source: "manual", importBatch: null,
+  });
   s.hoursRequests.push({
     id: id(s, "hq"), studentEmail: "dcruz21@students.esuhsd.org", studentName: "Dana Cruz", hours: 1,
     justification: "Set up chairs for the club rush assembly.",
