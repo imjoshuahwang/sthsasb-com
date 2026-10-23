@@ -7,6 +7,14 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = join(import.meta.dirname, "..", "..", "..");
 const EXEMPT = new Set(["src/app/globals.css", "src/components/admin/opportunity-palette.json"]);
+// bg-white/bg-black allowlist: QR codes need a pure scan background, overlays dim with black.
+const PURE_OK = new Set([
+  "src/app/admin/checkin/[id]/qr-display.tsx",
+  "src/components/admin/calendar-qr-dialog.tsx",
+  "src/components/ui/dialog.tsx",
+  "src/app/global-error.tsx",
+]);
+const PURE = /\bbg-(?:white|black)\b/;
 
 const RULES: Array<[string, RegExp]> = [
   ["quoted hex literal", /["'`]#[0-9a-fA-F]{3,8}["'`]/],
@@ -34,6 +42,7 @@ describe("Daisy tokens only (#164)", () => {
       if (EXEMPT.has(rel)) continue;
       readFileSync(file, "utf8").split("\n").forEach((line, i) => {
         for (const [name, re] of RULES) if (re.test(line)) hits.push(`${rel}:${i + 1} ${name}`);
+        if (PURE.test(line) && !PURE_OK.has(rel)) hits.push(`${rel}:${i + 1} bg-white/bg-black`);
       });
     }
     expect(hits).toEqual([]);
