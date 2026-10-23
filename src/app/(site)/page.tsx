@@ -7,6 +7,7 @@ import { getSession } from "@/lib/auth";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { HoursProgress, NextShift, nextShiftOf } from "@/components/hours-progress";
 import { hoursGoalOf } from "@/lib/data/core/school-calendar";
+import { gradeBandsOf, gradeForecastLine } from "@/lib/data/core/grade-forecast";
 import { OpportunityMessageBanner } from "@/components/student/opportunity-message-banner";
 
 export default async function Home() {
@@ -56,6 +57,7 @@ export default async function Home() {
   const buckets = bucketOpportunities(opportunities, Date.now());
 
   const isStudent = session?.role === "student";
+  const gradeLine = isStudent ? gradeForecastLine(hours.total, gradeBandsOf(settings)) : null;
   // eslint-disable-next-line react-hooks/purity -- per-request render, see above
   const nextShift = isStudent ? nextShiftOf(mySignups, Date.now()) : null;
 
@@ -63,7 +65,9 @@ export default async function Home() {
     <Container className="flex flex-col gap-6 py-10">
       {isStudent ? (
         <div className="flex flex-col gap-4">
-          <HoursProgress total={hours.total} goal={hoursGoalOf(settings)} />
+          <HoursProgress total={hours.total} goal={hoursGoalOf(settings)}>
+            {gradeLine ? <p>{gradeLine}</p> : null}
+          </HoursProgress>
           {nextShift ? <NextShift signup={nextShift} /> : null}
         </div>
       ) : null}
