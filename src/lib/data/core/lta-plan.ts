@@ -1,16 +1,15 @@
 // Pure rules for the LTA plan card (#174). Shared by the mock and Supabase
-// backends and mirrored by migration 0054. A table's LTA for a week has a date
-// (Friday unless the table moved it within the week). Members plan up to and on
-// that day and may recap from that day on. LTAs earn no hours: nothing here
+// backends and mirrored by migration 9999. The rota supplies each LTA date.
+// Members plan before that day and may recap from that day on. LTAs earn no hours: nothing here
 // touches an hours table.
 
 import { DataRejection } from "../errors";
 import { isValidDay, validateWeekKey } from "./tables";
 
 export const LTA_PLAN_ERRORS = {
-  GZ195: { status: 403, message: "Only a member of that table can do that." },
-  GZ196: { status: 409, message: "That LTA day has passed, so the plan is closed." },
-  GZ197: { status: 409, message: "The recap opens on the LTA day." },
+  GZ196: { status: 403, message: "Only a member of that table can do that." },
+  GZ197: { status: 409, message: "The LTA day has arrived, so the plan is closed." },
+  GZ198: { status: 409, message: "The recap opens on the LTA day." },
 } as const;
 export type LtaPlanErrorCode = keyof typeof LTA_PLAN_ERRORS;
 
@@ -52,19 +51,6 @@ export interface LtaPlanEntry {
   overdue: boolean;
 }
 
-/** The default LTA day of a week: its Friday. */
-export const defaultLtaDate = (weekStart: string) => addDays(weekStart, 4);
-
-/** `ltaDate` must sit in Monday..Friday of its week; defaults to Friday. */
-export function resolveLtaDate(weekStart: string, ltaDate: string | null | undefined): string {
-  validateWeekKey(weekStart);
-  if (ltaDate == null) return defaultLtaDate(weekStart);
-  if (!isValidDay(ltaDate) || ltaDate < weekStart || ltaDate > defaultLtaDate(weekStart)) {
-    throw new DataRejection(400, "The LTA day must be a weekday of that week.");
-  }
-  return ltaDate;
-}
-
 export function ltaPlanOverdue(ltaDate: string, today: string, hasPlan: boolean): boolean {
   return !hasPlan && today >= addDays(ltaDate, -1);
 }
@@ -104,7 +90,7 @@ export function validateLtaRecap(lines: unknown): string[] | null {
   return out.length ? out : null;
 }
 
-/** Mondays whose LTA day (default Friday) can fall in from..to, inclusive. Throws a 400 on a bad or oversized range. */
+/** Mondays touched by a bounded date range. */
 export function weeksInRange(from: string, to: string): string[] {
   if (!isValidDay(from) || !isValidDay(to) || to < from) throw new DataRejection(400, "Pick a valid date range.");
   if ((dayMs(to) - dayMs(from)) / DAY_MS > MAX_LIST_DAYS) throw new DataRejection(400, `Pick a range of at most ${MAX_LIST_DAYS} days.`);
@@ -114,41 +100,14 @@ export function weeksInRange(from: string, to: string): string[] {
   return weeks;
 }
 
-/** One entry per table per week, in range by its LTA day. `rows` are saved plans/recaps. */
-export function planEntries(
-  tableIds: readonly string[],
-  rows: readonly { tableId: string; weekStart: string; ltaDate: string; plan: LtaPlan | null; recap: string[] | null; updatedBy: string; updatedAt: string }[],
-  from: string,
-  to: string,
-  today: string,
-): LtaPlanEntry[] {
-  const out: LtaPlanEntry[] = [];
-  for (const weekStart of weeksInRange(from, to)) {
-    for (const tableId of tableIds) {
-      const r = rows.find((x) => x.tableId === tableId && x.weekStart === weekStart);
-      const ltaDate = r?.ltaDate ?? defaultLtaDate(weekStart);
-      if (ltaDate < from || ltaDate > to) continue;
-      out.push(entryOf(tableId, weekStart, r, today));
-    }
-  }
-  return out;
-}
-
+/** The rota owns the date; an absent saved row is a missing plan. */
 export function entryOf(
-  tableId: string,
-  weekStart: string,
-  r: { ltaDate: string; plan: LtaPlan | null; recap: string[] | null; updatedBy: string; updatedAt: string } | undefined,
+  tableId: string, weekStart: string, ltaDate: string,
+  row: { plan: LtaPlan | null; recap: string[] | null; updatedBy: string; updatedAt: string } | undefined,
   today: string,
 ): LtaPlanEntry {
-  const ltaDate = r?.ltaDate ?? defaultLtaDate(weekStart);
-  return {
-    tableId,
-    weekStart,
-    ltaDate,
-    plan: r?.plan ?? null,
-    recap: r?.recap ?? null,
-    updatedBy: r?.updatedBy ?? null,
-    updatedAt: r?.updatedAt ?? null,
-    overdue: ltaPlanOverdue(ltaDate, today, Boolean(r?.plan)),
-  };
+  validateWeekKey(weekStart);
+  return { tableId, weekStart, ltaDate, plan: row?.plan ?? null, recap: row?.recap ?? null,
+    updatedBy: row?.updatedBy ?? null, updatedAt: row?.updatedAt ?? null,
+    overdue: ltaPlanOverdue(ltaDate, today, Boolean(row?.plan)) };
 }

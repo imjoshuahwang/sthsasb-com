@@ -5,6 +5,7 @@ import { DEFAULT_SHIFT_LOCATION } from "../../types";
 import { slotSignups, type HoursBatch } from "../core";
 import type { TriageHistoryRow } from "./helpers";
 import type { RosterRecord } from "../core/roster";
+import type { LtaPlan } from "../core/lta-plan";
 import type { Crew } from "../api/crews";
 import { SEED_CLUBS } from "../seed/clubs";
 import { buildSchoolDaySeed, SEED_SETTINGS } from "../core/school-calendar-seed";
@@ -70,6 +71,7 @@ export interface Store {
   /** Mirrors public.asb_tables, asb_table_members and lta_records (0044). */
   asbTables: { id: string; name: string }[];
   tableMembers: { tableId: string; email: string }[];
+  ltaPlans: { tableId: string; weekStart: string; plan: LtaPlan | null; recap: string[] | null; updatedBy: string; updatedAt: string }[];
   ltaRecords: { tableId: string; weekStart: string; markedBy: string; markedAt: string }[];
   /** Mirrors public.lta_rota and lta_skip_dates (0047). */
   ltaRota: { weekStart: string; tableId: string }[];
@@ -198,7 +200,7 @@ export function seed(): Store {
     roster: new Map(), rosterImports: [],
     schoolDays: new Map(buildSchoolDaySeed().map((d) => [d.day, d])),
     settings: new Map(Object.entries(SEED_SETTINGS)),
-    asbTables: [], tableMembers: [], ltaRecords: [], ltaRota: [], ltaSkipDates: [],
+    asbTables: [], tableMembers: [], ltaRecords: [], ltaPlans: [], ltaRota: [], ltaSkipDates: [],
     seq: 1000, planSeq: 2000, signupSeq: 1, confirmedCounts: new Map(),
   };
   // Seeded logins, so localhost and Vercel previews are click-through without

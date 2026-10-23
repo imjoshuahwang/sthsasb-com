@@ -4,6 +4,10 @@ import { EmptyState } from "@/components/shell/empty-state";
 import { schoolMonthDayYear } from "@/lib/school-format";
 import { Container } from "@/components/shell/container";
 import { db } from "@/lib/data";
+import { pacificToday } from "@/lib/data/core";
+import { weekKeyOf } from "@/lib/data/core/tables";
+import { addDays } from "@/lib/data/core/lta-plan";
+import { LtaPlanCard } from "./lta-plan-card";
 import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { loadStudentStreak } from "@/lib/student-streak";
 import { StreakLine } from "@/components/streak-line";
@@ -31,6 +35,16 @@ export default async function MyHoursPage() {
     db.getCalendarTokenInfo(session.email),
     db.recapSince(session.email),
   ]);
+  const today = pacificToday();
+  const week = weekKeyOf(today);
+  const [currentPlan, previousPlan, nextSlot] = await Promise.all([
+    db.getLtaPlan(session.email, week, today),
+    db.getLtaPlan(session.email, addDays(week, -7), today),
+    db.getNextLtaForMember(session.email, today),
+  ]);
+  const nextPlan = nextSlot && nextSlot.weekStart !== week
+    ? await db.getLtaPlan(session.email, nextSlot.weekStart, today) : null;
+  const planCards = [nextPlan, currentPlan ?? previousPlan].filter((entry) => entry !== null);
   // Read the recap first, then stamp: the session guard keeps the stamp put
   // while anything is unseen, so a reload or second tab still shows the card.
   await db.markSeen(session.email);
@@ -61,6 +75,7 @@ export default async function MyHoursPage() {
       <h1 className="text-2xl">My Hours</h1>
 
       <RecapCard since={recap.since} lines={recap.lines} />
+      {planCards.map((entry) => <LtaPlanCard key={`${entry.tableId}-${entry.weekStart}`} entry={entry} today={today} />)}
 
       <section className="flex flex-col gap-3">
         <HoursProgress total={total} goal={goal} />

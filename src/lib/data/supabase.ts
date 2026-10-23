@@ -27,6 +27,7 @@ import { recapDb } from "./supabase/recap";
 import { tablesDb } from "./supabase/tables";
 import { calendarFeedDb } from "./supabase/calendar-feed";
 import { crewsDb } from "./supabase/crews";
+import { ltaPlanDb } from "./supabase/lta-plan";
 import { rotaDb } from "./supabase/rota";
 import { bindSupabaseDb } from "./supabase/registry";
 
@@ -52,6 +53,7 @@ export const supabaseDb: DataAPI = {
   ...calendarFeedDb,
   ...crewsDb,
   ...rotaDb,
+  ...ltaPlanDb,
 };
 
 bindSupabaseDb(supabaseDb);

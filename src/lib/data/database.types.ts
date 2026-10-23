@@ -1017,6 +1017,13 @@ export type Database = {
         }
         Relationships: []
       }
+      // Hand-written for migration 9999 (#174): verify with CI regen.
+      lta_plans: {
+        Row: { table_id: string; week_start: string; plan: Json | null; recap: Json | null; updated_by: string; updated_at: string }
+        Insert: { table_id: string; week_start: string; plan?: Json | null; recap?: Json | null; updated_by: string; updated_at?: string }
+        Update: { table_id?: string; week_start?: string; plan?: Json | null; recap?: Json | null; updated_by?: string; updated_at?: string }
+        Relationships: []
+      }
       // Hand-written for migration 0047 (#173): verify with CI regen.
       lta_rota: {
         Row: { created_at: string; table_id: string; week_start: string }
@@ -1601,6 +1608,11 @@ export type Database = {
       }
       set_lta_status: {
         Args: { p_actor: string; p_done: boolean; p_table_id: string; p_week_start: string }
+        Returns: undefined
+      }
+      // Hand-written for migration 9999 (#174): verify with CI regen.
+      set_lta_plan_card: {
+        Args: { p_table_id: string; p_week_start: string; p_actor: string; p_plan: Json | null; p_recap: Json | null; p_kind: string; p_today: string }
         Returns: undefined
       }
       // Hand-written for migration 0047 (#173): verify with CI regen.
