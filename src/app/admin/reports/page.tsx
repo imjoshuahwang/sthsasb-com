@@ -102,7 +102,7 @@ export default async function AdminReportsPage({ searchParams }: PageProps<"/adm
             {gradingPeriods.map((period) => <option key={period.name} value={period.name}>{period.name}</option>)}
           </select>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="includeInactive" value="1" className="checkbox checkbox-sm" />
+            <input type="checkbox" name="includeInactive" value="1" className="size-4 rounded border border-input accent-primary" />
             Include inactive students
           </label>
           <Button type="submit" size="sm">Download grades CSV</Button>
