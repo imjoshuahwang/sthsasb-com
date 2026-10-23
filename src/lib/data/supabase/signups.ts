@@ -35,9 +35,9 @@ function unwrap<T = unknown>(fn: string, res: { data: unknown; error: { code?: s
 
 export const signupsDb: Pick<
   DataAPI,
-  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany" | "setReflection"
+  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "setAttendance" | "setAttendanceMany" | "setReflection"
 > = {
-  async signUp({ opportunityId, studentEmail, wantsReminder, requestId }) {
+  async signUp({ opportunityId, studentEmail, requestId }) {
     const sb = client();
     // Permission slip (#178): early, friendly mirror of the 0043 trigger (GZ012),
     // which still fires inside signup_atomic's insert and is the real enforcement.
@@ -50,7 +50,7 @@ export const signupsDb: Pick<
     // replays the existing row. Seam: a future "swap" is one more optional
     // arg here (p_swap_from) and one branch in the function.
     const out = unwrap<{ signup: SignupRow; slot: "confirmed" | "waitlist"; position: number }>("signup_atomic", await sb.rpc("signup_atomic", {
-      p_opportunity_id: opportunityId, p_email: studentEmail, p_wants_reminder: !!wantsReminder,
+      p_opportunity_id: opportunityId, p_email: studentEmail, p_wants_reminder: false,
       p_request_id: requestId ?? null, p_actor: studentEmail,
     }));
     return { ...signupFromRow(out.signup), slot: out.slot, position: Number(out.position) };
@@ -122,13 +122,6 @@ export const signupsDb: Pick<
       }
     }
     return results;
-  },
-
-  async getSignup(signupId) {
-    const sb = client();
-    const { data, error } = await sb.from("signups").select("*").eq("id", signupId).maybeSingle();
-    if (error) throw new Error(`signups select failed: ${error.message}`);
-    return data ? signupFromRow(data as SignupRow) : null;
   },
 
   async setAttendance({ signupId, attended, actor }) {

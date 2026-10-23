@@ -486,7 +486,7 @@ export function describeSignupRulesContract(getApi: () => DataAPI) {
       await expect(api.cancelSignup({ signupId: r.id, actor: s.email }))
         .rejects.toMatchObject({ status: 409, message: "This shift already started. Ask your ASB advisor to change it." });
       await api.cancelSignup({ signupId: r.id, actor: "admin", asAdmin: true });
-      expect((await api.getSignup(r.id))?.state).toBe("removed_admin");
+      expect((await api.listSignups(o.id)).some((x) => x.id === r.id)).toBe(false);
     });
 
     it("a closed shift is a 409 and cancelling twice is a no-op", async () => {

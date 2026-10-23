@@ -335,7 +335,7 @@ export function seed(): Store {
   roster.forEach(([email, name], i) => {
     s.signups.push({
       id: id(s, "su"), opportunityId: game.id, studentEmail: email, studentName: name,
-      state: "active", attended: null, wantsReminder: i % 2 === 0,
+      state: "active", attended: null,
       createdAt: ago(48 - i),
     });
   });
@@ -344,7 +344,7 @@ export function seed(): Store {
   roster.slice(0, 4).forEach(([email, name], i) => {
     s.signups.push({
       id: id(s, "su"), opportunityId: past.id, studentEmail: email, studentName: name,
-      state: "active", attended: null, wantsReminder: false,
+      state: "active", attended: null,
       createdAt: ago(96 - i),
     });
   });
@@ -352,7 +352,7 @@ export function seed(): Store {
   for (const [email, name] of roster.slice(0, 3)) {
     s.signups.push({
       id: id(s, "su"), opportunityId: tue.id, studentEmail: email, studentName: name,
-      state: "active", attended: null, wantsReminder: false, createdAt: ago(30),
+      state: "active", attended: null, createdAt: ago(30),
     });
   }
   // Existing earned hours so My Hours and the leaderboard have shape.

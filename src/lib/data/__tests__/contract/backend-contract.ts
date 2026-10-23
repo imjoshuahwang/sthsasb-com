@@ -152,7 +152,6 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         await expect(api.cancelSignup({ signupId: ra.id, actor: b.email })).rejects.toThrow();
         await api.cancelSignup({ signupId: ra.id, actor: a.email });
 
-        expect((await api.getSignup(ra.id))?.state).toBe("cancelled_self");
         const roster = await api.listSignups(o.id);
         expect(roster).toHaveLength(1);
         expect(roster[0]).toMatchObject({ id: rb.id, slot: "confirmed", position: 1 });
