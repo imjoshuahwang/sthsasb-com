@@ -2,6 +2,7 @@
 // builds its own fixtures, so a Supabase-backed run can reuse it unchanged.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DataAPI } from "../../index";
+import { schoolDateOf } from "../../../opportunities/schedule";
 import { describeSignupRulesContract, describeWriteContract } from "./backend-contract-writes";
 
 let seq = 0;
@@ -476,7 +477,9 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
       it("approving a clean hours request writes no hours_request.flags audit row (#194)", async () => {
         const s = await rostered();
         // A shift on the student's schedule today (signup closes once it ends), so the request matches one and trips no flag.
-        const start = Date.now() + 5 * 60_000;
+        // Backends stamp the request with their own clock, so the shift's school day must equal "today" whatever the time: a shift starting in 5 min would land on tomorrow just before school-local midnight, so start it 5 min ago then (still open: signup closes at its end).
+        const now = Date.now();
+        const start = schoolDateOf(new Date(now + 5 * 60_000)) === schoolDateOf(new Date(now)) ? now + 5 * 60_000 : now - 5 * 60_000;
         const o = await api.createOpportunity(shift({
           startsAt: new Date(start).toISOString(), endsAt: new Date(start + 2 * HOUR).toISOString(),
         }));
