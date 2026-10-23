@@ -27,9 +27,9 @@ describe("shift reflection rules (#208)", () => {
   });
 });
 
-describe("0044 migration", () => {
+describe("0046 migration", () => {
   it("guards the column and grants the RPC to service_role only", async () => {
-    const sql = (await readFile("supabase/migrations/0044_shift_reflection.sql", "utf8")).replace(/--.*$/gm, "").toLowerCase();
+    const sql = (await readFile("supabase/migrations/0046_shift_reflection.sql", "utf8")).replace(/--.*$/gm, "").toLowerCase();
     expect(sql).toMatch(/^\s*begin;/);
     expect(sql).toContain("create trigger signups_reflection_guard before insert or update on public.signups");
     expect(sql).toContain("revoke all on function public.set_signup_reflection(uuid, text, text) from public, anon, authenticated");

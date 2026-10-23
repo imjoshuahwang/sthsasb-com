@@ -171,7 +171,7 @@
       ]
     },
     {
-      "file": "supabase/migrations/0044_shift_reflection.sql",
+      "file": "supabase/migrations/0046_shift_reflection.sql",
       "mustContain": [
         "add column if not exists reflection text",
         "create or replace function public.set_signup_reflection(",
