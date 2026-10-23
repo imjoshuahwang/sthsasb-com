@@ -48,17 +48,31 @@ const validDay = (y: number, m: number, d: number) => {
 };
 const dayNumber = (day: string) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
 
+// "1/2 hour", "3/4 of the shift": a fraction, not a date.
+const FRACTION_UNIT = /^\s*(?:of\b|an?\s+hour|hours?\b|hrs?\b|h\b|minutes?\b|mins?\b|shifts?\b)/i;
+
 /** The activity date a student wrote in free text ("2026-10-14", "10/14",
- *  "10/14/26"), or null. A bare M/D takes the year of `createdAt`. */
+ *  "10/14/26"), or null. A bare M/D is the most recent such day on or before
+ *  `createdAt` (Dec 20 filed in January is last year's). M/D followed by a
+ *  unit or "of" is a fraction and is skipped. */
 export function parseClaimedDate(text: string, createdAt: string): string | null {
   const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text);
   if (iso && validDay(+iso[1], +iso[2], +iso[3])) return iso[0];
-  const us = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?\b/.exec(text);
-  if (!us) return null;
-  const m = +us[1];
-  const d = +us[2];
-  const y = us[3] ? (us[3].length === 2 ? 2000 + +us[3] : +us[3]) : +createdAt.slice(0, 4);
-  return validDay(y, m, d) ? `${y}-${pad(m)}-${pad(d)}` : null;
+  for (const us of text.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?\b/g)) {
+    if (FRACTION_UNIT.test(text.slice(us.index + us[0].length))) continue;
+    const m = +us[1];
+    const d = +us[2];
+    if (us[3]) {
+      const y = us[3].length === 2 ? 2000 + +us[3] : +us[3];
+      return validDay(y, m, d) ? `${y}-${pad(m)}-${pad(d)}` : null;
+    }
+    const filed = createdAt.slice(0, 10);
+    const year = +filed.slice(0, 4);
+    const thisYear = `${year}-${pad(m)}-${pad(d)}`;
+    const y = thisYear > filed ? year - 1 : year;
+    return validDay(y, m, d) ? `${y}-${pad(m)}-${pad(d)}` : null;
+  }
+  return null;
 }
 
 const claimedDateOf = (r: HoursRequest) =>

@@ -196,13 +196,21 @@ export const hoursDb: Pick<
 
   async listHoursRequests(opts) {
     const sb = client();
-    const rows = await fetchAllRows<HoursRequestRow>("hours_requests list failed", (from, to) => {
-      let q = sb.from("hours_requests").select("*");
-      if (opts?.status) q = q.eq("status", opts.status);
-      if (opts?.studentEmail) q = q.eq("student_email", opts.studentEmail.trim().toLowerCase());
-      return q.order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, to);
-    });
-    return rows.map(hoursRequestFromRow);
+    // studentEmails is chunked so a long queue never builds an over-long IN (...) URL.
+    const parts = opts?.studentEmails
+      ? chunk([...new Set(opts.studentEmails.map((e) => e.trim().toLowerCase()))], EMAIL_CHUNK)
+      : [null];
+    const rows: HoursRequestRow[] = [];
+    for (const part of parts) {
+      rows.push(...await fetchAllRows<HoursRequestRow>("hours_requests list failed", (from, to) => {
+        let q = sb.from("hours_requests").select("*");
+        if (opts?.status) q = q.eq("status", opts.status);
+        if (opts?.studentEmail) q = q.eq("student_email", opts.studentEmail.trim().toLowerCase());
+        if (part) q = q.in("student_email", part);
+        return q.order("created_at", { ascending: false }).order("id", { ascending: true }).range(from, to);
+      }));
+    }
+    return rows.map(hoursRequestFromRow).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
 
   async resolveHoursRequest({ requestId, decision, actor }) {

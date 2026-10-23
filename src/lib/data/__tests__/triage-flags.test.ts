@@ -30,6 +30,20 @@ describe("parseClaimedDate", () => {
     expect(parseClaimedDate("helped out", "2026-10-20")).toBeNull();
     expect(parseClaimedDate("13/45", "2026-10-20")).toBeNull();
   });
+
+  it("does not read fractions as dates", () => {
+    expect(parseClaimedDate("worked 1/2 hour at the booth", "2026-10-20")).toBeNull();
+    expect(parseClaimedDate("worked 1/2 hours", "2026-10-20")).toBeNull();
+    expect(parseClaimedDate("did 3/4 of the shift", "2026-10-20")).toBeNull();
+    expect(parseClaimedDate("1/2 hr, then 10/14 setup", "2026-10-20")).toBe("2026-10-14");
+  });
+
+  it("a bare M/D means the most recent past occurrence", () => {
+    expect(parseClaimedDate("food drive 12/20", "2027-01-03T18:00:00Z")).toBe("2026-12-20");
+    expect(parseClaimedDate("food drive 10/14", "2026-10-20T18:00:00Z")).toBe("2026-10-14");
+    expect(parseClaimedDate("food drive 10/20", "2026-10-20T18:00:00Z")).toBe("2026-10-20");
+    expect(parseClaimedDate("food drive 10/25", "2026-10-20T18:00:00Z")).toBe("2025-10-25");
+  });
 });
 
 describe("flagHoursRequest (#194)", () => {

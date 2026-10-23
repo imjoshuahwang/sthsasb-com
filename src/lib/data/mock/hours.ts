@@ -155,6 +155,7 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     const s = store();
     return s.hoursRequests
       .filter((r) => !opts?.status || r.status === opts.status)
+      .filter((r) => !opts?.studentEmails || opts.studentEmails.some((e) => e.trim().toLowerCase() === r.studentEmail.trim().toLowerCase()))
       .filter((r) => !opts?.studentEmail || r.studentEmail.trim().toLowerCase() === opts.studentEmail.trim().toLowerCase())
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },

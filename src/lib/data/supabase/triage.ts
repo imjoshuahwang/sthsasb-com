@@ -4,7 +4,7 @@ import type { HoursRequest, Opportunity, ResolvedSignup, TriageCard, TriageFlag 
 import { flagHoursRequests, flagsAuditNote, shiftsByEmailOf, type TriageFlagShift } from "../core";
 import { buildHoursRequestCards, buildTriageCards } from "../derive";
 import { schoolDateOf, schoolWallClockToInstant } from "../../opportunities";
-import { SignupRow } from "./rows";
+import { HoursRequestRow, hoursRequestFromRow, SignupRow } from "./rows";
 import { callRpc, client, logAudit, TriageHistoryRow, triageHistoryEntryFromRow, insertTriageHistory, revertOneTriageEntry, resolveRows, fetchOpportunityRow, fetchActiveSignupRows } from "./helpers";
 import { db } from "./registry";
 import { assertNotWaitlisted } from "./signups";
@@ -25,15 +25,16 @@ export function startTriageIndependentReads(sb: SupabaseClient) {
   };
 }
 
-/** Flags for pending requests in three batched reads (all requests, hours
- *  entries for the involved students, settings), never one per row. */
+/** Flags for pending requests in three batched reads (requests and hours
+ *  entries for just the involved students, settings), never one per row and
+ *  never a whole-table scan. */
 async function flagPending(
   pending: HoursRequest[], shiftsByEmail: Map<string, TriageFlagShift[]>,
 ): Promise<Map<string, TriageFlag[]>> {
   if (pending.length === 0) return new Map();
   const emails = [...new Set(pending.map((r) => r.studentEmail.trim().toLowerCase()))];
   const [allRequests, hours, settings] = await Promise.all([
-    db().listHoursRequests(), db().getHoursForEmails(emails), db().getSettings(),
+    db().listHoursRequests({ studentEmails: emails }), db().getHoursForEmails(emails), db().getSettings(),
   ]);
   return flagHoursRequests(pending, {
     today: schoolDateOf(new Date()),
@@ -48,8 +49,10 @@ async function flagPending(
  *  note. Best-effort: a failed read must never block the decision. */
 async function flagsSeen(requestId: string): Promise<TriageFlag[] | undefined> {
   try {
-    const req = (await db().listHoursRequests({ status: "pending" })).find((r) => r.id === requestId);
-    if (!req) return undefined;
+    const { data, error } = await client().from("hours_requests").select("*")
+      .eq("id", requestId).eq("status", "pending").maybeSingle();
+    if (error || !data) return undefined;
+    const req = hoursRequestFromRow(data as HoursRequestRow);
     const shifts = (await db().listSignupsForStudent(req.studentEmail))
       .filter((su) => su.state === "active")
       .map((su) => ({
