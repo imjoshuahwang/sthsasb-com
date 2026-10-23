@@ -12,7 +12,6 @@ const ALL_ADMIN_PATHS = [
   "/admin/triage",
   "/admin/signups",
   "/admin/hours",
-  "/admin/clubs",
   "/admin/tables",
   "/admin/audit",
   "/admin/students",

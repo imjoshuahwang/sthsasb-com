@@ -120,7 +120,6 @@ export async function MetricTiles() {
   const metrics = [
     { label: "Attendance to confirm", value: cards.filter((c) => c.kind === "attendance").length, href: "/admin/triage", sub: "Review attendance", tone: "warn" as const },
     { label: "Unstaffed events", value: cards.filter((c) => c.kind === "staffing").length, href: "/admin/triage", sub: "Staff these events", tone: "default" as const },
-    { label: "Club files to review", value: cards.filter((c) => c.kind === "club_review").length, href: "/admin/triage", sub: "Review club files", tone: "default" as const },
     { label: "Students with no hours", value: people.filter((s) => s.totalHours === 0).length, href: "/admin/hours", sub: "Review student hours", tone: "default" as const },
   ].filter((m) => m.value > 0);
 
@@ -132,7 +131,7 @@ export async function MetricTiles() {
     return (
       <EmptyState
         title="Nothing waiting"
-        hint="Attendance is confirmed, every event is staffed, and no club filing is pending."
+        hint="Attendance is confirmed, and every event is staffed."
         action={
           <Link href="/admin/opportunities" className="text-sm text-primary hover:underline">
             Post the next event

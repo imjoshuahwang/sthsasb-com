@@ -6,7 +6,6 @@ export * from "./opportunities";
 export * from "./schedule";
 export * from "./signups";
 export * from "./hours";
-export * from "./clubs";
 export * from "./students";
 export * from "./comms";
 export * from "./triage";

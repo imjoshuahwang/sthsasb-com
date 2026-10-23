@@ -1,4 +1,4 @@
-export type TriageKind = "attendance" | "staffing" | "club_review" | "hours_request";
+export type TriageKind = "attendance" | "staffing" | "hours_request";
 
 /**
  * One decision card in the Gatsby triage deck. `id` is deterministic — it
