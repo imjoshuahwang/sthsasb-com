@@ -2,19 +2,28 @@
 
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
+import { refreshDelayMs } from "@/lib/checkin/refresh-delay";
 import { refreshCheckinCodeAction, type CheckinCode } from "./actions";
 
 export function QrDisplay({ opportunityId, initial }: { opportunityId: string; initial: CheckinCode }) {
   const [code, setCode] = useState(initial);
 
+  const [failures, setFailures] = useState(0);
+
+  // Schedule from the server's ms-until-rotation, never this device's clock.
   useEffect(() => {
-    const wait = Math.max(1000, code.refreshAtMs - Date.now());
     const timer = setTimeout(async () => {
-      const next = await refreshCheckinCodeAction(opportunityId);
-      if (next) setCode(next);
-    }, wait);
+      try {
+        const next = await refreshCheckinCodeAction(opportunityId);
+        if (!next) throw new Error("no code");
+        setFailures(0);
+        setCode(next);
+      } catch {
+        setFailures((n) => n + 1);
+      }
+    }, refreshDelayMs({ refreshInMs: code.refreshInMs, failures }));
     return () => clearTimeout(timer);
-  }, [code, opportunityId]);
+  }, [code, failures, opportunityId]);
 
   const url = code.token
     ? `${window.location.origin}/checkin/${opportunityId}?t=${encodeURIComponent(code.token)}`

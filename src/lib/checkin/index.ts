@@ -33,7 +33,7 @@ export function checkinSecret(): string {
 
 export type CheckinFailure =
   | "unknown-shift" | "expired" | "signed-out" | "early" | "ended"
-  | "no-signup" | "wrong-shift" | "waitlisted";
+  | "no-signup" | "wrong-shift" | "waitlisted" | "marked-absent";
 
 export type CheckinOutcome =
   | { ok: true; already: boolean; title: string }
@@ -48,6 +48,7 @@ const MESSAGES: Record<CheckinFailure, string> = {
   "no-signup": "You are not signed up for this shift.",
   "wrong-shift": "You are signed up for a different shift. Scan the code for your own shift.",
   "waitlisted": "You are on the waitlist for this shift. Ask your ASB advisor.",
+  "marked-absent": "Staff marked you absent for this shift. See an ASB staff member.",
 };
 const fail = (reason: CheckinFailure, title?: string): CheckinOutcome => ({ ok: false, reason, message: MESSAGES[reason], title });
 
@@ -69,6 +70,7 @@ export async function checkIn(
   const signup = mine.find((s) => s.opportunityId === opp.id);
   if (!signup) return fail(mine.length > 0 ? "wrong-shift" : "no-signup", opp.title);
   if (signup.slot !== "confirmed") return fail("waitlisted", opp.title);
+  if (signup.attended === false) return fail("marked-absent", opp.title);
   if (signup.attended === true) return { ok: true, already: true, title: opp.title };
 
   await deps.db.setAttendance({ signupId: signup.id, attended: true, actor: `qr:${input.student.email}` });
@@ -80,10 +82,10 @@ export async function currentCheckinCode(
   opportunityId: string,
   deps: { db: Pick<DataAPI, "getOpportunity"> } = { db: defaultDb },
   nowMs: number = Date.now(),
-): Promise<{ title: string; state: "early" | "open" | "ended"; startsAt: string; token: string | null; refreshAtMs: number } | null> {
+): Promise<{ title: string; state: "early" | "open" | "ended"; startsAt: string; token: string | null; refreshInMs: number } | null> {
   const opp = await deps.db.getOpportunity(opportunityId);
   if (!opp) return null;
   const state = checkinShiftState(opp, nowMs);
   const token = state === "open" ? signCheckinToken({ secret: checkinSecret(), opportunityId: opp.id, nowMs }) : null;
-  return { title: opp.title, state, startsAt: opp.startsAt, token, refreshAtMs: nextCheckinRotationMs(nowMs) };
+  return { title: opp.title, state, startsAt: opp.startsAt, token, refreshInMs: nextCheckinRotationMs(nowMs) - nowMs };
 }

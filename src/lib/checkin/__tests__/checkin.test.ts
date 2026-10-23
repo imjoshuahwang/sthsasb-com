@@ -85,6 +85,24 @@ describe("checkIn seam on the mock backend", () => {
     expect(hoursFor(email)).toHaveLength(0);
   });
 
+  it("does not flip a signup staff marked absent; asks the student to see staff", async () => {
+    const o = await shift("Rally", 10 * 60_000);
+    const email = await student("ann");
+    await mockDb.signUp({ opportunityId: o.id, studentEmail: email });
+    await mockDb.setAttendance({ signupId: (await mockDb.listSignupsForStudent(email))[0].id, attended: false, actor: "staff" });
+    const out = await run(o.id, tokenFor(o.id), email);
+    expect(out).toMatchObject({ ok: false, reason: "marked-absent" });
+    expect(!out.ok && out.message).toMatch(/staff/i);
+    expect((await mockDb.listSignupsForStudent(email))[0].attended).toBe(false);
+    expect(hoursFor(email)).toHaveLength(0);
+  });
+
+  it("currentCheckinCode reports ms until rotation from the server clock", async () => {
+    const o = await shift("Rally", 10 * 60_000);
+    expect(NOW % 30_000).toBe(0);
+    expect((await currentCheckinCode(o.id, { db: mockDb }, NOW + 7_000))?.refreshInMs).toBe(23_000);
+  });
+
   it("currentCheckinCode gives staff a token only inside the window", async () => {
     const o = await shift("Rally", 10 * 60_000);
     const early = await shift("Later", 3_600_000);
