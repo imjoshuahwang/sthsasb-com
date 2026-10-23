@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { daisyRpoUrl, DAISY_CLUB_PACKET_URL } from "@/lib/daisy";
+import { DAISY_URL } from "@/lib/daisy";
+import { STUDENT_NAV_ITEMS } from "@/lib/nav";
 import { ownHoursRequests, sourceLabel } from "@/lib/my-hours";
 import { formatHoursNumber } from "@/components/cards/bonus-badge";
 import type { HoursRequest } from "@/lib/types";
@@ -30,10 +31,9 @@ describe("hour totals", () => {
   });
 });
 
-describe("daisy links", () => {
-  it("points RPOs at Daisy's wizard, prefilled by club", () => {
-    expect(daisyRpoUrl()).toBe("https://ourdaisy.com/rpo");
-    expect(daisyRpoUrl("Chess Club")).toBe("https://ourdaisy.com/rpo?club=Chess%20Club");
-    expect(DAISY_CLUB_PACKET_URL).toBe("https://ourdaisy.com/renew");
+describe("daisy link", () => {
+  it("is the one external student nav item", () => {
+    const ext = STUDENT_NAV_ITEMS.filter((n) => n.external);
+    expect(ext).toEqual([expect.objectContaining({ href: DAISY_URL, external: true })]);
   });
 });

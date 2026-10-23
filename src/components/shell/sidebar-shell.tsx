@@ -61,6 +61,7 @@ export function SidebarShell({
             ) : null}
             <Link
               href={item.href}
+              {...(item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
               // Closes the mobile drawer from the click that navigates, so it
               // never covers the page you just asked for.
               onClick={() => setMobileOpen(false)}
