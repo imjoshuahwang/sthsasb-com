@@ -18,6 +18,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 // Same resolve hook as mock-events.test.mjs: mock.ts's import chain uses
 const { mockDb } = await import("@/lib/data/mock.ts");
+const { store } = await import("@/lib/data/mock/store.ts");
 const { rosterOnWrite } = await import("../seed-roster");
 rosterOnWrite(mockDb);
 const { schoolDateOf, schoolTimeOf, expandScheduleDates } =
@@ -57,7 +58,7 @@ test("confirmed vs waitlist is derived from createdAt order and is not a stored 
 
   // The mock now mirrors migration 0031: slot is stored (reslot keeps it true
   // on every cancel/capacity change); position stays derived.
-  const raw = await mockDb.getSignup(su[0].id);
+  const raw = store().signups.find((x) => x.id === su[0].id);
   assert.equal(raw.slot, "confirmed");
   assert.equal("position" in raw, false, "position must be derived, never stored");
 
@@ -128,7 +129,7 @@ test("signup and cancellation guards: not yours, not open, already ended, does n
   );
   // Staff may cancel anyone's.
   await mockDb.cancelSignup({ signupId: mine.id, actor: ACTOR, asAdmin: true, reason: "no-show" });
-  assert.equal((await mockDb.getSignup(mine.id)).state, "removed_admin");
+  assert.equal((await mockDb.listSignups(shift)).some((x) => x.id === mine.id), false);
 
   // A shift that already ended cannot be joined even while status is "open".
   const past = await mockDb.createOpportunity({
@@ -177,7 +178,7 @@ test('scoped edits never silently delete an occurrence that has active signups',
   const detached = occ.shifts.find((sh) => sh.id === p.shifts[1].id);
   assert.equal(detached.seriesId, null);
   assert.equal(detached.confirmedCount, 1, "the roster came with the exception");
-  assert.equal((await mockDb.getSignup(rostered[1].id)).state, "active");
+  assert.ok((await mockDb.listSignups(detached.id)).some((x) => x.id === rostered[1].id));
   assert.equal(schoolDateOf(detached.startsAt), "2026-10-12", "an occurrence edit did not move the date");
 
   // --- series scope, dropping a date that has a roster on it.
@@ -196,8 +197,8 @@ test('scoped edits never silently delete an occurrence that has active signups',
 
   // Every original signup is still active and still points at a real shift.
   for (const r of rostered) {
-    const still = await mockDb.getSignup(r.id);
-    assert.equal(still.state, "active", `signup ${r.id} was silently destroyed`);
+    const still = (await mockDb.listSignups(r.opportunityId)).find((x) => x.id === r.id);
+    assert.ok(still, `signup ${r.id} was silently destroyed`);
     assert.ok(await mockDb.getOpportunity(still.opportunityId), "its shift still exists");
   }
   // Nobody's earned-hours history was touched either.

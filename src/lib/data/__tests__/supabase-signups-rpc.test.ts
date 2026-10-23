@@ -13,9 +13,9 @@ describe("signups go through the Postgres RPCs", () => {
 
   it("signUp calls signup_atomic and resolves slot + position from its result", async () => {
     fake.respondWith((c) => c.table === "signup_atomic" ? { data: { signup: row, slot: "waitlist", position: 2 } } : undefined);
-    const r = await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "a@x.test", wantsReminder: true, requestId: "r1" });
+    const r = await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "a@x.test", requestId: "r1" });
     expect(rpcs("signup_atomic")[0].payload).toMatchObject({
-      p_opportunity_id: "o1", p_email: "a@x.test", p_wants_reminder: true, p_request_id: "r1", p_actor: "a@x.test",
+      p_opportunity_id: "o1", p_email: "a@x.test", p_wants_reminder: false, p_request_id: "r1", p_actor: "a@x.test",
     });
     expect(r).toMatchObject({ id: "s1", slot: "waitlist", position: 2, studentName: "Ann" });
   });

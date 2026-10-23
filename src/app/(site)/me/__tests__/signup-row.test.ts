@@ -15,7 +15,7 @@ const render = (attended: boolean | null) =>
   renderToStaticMarkup(createElement(SignupRow, {
     signup: {
       id: "su1", opportunityId: "o1", studentEmail: "a@x.test", studentName: "Ann", state: "active",
-      attended, wantsReminder: false, createdAt: "2031-01-01T00:00:00Z", slot: "confirmed", position: 0,
+      attended, createdAt: "2031-01-01T00:00:00Z", slot: "confirmed", position: 0,
       opportunity: { id: "o1", title: "Rally", location: "Gym", startsAt: new Date(STARTS).toISOString(), endsAt: new Date(STARTS + 3600_000).toISOString(), bonusHours: 0 },
     } as unknown as ResolvedSignup & { opportunity: Opportunity },
   }));

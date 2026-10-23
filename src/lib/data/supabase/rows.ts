@@ -184,7 +184,7 @@ export function signupFromRow(r: SignupRow): import("../../types").Signup {
   return {
     id: r.id, opportunityId: r.opportunity_id, studentEmail: r.student_email,
     studentName: r.student_name, state: r.state, attended: r.attended,
-    wantsReminder: r.wants_reminder, createdAt: r.created_at,
+    createdAt: r.created_at,
     stateChangedBy: r.state_changed_by, stateReason: r.state_reason,
     reflection: r.reflection ?? null, reflectedAt: r.reflected_at ?? null,
   };

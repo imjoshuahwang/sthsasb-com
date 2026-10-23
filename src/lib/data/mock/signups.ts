@@ -7,8 +7,8 @@ import { pushNotification } from "./notifications";
 import { assertRostered, resolve, resolveStudentName } from "./helpers";
 import { slipOnFileFor } from "./slips";
 
-export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany" | "setReflection"> = {
-  async signUp({ opportunityId, studentEmail, wantsReminder, requestId }) {
+export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "setAttendance" | "setAttendanceMany" | "setReflection"> = {
+  async signUp({ opportunityId, studentEmail, requestId }) {
     const s = store();
     // Always the name on file, never one the caller sent (sync on purpose).
     const studentName = resolveStudentName(s, studentEmail);
@@ -45,7 +45,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     assertRostered(s, studentEmail);
     const su: Signup = {
       id: id(s, "su"), opportunityId, studentEmail, studentName,
-      state: "active", attended: null, wantsReminder: !!wantsReminder,
+      state: "active", attended: null,
       createdAt: new Date().toISOString(),
       slot: decideSlot(s.confirmedCounts.get(opportunityId) ?? 0, opp.capacity),
       seq: s.signupSeq++, clientRequestId: requestId,
@@ -104,10 +104,6 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
       ...resolve(s, x.opportunityId).find((r) => r.id === x.id)!,
       opportunity: s.opportunities.find((o) => o.id === x.opportunityId)!,
     }));
-  },
-  async getSignup(signupId) {
-    const s = store();
-    return s.signups.find((x) => x.id === signupId) ?? null;
   },
   async setAttendance({ signupId, attended, actor }) {
     const s = store();

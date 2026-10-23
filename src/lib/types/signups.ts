@@ -9,7 +9,6 @@ export interface Signup {
   studentName: string; // canonical full name from the signed-in account
   state: SignupState;
   attended: boolean | null; // null until an admin confirms attendance
-  wantsReminder: boolean;
   createdAt: string; // click order — decides confirmed vs waitlist
   stateChangedBy?: string | null;
   stateReason?: string | null;
