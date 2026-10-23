@@ -22,3 +22,4 @@ Read order: `northstar.md` and `CONTEXT.md` (when present), `docs/adr/README.md`
 - `tests/*.test.mjs`: node contract tests; `src/**/__tests__`: vitest; `smoke/`: Playwright
 
 Checks: `npm run lint && npm run typecheck && npm test` (`npm run smoke` for Playwright).
+CI down? `scripts/merge-pr.sh N` (rebase, `npm run ci` in a clean worktree, posts the `local-ci` status, squash-merges on green).
