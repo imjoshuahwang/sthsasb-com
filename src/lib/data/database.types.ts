@@ -1,4 +1,4 @@
-// Hand-edited for #178 (roster.slip_school_year, opportunity_events.requires_slip) and crew tables/RPCs (0050, #179): verify with CI regen.
+// Hand-edited for #178 (roster.slip_school_year, opportunity_events.requires_slip), crew tables/RPCs (0050, #179) and #197 (roster.last_seen_at, 0051): verify with CI regen.
 // Hand-edited for #186 (signups.checkin_device, check_in_atomic, clear_checkin_device): verify with CI regen.
 export type Json =
   | string
@@ -8,7 +8,7 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
-// checkin_device + check_in_atomic/clear_checkin_device (0051) are hand-added: verify with CI regen (npm run schema:generate).
+// checkin_device + check_in_atomic/clear_checkin_device (0052) are hand-added: verify with CI regen (npm run schema:generate).
 export type Database = {
   public: {
     Tables: {
@@ -880,6 +880,7 @@ export type Database = {
           grade_level: number | null
           import_batch: string | null
           last_name: string
+          last_seen_at: string | null
           preferred_name: string | null
           slip_school_year: string | null
           source: string
@@ -895,6 +896,7 @@ export type Database = {
           grade_level?: number | null
           import_batch?: string | null
           last_name: string
+          last_seen_at?: string | null
           preferred_name?: string | null
           slip_school_year?: string | null
           source?: string
@@ -910,6 +912,7 @@ export type Database = {
           grade_level?: number | null
           import_batch?: string | null
           last_name?: string
+          last_seen_at?: string | null
           preferred_name?: string | null
           slip_school_year?: string | null
           source?: string

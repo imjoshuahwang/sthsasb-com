@@ -184,8 +184,8 @@ describe("0030 roster identity (#141)", () => {
   });
 });
 
-describe("0051 checkin device (#186)", () => {
-  const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/0051_checkin_device.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+describe("0052 checkin device (#186)", () => {
+  const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/0052_checkin_device.sql"), "utf8").replace(/^\s*--.*$/gm, "");
   it("adds the column and a partial unique index per shift", () => {
     expect(sql).toMatch(/add column if not exists checkin_device text/);
     expect(sql).toMatch(/create unique index if not exists signups_checkin_device_uniq\s+on public\.signups \(opportunity_id, checkin_device\) where checkin_device is not null/);

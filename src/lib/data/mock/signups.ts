@@ -76,6 +76,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     assertCanCancel({ asStaff: !!asAdmin, attended: su.attended, startsAt: opp.startsAt, now: Date.now() });
     su.state = asAdmin ? "removed_admin" : "cancelled_self";
     su.stateChangedBy = actor;
+    su.cancelledAt = new Date().toISOString();
     su.stateReason = reason ?? null;
     // Promotes the waitlist head, once; cancel_signup notifies them in the same step (0045_notifications.sql).
     for (const head of reslot(s, su.opportunityId)) {
@@ -117,7 +118,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     const s = store();
     const su = s.signups.find((x) => x.id === signupId);
     if (!su) throw new NotFoundError(`signup ${signupId} not found`);
-    // One check-in per phone (#186), same rule as check_in_atomic (0051). Staff pass no deviceId and skip it.
+    // One check-in per phone (#186), same rule as check_in_atomic (0052). Staff pass no deviceId and skip it.
     if (deviceId && attended && s.signups.some((x) => x.id !== signupId && x.opportunityId === su.opportunityId && x.checkinDevice === deviceId)) {
       throw gzRejection("GZ013");
     }

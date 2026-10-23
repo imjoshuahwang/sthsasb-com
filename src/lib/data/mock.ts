@@ -15,6 +15,7 @@ import { triageDb } from "./mock/triage";
 import { adminDb } from "./mock/admin";
 import { calendarDb } from "./mock/calendar";
 import { notificationsDb } from "./mock/notifications";
+import { recapDb } from "./mock/recap";
 import { tablesDb } from "./mock/tables";
 import { calendarFeedDb } from "./mock/calendar-feed";
 import { crewsDb } from "./mock/crews";
@@ -34,6 +35,7 @@ export const mockDb: DataAPI = {
   ...calendarDb,
   ...slipsDb,
   ...notificationsDb,
+  ...recapDb,
   ...tablesDb,
   ...calendarFeedDb,
   ...crewsDb,

@@ -71,3 +71,15 @@ async function siteOrigin(): Promise<string> {
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   return `${proto}://${host}`;
 }
+
+export async function dismissRecapAction(): Promise<RequestHoursResult> {
+  try {
+    const session = await getSession();
+    if (!session) return { ok: false, error: "You're not signed in." };
+    await db.markSeen(session.email, { dismiss: true });
+    revalidatePath("/me");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: publicActionError(e, "Couldn't dismiss that.") };
+  }
+}
