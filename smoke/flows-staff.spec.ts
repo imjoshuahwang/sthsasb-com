@@ -139,7 +139,39 @@ test("staff print report hides the shell and starts at the left edge (#159)", as
   expect(box.x + box.width, "table is not clipped").toBeLessThanOrEqual(701);
 });
 
-test.fixme("staff tables grid with weekly LTA done/not done (blocked by #152)", async () => {});
+test("staff tables grid shows weekly LTA done / not run, toggles, and passes axe (#152)", async ({ page, checkA11y }, info) => {
+  // Own table, unique per project, deleted at the end: mock state is shared across projects.
+  const name = `Grid ${info.project.name} ${Date.now() % 100000}`;
+  await page.goto("/admin/tables");
+  await expect(page.getByRole("heading", { name: "Tables", exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(/./);
+  await page.getByLabel("New table name").fill(name);
+  await page.getByRole("button", { name: "Add table" }).click();
+  await expect(page.getByLabel(`Rename ${name}`)).toBeVisible();
+
+  const row = page.getByRole("row").filter({ has: page.getByRole("rowheader", { name, exact: true }) });
+  await expect(row).toHaveCount(1);
+  const thisWeek = (await page.locator('th[aria-current="date"]').textContent())!.trim();
+  const cell = row.locator(`button[aria-label^="${name}, week of ${thisWeek}:"]`);
+  await expect(cell).toHaveAttribute("aria-pressed", "false");
+  await expect(cell).toHaveAccessibleName(/: not run$/);
+  await expect(page).toHaveTitle(/./); // the refresh after a toggle briefly drops <title>
+  await checkA11y("/admin/tables grid, LTA not run");
+
+  await cell.click();
+  await expect(cell).toHaveAttribute("aria-pressed", "true");
+  await expect(cell).toHaveAccessibleName(/: done$/);
+  await expect(page).toHaveTitle(/./); // the refresh after a toggle briefly drops <title>
+  await checkA11y("/admin/tables grid, LTA done");
+
+  await cell.click();
+  await expect(cell).toHaveAttribute("aria-pressed", "false");
+
+  page.once("dialog", (d) => d.accept());
+  await page.locator("article").filter({ has: page.getByLabel(`Rename ${name}`) }).getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByLabel(`Rename ${name}`)).toHaveCount(0);
+});
+
 test("staff issues a one-time reset code; the student reset screen is reachable", async ({ page, checkA11y }) => {
   // Redeeming is covered by src/lib/auth/__tests__/reset-codes.test.ts: the production build
   // fails closed without the distributed throttle (which needs Supabase), so smoke stops at the form.
