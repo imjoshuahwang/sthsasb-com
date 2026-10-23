@@ -89,7 +89,8 @@ describe("checkIn seam on the mock backend", () => {
     const o = await shift("Rally", 10 * 60_000);
     const email = await student("ann");
     await mockDb.signUp({ opportunityId: o.id, studentEmail: email });
-    await mockDb.setAttendance({ signupId: (await mockDb.listSignupsForStudent(email))[0].id, attended: false, actor: "staff" });
+    // setAttendance(false) now clears to null (#146); staff "absent" is a stored false (set_attendance_bulk).
+    store().signups.find((x) => x.studentEmail === email)!.attended = false;
     const out = await run(o.id, tokenFor(o.id), email);
     expect(out).toMatchObject({ ok: false, reason: "marked-absent" });
     expect(!out.ok && out.message).toMatch(/staff/i);
@@ -121,17 +122,25 @@ describe("checkIn seam on the supabase backend", () => {
   const opp = { id: OPP, title: "Rally", startsAt: iso(NOW + 600_000), endsAt: iso(NOW + 4_200_000) };
   const signup = (over: object = {}) => [{ id: SU, opportunityId: OPP, slot: "confirmed", attended: null, opportunity: opp, ...over }];
 
-  it("writes only through set_attendance_atomic with actor qr:<email>, idempotently", async () => {
+  it("writes only through set_attendance_bulk with actor qr:<email>, idempotently", async () => {
+    const row = { id: SU, opportunity_id: OPP, student_email: EMAIL, student_name: "Ann", state: "active", attended: null, created_at: iso(NOW - 1_000) };
+    fake.respondWith((c) => {
+      const byId = c.filters.some((f) => f.method === "eq" && f.args[0] === "id");
+      if (c.table === "signups") return { data: byId ? { opportunity_id: OPP } : [row] };
+      if (c.table === "opportunities") return { data: { id: OPP, capacity: 5 } };
+      if (c.table === "set_attendance_bulk") return { data: { ok: true } };
+    });
     vi.spyOn(supabaseDb, "getOpportunity").mockResolvedValue(opp as never);
     const list = vi.spyOn(supabaseDb, "listSignupsForStudent").mockResolvedValue(signup() as never);
     const input = { opportunityId: OPP, token: tokenFor(OPP), student: { email: EMAIL }, nowMs: NOW, secret: SECRET };
     expect(await checkIn(input, { db: supabaseDb })).toEqual({ ok: true, already: false, title: "Rally" });
-    expect(fake.on("set_attendance_atomic")[0].payload).toEqual({ p_signup_id: SU, p_attended: true, p_actor: `qr:${EMAIL}` });
+    expect(fake.on("set_attendance_bulk")).toHaveLength(1);
+    expect(fake.on("set_attendance_bulk")[0].payload).toMatchObject({ p_opportunity_id: OPP, p_marks: [{ signup_id: SU, attended: true }], p_actor: `qr:${EMAIL}` });
     expect(fake.calls.filter((c) => c.kind === "from" && c.op !== "select")).toHaveLength(0);
     fake.reset();
     list.mockResolvedValue(signup({ attended: true }) as never);
     expect(await checkIn(input, { db: supabaseDb })).toMatchObject({ ok: true, already: true });
-    expect(fake.on("set_attendance_atomic")).toHaveLength(0);
+    expect(fake.on("set_attendance_bulk")).toHaveLength(0);
   });
 
   it("refuses without a confirmed signup and never calls the RPC", async () => {
@@ -140,6 +149,6 @@ describe("checkIn seam on the supabase backend", () => {
     const base = { opportunityId: OPP, token: tokenFor(OPP), nowMs: NOW, secret: SECRET };
     expect(await checkIn({ ...base, student: { email: EMAIL } }, { db: supabaseDb })).toMatchObject({ reason: "waitlisted" });
     expect(await checkIn({ ...base, student: null }, { db: supabaseDb })).toMatchObject({ reason: "signed-out" });
-    expect(fake.on("set_attendance_atomic")).toHaveLength(0);
+    expect(fake.on("set_attendance_bulk")).toHaveLength(0);
   });
 });
