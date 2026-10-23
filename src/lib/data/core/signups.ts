@@ -6,7 +6,7 @@ import { DataRejection } from "../errors";
 
 export type GzCode =
   | "GZ001" | "GZ002" | "GZ003" | "GZ004" | "GZ005"
-  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ012" | "GZ013" | "GZ021" | "GZ022" | "GZ023" | "GZ024";
+  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ012" | "GZ013" | "GZ021" | "GZ022" | "GZ023" | "GZ024" | "GZ025";
 
 type Detail = Record<string, string | number>;
 
@@ -34,6 +34,7 @@ export const GZ_ERRORS: Record<GzCode, { status: number; message: (d?: Detail) =
   GZ023: { status: 409, message: () => "Reflections close 7 days after the shift." },
   GZ024: { status: 400, message: () => "Keep it to 280 characters." },
   GZ021: { status: 409, message: () => "Hours can't be deleted. Void the entry instead." },
+  GZ025: { status: 409, message: () => "Event is full" },
 };
 
 export function gzRejection(code: GzCode, detail?: Detail): DataRejection {

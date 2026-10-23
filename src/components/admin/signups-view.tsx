@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import type { Opportunity, OpportunityWithCounts, ResolvedSignup } from "@/lib/types";
 import { AttendanceRow } from "@/components/admin/attendance-row";
+import { WalkInSearch } from "@/components/admin/walk-in-search";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 import { cn } from "@/lib/utils";
@@ -195,6 +196,8 @@ export function SignupsView({
             </div>
           </div>
         )}
+
+        {selectedOpportunity && <WalkInSearch opportunityId={selectedOpportunity.id} hoursValue={hoursValue} />}
 
         {selectedOpportunity && (
           <RosterTabs
