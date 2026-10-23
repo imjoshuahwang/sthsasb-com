@@ -10,7 +10,7 @@ export const eventsDb: Pick<
   DataAPI,
   "listEventPlans" | "getEventsByIds" | "getEventPlan" | "getEventPlanForOpportunity" | "getPublicOpportunityDetail" | "createEventPlan" | "createShiftDay" | "copyEvent"
 > = {
-  async createShiftDay({ event, template, day, status, actor }) {
+  async createShiftDay({ event, template, day, status, actor, eligibleGrades }) {
     const slots = generateShiftDay(day);
     const validated = shiftTemplateSchema.parse(template);
     const sb = client();
@@ -19,6 +19,7 @@ export const eventsDb: Pick<
       p_template: { title: validated.title, description: validated.description, location: validated.location, hours_value: validated.hoursValue, bonus_hours: validated.bonusHours },
       p_slots: slots.map((slot) => ({ start_time: slot.startTime, duration_minutes: slot.durationMinutes, capacity: slot.capacity, starts_at: slot.startsAt, ends_at: slot.endsAt, date: slot.date, hours_value: slot.durationMinutes / 60 })),
       p_actor: actor,
+      p_eligible_grades: eligibleGrades ?? null,
     }), "create_shift_day");
     const plans = await loadPlans(sb, { eventIds: [eventId], includeHidden: true });
     if (!plans[0]) throw new Error("event plan not found after shift day creation");

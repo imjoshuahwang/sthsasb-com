@@ -17,6 +17,7 @@ export function ShiftDayDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const [name, setName] = useState("");
   const [location, setLocation] = useState("Room 803");
   const [description, setDescription] = useState("");
+  const [eligibleGrades, setEligibleGrades] = useState<number[]>([]);
   const [day, setDay] = useState<ShiftDayInput>({ date: schoolDateOf(new Date()), start: "10:00", end: "14:00", slotMinutes: 30, capacity: 4, remainder: "drop" });
   const [pending, startTransition] = useTransition();
   const preview = useMemo(() => {
@@ -31,7 +32,7 @@ export function ShiftDayDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       const result = await createShiftDayAction({
         event: { name, welcomeMessage: "", category: CATEGORIES[0], defaultLocation: location, color: DEFAULT_OPPORTUNITY_COLOR, requiresSlip: false },
         template: { title: name, description, location, startTime: day.start, durationMinutes: day.slotMinutes, capacity: day.capacity, hoursValue: day.slotMinutes / 60, bonusHours: 0 },
-        day, status,
+        day, status, eligibleGrades: eligibleGrades.length ? eligibleGrades : undefined,
       });
       if (!result.ok) { toast.error(result.error); return; }
       const sameSlots = result.data.shiftCount === preview.slots.length
@@ -49,6 +50,7 @@ export function ShiftDayDialog({ open, onOpenChange }: { open: boolean; onOpenCh
         <div className="grid gap-1"><Label htmlFor="day-name">Event name</Label><Input id="day-name" autoFocus value={name} onChange={(event) => setName(event.target.value)} /></div>
         <div className="grid gap-1"><Label htmlFor="day-location">Location</Label><Input id="day-location" value={location} onChange={(event) => setLocation(event.target.value)} /></div>
         <div className="grid gap-1"><Label htmlFor="day-description">Shift description</Label><Textarea id="day-description" value={description} onChange={(event) => setDescription(event.target.value)} rows={2} /></div>
+        <fieldset className="grid gap-1"><legend className="text-sm font-medium">Eligible grades (leave blank for all)</legend><div className="flex gap-4">{[9, 10, 11, 12].map((grade) => <label key={grade} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={eligibleGrades.includes(grade)} onChange={(event) => setEligibleGrades((previous) => event.target.checked ? [...previous, grade].sort() : previous.filter((value) => value !== grade))} />{grade}</label>)}</div></fieldset>
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="grid gap-1"><Label htmlFor="day-date">Date</Label><Input id="day-date" type="date" value={day.date} onChange={(event) => patch({ date: event.target.value })} /></div>
           <div className="grid gap-1"><Label htmlFor="day-start">Start</Label><Input id="day-start" type="time" value={day.start} onChange={(event) => patch({ start: event.target.value })} /></div>

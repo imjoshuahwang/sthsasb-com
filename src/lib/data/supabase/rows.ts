@@ -46,6 +46,7 @@ export interface OpportunityRow {
   // parent event once 0015's adoption pass has run.
   event_id: string | null; series_id: string | null; bonus_hours: string | number | null;
   archived_at?: string | null;
+  eligible_grades?: number[] | null;
 }
 
 export interface OpportunityEventRow {
@@ -151,6 +152,7 @@ export function oppFromRow(r: OpportunityRow): Opportunity {
     seriesId: r.series_id ?? null,
     bonusHours: r.bonus_hours == null ? 0 : num(r.bonus_hours),
     archivedAt: r.archived_at ?? null,
+    eligibleGrades: r.eligible_grades ?? null,
   };
 }
 

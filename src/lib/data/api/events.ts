@@ -9,6 +9,7 @@ export interface EventsAPI {
     day: ShiftDayInput;
     status: OpportunityStatus;
     actor: string;
+    eligibleGrades?: number[] | null;
   }): Promise<EventPlan>;
   // --- Parent events, series, and recurrence -------------------------------
   // An Opportunity is one dated shift; an OpportunityEvent is the plan that

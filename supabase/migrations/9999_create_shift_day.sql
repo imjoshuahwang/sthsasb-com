@@ -1,7 +1,7 @@
 -- One statement creates the event, its independently editable series, and every shift.
 -- A failed insert rolls back the whole function call.
 create or replace function public.create_shift_day(
-  p_event jsonb, p_template jsonb, p_slots jsonb, p_actor text
+  p_event jsonb, p_template jsonb, p_slots jsonb, p_actor text, p_eligible_grades smallint[] default null
 ) returns uuid
 language plpgsql security definer
 set search_path = public, pg_catalog
@@ -14,6 +14,9 @@ begin
   perform set_config('gatsby.actor', p_actor, true);
   if jsonb_typeof(p_slots) <> 'array' or jsonb_array_length(p_slots) < 1 or jsonb_array_length(p_slots) > 200 then
     raise exception 'Expected 1 to 200 shifts';
+  end if;
+  if p_eligible_grades is not null and (cardinality(p_eligible_grades) = 0 or not p_eligible_grades <@ '{9,10,11,12}'::smallint[]) then
+    raise exception 'Eligible grades must be 9 through 12';
   end if;
   insert into public.opportunity_events
     (name, welcome_message, category, default_location, color, requires_slip, created_by)
@@ -42,12 +45,12 @@ begin
 
     insert into public.opportunities
       (event_id, series_id, title, description, location, category, starts_at, ends_at,
-       capacity, hours_value, bonus_hours, color, status, created_by)
+       capacity, hours_value, bonus_hours, eligible_grades, color, status, created_by)
     values
       (v_event_id, v_series_id, p_template->>'title', coalesce(p_template->>'description',''),
        p_template->>'location', coalesce(p_event->>'category',''), v_slot.starts_at,
        v_slot.ends_at, v_slot.capacity, v_slot.hours_value,
-       (p_template->>'bonus_hours')::numeric, p_event->>'color', p_event->>'status', p_actor);
+       (p_template->>'bonus_hours')::numeric, p_eligible_grades, p_event->>'color', p_event->>'status', p_actor);
   end loop;
 
   insert into public.audit_log(actor, action, entity, entity_id, detail)
@@ -57,5 +60,5 @@ begin
 end;
 $$;
 
-revoke all on function public.create_shift_day(jsonb,jsonb,jsonb,text) from public, anon, authenticated;
-grant execute on function public.create_shift_day(jsonb,jsonb,jsonb,text) to service_role;
+revoke all on function public.create_shift_day(jsonb,jsonb,jsonb,text,smallint[]) from public, anon, authenticated;
+grant execute on function public.create_shift_day(jsonb,jsonb,jsonb,text,smallint[]) to service_role;

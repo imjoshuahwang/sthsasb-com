@@ -1379,11 +1379,6 @@ export type Database = {
         }
         Returns: Json
       }
-      // verify with CI regen
-      create_shift_day: {
-        Args: { p_event: Json; p_template: Json; p_slots: Json; p_actor: string }
-        Returns: string
-      }
       begin_login_throttle_attempt: {
         Args: {
           p_key_version: number
@@ -1422,6 +1417,11 @@ export type Database = {
           p_subject_digest: string
         }
         Returns: number
+      }
+      // Hand-written for #189; verify with CI regen.
+      create_shift_day: {
+        Args: { p_actor: string; p_eligible_grades?: number[] | null; p_event: Json; p_slots: Json; p_template: Json }
+        Returns: string
       }
       display_name: { Args: { full_name: string }; Returns: string }
       gz_lock_and_gate: {

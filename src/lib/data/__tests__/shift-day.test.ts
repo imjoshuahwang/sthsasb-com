@@ -30,6 +30,7 @@ const input = {
   day: { date: "2026-10-06", start: "10:00", end: "14:00", slotMinutes: 30, capacity: 4, remainder: "drop" as const },
   status: "draft" as const,
   actor: "advisor",
+  eligibleGrades: [9, 10],
 };
 
 describe("shift day creation on both backends", () => {
@@ -40,6 +41,7 @@ describe("shift day creation on both backends", () => {
     expect(plan.shifts).toHaveLength(8);
     expect(plan.shifts.map((s) => s.startsAt)).toEqual(generateShiftDay(input.day).map((s) => s.startsAt));
     expect(plan.shifts.every((s) => s.capacity === 4 && s.seriesId)).toBe(true);
+    expect(plan.shifts.map((s) => s.eligibleGrades)).toEqual(Array(8).fill([9, 10]));
   });
 
   it("rejects invalid input before either backend writes", async () => {
@@ -61,11 +63,21 @@ describe("shift day creation on both backends", () => {
   it("supabase sends every generated slot through one transactional RPC", async () => {
     const fake = createFakeSupabase();
     setClientForTests(fake.client);
-    fake.respondWith((call) => call.table === "create_shift_day" ? { data: "event-1" } : undefined);
+    const slots = generateShiftDay(input.day);
+    fake.respondWith((call) => {
+      if (call.table === "create_shift_day") return { data: "event-1" };
+      if (call.table === "opportunity_events") return { data: [{ id: "event-1", name: "Fair", welcome_message: "", category: "Service", default_location: "Gym", color: "#123456", created_by: "advisor", created_at: "2026-10-01T00:00:00Z" }] };
+      if (call.table === "opportunity_series") return { data: slots.map((slot, index) => ({ id: `series-${index}`, event_id: "event-1", title: "Fair", description: "Help", location: "Gym", start_time: slot.startTime, duration_minutes: slot.durationMinutes, capacity: 4, hours_value: slot.durationMinutes / 60, bonus_hours: 0, schedule: { kind: "dates", dates: [slot.date] }, created_by: "advisor", created_at: "2026-10-01T00:00:00Z" })) };
+      if (call.table === "opportunities") return { data: slots.map((slot, index) => ({ id: `shift-${index}`, event_id: "event-1", series_id: `series-${index}`, title: "Fair", description: "Help", location: "Gym", category: "Service", starts_at: slot.startsAt, ends_at: slot.endsAt, capacity: 4, hours_value: slot.durationMinutes / 60, bonus_hours: 0, eligible_grades: [9, 10], color: "#123456", image_url: null, status: "draft", publish_at: null, created_by: "advisor", created_at: "2026-10-01T00:00:00Z" })) };
+      return undefined;
+    });
     try {
-      await expect(supabaseDb.createShiftDay(input)).rejects.toThrow("event plan not found after shift day creation");
-      expect(fake.calls.filter((call) => call.kind === "rpc")).toHaveLength(1);
-      const write = fake.on("create_shift_day")[0].payload as { p_slots: { starts_at: string }[] };
+      const plan = await supabaseDb.createShiftDay(input);
+      expect(plan.series).toHaveLength(8);
+      expect(plan.shifts.map((s) => ({ startsAt: s.startsAt, endsAt: s.endsAt, capacity: s.capacity, eligibleGrades: s.eligibleGrades }))).toEqual(slots.map((slot) => ({ startsAt: slot.startsAt, endsAt: slot.endsAt, capacity: slot.capacity, eligibleGrades: [9, 10] })));
+      expect(fake.on("create_shift_day")).toHaveLength(1);
+      const write = fake.on("create_shift_day")[0].payload as { p_slots: { starts_at: string }[]; p_eligible_grades: number[] };
+      expect(write.p_eligible_grades).toEqual([9, 10]);
       expect(write.p_slots).toHaveLength(8);
       expect(write.p_slots.map((s) => s.starts_at)).toEqual(generateShiftDay(input.day).map((s) => s.startsAt));
       expect(fake.calls.filter((call) => call.op === "insert")).toHaveLength(0);

@@ -94,6 +94,7 @@ const createShiftDaySchema = z.object({
   template: shiftTemplateActionSchema,
   day: shiftDaySchema,
   status: z.enum(["draft", "open"]),
+  eligibleGrades: z.array(z.number().int().min(9).max(12)).nonempty().optional(),
 });
 
 export async function createShiftDayAction(

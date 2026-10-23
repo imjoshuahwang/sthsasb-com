@@ -42,4 +42,5 @@ export interface Opportunity {
    *  stay independently editable, and so the audit trail can say which half
    *  of a total came from where. Zero on every legacy row. */
   bonusHours: number;
+  eligibleGrades?: number[] | null;
 }
