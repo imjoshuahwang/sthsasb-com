@@ -226,6 +226,14 @@ export function describeWriteContract(getApi: () => DataAPI) {
       await expect(api.updateEvent("nope", { name: "x" }, "admin")).rejects.toThrow();
     });
 
+    it("updateEvent with one field leaves the other fields untouched", async () => {
+      const api = getApi();
+      const p = await plan(api);
+      await api.updateEvent(p.event.id, { welcomeMessage: "hi", category: "Dance" }, "admin");
+      const upd = await api.updateEvent(p.event.id, { name: "Only the name" }, "admin");
+      expect(upd).toMatchObject({ name: "Only the name", welcomeMessage: "hi", category: "Dance" });
+    });
+
     it("updateSeries at series scope retitles every occurrence; occurrence scope detaches only that shift", async () => {
       const api = getApi();
       const p = await plan(api);

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   createEventPlan: vi.fn(async (_i: { event: { requiresSlip?: boolean } }) => ({ event: { id: "e1", name: "Ev" }, shifts: [] })),
   updateEvent: vi.fn(async (id: string, _p?: object) => ({ id, name: "Ev" })),
+  updateSeries: vi.fn(async (_i: { template?: object }) => ({ event: { id: "e1", name: "Ev" }, shifts: [] })),
 }));
 
 vi.mock("@/lib/data", () => ({ db: h }));
@@ -14,7 +15,7 @@ vi.mock("@/lib/actions", () => ({
 }));
 vi.mock("@/lib/data/public-cache", () => ({ revalidatePublicOpportunities: vi.fn() }));
 vi.mock("../../revalidate", () => ({ revalidateFor: vi.fn() }));
-import { createEventPlanAction, updateEventAction } from "../actions";
+import { createEventPlanAction, updateEventAction, updateSeriesAction } from "../actions";
 
 const event = { name: "Dance", defaultLocation: "Gym", color: "var(--forest)" };
 
@@ -34,5 +35,20 @@ describe("requiresSlip passthrough", () => {
     expect(h.updateEvent.mock.calls[0][1]).toMatchObject({ requiresSlip: true });
     await updateEventAction("e1", { name: "X" });
     expect(h.updateEvent.mock.calls[1][1]).not.toHaveProperty("requiresSlip");
+  });
+  it("a one-field patch leaves welcomeMessage, category and requiresSlip untouched", async () => {
+    await updateEventAction("e1", { name: "X" });
+    expect(h.updateEvent.mock.calls[0][1]).toEqual({ name: "X" });
+  });
+  it("an explicit empty string still clears a field", async () => {
+    await updateEventAction("e1", { welcomeMessage: "", category: "" });
+    expect(h.updateEvent.mock.calls[0][1]).toEqual({ welcomeMessage: "", category: "" });
+  });
+});
+
+describe("series template patch", () => {
+  it("a one-field template edit leaves description untouched", async () => {
+    await updateSeriesAction({ seriesId: "s1", opportunityId: "o1", scope: "series", template: { title: "X" } });
+    expect(h.updateSeries.mock.calls[0][0].template).toEqual({ title: "X" });
   });
 });
