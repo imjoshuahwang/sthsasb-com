@@ -115,7 +115,8 @@ const updateSeriesSchema = z.object({
   // No default, here or in the UI. "series" is the destructive answer and it
   // has to be typed out by whoever meant it.
   scope: z.enum(["occurrence", "future", "series"]),
-  template: shiftTemplateActionSchema.partial().optional(),
+  // extend() drops description's .default("") so an absent key stays absent.
+  template: shiftTemplateActionSchema.partial().extend({ description: z.string().optional() }).optional(),
   schedule: opportunityScheduleSchema.optional(),
 });
 
