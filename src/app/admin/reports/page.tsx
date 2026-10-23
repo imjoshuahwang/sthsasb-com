@@ -18,6 +18,9 @@ const SIGNUP_COLUMNS: ReportColumn[] = [
   { id: "name", label: "Student" }, { id: "email", label: "Email" }, { id: "grade", label: "Grade" },
   { id: "status", label: "Status" },
 ];
+const REFLECTION_COLUMNS: ReportColumn[] = [
+  { id: "reflection", label: "Reflection", wrap: true }, { id: "reflectedAt", label: "Reflected" },
+];
 const HOURS_COLUMNS: ReportColumn[] = [
   { id: "name", label: "Student" }, { id: "email", label: "Email" }, { id: "grade", label: "Grade" },
   { id: "hours", label: "Hours", numeric: true }, { id: "goal", label: "Goal", numeric: true },
@@ -44,13 +47,14 @@ export default async function AdminReportsPage({ searchParams }: PageProps<"/adm
   if (f.view === "hours") {
     rows = hoursRows(students, hoursGoalOf(settings), f.grade);
   } else {
-    columns = SIGNUP_COLUMNS;
     const shifts = shiftsInScope(opps, f);
     const signups = shifts.length ? await db.listSignupsForOpportunities(shifts.map((o) => o.id)) : [];
     rows = signupRows({
       view: f.view, shifts, signups, eventNames, grade: f.grade,
       people: new Map(students.map((s) => [s.email, s])),
     });
+    // Reflection columns exist only once someone has written one.
+    columns = rows.some((r) => r.reflection) ? [...SIGNUP_COLUMNS, ...REFLECTION_COLUMNS] : SIGNUP_COLUMNS;
   }
   const eventOptions = [...events].sort((a, b) => a.name.localeCompare(b.name));
 
