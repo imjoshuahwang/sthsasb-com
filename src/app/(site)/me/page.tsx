@@ -5,6 +5,9 @@ import { schoolMonthDayYear } from "@/lib/school-format";
 import { Container } from "@/components/shell/container";
 import { db } from "@/lib/data";
 import { hoursGoalOf } from "@/lib/data/core/school-calendar";
+import { loadStudentStreak } from "@/lib/student-streak";
+import { StreakLine } from "@/components/streak-line";
+import { GoalCelebration } from "@/components/goal-celebration";
 import { getSession } from "@/lib/auth";
 import { HistoricalBadge } from "@/components/historical-badge";
 import { BonusBadge, formatHoursNumber, parseBonusNote } from "@/components/cards/bonus-badge";
@@ -42,12 +45,21 @@ export default async function MyHoursPage() {
 
   const dateOf = schoolMonthDayYear;
 
+  const streak = await loadStudentStreak(mySignups, now);
+  const goal = hoursGoalOf(settings);
+
   return (
     <Container className="flex flex-col gap-10 py-10">
       <h1 className="text-2xl">My Hours</h1>
 
       <section className="flex flex-col gap-3">
-        <HoursProgress total={total} goal={hoursGoalOf(settings)} />
+        <HoursProgress total={total} goal={goal} />
+        {streak.weeks > 0 ? (
+          <div className="text-sm text-muted-foreground">
+            <StreakLine weeks={streak.weeks} pickItBackUp={streak.pickItBackUp} />
+          </div>
+        ) : null}
+        <GoalCelebration total={total} goal={goal} />
         {bonusEarned > 0 ? (
           <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <BonusBadge bonusHours={bonusEarned} />

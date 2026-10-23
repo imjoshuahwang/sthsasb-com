@@ -8,6 +8,9 @@ import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { HoursProgress, NextShift, nextShiftOf } from "@/components/hours-progress";
 import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { gradeBandsOf, gradeForecastLine } from "@/lib/data/core/grade-forecast";
+import { loadStudentStreak } from "@/lib/student-streak";
+import { StreakLine } from "@/components/streak-line";
+import { GoalCelebration } from "@/components/goal-celebration";
 import { OpportunityMessageBanner } from "@/components/student/opportunity-message-banner";
 
 export default async function Home() {
@@ -60,13 +63,18 @@ export default async function Home() {
   const gradeLine = isStudent ? gradeForecastLine(hours.total, gradeBandsOf(settings)) : null;
   // eslint-disable-next-line react-hooks/purity -- per-request render, see above
   const nextShift = isStudent ? nextShiftOf(mySignups, Date.now()) : null;
+  // eslint-disable-next-line react-hooks/purity -- per-request render, see above
+  const streak = isStudent ? await loadStudentStreak(mySignups, Date.now()) : null;
+  const goal = hoursGoalOf(settings);
 
   return (
     <Container className="flex flex-col gap-6 py-10">
       {isStudent ? (
         <div className="flex flex-col gap-4">
-          <HoursProgress total={hours.total} goal={hoursGoalOf(settings)}>
+          <HoursProgress total={hours.total} goal={goal}>
             {gradeLine ? <p>{gradeLine}</p> : null}
+            {streak && streak.weeks > 0 ? <StreakLine weeks={streak.weeks} pickItBackUp={streak.pickItBackUp} /> : null}
+            <GoalCelebration total={hours.total} goal={goal} />
           </HoursProgress>
           {nextShift ? <NextShift signup={nextShift} /> : null}
         </div>
