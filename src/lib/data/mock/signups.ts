@@ -130,6 +130,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     assertAttendanceAllowed({ attended: attended === true, slot });
     // Absent on a waitlisted signup has nothing to record (same no-op as set_attendance_bulk).
     if (attended === false && slot === "waitlist") return;
+    const unchanged = su.attended === attended;
     su.attended = attended; // true present, false absent, null cleared
     if (deviceId && attended === true && !su.checkinDevice) su.checkinDevice = deviceId;
     const opp = s.opportunities.find((o) => o.id === su.opportunityId);
@@ -149,6 +150,9 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     // between the find and the push — the whole block is synchronous for the
     // same reason signUp's is.
     const existing = s.hours.find((h) => h.signupId === signupId && !h.voidedAt);
+    // Re-marking the same state with the ledger already matching changes nothing: no audit line,
+    // like set_attendance_bulk skipping unchanged rows.
+    if (unchanged && (attended === true) === !!existing) return;
     if (attended === true && !existing && opp) {
       s.hours.push({
         id: id(s, "hr"), studentEmail: su.studentEmail, studentName: su.studentName,

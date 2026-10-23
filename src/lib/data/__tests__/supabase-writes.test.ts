@@ -158,6 +158,13 @@ describe("atomic RPC paths leave no partial write when the RPC fails (no network
     expect(fake.on("clear_checkin_device")[0].payload).toEqual({ p_signup_id: SU, p_actor: "staff@x.test", p_reason: "shared phone" });
   });
 
+  it("a staff absent mark that carries a deviceId still goes through set_attendance_bulk, never check_in_atomic", async () => {
+    knowSignup();
+    await supabaseDb.setAttendance({ signupId: SU, attended: false, actor: "staff@x.test", deviceId: "dev1" });
+    expect(fake.on("set_attendance_bulk")[0].payload).toMatchObject({ p_opportunity_id: OPP, p_marks: [{ signup_id: SU, attended: false }], p_actor: "staff@x.test" });
+    expect(fake.on("check_in_atomic")).toHaveLength(0);
+  });
+
   it("setAttendanceMany calls set_attendance_bulk once per signup, in order, and nothing else", async () => {
     knowSignup();
     await supabaseDb.setAttendanceMany({ marks: [{ signupId: SU, attended: false }, { signupId: "su-2", attended: false }], actor: "admin" });
