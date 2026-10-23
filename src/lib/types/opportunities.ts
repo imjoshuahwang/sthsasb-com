@@ -9,6 +9,7 @@ export type OpportunityCategory = (typeof CATEGORIES)[number] | (string & {});
 export interface Opportunity {
   id: string;
   title: string;
+  roleLabel?: string | null; // optional duty shown on the lunch board
   description: string; // the why + how to coordinate
   location: string;
   category: string; // tab bucket on the board; "" means uncategorised

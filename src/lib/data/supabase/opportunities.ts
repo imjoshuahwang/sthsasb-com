@@ -52,7 +52,7 @@ export const opportunitiesDb: Pick<
     }
 
     const { data, error } = await sb.from("opportunities").insert(opportunityWrite({
-      title: input.title, description: input.description, location: input.location,
+      title: input.title, role_label: input.roleLabel ?? null, description: input.description, location: input.location,
       category: input.category ?? "", starts_at: input.startsAt, ends_at: input.endsAt, capacity: input.capacity,
       hours_value: input.hoursValue, color: input.color, image_url: input.imageUrl ?? null,
       status: input.status, publish_at: input.publishAt ?? null, created_by: input.createdBy,
@@ -85,6 +85,7 @@ export const opportunitiesDb: Pick<
 
     const dbPatch: OpportunityWrite = {};
     if ("title" in patch) dbPatch.title = patch.title;
+    if ("roleLabel" in patch) dbPatch.role_label = patch.roleLabel;
     if ("description" in patch) dbPatch.description = patch.description;
     if ("location" in patch) dbPatch.location = patch.location;
     if ("category" in patch) dbPatch.category = patch.category;

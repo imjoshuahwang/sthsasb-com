@@ -617,6 +617,7 @@ export type Database = {
         ]
       }
       opportunities: {
+        // verify with CI regen
         Row: {
           archived_at: string | null
           bonus_hours: number
@@ -635,6 +636,7 @@ export type Database = {
           image_url: string | null
           location: string
           publish_at: string | null
+          role_label: string | null
           series_id: string | null
           shift_range: unknown
           starts_at: string
@@ -659,6 +661,7 @@ export type Database = {
           image_url?: string | null
           location?: string
           publish_at?: string | null
+          role_label?: string | null
           series_id?: string | null
           starts_at: string
           status?: string
@@ -682,6 +685,7 @@ export type Database = {
           image_url?: string | null
           location?: string
           publish_at?: string | null
+          role_label?: string | null
           series_id?: string | null
           starts_at?: string
           status?: string

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { Container } from "@/components/shell/container";
 import { OpportunityBoard } from "@/components/cards/opportunity-board";
 import { db } from "@/lib/data";
@@ -94,6 +95,7 @@ export default async function Home() {
         <p className="max-w-xl text-base text-muted-foreground">
           Pick a shift, tap Sign Up, and earn service hours.
         </p>
+        {isStudent ? <Link href="/today" className="w-fit text-sm text-primary underline-offset-4 hover:underline">Today at lunch</Link> : null}
       </header>
       {session?.role === "student" ? <MyTableSection email={session.email} /> : null}
       {session?.role === "student" ? <OpportunityMessageBanner messages={messages} announcements={announcements} /> : null}
