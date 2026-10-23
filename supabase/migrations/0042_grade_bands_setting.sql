@@ -8,6 +8,7 @@ create or replace function public.valid_grade_bands(p_value jsonb)
 returns boolean
 language plpgsql
 immutable
+security definer
 set search_path = public, pg_catalog
 as $$
 declare
@@ -38,6 +39,8 @@ begin
   return true;
 end;
 $$;
+revoke all on function public.valid_grade_bands(jsonb) from public, anon, authenticated;
+grant execute on function public.valid_grade_bands(jsonb) to service_role;
 
 alter table public.app_settings drop constraint if exists app_settings_key_check;
 alter table public.app_settings
