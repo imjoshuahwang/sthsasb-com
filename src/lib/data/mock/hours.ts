@@ -4,6 +4,7 @@ import { assertBatchUndoable, assertHoursAdjustment, assertHoursRequest, planBul
 import { buildLeaderboard, earnedEntries } from "../derive";
 import { accountsDb } from "./accounts";
 import { id, store, log } from "./store";
+import { pushNotification } from "./notifications";
 import { assertRostered, rosterName } from "./helpers";
 
 export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "getStudentTotal" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"> = {
@@ -154,6 +155,8 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
       });
       awardedHoursEntryId = entry.id;
     }
+    pushNotification(s, req.studentEmail, decision === "approved" ? "hours_approved" : "hours_denied",
+      decision === "approved" ? `${req.hours}h approved. It is on your total.` : `Your ${req.hours}h request was denied. Ask your ASB advisor.`);
     log(s, actor, decision === "approved" ? "hours_request.approve" : "hours_request.deny",
       "hours_request", req.id,
       `${decision === "approved" ? "Approved" : "Denied"} ${req.hours}h request from ${req.studentName}${req.voucherNote ? ` (voucher: ${req.voucherNote})` : ""}`);

@@ -21,3 +21,16 @@ export interface StudentMessage {
   createdAt: string;
   signupId: string | null;
 }
+
+export type NotificationKind = "promoted" | "hours_approved" | "hours_denied";
+
+/** A short in-app note for one student (#155). Written in the same transaction
+ * as the event it reports; no email, no push. */
+export interface Notification {
+  id: string;
+  studentEmail: string;
+  kind: NotificationKind;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+}

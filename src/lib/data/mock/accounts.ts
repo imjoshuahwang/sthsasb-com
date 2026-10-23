@@ -114,6 +114,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     const requestIds = new Set(s.hoursRequests.filter((request) => request.studentEmail === normalized).map((request) => request.id));
     const hourIds = new Set(s.hours.filter((entry) => entry.studentEmail === normalized).map((entry) => entry.id));
     s.studentMessages = s.studentMessages.filter((message) => message.studentEmail !== normalized);
+    s.notifications = s.notifications.filter((n) => n.studentEmail !== normalized);
     s.hours = s.hours.filter((entry) => entry.studentEmail !== normalized);
     s.hoursRequests = s.hoursRequests.filter((request) => request.studentEmail !== normalized);
     s.signups = s.signups.filter((signup) => signup.studentEmail !== normalized);
@@ -178,6 +179,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     for (const h of s.hours) if (h.studentEmail === from) h.studentEmail = to;
     for (const r of s.hoursRequests) if (r.studentEmail === from) r.studentEmail = to;
     for (const m of s.studentMessages) if (m.studentEmail === from) m.studentEmail = to;
+    for (const n of s.notifications) if (n.studentEmail === from) n.studentEmail = to;
     log(s, actor, "account.email_change", "account", to, `Email changed from ${from} to ${to}`);
   },
 

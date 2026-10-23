@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mockDb } from "../mock";
+import { pushNotification } from "../mock/notifications";
+import { store } from "../mock/store";
 import { seedMockRoster } from "./seed-roster";
 import { REQUIRED_ADMIN_EMAILS } from "@/lib/students";
 const ADMIN = REQUIRED_ADMIN_EMAILS[0];
@@ -21,8 +23,13 @@ describe("permanentlyDeleteStudent", () => {
       justification: "Entered by mistake.", voucherNote: null,
     });
 
+    pushNotification(store(), email, "hours_approved", "1h approved.");
+    expect(await mockDb.listNotifications(email)).toHaveLength(1);
+
     await mockDb.permanentlyDeleteStudent({ email, actor: ADMIN });
 
+    expect(await mockDb.listNotifications(email)).toEqual([]);
+    expect(store().notifications.some((n) => n.studentEmail === email)).toBe(false);
     expect(await mockDb.getAccount(email)).toBeNull();
     expect(await mockDb.getStudentProfile(email)).toBeNull();
     expect(await mockDb.listStudentMessages(email)).toEqual([]);

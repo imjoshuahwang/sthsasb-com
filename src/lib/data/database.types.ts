@@ -426,6 +426,42 @@ export type Database = {
           },
         ]
       }
+      // notifications: hand-written to match 0045_notifications.sql (verify with CI regen).
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          kind: string
+          read_at: string | null
+          student_email: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          kind: string
+          read_at?: string | null
+          student_email: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          read_at?: string | null
+          student_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_student_email_fkey"
+            columns: ["student_email"]
+            isOneToOne: false
+            referencedRelation: "roster"
+            referencedColumns: ["email"]
+          },
+        ]
+      }
       opportunities: {
         Row: {
           archived_at: string | null

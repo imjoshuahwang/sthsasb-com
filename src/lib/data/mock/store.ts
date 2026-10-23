@@ -1,6 +1,6 @@
 // In-memory store: one singleton on globalThis.__asbStore, reseeded on cold start.
 
-import type { Account, Announcement, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, Signup, StudentMessage, StudentProfile } from "../../types";
+import type { Account, Announcement, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, Notification, Signup, StudentMessage, StudentProfile } from "../../types";
 import { DEFAULT_SHIFT_LOCATION } from "../../types";
 import { slotSignups, type HoursBatch } from "../core";
 import type { TriageHistoryRow } from "./helpers";
@@ -52,6 +52,8 @@ export interface Store {
   audit: AuditEvent[];
   announcements: Announcement[];
   studentMessages: StudentMessage[];
+  /** Mirrors public.notifications (0045_notifications.sql). */
+  notifications: Notification[];
   /** Mirrors public.school_days (0035), keyed by local date; seeded from the same module as the SQL. */
   schoolDays: Map<string, SchoolDay>;
   /** Mirrors public.app_settings (0035). */
@@ -109,17 +111,20 @@ export function id(s: Store, prefix: string) {
  *  active signups: what the 0031 counter trigger plus waitlist promotion keep
  *  true. Idempotent, so a waitlist head is promoted exactly once, and callers
  *  run it synchronously after any change to the active set or capacity. */
-export function reslot(s: Store, opportunityId: string): void {
+export function reslot(s: Store, opportunityId: string): Signup[] {
   const opp = s.opportunities.find((o) => o.id === opportunityId);
   const active = s.signups.filter((x) => x.opportunityId === opportunityId && x.state === "active");
   for (const x of active) if (x.seq === undefined) x.seq = s.signupSeq++;
   let confirmed = 0;
+  const promoted: Signup[] = [];
   for (const r of slotSignups(active, opp?.capacity ?? 0)) {
     const su = active.find((x) => x.id === r.id)!;
+    if (su.slot === "waitlist" && r.slot === "confirmed") promoted.push(su);
     su.slot = r.slot;
     if (r.slot === "confirmed") confirmed++;
   }
   s.confirmedCounts.set(opportunityId, confirmed);
+  return promoted;
 }
 
 /** Id for a parent event ("ev") or a series ("sr") — see Store.planSeq. */
@@ -170,7 +175,7 @@ export function seed(): Store {
     resetCodes: [],
     events: [], series: [],
     opportunities: [], signups: [], hours: [], hoursBatches: new Map(), hoursRequests: [], clubs: [], audit: [],
-    announcements: [], studentMessages: [], studentProfiles: new Map(), triageDecisions: new Map(),
+    announcements: [], studentMessages: [], notifications: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
     roster: new Map(), rosterImports: [],
     schoolDays: new Map(buildSchoolDaySeed().map((d) => [d.day, d])),

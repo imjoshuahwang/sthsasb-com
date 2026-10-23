@@ -1,4 +1,4 @@
-import type { Account, AccountStatus, Announcement, AuditEvent, ClubReviewStatus, ClubSubmission, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries, OpportunityStatus, Role, SafeClub, SignupState, StudentMessage } from "../../types";
+import type { Account, AccountStatus, Announcement, AuditEvent, ClubReviewStatus, ClubSubmission, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries, OpportunityStatus, Role, SafeClub, Notification, SignupState, StudentMessage } from "../../types";
 
 // ---------------------------------------------------------------------------
 // Row <-> domain type mapping (snake_case DB columns -> camelCase types)
@@ -120,6 +120,18 @@ export function studentMessageFromRow(r: StudentMessageRow): StudentMessage {
   return {
     id: r.id, studentEmail: r.student_email, body: r.body, author: r.author,
     createdAt: r.created_at, signupId: r.signup_id,
+  };
+}
+
+export interface NotificationRow {
+  id: string; student_email: string; kind: Notification["kind"]; body: string;
+  read_at: string | null; created_at: string;
+}
+
+export function notificationFromRow(r: NotificationRow): Notification {
+  return {
+    id: r.id, studentEmail: r.student_email, kind: r.kind, body: r.body,
+    readAt: r.read_at, createdAt: r.created_at,
   };
 }
 

@@ -210,6 +210,12 @@ export const hoursDb: Pick<
       });
       awardedHoursEntryId = entry.id;
     }
+    // The triage RPC writes this itself (0045_notifications.sql); this direct path keeps parity with the mock.
+    const { error: noteError } = await sb.from("notifications").insert({
+      student_email: req.studentEmail, kind: decision === "approved" ? "hours_approved" : "hours_denied",
+      body: decision === "approved" ? `${req.hours}h approved. It is on your total.` : `Your ${req.hours}h request was denied. Ask your ASB advisor.`,
+    });
+    if (noteError) throw new Error(`notifications insert failed: ${noteError.message}`);
     await logAudit(sb, actor, decision === "approved" ? "hours_request.approve" : "hours_request.deny",
       "hours_request", req.id,
       `${decision === "approved" ? "Approved" : "Denied"} ${req.hours}h request from ${req.studentName}${req.voucherNote ? ` (voucher: ${req.voucherNote})` : ""}`);
