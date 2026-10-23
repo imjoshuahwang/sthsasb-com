@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
     getHours: vi.fn(),
     getMyCrews: vi.fn(),
     listStudents: vi.fn(),
+    getTableStandings: vi.fn(),
   },
 }));
 
@@ -129,6 +130,7 @@ beforeEach(() => {
   mocks.db.getHours.mockResolvedValue({ entries: [], total: 0 });
   mocks.db.getMyCrews.mockResolvedValue([]);
   mocks.db.listStudents.mockResolvedValue([]);
+  mocks.db.getTableStandings.mockResolvedValue({ leaderboardVisible: true, rows: [] });
   mocks.db.getAccount.mockResolvedValue(null);
 });
 

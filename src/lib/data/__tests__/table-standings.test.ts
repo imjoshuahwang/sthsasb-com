@@ -74,8 +74,8 @@ describe("leaderboard setting", () => {
     expect(() => validateSetting("table_leaderboard_visible", false)).not.toThrow();
     expect(() => validateSetting("table_leaderboard_visible", "false")).toThrow();
   });
-  it("migration 0055 allows the key with a boolean check", () => {
-    const sql = readFileSync("supabase/migrations/0055_table_standings.sql", "utf8");
+  it("migration 9999 allows the key with a boolean check", () => {
+    const sql = readFileSync("supabase/migrations/9999_table_standings.sql", "utf8");
     expect(sql).toContain("'table_leaderboard_visible'");
     expect(sql).toContain("jsonb_typeof(value) = 'boolean'");
   });

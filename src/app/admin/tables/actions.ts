@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { revalidatePath } from "next/cache";
 import { db } from "@/lib/data";
 import { staffAction, type ActionResult } from "@/lib/actions";
 import { isValidDay, MAX_TABLE_NAME, weekKeyOf } from "@/lib/data/core/tables";
@@ -100,5 +101,13 @@ export async function swapRotaTablesAction(input: z.input<typeof swapSchema>): P
   return staffAction("Couldn't swap those tables.", async (session) => {
     await db.swapRotaTables({ ...swapSchema.parse(input), actor: session.email });
     revalidateFor("admin");
+  });
+}
+
+export async function setTableLeaderboardVisibleAction(visible: boolean): Promise<ActionResult> {
+  return staffAction("Couldn't update the table leaderboard.", async (session) => {
+    await db.setTableLeaderboardVisible({ visible: z.boolean().parse(visible), actor: session.email });
+    revalidatePath("/leaderboard");
+    revalidatePath("/admin/tables");
   });
 }

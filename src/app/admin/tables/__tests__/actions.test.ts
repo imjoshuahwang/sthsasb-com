@@ -4,7 +4,7 @@ const state = vi.hoisted(() => ({
   getSession: vi.fn(),
   db: {
     createTable: vi.fn(), renameTable: vi.fn(), deleteTable: vi.fn(),
-    addTableMember: vi.fn(), removeTableMember: vi.fn(), setLtaStatus: vi.fn(),
+    addTableMember: vi.fn(), removeTableMember: vi.fn(), setLtaStatus: vi.fn(), setTableLeaderboardVisible: vi.fn(),
   },
 }));
 vi.mock("@/lib/auth", () => ({ getSession: state.getSession }));
@@ -19,7 +19,7 @@ import { revalidatePath } from "next/cache";
 import { DataRejection } from "@/lib/data/errors";
 import {
   addTableMemberAction, createTableAction, deleteTableAction,
-  removeTableMemberAction, renameTableAction, setLtaStatusAction,
+  removeTableMemberAction, renameTableAction, setLtaStatusAction, setTableLeaderboardVisibleAction,
 } from "../actions";
 
 const STAFF = { isStaff: true, isAdmin: false, role: "staff", email: "advisor@esuhsd.org" };
@@ -40,6 +40,7 @@ describe("table actions", () => {
       addTableMemberAction({ tableId: "t1", studentEmail: "a@students.esuhsd.org" }),
       removeTableMemberAction({ tableId: "t1", studentEmail: "a@students.esuhsd.org" }),
       setLtaStatusAction({ tableId: "t1", weekKey: "2026-10-19", done: true }),
+      setTableLeaderboardVisibleAction(false),
     ]);
     for (const r of results) expect(r.ok).toBe(false);
     for (const fn of Object.values(state.db)) expect(fn).not.toHaveBeenCalled();
@@ -73,6 +74,14 @@ describe("table actions", () => {
     const r = await removeTableMemberAction({ tableId: "t1", studentEmail: "nope" });
     expect(r.ok).toBe(false);
     expect(state.db.removeTableMember).not.toHaveBeenCalled();
+  });
+
+  it("advisor can hide and show the table leaderboard", async () => {
+    expect((await setTableLeaderboardVisibleAction(false)).ok).toBe(true);
+    expect(state.db.setTableLeaderboardVisible).toHaveBeenCalledWith({ visible: false, actor: STAFF.email });
+    expect(revalidatePath).toHaveBeenCalledWith("/leaderboard");
+    expect((await setTableLeaderboardVisibleAction(true)).ok).toBe(true);
+    expect(state.db.setTableLeaderboardVisible).toHaveBeenCalledWith({ visible: true, actor: STAFF.email });
   });
 
   it("setLtaStatus only takes a Monday and never carries hours", async () => {
