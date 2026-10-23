@@ -424,10 +424,10 @@ export function describeSignupRulesContract(getApi: () => DataAPI) {
       const a = await mkShift(0, 2);
       const clash = await mkShift(1, 3);
       const next = await mkShift(2, 4);
-      await api.signUp({ opportunityId: a.id, studentEmail: s.email, studentName: s.name });
-      await expect(api.signUp({ opportunityId: clash.id, studentEmail: s.email, studentName: s.name }))
+      await api.signUp({ opportunityId: a.id, studentEmail: s.email });
+      await expect(api.signUp({ opportunityId: clash.id, studentEmail: s.email }))
         .rejects.toMatchObject({ status: 409, message: expect.stringContaining(`already signed up for ${a.title}`) });
-      await expect(api.signUp({ opportunityId: next.id, studentEmail: s.email, studentName: s.name })).resolves.toBeTruthy();
+      await expect(api.signUp({ opportunityId: next.id, studentEmail: s.email })).resolves.toBeTruthy();
     });
 
     it("double-tap returns the same signup, never a 409, with or without a request id", async () => {
@@ -435,9 +435,9 @@ export function describeSignupRulesContract(getApi: () => DataAPI) {
       const s = who();
       const o = await mkShift(0, 2);
       const rid = crypto.randomUUID();
-      const first = await api.signUp({ opportunityId: o.id, studentEmail: s.email, studentName: s.name, requestId: rid });
-      const again = await api.signUp({ opportunityId: o.id, studentEmail: s.email, studentName: s.name, requestId: rid });
-      const noId = await api.signUp({ opportunityId: o.id, studentEmail: s.email, studentName: s.name });
+      const first = await api.signUp({ opportunityId: o.id, studentEmail: s.email, requestId: rid });
+      const again = await api.signUp({ opportunityId: o.id, studentEmail: s.email, requestId: rid });
+      const noId = await api.signUp({ opportunityId: o.id, studentEmail: s.email });
       expect(again.id).toBe(first.id);
       expect(noId.id).toBe(first.id);
       expect(await api.listSignups(o.id)).toHaveLength(1);
@@ -447,7 +447,7 @@ export function describeSignupRulesContract(getApi: () => DataAPI) {
       const api = getApi();
       const s = who();
       const o = await mkShift(0, 2);
-      const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email, studentName: s.name });
+      const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email });
       await api.setAttendance({ signupId: r.id, attended: true, actor: "admin" });
       await expect(api.cancelSignup({ signupId: r.id, actor: s.email }))
         .rejects.toMatchObject({ status: 409, message: "This shift already started. Ask your ASB advisor to change it." });
@@ -459,10 +459,10 @@ export function describeSignupRulesContract(getApi: () => DataAPI) {
       const api = getApi();
       const s = who();
       const closed = await mkShift(0, 2, { status: "closed" });
-      await expect(api.signUp({ opportunityId: closed.id, studentEmail: s.email, studentName: s.name }))
+      await expect(api.signUp({ opportunityId: closed.id, studentEmail: s.email }))
         .rejects.toMatchObject({ status: 409 });
       const o = await mkShift(0, 2);
-      const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email, studentName: s.name });
+      const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email });
       await api.cancelSignup({ signupId: r.id, actor: s.email });
       await expect(api.cancelSignup({ signupId: r.id, actor: s.email })).resolves.toBeUndefined();
     });
