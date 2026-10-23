@@ -1,6 +1,6 @@
 import type { Account, StudentProfile, StudentSummary } from "../../types";
 import type { DataAPI } from "../api";
-import { rosterIdentity } from "../core/roster";
+import { rosterIdentity, rosterIdentityFromName } from "../core/roster";
 import { earnedEntries } from "../derive";
 import { DataRejection, ROSTER_MISSING_MESSAGE } from "../errors";
 import { store, log } from "./store";
@@ -76,8 +76,16 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
   },
   async rosterIdentity({ email, studentId }) {
     const id = studentId.trim();
-    const row = store().roster.get(email.trim().toLowerCase());
-    return id && row?.studentId === id ? rosterIdentity(row) : null;
+    if (!id) return null;
+    const normalized = email.trim().toLowerCase();
+    const s = store();
+    const row = s.roster.get(normalized);
+    if (row?.studentId === id) return rosterIdentity(row);
+    // Same set matchRoster accepts: an existing student profile with this ID.
+    const profile = s.studentProfiles.get(normalized);
+    if (profile?.studentId !== id) return null;
+    const name = s.accounts.get(normalized)?.name?.trim() || s.importedPeople.get(normalized)?.trim() || normalized.split("@")[0];
+    return rosterIdentityFromName(name, profile.gradeLevel);
   },
   async hasRosterRow(email) {
     return store().roster.has(email.trim().toLowerCase());

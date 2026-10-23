@@ -48,6 +48,13 @@ export function rosterIdentity(r: { firstName: string; lastName: string; preferr
   return { fullName: `${first} ${last}`.trim(), shortName: last ? `${given} ${last[0].toUpperCase()}.` : given, gradeLevel: r.gradeLevel };
 }
 
+/** Identity for a student known only by a single display name (a students/profile
+ *  row with no roster row): first word is the given name, the rest the surname. */
+export function rosterIdentityFromName(name: string, gradeLevel: number | null): RosterIdentity {
+  const [first = "", ...rest] = name.trim().split(/\s+/);
+  return rosterIdentity({ firstName: first, lastName: rest.join(" "), preferredName: null, gradeLevel });
+}
+
 export const DEFAULT_STUDENT_DOMAIN = "students.esuhsd.org";
 
 /** Small deterministic string hash (the mock has no md5; only the dry-run to

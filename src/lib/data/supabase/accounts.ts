@@ -1,5 +1,5 @@
 import type { DataAPI } from "../api";
-import { rosterIdentity } from "../core/roster";
+import { rosterIdentity, rosterIdentityFromName } from "../core/roster";
 import type { AccountStatus, OfficerRole, OfficerScope, StudentSummary } from "../../types";
 import { writeError } from "../errors";
 import { toGradeLevel } from "../../students";
@@ -99,11 +99,18 @@ export const accountsDb: Pick<
   async rosterIdentity({ email, studentId }) {
     const id = studentId.trim();
     if (!id) return null;
-    const { data, error } = await client().from("roster").select("first_name,last_name,preferred_name,grade_level")
-      .eq("email", email.trim().toLowerCase()).eq("student_id", id).maybeSingle();
+    const normalized = email.trim().toLowerCase();
+    const sb = client();
+    const { data, error } = await sb.from("roster").select("first_name,last_name,preferred_name,grade_level")
+      .eq("email", normalized).eq("student_id", id).maybeSingle();
     if (error) throw new Error(`roster select failed: ${error.message}`);
-    if (!data) return null;
-    return rosterIdentity({ firstName: data.first_name, lastName: data.last_name, preferredName: data.preferred_name, gradeLevel: data.grade_level });
+    if (data) return rosterIdentity({ firstName: data.first_name, lastName: data.last_name, preferredName: data.preferred_name, gradeLevel: data.grade_level });
+    // Same set matchRoster accepts: an existing student row with this ID.
+    const fromStudents = await sb.from("students").select("name,grade_level").eq("email", normalized).eq("student_id", id).maybeSingle();
+    if (fromStudents.error) throw new Error(`students select failed: ${fromStudents.error.message}`);
+    if (!fromStudents.data) return null;
+    const row = fromStudents.data as { name: string | null; grade_level: number | null };
+    return rosterIdentityFromName(row.name?.trim() || normalized.split("@")[0], row.grade_level ?? null);
   },
 
   async hasRosterRow(email) {

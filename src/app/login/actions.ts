@@ -44,7 +44,12 @@ export async function lookupRoster(emailInput: string, studentIdInput: string): 
   const studentId = String(studentIdInput ?? "").trim();
   if (!STUDENT_ID_RE.test(studentId)) return { error: STUDENT_ID_MESSAGE };
   if (!isWellFormedEmail(email) || deriveRole(email) !== "student") return { error: `Use your @${allowedStudentDomain()} school email.` };
-  const address = addressOf(await headers());
+  const requestHeaders = await headers();
+  // Every lookup, hit or miss, spends the distributed register budget: varying
+  // emails must not let anyone dial 8-digit IDs for names and grades.
+  const throttleBlocked = throttleError("register", await beginLoginThrottle("register", email, requestHeaders));
+  if (throttleBlocked) return throttleBlocked;
+  const address = addressOf(requestHeaders);
   if (underLockout("register", email, address)) return { error: "Too many attempts. Try again in 15 minutes." };
   const identity = await db.rosterIdentity({ email, studentId });
   if (!identity) {
