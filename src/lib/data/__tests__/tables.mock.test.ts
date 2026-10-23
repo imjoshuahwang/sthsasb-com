@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { mockDb } from "../mock";
-import { summarizeTables, TABLE_ERRORS } from "../core/tables";
+import { LTA_OVERDUE_AFTER_WEEKDAY, ltaOverdue, summarizeTables, TABLE_ERRORS } from "../core/tables";
 import { seedMockRoster } from "./seed-roster";
 
 const actor = "advisor@esuhsd.org";
@@ -96,6 +96,24 @@ describe("tables mock backend", () => {
     const expected = summarizeTables(tables, records, "2026-10-21");
     expect(await mockDb.listTableSummaries("2026-10-21")).toEqual(expected);
     expect(expected.find((s) => s.tableId === t.id)).toMatchObject({ lastLta: MON2, doneThisTerm: 2, overdue: false });
-    expect(expected.find((s) => s.tableId === u.id)).toMatchObject({ lastLta: null, overdue: true });
+    expect(expected.find((s) => s.tableId === u.id)).toMatchObject({ lastLta: null, overdue: false });
+  });
+
+  it("LTA is neutral Monday through Friday of its week and Overdue from Saturday", () => {
+    expect(LTA_OVERDUE_AFTER_WEEKDAY).toBe(5);
+    expect(ltaOverdue(MON, "2026-10-12")).toBe(false); // Monday
+    expect(ltaOverdue(MON, "2026-10-16")).toBe(false); // Friday, still open
+    expect(ltaOverdue(MON, "2026-10-17")).toBe(true); // Saturday
+    expect(ltaOverdue(MON, "2026-10-18")).toBe(true); // Sunday
+    expect(ltaOverdue(MON, MON2)).toBe(true); // a past week
+    expect(ltaOverdue(MON2, MON)).toBe(false); // a future week
+  });
+
+  it("summaries mark an undone table overdue only after the Friday cutoff", () => {
+    const tables = [{ id: "t" }, { id: "u" }];
+    const records = [{ tableId: "t", weekStart: MON2 }];
+    const at = (today: string) => summarizeTables(tables, records, today).map((s) => s.overdue);
+    expect(at("2026-10-23")).toEqual([false, false]); // Friday
+    expect(at("2026-10-24")).toEqual([false, true]); // Saturday
   });
 });
