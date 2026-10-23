@@ -11,6 +11,7 @@ import { gradeBandsOf, gradeForecastLine } from "@/lib/data/core/grade-forecast"
 import { loadStudentStreak } from "@/lib/student-streak";
 import { StreakLine } from "@/components/streak-line";
 import { GoalCelebration } from "@/components/goal-celebration";
+import { MyTableSection } from "@/components/student/my-table-cards";
 import { OpportunityMessageBanner } from "@/components/student/opportunity-message-banner";
 
 export default async function Home() {
@@ -88,6 +89,7 @@ export default async function Home() {
           Pick a shift, tap Sign Up, and earn service hours.
         </p>
       </header>
+      {session?.role === "student" ? <MyTableSection email={session.email} /> : null}
       {session?.role === "student" ? <OpportunityMessageBanner messages={messages} announcements={announcements} /> : null}
       <div id="board" className="scroll-mt-4">
         <OpportunityBoard

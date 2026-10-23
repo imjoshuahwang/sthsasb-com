@@ -796,6 +796,70 @@ export type Database = {
         }
         Relationships: []
       }
+      // Hand-written for migration 0044 (#152): verify with CI regen.
+      asb_tables: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      asb_table_members: {
+        Row: {
+          created_at: string
+          student_email: string
+          table_id: string
+        }
+        Insert: {
+          created_at?: string
+          student_email: string
+          table_id: string
+        }
+        Update: {
+          created_at?: string
+          student_email?: string
+          table_id?: string
+        }
+        Relationships: []
+      }
+      lta_records: {
+        Row: {
+          id: string
+          marked_at: string
+          marked_by: string
+          status: string
+          table_id: string
+          week_start: string
+        }
+        Insert: {
+          id?: string
+          marked_at?: string
+          marked_by: string
+          status?: string
+          table_id: string
+          week_start: string
+        }
+        Update: {
+          id?: string
+          marked_at?: string
+          marked_by?: string
+          status?: string
+          table_id?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
       school_days: {
         Row: {
           day: string
@@ -1287,6 +1351,31 @@ export type Database = {
       }
       set_attendance_atomic: {
         Args: { p_actor: string; p_attended: boolean; p_signup_id: string }
+        Returns: undefined
+      }
+      // Hand-written for migration 0044 (#152): verify with CI regen.
+      create_asb_table: {
+        Args: { p_actor: string; p_name: string }
+        Returns: string
+      }
+      rename_asb_table: {
+        Args: { p_actor: string; p_name: string; p_table_id: string }
+        Returns: undefined
+      }
+      delete_asb_table: {
+        Args: { p_actor: string; p_table_id: string }
+        Returns: undefined
+      }
+      add_asb_table_member: {
+        Args: { p_actor: string; p_student_email: string; p_table_id: string }
+        Returns: undefined
+      }
+      remove_asb_table_member: {
+        Args: { p_actor: string; p_student_email: string; p_table_id: string }
+        Returns: undefined
+      }
+      set_lta_status: {
+        Args: { p_actor: string; p_done: boolean; p_table_id: string; p_week_start: string }
         Returns: undefined
       }
       set_school_day: {
