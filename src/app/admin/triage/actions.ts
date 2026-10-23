@@ -108,9 +108,15 @@ export async function approveAllHoursRequestsAction(
     const historyIds: string[] = [];
     let skipped = 0;
     for (const cardId of cardIds) {
-      const result = await db.resolveTriageCard({ cardId, decision: "yes", actor: session.email, sessionId: batchId });
-      if (result.ok && result.historyId) historyIds.push(result.historyId);
-      else skipped += 1;
+      // A throw on one row must not drop the ids of rows already approved:
+      // they have to reach the client so the batch Undo covers them.
+      try {
+        const result = await db.resolveTriageCard({ cardId, decision: "yes", actor: session.email, sessionId: batchId });
+        if (result.ok && result.historyId) historyIds.push(result.historyId);
+        else skipped += 1;
+      } catch {
+        skipped += 1;
+      }
     }
     if (historyIds.length === 0) refuse("Nothing to approve. Those requests changed.");
     revalidateFor("admin");
@@ -130,8 +136,12 @@ export async function undoTriageBatchAction(
     const ids = z.array(z.string().min(1)).min(1).max(200).parse(historyIds);
     let reverted = 0;
     for (const historyId of ids) {
-      const result = await db.undoTriageDecision({ historyId, actor: session.email });
-      if (result.ok) reverted += 1;
+      try {
+        const result = await db.undoTriageDecision({ historyId, actor: session.email });
+        if (result.ok) reverted += 1;
+      } catch {
+        // Counted as not reverted; the rest of the batch still goes.
+      }
     }
     if (reverted === 0) refuse("Couldn't undo any of it. Those requests changed.");
     revalidateFor("admin");

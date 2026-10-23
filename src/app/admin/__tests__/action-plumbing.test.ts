@@ -155,6 +155,22 @@ describe("triage bulk approve", () => {
     const r = await approveAllHoursRequestsAction({ cardIds: ["hoursreq:a", "hoursreq:b"], batchId: "b" });
     expect(r.ok && r.data.message).toBe("Approved 1, skipped 1 that changed");
   });
+  it("a throw on one row is skipped and the earlier and later approvals still come back for undo", async () => {
+    s.db.resolveTriageCard = vi.fn(async ({ cardId }: { cardId: string }) => {
+      if (cardId === "hoursreq:b") throw new Error("connection reset");
+      return { ok: true, message: "m", historyId: `h-${cardId}` };
+    });
+    s.db.listTriageCards = vi.fn(async () => [{ id: "hoursreq:b" }]);
+    const r = await approveAllHoursRequestsAction({ cardIds: ["hoursreq:a", "hoursreq:b", "hoursreq:c"], batchId: "b" });
+    expect(r.ok && r.data.historyIds).toEqual(["h-hoursreq:a", "h-hoursreq:c"]);
+    expect(r.ok && r.data.message).toBe("Approved 2, skipped 1 that changed");
+    expect(r.ok && r.data.cards).toEqual([{ id: "hoursreq:b" }]);
+  });
+  it("fails cleanly when every row throws", async () => {
+    s.db.resolveTriageCard = vi.fn(async () => { throw new Error("down"); });
+    const r = await approveAllHoursRequestsAction({ cardIds: ["hoursreq:a", "hoursreq:b"], batchId: "b" });
+    expect(r.ok).toBe(false);
+  });
 });
 
 describe("revalidateFor", () => {
