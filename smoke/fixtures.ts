@@ -27,7 +27,9 @@ export const test = base.extend<Fixtures>({
   ],
   checkA11y: async ({ page }, provide) => {
     await provide(async (label) => {
-      // Let enter animations finish: axe samples mid-fade colours otherwise.
+      // Let enter animations finish: axe samples mid-fade colours otherwise. A toast mounts a
+      // frame after it renders and then fades in, so wait for any toast to be mounted first.
+      await expect(page.locator("[data-sonner-toast]:not([data-mounted='true'])")).toHaveCount(0);
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
       const { violations } = await new AxeBuilder({ page }).analyze();
       const bad = violations
