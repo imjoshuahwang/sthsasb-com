@@ -1,8 +1,10 @@
-import type { Opportunity, ResolvedSignup, Signup } from "../../types";
+import type { Opportunity, ResolvedSignup } from "../../types";
 
 export interface SignupsAPI {
   signUp(input: {
-    opportunityId: string; studentEmail: string; wantsReminder?: boolean;
+    opportunityId: string; studentEmail: string;
+    /** Idempotency key for one click intent; a repeat returns the same signup. */
+    requestId?: string;
   }): Promise<ResolvedSignup>;
   cancelSignup(input: {
     signupId: string; actor: string; asAdmin?: boolean; reason?: string; studentMessage?: string;
@@ -12,11 +14,9 @@ export interface SignupsAPI {
    *  number of queries (staff Reports). Same resolution as listSignups. */
   listSignupsForOpportunities(opportunityIds: string[]): Promise<ResolvedSignup[]>;
   listSignupsForStudent(studentEmail: string): Promise<(ResolvedSignup & { opportunity: Opportunity })[]>;
-  /** Fetch one signup by id regardless of state (active, cancelled, or
-   *  admin-removed) — unlike listSignupsForStudent, which only returns a
-   *  student's ACTIVE signups. Lets a caller (e.g. the Gatsby cancel route)
-   *  tell "unknown id" apart from "not yours" apart from "already cancelled". */
-  getSignup(signupId: string): Promise<Signup | null>;
+  /** The student's own one-line reflection on a shift they attended (max 280, up to
+   *  7 days after it ends). Blank clears it. Staff cannot call this. */
+  setReflection(input: { signupId: string; studentEmail: string; text: string }): Promise<{ reflection: string | null; reflectedAt: string | null }>;
   /** `deviceId` marks a student-initiated check-in (#186): a second student on the
    *  same device for the same shift is refused (GZ013, 409). Staff marking omits it. */
   setAttendance(input: { signupId: string; attended: boolean; actor: string; deviceId?: string | null }): Promise<void>;

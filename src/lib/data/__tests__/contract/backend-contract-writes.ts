@@ -69,6 +69,24 @@ export function describeWriteContract(getApi: () => DataAPI) {
       await expect(api.issueResetCode({ email: email("ghost"), codeHash: h(5), actor: "a" })).rejects.toThrow();
     });
 
+    it("calendar tokens: roster-bound, one active hash per student, regenerating revokes the old one, unknown student rejected", async () => {
+      const api = getApi();
+      const h = (n: number) => new Uint8Array(32).fill(n);
+      const e = `${uniq("ct")}@students.esuhsd.org`;
+      const row = { email: e, studentId: String(30_000_000 + (Date.now() % 1_000_000)).slice(-9), firstName: "Cal", lastName: "Feed", gradeLevel: 10 };
+      const dry = await api.upsertRosterBatch({ rows: [row], dryRun: true, actor: "admin", fileName: "contract.csv" });
+      await api.upsertRosterBatch({ rows: [row], dryRun: false, actor: "admin", fileName: "contract.csv", diffHash: dry.hash });
+      expect(await api.getCalendarTokenInfo(e)).toBeNull();
+      await api.issueCalendarToken({ email: e, tokenHash: h(21), actor: e });
+      expect(await api.findCalendarTokenOwner(h(21))).toBe(e);
+      expect(await api.getCalendarTokenInfo(e)).not.toBeNull();
+      await api.issueCalendarToken({ email: e, tokenHash: h(22), actor: e });
+      expect(await api.findCalendarTokenOwner(h(21))).toBeNull();
+      expect(await api.findCalendarTokenOwner(h(22))).toBe(e);
+      expect(await api.findCalendarTokenOwner(h(23))).toBeNull();
+      await expect(api.issueCalendarToken({ email: email("ghost"), tokenHash: h(24), actor: "a" })).rejects.toThrow();
+    });
+
     it("setAccountName renames the account", async () => {
       const api = getApi();
       const e = await mk("Old Name");
@@ -92,6 +110,8 @@ export function describeWriteContract(getApi: () => DataAPI) {
         capacity: 2, hoursValue: 1, color: "#000000", status: "open", createdBy: "admin",
       });
       await api.signUp({ opportunityId: o.id, studentEmail: e });
+      const hr = await api.createHoursRequest({ studentEmail: e, studentName: "Ann", hours: 1, justification: "x" });
+      await api.resolveHoursRequest({ requestId: hr.id, decision: "denied", actor: "admin" });
 
       await expect(api.renameStudentEmail({ oldEmail: e, newEmail: taken, actor: "admin" })).rejects.toThrow();
       await expect(api.renameStudentEmail({ oldEmail: email("ghost"), newEmail: email("n"), actor: "admin" })).rejects.toThrow();
@@ -105,6 +125,8 @@ export function describeWriteContract(getApi: () => DataAPI) {
       expect((await api.getHours(e)).total).toBe(0);
       expect(await api.listSignupsForStudent(next)).toHaveLength(1);
       expect(await api.listSignupsForStudent(e)).toHaveLength(0);
+      expect(await api.listNotifications(next)).toHaveLength(1);
+      expect(await api.listNotifications(e)).toHaveLength(0);
     });
 
     it("permanentlyDeleteStudent removes the account, hours and signups; unknown email rejected", async () => {
@@ -112,8 +134,12 @@ export function describeWriteContract(getApi: () => DataAPI) {
       const e = await mk();
       await api.adjustHours({ studentEmail: e, hours: 2, actor: "admin" });
       await api.sendStudentMessage({ studentEmail: e, body: "hi", author: "admin" });
+      const hr = await api.createHoursRequest({ studentEmail: e, studentName: "Ann", hours: 1, justification: "x" });
+      await api.resolveHoursRequest({ requestId: hr.id, decision: "denied", actor: "admin" });
+      expect(await api.listNotifications(e)).toHaveLength(1);
       await api.permanentlyDeleteStudent({ email: e, actor: "admin" });
       expect(await api.getAccount(e)).toBeNull();
+      expect(await api.listNotifications(e)).toHaveLength(0);
       expect((await api.getHours(e)).total).toBe(0);
       expect(await api.listStudentMessages(e)).toHaveLength(0);
       await expect(api.permanentlyDeleteStudent({ email: e, actor: "admin" })).rejects.toThrow();
@@ -224,6 +250,14 @@ export function describeWriteContract(getApi: () => DataAPI) {
       const upd = await api.updateEvent(p.event.id, { name: "Renamed", welcomeMessage: "yo" }, "admin");
       expect(upd).toMatchObject({ id: p.event.id, name: "Renamed", welcomeMessage: "yo", createdBy: p.event.createdBy });
       await expect(api.updateEvent("nope", { name: "x" }, "admin")).rejects.toThrow();
+    });
+
+    it("updateEvent with one field leaves the other fields untouched", async () => {
+      const api = getApi();
+      const p = await plan(api);
+      await api.updateEvent(p.event.id, { welcomeMessage: "hi", category: "Dance" }, "admin");
+      const upd = await api.updateEvent(p.event.id, { name: "Only the name" }, "admin");
+      expect(upd).toMatchObject({ name: "Only the name", welcomeMessage: "hi", category: "Dance" });
     });
 
     it("updateSeries at series scope retitles every occurrence; occurrence scope detaches only that shift", async () => {
@@ -399,6 +433,72 @@ export function describeWriteContract(getApi: () => DataAPI) {
         await expect(call([good], false, "stale")).rejects.toMatchObject({ name: "DataRejection", status: 409 });
         await expect(call([], true)).rejects.toMatchObject({ name: "DataRejection", status: 422 });
       });
+    });
+  });
+}
+
+// Signup rules enforced by signup_atomic / cancel_signup (Postgres) and the
+// mock's core fns. Same scenarios, same status + copy on both backends.
+export function describeSignupRulesContract(getApi: () => DataAPI) {
+  const HOUR = 3600_000;
+  const mkShift = (startH: number, endH: number, over: Record<string, unknown> = {}) => {
+    const t0 = Date.now() + 72 * HOUR;
+    return getApi().createOpportunity({
+      title: uniq("Rule "), description: "c", location: "Gym", category: "",
+      startsAt: new Date(t0 + startH * HOUR).toISOString(), endsAt: new Date(t0 + endH * HOUR).toISOString(),
+      capacity: 5, hoursValue: 1, color: "#336699", status: "open", createdBy: "contract@example.test", ...over,
+    });
+  };
+  const who = () => ({ email: email("rule"), name: uniq("Name ") });
+
+  describe("signup rules", () => {
+    it("overlap is a 409 naming the clash; back-to-back is allowed", async () => {
+      const api = getApi();
+      const s = who();
+      const a = await mkShift(0, 2);
+      const clash = await mkShift(1, 3);
+      const next = await mkShift(2, 4);
+      await api.signUp({ opportunityId: a.id, studentEmail: s.email });
+      await expect(api.signUp({ opportunityId: clash.id, studentEmail: s.email }))
+        .rejects.toMatchObject({ status: 409, message: expect.stringContaining(`already signed up for ${a.title}`) });
+      await expect(api.signUp({ opportunityId: next.id, studentEmail: s.email })).resolves.toBeTruthy();
+    });
+
+    it("double-tap returns the same signup, never a 409, with or without a request id", async () => {
+      const api = getApi();
+      const s = who();
+      const o = await mkShift(0, 2);
+      const rid = crypto.randomUUID();
+      const first = await api.signUp({ opportunityId: o.id, studentEmail: s.email, requestId: rid });
+      const again = await api.signUp({ opportunityId: o.id, studentEmail: s.email, requestId: rid });
+      const noId = await api.signUp({ opportunityId: o.id, studentEmail: s.email });
+      expect(again.id).toBe(first.id);
+      expect(noId.id).toBe(first.id);
+      expect(await api.listSignups(o.id)).toHaveLength(1);
+    });
+
+    it("self-cancel is refused once attendance is marked; staff can still remove", async () => {
+      const api = getApi();
+      const s = who();
+      const o = await mkShift(0, 2);
+      const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email });
+      await api.setAttendance({ signupId: r.id, attended: true, actor: "admin" });
+      await expect(api.cancelSignup({ signupId: r.id, actor: s.email }))
+        .rejects.toMatchObject({ status: 409, message: "This shift already started. Ask your ASB advisor to change it." });
+      await api.cancelSignup({ signupId: r.id, actor: "admin", asAdmin: true });
+      expect((await api.listSignups(o.id)).some((x) => x.id === r.id)).toBe(false);
+    });
+
+    it("a closed shift is a 409 and cancelling twice is a no-op", async () => {
+      const api = getApi();
+      const s = who();
+      const closed = await mkShift(0, 2, { status: "closed" });
+      await expect(api.signUp({ opportunityId: closed.id, studentEmail: s.email }))
+        .rejects.toMatchObject({ status: 409 });
+      const o = await mkShift(0, 2);
+      const r = await api.signUp({ opportunityId: o.id, studentEmail: s.email });
+      await api.cancelSignup({ signupId: r.id, actor: s.email });
+      await expect(api.cancelSignup({ signupId: r.id, actor: s.email })).resolves.toBeUndefined();
     });
   });
 }

@@ -42,6 +42,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/admin/opportunities", label: "Opportunities", icon: "CalendarDays", section: "Events" },
   { href: "/admin/signups", label: "Signups", icon: "ClipboardList" },
   { href: "/admin/calendar", label: "Calendar", icon: "CalendarRange" },
+  { href: "/admin/crews", label: "Crews", icon: "Users" },
   { href: "/admin/hours", label: "Hours", icon: "Timer", section: "People" },
   // Two sub-tabs of one page, not two pages: /admin/hours already renders a
   // Students/Staff population toggle, and these drive it via ?tab= so each
@@ -52,6 +53,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
   { href: "/admin/hours?tab=staff", label: "Staff", icon: "Briefcase", indent: true,
     activeParam: { key: "tab", value: "staff" } },
   { href: "/admin/reports", label: "Reports", icon: "FileSpreadsheet" },
+  { href: "/admin/tables", label: "Tables", icon: "Users" },
   // No Clubs entry: /admin/clubs still renders for anyone who types the URL.
   { href: "/admin/audit", label: "Audit", icon: "ScrollText", section: "Admin" },
   { href: "/admin/settings", label: "Settings", icon: "Settings" },

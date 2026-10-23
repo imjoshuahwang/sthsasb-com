@@ -5,6 +5,7 @@ import { CheckIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ClearDeviceDialog } from "@/components/admin/clear-device-dialog";
+import { ReflectionLine } from "@/components/admin/reflection-line";
 import { RemoveSignupDialog } from "@/components/admin/remove-signup-dialog";
 import type { ResolvedSignup } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -93,6 +94,11 @@ export function AttendanceRow({
         <ClearDeviceDialog signupId={signup.id} studentName={signup.studentName} />
         <RemoveSignupDialog signupId={signup.id} studentName={signup.studentName} />
       </div>
+      {signup.reflection?.trim() && (
+        <div className="min-w-0 sm:col-span-full">
+          <ReflectionLine reflection={signup.reflection} reflectedAt={signup.reflectedAt} />
+        </div>
+      )}
     </li>
   );
 }

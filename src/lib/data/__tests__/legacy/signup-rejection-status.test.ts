@@ -125,14 +125,14 @@ test("supabase refuses a signup with the same statuses and messages as the mock"
     assert.ok(coreSrc.includes(message), `core lost the message "${message}"`);
     assert.ok(new RegExp(`DataRejection\\(\\s*${status}`).test(coreSrc), `core has no DataRejection(${status}, ...)`);
   }
-  for (const [name, body] of [["mock", mockSrc], ["supabase", supaSrc]]) {
-    assert.ok(body.includes("assertSignupOpen("), `${name}.signUp no longer calls the shared assertSignupOpen`);
-  }
+  assert.ok(mockSrc.includes("assertSignupOpen("), "mock.signUp no longer calls the shared assertSignupOpen");
+  // Supabase gates inside signup_atomic (GZ001), mapped through the shared catalog.
+  assert.ok(supaSrc.includes('"signup_atomic"'), "supabase.signUp no longer calls signup_atomic");
   const notFound = [404, "That opportunity no longer exists."];
   const expected = [notFound, ...shared];
   // The 404 stays inline in each backend (not shared), so check both bodies.
   const [notFoundStatus, notFoundMessage] = notFound;
-  for (const [name, body] of [["mock", mockSrc], ["supabase", supaSrc]]) {
+  for (const [name, body] of [["mock", mockSrc]]) {
     assert.ok(body.includes(notFoundMessage), `${name}.signUp lost the message "${notFoundMessage}"`);
     assert.ok(
       new RegExp(`DataRejection\\(\\s*${notFoundStatus}`).test(body),

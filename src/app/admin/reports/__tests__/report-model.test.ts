@@ -47,6 +47,17 @@ describe("signupRows", () => {
   });
 });
 
+describe("signupRows reflections", () => {
+  const shifts = [opp("a", "e1", "2026-10-05T16:00:00Z")];
+  const people = new Map([["s1@x", { name: "S1", gradeLevel: 9 as const, totalHours: 0 }]]);
+  const base = { shifts, eventNames: new Map([["e1", "Homecoming"]]), people, view: "attended" as const };
+  it("carries the reflection and when it was written; empty when none", () => {
+    const withText = { ...su("1", "a", "s1@x", "confirmed", true), reflection: "Ran the table", reflectedAt: "2026-10-06T01:00:00Z" } as ResolvedSignup;
+    expect(signupRows({ ...base, signups: [withText] })[0]).toMatchObject({ reflection: "Ran the table", reflectedAt: "2026-10-05" });
+    expect(signupRows({ ...base, signups: [su("1", "a", "s1@x", "confirmed", true)] })[0]).toMatchObject({ reflection: "", reflectedAt: "" });
+  });
+});
+
 describe("hoursRows", () => {
   it("passes totals through (2dp) and filters by grade", () => {
     const students = [

@@ -1,4 +1,4 @@
-import type { Account, AccountStatus, Announcement, AuditEvent, ClubReviewStatus, ClubSubmission, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries, OpportunityStatus, Role, SafeClub, SignupState, StudentMessage } from "../../types";
+import type { Account, AccountStatus, Announcement, AuditEvent, ClubReviewStatus, ClubSubmission, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySchedule, OpportunitySeries, OpportunityStatus, Role, SafeClub, Notification, SignupState, StudentMessage } from "../../types";
 
 // ---------------------------------------------------------------------------
 // Row <-> domain type mapping (snake_case DB columns -> camelCase types)
@@ -66,6 +66,7 @@ export interface SignupRow {
   id: string; opportunity_id: string; student_email: string; student_name: string;
   state: SignupState; attended: boolean | null; wants_reminder: boolean;
   created_at: string; state_changed_by: string | null; state_reason: string | null;
+  reflection?: string | null; reflected_at?: string | null;
 }
 
 export interface HoursRow {
@@ -123,6 +124,18 @@ export function studentMessageFromRow(r: StudentMessageRow): StudentMessage {
   };
 }
 
+export interface NotificationRow {
+  id: string; student_email: string; kind: Notification["kind"]; body: string;
+  read_at: string | null; created_at: string;
+}
+
+export function notificationFromRow(r: NotificationRow): Notification {
+  return {
+    id: r.id, studentEmail: r.student_email, kind: r.kind, body: r.body,
+    readAt: r.read_at, createdAt: r.created_at,
+  };
+}
+
 // Postgres `numeric` columns come back from PostgREST as strings (to avoid
 // silent float precision loss) — always coerce before doing arithmetic.
 export const num = (v: string | number): number => (typeof v === "number" ? v : parseFloat(v));
@@ -171,8 +184,9 @@ export function signupFromRow(r: SignupRow): import("../../types").Signup {
   return {
     id: r.id, opportunityId: r.opportunity_id, studentEmail: r.student_email,
     studentName: r.student_name, state: r.state, attended: r.attended,
-    wantsReminder: r.wants_reminder, createdAt: r.created_at,
+    createdAt: r.created_at,
     stateChangedBy: r.state_changed_by, stateReason: r.state_reason,
+    reflection: r.reflection ?? null, reflectedAt: r.reflected_at ?? null,
   };
 }
 

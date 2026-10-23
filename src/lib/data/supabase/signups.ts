@@ -1,13 +1,14 @@
 import type { DataAPI } from "../api";
 import type { Opportunity, ResolvedSignup } from "../../types";
-import { DataRejection, writeError } from "../errors";
-import { NotFoundError, assertAttendanceAllowed, assertSignupOpen } from "../core";
+import { NotFoundError, assertAttendanceAllowed, cleanReflection } from "../core";
 import { assertSlipGate } from "./slips";
+import { mapPostgresError } from "../core/signups";
 import { OpportunityRow, SignupRow, oppFromRow, signupFromRow } from "./rows";
-import { callRpc, client, logAudit, resolveRows, fetchOpportunityRow, fetchActiveSignupRows, resolveForOpportunity, chunk, touchStudent, resolveStudentName, fetchAllRows } from "./helpers";
+import { client, resolveRows, resolveForOpportunity, fetchActiveSignupRows, chunk, touchStudent, resolveStudentName, fetchAllRows, fetchOpportunityRow } from "./helpers";
+import { rosterFkRejection } from "../errors";
 
-/** The waitlist is a derived slot (position vs capacity), which the 0023 RPC's
- *  state check cannot see, so the guard stays here and mirrors the mock. */
+/** Triage fails fast on a waitlisted card before the credit RPC runs; the
+ *  database refuses it too (GZ005). */
 export async function assertNotWaitlisted(signupId: string) {
   const sb = client();
   const { data, error } = await sb.from("signups").select("opportunity_id").eq("id", signupId).maybeSingle();
@@ -19,124 +20,47 @@ export async function assertNotWaitlisted(signupId: string) {
   assertAttendanceAllowed({ attended: true, slot: resolved.find((x) => x.id === signupId)?.slot });
 }
 
+/** One RPC result with one error mapping: GZxxx / 23P01 / roster FK become the same
+ *  DataRejection the mock throws; P0002 is a 404; anything else is a failure. */
+function unwrap<T = unknown>(fn: string, res: { data: unknown; error: { code?: string; message: string } | null }): T {
+  const { data, error } = res;
+  if (error) {
+    if (error.code === "P0002") throw new NotFoundError(error.message);
+    const known = rosterFkRejection(error) ?? mapPostgresError(error);
+    if (known) throw known;
+    throw new Error(`${fn} failed: ${error.message}`);
+  }
+  return data as T;
+}
+
 export const signupsDb: Pick<
   DataAPI,
-  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "clearCheckinDevice" | "setAttendanceMany"
+  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "setAttendance" | "clearCheckinDevice" | "setAttendanceMany" | "setReflection"
 > = {
-  async signUp({ opportunityId, studentEmail, wantsReminder }) {
+  async signUp({ opportunityId, studentEmail, requestId }) {
     const sb = client();
-
-    // Same eligibility gate as mock.ts, same messages: a finished event, a
-    // `closed` event and a `draft`/`scheduled` one must all refuse. The UI-only
-    // check in SignupButton is bypassable by calling the action directly, so
-    // the two backends have to agree here or the guard is decorative.
+    // Permission slip (#178): early, friendly mirror of the 0043 trigger (GZ012),
+    // which still fires inside signup_atomic's insert and is the real enforcement.
     const gateRow = await fetchOpportunityRow(sb, opportunityId);
-    if (!gateRow) throw new DataRejection(404, "That opportunity no longer exists.");
-    const gate = oppFromRow(gateRow);
-    assertSignupOpen(gate);
-    // Permission slip (#178): early, friendly mirror of the 0043 trigger (GZ012).
-    await assertSlipGate(gate.eventId, studentEmail);
-
-    const studentName = await resolveStudentName(sb, studentEmail);
-    await touchStudent(sb, studentEmail, studentName);
-
-    const { data: existing, error: existingErr } = await sb
-      .from("signups").select("*")
-      .eq("opportunity_id", opportunityId).eq("student_email", studentEmail).eq("state", "active")
-      .maybeSingle();
-    if (existingErr) throw new Error(`signups lookup failed: ${existingErr.message}`);
-
-    let signupId: string;
-    if (existing) {
-      signupId = (existing as SignupRow).id;
-    } else {
-      const { data: inserted, error: insertErr } = await sb.from("signups").insert({
-        opportunity_id: opportunityId, student_email: studentEmail, student_name: studentName,
-        state: "active", attended: null, wants_reminder: !!wantsReminder,
-      }).select().single();
-      if (insertErr) {
-        // Unique violation (23505) = a concurrent request won the race and
-        // already created the active signup — fall back to it, matching
-        // mock.ts's idempotent "already signed up" behavior.
-        if (insertErr.code === "23505") {
-          const { data: winner, error: winnerErr } = await sb
-            .from("signups").select("*")
-            .eq("opportunity_id", opportunityId).eq("student_email", studentEmail).eq("state", "active")
-            .single();
-          if (winnerErr) throw new Error(`signups race-recovery failed: ${winnerErr.message}`);
-          signupId = (winner as SignupRow).id;
-        } else {
-          throw writeError("signups insert", insertErr);
-        }
-      } else {
-        signupId = (inserted as SignupRow).id;
-      }
-    }
-
-    const resolved = await resolveForOpportunity(sb, opportunityId);
-    const r = resolved.find((x) => x.id === signupId);
-    if (!r) throw new Error("signup resolution failed after write");
-    if (!existing) {
-      await logAudit(sb, studentEmail, "signup.create", "signup", r.id,
-        `${studentName} signed up (${r.slot}${r.slot === "waitlist" ? ` #${r.position}` : ""})`);
-    }
-    return r;
+    // A missing row is signup_atomic's to report.
+    if (gateRow) await assertSlipGate(oppFromRow(gateRow).eventId, studentEmail);
+    await touchStudent(sb, studentEmail, await resolveStudentName(sb, studentEmail));
+    // Gate, roster, grade, overlap, slot and idempotency all live in
+    // signup_atomic. A repeat (same request id, or same student + shift)
+    // replays the existing row. Seam: a future "swap" is one more optional
+    // arg here (p_swap_from) and one branch in the function.
+    const out = unwrap<{ signup: SignupRow; slot: "confirmed" | "waitlist"; position: number }>("signup_atomic", await sb.rpc("signup_atomic", {
+      p_opportunity_id: opportunityId, p_email: studentEmail, p_wants_reminder: false,
+      p_request_id: requestId ?? null, p_actor: studentEmail,
+    }));
+    return { ...signupFromRow(out.signup), slot: out.slot, position: Number(out.position) };
   },
 
   async cancelSignup({ signupId, actor, asAdmin, reason, studentMessage }) {
-    const sb = client();
-
-    // Ownership guard, mirroring mock.ts: signup ids are guessable, so a
-    // student may only cancel their own. The pre-read exists to produce a
-    // clear error instead of a silent no-op; the student_email filter added to
-    // the UPDATE below is what actually holds if the row changes underneath us.
-    let ownerEmail: string | null = null;
-    if (!asAdmin) {
-      const { data: owner, error: ownerErr } = await sb
-        .from("signups").select("student_email").eq("id", signupId).maybeSingle();
-      if (ownerErr) throw new Error(`signups lookup failed: ${ownerErr.message}`);
-      if (!owner) throw new NotFoundError(`signup ${signupId} not found`);
-      ownerEmail = (owner as { student_email: string }).student_email;
-      if ((ownerEmail ?? "").trim().toLowerCase() !== actor.trim().toLowerCase()) {
-        throw new Error("That signup isn't yours to cancel.");
-      }
-    }
-
-    let update = sb
-      .from("signups")
-      .update({ state: asAdmin ? "removed_admin" : "cancelled_self", state_changed_by: actor, state_reason: reason ?? null })
-      .eq("id", signupId).eq("state", "active");
-    // Compare against the stored address, not `actor`: the pre-read matched
-    // case-insensitively, but `.eq` is exact and a case mismatch here would
-    // silently no-op a legitimate self-cancel.
-    if (!asAdmin && ownerEmail) update = update.eq("student_email", ownerEmail);
-    const { data, error } = await update.select().single();
-    if (error) {
-      if (error.code === "PGRST116") {
-        // No active row matched the update. A non-admin caller already had
-        // its existence confirmed by the owner pre-read above, so this means
-        // "already cancelled/removed" — an idempotent no-op. An admin caller
-        // skipped that pre-read, so tell a genuinely unknown id (404) apart
-        // from an already-cancelled one (no-op) with a follow-up check.
-        if (asAdmin) {
-          const { data: exists, error: existsErr } = await sb
-            .from("signups").select("id").eq("id", signupId).maybeSingle();
-          if (existsErr) throw new Error(`signups lookup failed: ${existsErr.message}`);
-          if (!exists) throw new NotFoundError(`signup ${signupId} not found`);
-        }
-        return; // already cancelled/removed — idempotent no-op
-      }
-      throw new Error(`signups cancel failed: ${error.message}`);
-    }
-    const su = data as SignupRow;
-    if (asAdmin && studentMessage?.trim()) {
-      const { error: messageError } = await sb.from("student_messages").insert({
-        student_email: su.student_email, body: studentMessage.trim(), author: actor, signup_id: su.id,
-      });
-      if (messageError) throw writeError("student message insert", messageError);
-    }
-    await logAudit(sb, actor, asAdmin ? "signup.remove" : "signup.cancel", "signup", su.id,
-      `${asAdmin ? "Removed" : "Cancelled"} ${su.student_name}${reason ? ` — ${reason}` : ""}`);
+    unwrap("cancel_signup", await client().rpc("cancel_signup", {
+      p_signup_id: signupId, p_actor: actor, p_as_staff: !!asAdmin,
+      p_reason: reason ?? null, p_student_message: studentMessage ?? null,
+    }));
   },
 
   async listSignups(opportunityId) {
@@ -200,31 +124,39 @@ export const signupsDb: Pick<
     return results;
   },
 
-  async getSignup(signupId) {
-    const sb = client();
-    const { data, error } = await sb.from("signups").select("*").eq("id", signupId).maybeSingle();
-    if (error) throw new Error(`signups select failed: ${error.message}`);
-    return data ? signupFromRow(data as SignupRow) : null;
-  },
-
   async clearCheckinDevice({ signupId, actor, reason }) {
-    await callRpc<null>(client().rpc("clear_checkin_device",
-      { p_signup_id: signupId, p_actor: actor, p_reason: reason }), "clear_checkin_device", signupId);
+    unwrap("clear_checkin_device", await client().rpc("clear_checkin_device",
+      { p_signup_id: signupId, p_actor: actor, p_reason: reason }));
   },
 
   async setAttendance({ signupId, attended, actor, deviceId }) {
     if (attended) await assertNotWaitlisted(signupId);
     // Student check-in (#186): one RPC that refuses a second student on this phone (GZ013).
     if (deviceId && attended) {
-      await callRpc<null>(client().rpc("check_in_atomic",
-        { p_signup_id: signupId, p_device: deviceId, p_actor: actor }), "check_in_atomic", signupId);
+      unwrap("check_in_atomic", await client().rpc("check_in_atomic",
+        { p_signup_id: signupId, p_device: deviceId, p_actor: actor }));
       return;
     }
     // One transaction in the database (migration 0023): waitlist guard,
     // attendance flag, hours award/removal and audit row commit or roll back
     // together.
-    await callRpc<null>(client().rpc("set_attendance_atomic",
-      { p_signup_id: signupId, p_attended: attended, p_actor: actor }), "set_attendance_atomic", signupId);
+    const sb = client();
+    const { data, error } = await sb.from("signups").select("opportunity_id").eq("id", signupId).maybeSingle();
+    if (error) throw new Error(`signups select failed: ${error.message}`);
+    if (!data) throw new NotFoundError(`signup ${signupId} not found`);
+    // Unticking clears the mark (null), it is not "absent".
+    unwrap("set_attendance_bulk", await sb.rpc("set_attendance_bulk", {
+      p_opportunity_id: (data as { opportunity_id: string }).opportunity_id,
+      p_marks: [{ signup_id: signupId, attended: attended ? true : null }],
+      p_actor: actor, p_batch_id: crypto.randomUUID(),
+    }));
+  },
+
+  async setReflection({ signupId, studentEmail, text }) {
+    cleanReflection(text); // same too-long refusal as the mock, before the round trip
+    const r = unwrap<{ reflection: string | null; reflected_at: string | null }>("set_signup_reflection", await client().rpc("set_signup_reflection",
+      { p_signup_id: signupId, p_email: studentEmail, p_text: text }));
+    return { reflection: r.reflection, reflectedAt: r.reflected_at };
   },
 
   async setAttendanceMany({ marks, actor }) {

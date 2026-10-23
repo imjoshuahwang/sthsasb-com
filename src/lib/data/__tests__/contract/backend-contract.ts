@@ -2,7 +2,7 @@
 // builds its own fixtures, so a Supabase-backed run can reuse it unchanged.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { DataAPI } from "../../index";
-import { describeWriteContract } from "./backend-contract-writes";
+import { describeSignupRulesContract, describeWriteContract } from "./backend-contract-writes";
 
 let seq = 0;
 export const uniq = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -28,6 +28,7 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
     });
 
     describeWriteContract(() => api);
+    describeSignupRulesContract(() => api);
 
     const student = (p = "stu") => ({ email: email(p), name: uniq("Name ") });
     // Hours writes need a roster row (0030 FK; adjust_hours_bulk raises GZ009 without one); createAccount adds it.
@@ -68,6 +69,14 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         await api.setSetting({ key: "grade_bands", value: bands, actor: "contract@example.test" });
         expect((await api.getSettings()).grade_bands).toEqual(bands);
         await expect(api.setSetting({ key: "grade_bands", value: [bands[1], bands[0]], actor: "contract@example.test" })).rejects.toThrow(/ascend/i);
+      });
+
+      it("grading_periods round-trip and reject periods that do not close in date order", async () => {
+        const periods = [{ name: "S1", closes_on: "2026-12-18", target_hours: 12 }, { name: "S2", closes_on: "2027-06-03", target_hours: 13 }];
+        await api.setSetting({ key: "grading_periods", value: periods, actor: "contract@example.test" });
+        expect((await api.getSettings()).grading_periods).toEqual(periods);
+        await expect(api.setSetting({ key: "grading_periods", value: [periods[1], periods[0]], actor: "contract@example.test" })).rejects.toThrow();
+        await expect(api.setSetting({ key: "grading_periods", value: [{ ...periods[0], target_hours: 0 }], actor: "contract@example.test" })).rejects.toThrow();
       });
     });
 
@@ -143,7 +152,6 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         await expect(api.cancelSignup({ signupId: ra.id, actor: b.email })).rejects.toThrow();
         await api.cancelSignup({ signupId: ra.id, actor: a.email });
 
-        expect((await api.getSignup(ra.id))?.state).toBe("cancelled_self");
         const roster = await api.listSignups(o.id);
         expect(roster).toHaveLength(1);
         expect(roster[0]).toMatchObject({ id: rb.id, slot: "confirmed", position: 1 });
@@ -171,6 +179,21 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect(bulk).toHaveLength(3);
         expect(bulk.some((r) => r.id === gone.id)).toBe(false);
         expect(await api.listSignupsForOpportunities([])).toEqual([]);
+      });
+
+      it("promotion notifies the promoted student once; markNotificationsRead clears it", async () => {
+        const o = await api.createOpportunity(shift({ capacity: 1, title: "Bake sale" }));
+        const [a, b] = [student(), student()];
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+        expect(await api.listNotifications(b.email)).toHaveLength(0);
+        await api.cancelSignup({ signupId: ra.id, actor: a.email });
+        const got = await api.listNotifications(b.email);
+        expect(got).toHaveLength(1);
+        expect(got[0]).toMatchObject({ kind: "promoted", readAt: null, body: expect.stringContaining("Bake sale") });
+        expect(await api.listNotifications(a.email)).toHaveLength(0);
+        await api.markNotificationsRead(b.email);
+        expect((await api.listNotifications(b.email))[0].readAt).toBeTruthy();
       });
 
       it("signUp rejects an unknown or non-open opportunity", async () => {
@@ -292,6 +315,25 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect((await api.getHours(b.email)).total).toBe(0);
       });
 
+      it("setReflection: own present row only, plain one line, clears on blank, voided or absent rejects", async () => {
+        const o = await api.createOpportunity(shift());
+        const [a, b] = [student(), student()];
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+        const put = (text: string, who = a.email) => api.setReflection({ signupId: ra.id, studentEmail: who, text });
+        await expect(put("learned a lot")).rejects.toMatchObject({ status: 409, message: expect.stringContaining("attended") });
+        await api.setAttendance({ signupId: ra.id, attended: true, actor: "admin" });
+        await expect(put("hi", b.email)).rejects.toThrow();
+        const r = await put("  Set up\ntables\u0007and chairs ");
+        expect(r.reflection).toBe("Set up tables and chairs");
+        expect(r.reflectedAt).toEqual(expect.any(String));
+        expect((await api.listSignupsForStudent(a.email)).find((x) => x.id === ra.id)!.reflection).toBe("Set up tables and chairs");
+        await expect(put("x".repeat(281))).rejects.toMatchObject({ status: 400 });
+        expect(await put("   ")).toEqual({ reflection: null, reflectedAt: null });
+        await api.setAttendance({ signupId: ra.id, attended: false, actor: "admin" });
+        await expect(put("late")).rejects.toMatchObject({ status: 409 });
+      });
+
       it("adjustHours adds a manual entry and enforces the +/-999 bound", async () => {
         const s = await rostered();
         const h = await api.adjustHours({ studentEmail: s.email, hours: 1.5, note: "n", actor: "admin" });
@@ -368,6 +410,9 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         const r2 = await api.createHoursRequest({ studentEmail: s2.email, studentName: s2.name, hours: 2, justification: "x" });
         expect((await api.resolveHoursRequest({ requestId: r2.id, decision: "denied", actor: "admin" })).awardedHoursEntryId).toBeNull();
         expect((await api.getHours(s2.email)).total).toBe(0);
+
+        expect((await api.listNotifications(s.email)).map((n) => n.kind)).toEqual(["hours_approved"]);
+        expect((await api.listNotifications(s2.email)).map((n) => n.kind)).toEqual(["hours_denied"]);
       });
     });
 

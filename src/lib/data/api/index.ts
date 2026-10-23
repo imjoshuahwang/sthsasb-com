@@ -9,6 +9,10 @@ import type { TriageAPI } from "./triage";
 import type { AdminAPI } from "./admin";
 import type { CalendarAPI } from "./calendar";
 import type { SlipsAPI } from "./slips";
+import type { NotificationsAPI } from "./notifications";
+import type { TablesAPI } from "./tables";
+import type { CalendarFeedAPI } from "./calendar-feed";
+import type { CrewsAPI } from "./crews";
 
 export interface DataAPI extends
   AccountsAPI,
@@ -21,4 +25,8 @@ export interface DataAPI extends
   TriageAPI,
   AdminAPI,
   CalendarAPI,
-  SlipsAPI {}
+  SlipsAPI,
+  NotificationsAPI,
+  TablesAPI,
+  CalendarFeedAPI,
+  CrewsAPI {}

@@ -22,6 +22,10 @@ import { clubsDb } from "./supabase/clubs";
 import { triageDb } from "./supabase/triage";
 import { adminDb } from "./supabase/admin";
 import { calendarDb } from "./supabase/calendar";
+import { notificationsDb } from "./supabase/notifications";
+import { tablesDb } from "./supabase/tables";
+import { calendarFeedDb } from "./supabase/calendar-feed";
+import { crewsDb } from "./supabase/crews";
 import { bindSupabaseDb } from "./supabase/registry";
 
 export { NotFoundError, pacificToday } from "./core";
@@ -40,6 +44,10 @@ export const supabaseDb: DataAPI = {
   ...adminDb,
   ...calendarDb,
   ...slipsDb,
+  ...notificationsDb,
+  ...tablesDb,
+  ...calendarFeedDb,
+  ...crewsDb,
 };
 
 bindSupabaseDb(supabaseDb);

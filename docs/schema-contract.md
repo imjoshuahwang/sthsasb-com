@@ -12,4 +12,4 @@ Migration 0026 (request limits, #97) adds `hours_requests` CHECKs (`hours <= 24`
 
 Migration 0027 adds two read-only service-role RPCs, `leaderboard_students` (per-person earned hour totals, summed in SQL) and `active_signup_counts` (active signups per opportunity), so the leaderboard and board never page every hours or signup row. Signup and cancel actions revalidate the public board and leaderboard tags stale-while-revalidate (`revalidateTag(tag, "max")`).
 
-Migration 0047 (one check-in per phone, #186) adds `signups.checkin_device` with a partial unique index on `(opportunity_id, checkin_device)`, and service-role RPCs `check_in_atomic` (student path, raises `GZ013`) and `clear_checkin_device` (staff, audited). Staff marking via `set_attendance_atomic` never reads the device.
+Migration 0051 (one check-in per phone, #186) adds `signups.checkin_device` with a partial unique index on `(opportunity_id, checkin_device)`, and service-role RPCs `check_in_atomic` (student path, raises `GZ013`) and `clear_checkin_device` (staff, audited). Staff marking via `set_attendance_atomic` never reads the device.

@@ -232,7 +232,7 @@ test("deleteEvent is refused once credit exists (GZ010); archiveEvent hides it a
 
   await mockDb.archiveEvent(plan.event.id, ACTOR);
   assert.equal((await mockDb.listOpportunities()).some((o) => o.id === plan.shifts[0].id), false, "archived shift leaves the board");
-  assert.ok(await mockDb.getSignup(su.id), "history stays");
+  assert.ok((await mockDb.listSignups(plan.shifts[0].id)).some((x) => x.id === su.id), "history stays");
   assert.equal((await mockDb.getHours(email)).total, total, "earned credit is never deleted with the event");
 });
 

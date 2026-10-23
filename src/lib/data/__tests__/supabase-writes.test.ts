@@ -35,6 +35,13 @@ describe("supabase backend writes issue the right queries (recording fake)", () 
     expect(fake.on("accounts", "update")).toHaveLength(0);
   });
 
+  it("issueCalendarToken calls issue_calendar_token with a bytea hash and never a raw token", async () => {
+    fake.respondWith((c) => c.kind === "rpc" ? { data: "2099-01-01T00:00:00+00:00" } : undefined);
+    const out = await supabaseDb.issueCalendarToken({ email: " Ann@Example.Test ", tokenHash: new Uint8Array(32).fill(171), actor: "ann@example.test" });
+    expect(fake.on("issue_calendar_token", "rpc")[0].payload).toEqual({ p_email: "ann@example.test", p_token_hash: "\\x" + "ab".repeat(32), p_actor: "ann@example.test" });
+    expect(out.createdAt).toBe("2099-01-01T00:00:00.000Z");
+  });
+
   it("issueResetCode calls issue_reset_code with a bytea hash and returns the expiry", async () => {
     fake.respondWith((c) => c.kind === "rpc" ? { data: "2099-01-01T00:15:00+00:00" } : undefined);
     const out = await supabaseDb.issueResetCode({ email: " Ann@Example.Test ", codeHash: new Uint8Array(32).fill(171), actor: "staff@example.test" });
@@ -111,26 +118,38 @@ describe("atomic RPC paths leave no partial write when the RPC fails (no network
   const failRpc = (name: string, message: string) =>
     fake.respondWith((c) => c.kind === "rpc" && c.table === name ? { error: { message } } : undefined);
 
-  it("setAttendance calls set_attendance_atomic only; a failure writes nothing and a waitlist refusal is a 409", async () => {
-    failRpc("set_attendance_atomic", "boom");
-    await expect(supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "admin" })).rejects.toThrow(/boom/);
-    expect(fake.on("set_attendance_atomic")[0].payload).toEqual({ p_signup_id: SU, p_attended: true, p_actor: "admin" });
+  // setAttendance resolves the signup's shift (one select), then makes one
+  // set_attendance_bulk call with a single mark. Unticking sends null, not false.
+  const knowSignup = () =>
+    fake.respondWith((c) => c.kind === "from" && c.table === "signups" && c.op === "select" && c.filters.some((f) => f.method === "eq" && f.args[0] === "id")
+      ? { data: { opportunity_id: OPP } } : undefined);
+
+  it("setAttendance (untick) calls set_attendance_bulk only; a failure writes nothing, a waitlist refusal is a 409, a missing signup a 404", async () => {
+    knowSignup();
+    failRpc("set_attendance_bulk", "boom");
+    await expect(supabaseDb.setAttendance({ signupId: SU, attended: false, actor: "admin" })).rejects.toThrow(/boom/);
+    expect(fake.on("set_attendance_bulk")[0].payload).toMatchObject({ p_opportunity_id: OPP, p_marks: [{ signup_id: SU, attended: null }], p_actor: "admin" });
     expect(tableWrites()).toHaveLength(0);
-    fake.reset();
-    failRpc("set_attendance_atomic", "That student is on the waitlist — move them into a confirmed spot before marking attendance.");
-    await expect(supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "admin" }))
+    fake.reset(); knowSignup();
+    fake.respondWith((c) => c.kind === "rpc" && c.table === "set_attendance_bulk" ? { error: { code: "GZ005", message: "Move them into a confirmed spot first." } } : undefined);
+    await expect(supabaseDb.setAttendance({ signupId: SU, attended: false, actor: "admin" }))
       .rejects.toMatchObject({ name: "DataRejection", status: 409 });
-    fake.reset();
-    failRpc("set_attendance_atomic", "That signup is gone.");
-    await expect(supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "admin" }))
+    fake.reset(); knowSignup();
+    fake.respondWith((c) => c.kind === "rpc" && c.table === "set_attendance_bulk" ? { error: { code: "P0002", message: "That signup is gone." } } : undefined);
+    await expect(supabaseDb.setAttendance({ signupId: SU, attended: false, actor: "admin" }))
       .rejects.toMatchObject({ name: "NotFoundError", status: 404 });
+    fake.reset(); // the signup row itself is gone: 404 before any RPC
+    await expect(supabaseDb.setAttendance({ signupId: SU, attended: false, actor: "admin" }))
+      .rejects.toMatchObject({ name: "NotFoundError", status: 404 });
+    expect(fake.on("set_attendance_bulk")).toHaveLength(0);
   });
 
   it("a device check-in calls check_in_atomic and maps GZ013 to a 409; staff clear is one audited RPC (#186)", async () => {
+    knowSignup();
     await supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "qr:a@x.test", deviceId: "dev1" });
     expect(fake.on("check_in_atomic")[0].payload).toEqual({ p_signup_id: SU, p_device: "dev1", p_actor: "qr:a@x.test" });
-    expect(fake.on("set_attendance_atomic")).toHaveLength(0);
-    fake.reset();
+    expect(fake.on("set_attendance_bulk")).toHaveLength(0);
+    fake.reset(); knowSignup();
     fake.respondWith((c) => c.kind === "rpc" && c.table === "check_in_atomic" ? { error: { code: "GZ013", message: "This phone already checked in someone else for this shift. Ask your ASB advisor." } } : undefined);
     await expect(supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "qr:b@x.test", deviceId: "dev1" }))
       .rejects.toMatchObject({ name: "DataRejection", status: 409, message: expect.stringMatching(/phone already checked in someone else/) });
@@ -139,23 +158,24 @@ describe("atomic RPC paths leave no partial write when the RPC fails (no network
     expect(fake.on("clear_checkin_device")[0].payload).toEqual({ p_signup_id: SU, p_actor: "staff@x.test", p_reason: "shared phone" });
   });
 
-  it("setAttendanceMany calls set_attendance_atomic once per signup, in order, and nothing else", async () => {
-    fake.respondWith((c) => c.table === "signups" ? { data: null } : undefined);
+  it("setAttendanceMany calls set_attendance_bulk once per signup, in order, and nothing else", async () => {
+    knowSignup();
     await supabaseDb.setAttendanceMany({ marks: [{ signupId: SU, attended: false }, { signupId: "su-2", attended: false }], actor: "admin" });
-    expect(fake.on("set_attendance_atomic").map((c) => c.payload)).toEqual([
-      { p_signup_id: SU, p_attended: false, p_actor: "admin" },
-      { p_signup_id: "su-2", p_attended: false, p_actor: "admin" },
+    expect(fake.on("set_attendance_bulk").map((c) => (c.payload as { p_marks: unknown }).p_marks)).toEqual([
+      [{ signup_id: SU, attended: null }],
+      [{ signup_id: "su-2", attended: null }],
     ]);
+    expect(fake.on("set_attendance_bulk").every((c) => (c.payload as { p_actor: string }).p_actor === "admin")).toBe(true);
     expect(tableWrites()).toHaveLength(0);
   });
 
   it("setAttendanceMany stops at the first failure and reports how many were applied", async () => {
-    fake.respondWith((c) => c.table === "signups" ? { data: null } : undefined);
-    failRpc("set_attendance_atomic", "boom");
+    knowSignup();
+    failRpc("set_attendance_bulk", "boom");
     const r = await supabaseDb.setAttendanceMany({ marks: [{ signupId: SU, attended: false }, { signupId: "su-2", attended: false }], actor: "admin" });
     expect(r.applied).toBe(0);
     expect(r.failure).toBeDefined();
-    expect(fake.on("set_attendance_atomic")).toHaveLength(1);
+    expect(fake.on("set_attendance_bulk")).toHaveLength(1);
   });
 
   it("resolveTriageCard (att and hoursreq) calls resolve_triage_credit_decision only; a failure writes nothing", async () => {

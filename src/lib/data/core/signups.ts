@@ -6,7 +6,7 @@ import { DataRejection } from "../errors";
 
 export type GzCode =
   | "GZ001" | "GZ002" | "GZ003" | "GZ004" | "GZ005"
-  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ012" | "GZ013" | "GZ021";
+  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ012" | "GZ013" | "GZ021" | "GZ022" | "GZ023" | "GZ024";
 
 type Detail = Record<string, string | number>;
 
@@ -30,11 +30,14 @@ export const GZ_ERRORS: Record<GzCode, { status: number; message: (d?: Detail) =
   GZ010: { status: 409, message: (d) => `${d?.detail ?? "This has signups and credit"}. Archive it instead.` },
   GZ012: { status: 409, message: () => "This event needs a permission slip on file." },
   GZ013: { status: 409, message: () => "This phone already checked in someone else for this shift. Ask your ASB advisor." },
+  GZ022: { status: 409, message: () => "You can only reflect on a shift you attended." },
+  GZ023: { status: 409, message: () => "Reflections close 7 days after the shift." },
+  GZ024: { status: 400, message: () => "Keep it to 280 characters." },
   GZ021: { status: 409, message: () => "Hours can't be deleted. Void the entry instead." },
 };
 
 export function gzRejection(code: GzCode, detail?: Detail): DataRejection {
-  return new DataRejection(GZ_ERRORS[code].status, GZ_ERRORS[code].message(detail));
+  return new DataRejection(GZ_ERRORS[code].status, GZ_ERRORS[code].message(detail), code);
 }
 
 /** Maps a Postgres/PostgREST error {code,message} to the DataRejection the
@@ -48,7 +51,7 @@ export function mapPostgresError(err: { code?: string | null; message?: string |
   if (code === "22023") return new DataRejection(400, "Select at least one student.");
   if (code in GZ_ERRORS) {
     const c = code as GzCode;
-    return new DataRejection(GZ_ERRORS[c].status, err.message?.trim() || GZ_ERRORS[c].message());
+    return new DataRejection(GZ_ERRORS[c].status, err.message?.trim() || GZ_ERRORS[c].message(), c);
   }
   if (code === "23P01") return gzRejection("GZ003");
   if (code === "23514" && /confirmed_count/.test(err.message ?? "")) return gzRejection("GZ006");
@@ -108,4 +111,21 @@ export function assertEligible(grade: number | null | undefined, eligibleGrades:
     const hi = Math.max(...eligibleGrades);
     throw gzRejection("GZ002", { grades: lo === hi ? String(lo) : `${lo}-${hi}` });
   }
+}
+
+export const REFLECTION_MAX = 280;
+export const REFLECTION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** One plain line: control characters (newlines too) become spaces, ends trimmed;
+ *  blank = null (clears it). Length counts code points, like char_length. Same as set_signup_reflection (0048). */
+export function cleanReflection(raw: string | null | undefined): string | null {
+  const t = (raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim();
+  if ([...t].length > REFLECTION_MAX) throw gzRejection("GZ024");
+  return t || null;
+}
+
+/** Present, active, unvoided credit, and inside 7 days after the shift ends. */
+export function assertCanReflect(input: { state: string; attended: boolean | null; hasLiveCredit: boolean; endsAt: string; now: number | string | Date }): void {
+  if (input.state !== "active" || input.attended !== true || !input.hasLiveCredit) throw gzRejection("GZ022");
+  if (new Date(input.now).getTime() > Date.parse(input.endsAt) + REFLECTION_WINDOW_MS) throw gzRejection("GZ023");
 }

@@ -12,13 +12,15 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { SessionUser } from "@/lib/types";
+import { NotificationBell } from "@/components/shell/notification-bell";
+import type { Notification, SessionUser } from "@/lib/types";
 
 export interface StudentSidebarProps {
   /** Null for anonymous visitors — "/", "/leaderboard", and "/clubs" are all
    *  reachable signed out (see src/app/(site)/page.tsx). The footer swaps to
    *  a "Sign in" prompt instead of the profile popover in that case. */
   session: SessionUser | null;
+  notifications?: Notification[];
 }
 
 /**
@@ -32,14 +34,18 @@ export interface StudentSidebarProps {
  */
 export function StudentSidebar({
   session,
+  notifications = [],
 }: StudentSidebarProps) {
   return (
     <SidebarShell
       items={STUDENT_NAV_ITEMS}
       logoHref="/"
       logo={<GatsbyWordmark className="h-14 w-auto" />}
+      topBarAction={session ? <NotificationBell notifications={notifications} /> : undefined}
       footer={
         session ? (
+          <>
+          <div className="mb-1 hidden lg:block"><NotificationBell notifications={notifications} /></div>
           <DropdownMenu>
             <DropdownMenuTrigger
               className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-muted data-popup-open:bg-muted"
@@ -56,6 +62,7 @@ export function StudentSidebar({
               </div>
             </DropdownMenuContent>
           </DropdownMenu>
+          </>
         ) : (
           <Button size="sm" className="w-full" nativeButton={false} render={<Link href="/login" />}>
             Sign in

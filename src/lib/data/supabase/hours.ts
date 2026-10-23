@@ -1,3 +1,6 @@
+import { atRiskWindow, rankAtRisk, type AtRiskRow } from "../core/at-risk";
+import { schoolDateOf, shiftDateBy } from "../../opportunities/schedule";
+import { calendarDb } from "./calendar";
 import type { DataAPI } from "../api";
 import type { HoursEntry, Leaderboard } from "../../types";
 import { assertHoursAdjustment, assertHoursRequest, mapPostgresError, rosterRejection } from "../core";
@@ -18,7 +21,7 @@ function hoursRpcError(error: { code?: string; message: string; details?: string
 
 export const hoursDb: Pick<
   DataAPI,
-  "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "getStudentTotal" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"
+  "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "listAtRiskStudents" | "getStudentTotal" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"
 > = {
   async getHours(studentEmail) {
     const sb = client();
@@ -151,6 +154,19 @@ export const hoursDb: Pick<
     })));
   },
 
+  async listAtRiskStudents(now = new Date()) {
+    const today = schoolDateOf(now);
+    const window = atRiskWindow(await calendarDb.getSettings(), today);
+    if (!window) return [];
+    const calendar = await calendarDb.listSchoolDays(window.start ?? shiftDateBy(window.period.closes_on, -400), shiftDateBy(window.period.closes_on, 60));
+    const { data, error } = await client().rpc("at_risk_period_hours", { p_from: window.start as never, p_to: window.period.closes_on });
+    if (error) throw new Error(`at_risk_period_hours failed: ${error.message}`);
+    const rows: AtRiskRow[] = ((data ?? []) as { email: string; name: string; period_hours: number | string | null; last_shift_on: string | null }[]).map((r) => ({
+      email: r.email, name: r.name, periodHours: Number(r.period_hours ?? 0), lastShiftOn: r.last_shift_on ?? null,
+    }));
+    return rankAtRisk(window, rows, calendar, today);
+  },
+
   async getStudentTotal(email) {
     const { data, error } = await client().from("v_student_totals").select("total_hours")
       .eq("student_email", email.trim().toLowerCase()).maybeSingle();
@@ -210,6 +226,12 @@ export const hoursDb: Pick<
       });
       awardedHoursEntryId = entry.id;
     }
+    // The triage RPC writes this itself (0045_notifications.sql); this direct path keeps parity with the mock.
+    const { error: noteError } = await sb.from("notifications").insert({
+      student_email: req.studentEmail, kind: decision === "approved" ? "hours_approved" : "hours_denied",
+      body: decision === "approved" ? `${req.hours}h approved. It is on your total.` : `Your ${req.hours}h request was denied. Ask your ASB advisor.`,
+    });
+    if (noteError) throw new Error(`notifications insert failed: ${noteError.message}`);
     await logAudit(sb, actor, decision === "approved" ? "hours_request.approve" : "hours_request.deny",
       "hours_request", req.id,
       `${decision === "approved" ? "Approved" : "Denied"} ${req.hours}h request from ${req.studentName}${req.voucherNote ? ` (voucher: ${req.voucherNote})` : ""}`);

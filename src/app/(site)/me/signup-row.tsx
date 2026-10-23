@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cancelMySignup } from "@/components/student/actions";
 import { formatOpportunityWhen } from "@/components/cards/opportunity-format";
 import { BonusBadge } from "@/components/cards/bonus-badge";
+import { ADVISOR_LABEL } from "@/lib/copy";
 import { canCancel } from "@/lib/data/core/signups";
 import type { Opportunity, ResolvedSignup } from "@/lib/types";
 
@@ -54,7 +55,7 @@ export function SignupRow({ signup }: { signup: ResolvedSignup & { opportunity: 
             </Button>
           </span>
         ) : !cancellable ? (
-          <span className="text-xs text-muted-foreground">Ask your ASB advisor</span>
+          <span className="text-xs text-muted-foreground">Ask {ADVISOR_LABEL}</span>
         ) : (
           <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
             Cancel

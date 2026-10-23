@@ -1,10 +1,11 @@
 // In-memory store: one singleton on globalThis.__asbStore, reseeded on cold start.
 
-import type { Account, Announcement, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, Signup, StudentMessage, StudentProfile } from "../../types";
+import type { Account, Announcement, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, Notification, Signup, StudentMessage, StudentProfile } from "../../types";
 import { DEFAULT_SHIFT_LOCATION } from "../../types";
 import { slotSignups, type HoursBatch } from "../core";
 import type { TriageHistoryRow } from "./helpers";
 import type { RosterRecord } from "../core/roster";
+import type { Crew } from "../api/crews";
 import { SEED_CLUBS } from "../seed/clubs";
 import { buildSchoolDaySeed, SEED_SETTINGS } from "../core/school-calendar-seed";
 import type { SchoolDay } from "../api/calendar";
@@ -28,10 +29,14 @@ export interface ResetCodeRow {
   attempts: number; usedAt?: number; revokedAt?: number;
 }
 
+export interface CalendarTokenRow { email: string; tokenHash: string; createdAt: number; revokedAt?: number }
+
 export interface Store {
   accounts: Map<string, Account>;
   /** Reset codes (migration 0037). Mirrors public.reset_codes. */
   resetCodes: ResetCodeRow[];
+  /** Calendar feed tokens (migration 0047). Mirrors public.calendar_tokens. */
+  calendarTokens: CalendarTokenRow[];
   /** The plan the ASB advisor thinks of ("Homecoming setup"). Mirrors
    *  `public.opportunity_events` from migration 0013. Every Opportunity points
    *  at exactly one of these; the seed below wraps each of its shifts in its
@@ -43,6 +48,10 @@ export interface Store {
    *  it produced (`series_id` is `on delete set null` in the migration), so
    *  the mock clears `seriesId` rather than dropping shifts. */
   series: OpportunitySeries[];
+  /** Mirrors public.crews / crew_members / crew_practices (0050). */
+  crews: Crew[];
+  crewMembers: { crewId: string; email: string }[];
+  crewPractices: { crewId: string; seriesId: string }[];
   opportunities: Opportunity[];
   signups: Signup[];
   hours: HoursEntry[];
@@ -52,10 +61,16 @@ export interface Store {
   audit: AuditEvent[];
   announcements: Announcement[];
   studentMessages: StudentMessage[];
+  /** Mirrors public.notifications (0045_notifications.sql). */
+  notifications: Notification[];
   /** Mirrors public.school_days (0035), keyed by local date; seeded from the same module as the SQL. */
   schoolDays: Map<string, SchoolDay>;
   /** Mirrors public.app_settings (0035). */
   settings: Map<string, unknown>;
+  /** Mirrors public.asb_tables, asb_table_members and lta_records (0044). */
+  asbTables: { id: string; name: string }[];
+  tableMembers: { tableId: string; email: string }[];
+  ltaRecords: { tableId: string; weekStart: string; markedBy: string; markedAt: string }[];
   /** email -> registration-time profile (grade, student ID, ASB period,
    *  officer seat). The only place any of that is stored. */
   studentProfiles: Map<string, StudentProfile>;
@@ -109,21 +124,24 @@ export function id(s: Store, prefix: string) {
  *  active signups: what the 0031 counter trigger plus waitlist promotion keep
  *  true. Idempotent, so a waitlist head is promoted exactly once, and callers
  *  run it synchronously after any change to the active set or capacity. */
-export function reslot(s: Store, opportunityId: string): void {
+export function reslot(s: Store, opportunityId: string): Signup[] {
   const opp = s.opportunities.find((o) => o.id === opportunityId);
   const active = s.signups.filter((x) => x.opportunityId === opportunityId && x.state === "active");
   for (const x of active) if (x.seq === undefined) x.seq = s.signupSeq++;
   let confirmed = 0;
+  const promoted: Signup[] = [];
   for (const r of slotSignups(active, opp?.capacity ?? 0)) {
     const su = active.find((x) => x.id === r.id)!;
+    if (su.slot === "waitlist" && r.slot === "confirmed") promoted.push(su);
     su.slot = r.slot;
     if (r.slot === "confirmed") confirmed++;
   }
   s.confirmedCounts.set(opportunityId, confirmed);
+  return promoted;
 }
 
 /** Id for a parent event ("ev") or a series ("sr") — see Store.planSeq. */
-export function planId(s: Store, prefix: "ev" | "sr") {
+export function planId(s: Store, prefix: "ev" | "sr" | "cr") {
   s.planSeq += 1;
   return `${prefix}_${s.planSeq.toString(36).padStart(4, "0")}`;
 }
@@ -168,13 +186,16 @@ export function seed(): Store {
   const s: Store = {
     accounts: new Map(),
     resetCodes: [],
+    calendarTokens: [],
     events: [], series: [],
+    crews: [], crewMembers: [], crewPractices: [],
     opportunities: [], signups: [], hours: [], hoursBatches: new Map(), hoursRequests: [], clubs: [], audit: [],
-    announcements: [], studentMessages: [], studentProfiles: new Map(), triageDecisions: new Map(),
+    announcements: [], studentMessages: [], notifications: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
     roster: new Map(), rosterImports: [],
     schoolDays: new Map(buildSchoolDaySeed().map((d) => [d.day, d])),
     settings: new Map(Object.entries(SEED_SETTINGS)),
+    asbTables: [], tableMembers: [], ltaRecords: [],
     seq: 1000, planSeq: 2000, signupSeq: 1, confirmedCounts: new Map(),
   };
   // Seeded logins, so localhost and Vercel previews are click-through without
@@ -320,7 +341,7 @@ export function seed(): Store {
   roster.forEach(([email, name], i) => {
     s.signups.push({
       id: id(s, "su"), opportunityId: game.id, studentEmail: email, studentName: name,
-      state: "active", attended: null, wantsReminder: i % 2 === 0,
+      state: "active", attended: null,
       createdAt: ago(48 - i),
     });
   });
@@ -329,7 +350,7 @@ export function seed(): Store {
   roster.slice(0, 4).forEach(([email, name], i) => {
     s.signups.push({
       id: id(s, "su"), opportunityId: past.id, studentEmail: email, studentName: name,
-      state: "active", attended: null, wantsReminder: false,
+      state: "active", attended: null,
       createdAt: ago(96 - i),
     });
   });
@@ -337,7 +358,7 @@ export function seed(): Store {
   for (const [email, name] of roster.slice(0, 3)) {
     s.signups.push({
       id: id(s, "su"), opportunityId: tue.id, studentEmail: email, studentName: name,
-      state: "active", attended: null, wantsReminder: false, createdAt: ago(30),
+      state: "active", attended: null, createdAt: ago(30),
     });
   }
   // Existing earned hours so My Hours and the leaderboard have shape.

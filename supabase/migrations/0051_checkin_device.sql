@@ -2,7 +2,7 @@
 -- index, and two service-role RPCs. check_in_atomic is the student-initiated path: it
 -- refuses a second student on the same device for the same shift (GZ013), then marks
 -- attendance through set_attendance_bulk (the one ledger path). Staff marking goes
--- through set_attendance_atomic, which never reads or writes the device (the bypass).
+-- through set_attendance_bulk directly, which never reads or writes the device (the bypass).
 -- clear_checkin_device frees a phone on one signup and writes an audit_log reason.
 --
 -- Idempotent. Rollback:

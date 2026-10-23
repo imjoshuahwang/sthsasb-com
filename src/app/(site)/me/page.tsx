@@ -14,17 +14,20 @@ import { BonusBadge, formatHoursNumber, parseBonusNote } from "@/components/card
 import { HoursProgress } from "./hours-progress";
 import { SignupRow } from "./signup-row";
 import { RequestHoursForm } from "./request-hours-form";
+import { CalendarFeed } from "./calendar-feed";
 import { sourceLabel } from "@/lib/my-hours";
+import { ReflectionPrompt } from "@/components/student/reflection-prompt";
 
 export default async function MyHoursPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/me");
 
-  const [{ entries, total }, mySignups, myRequests, settings] = await Promise.all([
+  const [{ entries, total }, mySignups, myRequests, settings, feedInfo] = await Promise.all([
     db.getHours(session.email),
     db.listSignupsForStudent(session.email),
     db.listHoursRequests({ studentEmail: session.email }),
     db.getSettings(),
+    db.getCalendarTokenInfo(session.email),
   ]);
 
   // This Server Component runs fresh per request (no "use cache" on this
@@ -67,6 +70,8 @@ export default async function MyHoursPage() {
           </p>
         ) : null}
       </section>
+
+      <ReflectionPrompt signups={mySignups} now={now} />
 
       <RequestHoursForm />
 
@@ -146,6 +151,8 @@ export default async function MyHoursPage() {
           </div>
         )}
       </section>
+
+      <CalendarFeed hasLink={feedInfo !== null} />
     </Container>
   );
 }

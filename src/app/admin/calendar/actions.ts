@@ -115,7 +115,8 @@ const updateSeriesSchema = z.object({
   // No default, here or in the UI. "series" is the destructive answer and it
   // has to be typed out by whoever meant it.
   scope: z.enum(["occurrence", "future", "series"]),
-  template: shiftTemplateActionSchema.partial().optional(),
+  // extend() drops description's .default("") so an absent key stays absent.
+  template: shiftTemplateActionSchema.partial().extend({ description: z.string().optional() }).optional(),
   schedule: opportunityScheduleSchema.optional(),
 });
 
@@ -131,7 +132,17 @@ export async function updateSeriesAction(
   });
 }
 
-const eventPatchSchema = eventDetailsSchema.partial().extend({ requiresSlip: z.boolean().optional() });
+// A patch touches only the keys it carries. .partial() alone keeps the create
+// schema's .default("") / .default(false), which wrote blanks over
+// welcomeMessage and category on any one-field edit.
+const eventPatchSchema = z.object({
+  name: eventDetailsSchema.shape.name.optional(),
+  welcomeMessage: z.string().optional(),
+  category: z.string().optional(),
+  defaultLocation: eventDetailsSchema.shape.defaultLocation.optional(),
+  color: eventDetailsSchema.shape.color.optional(),
+  requiresSlip: z.boolean().optional(),
+});
 
 export async function updateEventAction(
   eventId: string,

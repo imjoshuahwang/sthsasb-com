@@ -51,7 +51,7 @@ describe("core signup rules", () => {
     expect(mapPostgresError({ code: "23514", message: 'violates check constraint "opportunities_confirmed_count_check"' })?.status).toBe(409);
     expect(mapPostgresError({ code: "23514", message: "other check" })).toBeNull();
     expect(mapPostgresError({ code: "42P01" })).toBeNull();
-    expect(Object.keys(GZ_ERRORS)).toHaveLength(13);
+    expect(Object.keys(GZ_ERRORS)).toHaveLength(16);
   });
 });
 
@@ -119,6 +119,30 @@ describe("mock backend signup rules", () => {
     expect(await rej(mockDb.cancelSignup({ signupId: s3.id, actor: "z@students.sths.org" })))
       .toMatchObject({ message: "This shift already started. Ask your ASB advisor to change it." });
     await expect(mockDb.cancelSignup({ signupId: s3.id, actor: "staff", asAdmin: true })).resolves.toBeUndefined();
+  });
+
+  // #154: the mock refuses exactly where cancel_signup raises GZ004 (attended
+  // is set, true or false, or now >= starts_at), with the same code and copy.
+  it("cancel refusal carries GZ004 on a fixed clock: one ms before start ok, at start refused, marked refused, staff exempt", async () => {
+    const startsAt = "2031-03-01T13:00:00Z";
+    const o = await shift("Fixed", startsAt, "2031-03-01T14:00:00Z");
+    const early = await su(o.id, "early");
+    vi.setSystemTime(Date.parse(startsAt) - 1);
+    await expect(mockDb.cancelSignup({ signupId: early.id, actor: "early@students.sths.org" })).resolves.toBeUndefined();
+
+    const late = await su(o.id, "late");
+    vi.setSystemTime(Date.parse(startsAt));
+    expect(await rej(mockDb.cancelSignup({ signupId: late.id, actor: "late@students.sths.org" })))
+      .toMatchObject({ status: 409, code: "GZ004", message: GZ_ERRORS.GZ004.message() });
+
+    vi.setSystemTime(NOW);
+    const absent = await su(o.id, "absent");
+    store().signups.find((x) => x.id === absent.id)!.attended = false; // marked absent still blocks
+    vi.setSystemTime(Date.parse(startsAt) - 3600_000);
+    expect(await rej(mockDb.cancelSignup({ signupId: absent.id, actor: "absent@students.sths.org" })))
+      .toMatchObject({ status: 409, code: "GZ004" });
+    expect(store().signups.find((x) => x.id === absent.id)!.state).toBe("active");
+    await expect(mockDb.cancelSignup({ signupId: absent.id, actor: "staff", asAdmin: true })).resolves.toBeUndefined();
   });
 
   it("cancelling a confirmed signup promotes the waitlist head once; stored slot/seq/count mirror 0031", async () => {

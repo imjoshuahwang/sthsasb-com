@@ -228,6 +228,23 @@ export function assertRostered(s: { roster: Map<string, unknown> }, email: strin
   if (!s.roster.has(email.trim().toLowerCase())) throw new DataRejection(422, ROSTER_MISSING_MESSAGE);
 }
 
+/** Mock twin of asb_table_members.student_email -> roster(email) ON UPDATE
+ *  CASCADE (0044): the roster row re-keys and table membership follows. */
+export function changeRosterEmail(s: Store, from: string, to: string): void {
+  const row = s.roster.get(from);
+  if (!row) return;
+  s.roster.delete(from);
+  s.roster.set(to, { ...row, email: to });
+  for (const m of s.tableMembers) if (m.email === from) m.email = to;
+}
+
+/** Mock twin of the same FK's ON DELETE CASCADE (0044): the roster row goes
+ *  and the student's table membership goes with it. */
+export function deleteRosterRow(s: Store, email: string): void {
+  s.roster.delete(email);
+  s.tableMembers = s.tableMembers.filter((m) => m.email !== email);
+}
+
 /** Same refusal and message as the delete_* RPCs (GZ010): attended signups or
  *  any hours entry on these shifts mean history, so delete is refused. */
 export function assertDeletable(s: Store, shiftIds: Set<string>): void {

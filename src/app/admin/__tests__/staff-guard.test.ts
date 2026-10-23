@@ -32,10 +32,11 @@ import * as grade from "../students/grade-actions";
 import * as signups from "../signups/actions";
 import * as hours from "../hours/actions";
 import * as students from "../students/actions";
+import * as tables from "../tables/actions";
 
 // Add new admin action modules here; every exported function is covered.
 const MODULES: Record<string, Record<string, unknown>> = {
-  opportunities, triage, calendar, announcements, grade, signups, hours, students,
+  opportunities, triage, calendar, announcements, grade, signups, hours, students, tables,
 };
 
 const ACTIONS = Object.entries(MODULES).flatMap(([mod, ns]) =>
@@ -69,7 +70,7 @@ describe("admin actions require staff", () => {
   });
   it("covers a meaningful number of actions", () => {
     // Exact on purpose: update when adding or removing admin actions.
-    expect(ACTIONS.length).toBe(36);
+    expect(ACTIONS.length).toBe(42);
   });
   for (const [label, session] of Object.entries(SESSIONS)) {
     describe(label, () => {

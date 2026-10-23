@@ -1,4 +1,4 @@
-// Hand-edited for #178 (roster.slip_school_year, opportunity_events.requires_slip): verify with CI regen.
+// Hand-edited for #178 (roster.slip_school_year, opportunity_events.requires_slip) and crew tables/RPCs (0050, #179): verify with CI regen.
 // Hand-edited for #186 (signups.checkin_device, check_in_atomic, clear_checkin_device): verify with CI regen.
 export type Json =
   | string
@@ -8,7 +8,7 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
-// checkin_device + check_in_atomic/clear_checkin_device (0047) are hand-added: verify with CI regen (npm run schema:generate).
+// checkin_device + check_in_atomic/clear_checkin_device (0051) are hand-added: verify with CI regen (npm run schema:generate).
 export type Database = {
   public: {
     Tables: {
@@ -186,6 +186,39 @@ export type Database = {
         }
         Relationships: []
       }
+      calendar_tokens: {
+        // Hand-written to match supabase/migrations/0047_calendar_tokens.sql; verify with CI regen (npm run schema:generate).
+        Row: {
+          created_at: string
+          email: string
+          id: string
+          revoked_at: string | null
+          token_hash: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          id?: string
+          revoked_at?: string | null
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+          revoked_at?: string | null
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_tokens_email_fkey"
+            columns: ["email"]
+            isOneToOne: false
+            referencedRelation: "roster"
+            referencedColumns: ["email"]
+          },
+        ]
+      }
       club_submissions: {
         Row: {
           advisor1: string
@@ -248,6 +281,125 @@ export type Database = {
           submitted_by?: string
         }
         Relationships: []
+      }
+      crew_members: {
+        Row: {
+          added_at: string
+          added_by: string
+          crew_id: string
+          student_email: string
+        }
+        Insert: {
+          added_at?: string
+          added_by: string
+          crew_id: string
+          student_email: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string
+          crew_id?: string
+          student_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crew_members_crew_id_fkey"
+            columns: ["crew_id"]
+            isOneToOne: false
+            referencedRelation: "crews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crew_members_student_email_fkey"
+            columns: ["student_email"]
+            isOneToOne: false
+            referencedRelation: "roster"
+            referencedColumns: ["email"]
+          },
+        ]
+      }
+      crew_practices: {
+        Row: {
+          created_at: string
+          created_by: string
+          crew_id: string
+          id: string
+          series_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          crew_id: string
+          id?: string
+          series_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          crew_id?: string
+          id?: string
+          series_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crew_practices_crew_id_fkey"
+            columns: ["crew_id"]
+            isOneToOne: false
+            referencedRelation: "crews"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crew_practices_series_id_fkey"
+            columns: ["series_id"]
+            isOneToOne: true
+            referencedRelation: "opportunity_series"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crews: {
+        Row: {
+          archived_at: string | null
+          class_year: number | null
+          club_name: string | null
+          created_at: string
+          created_by: string
+          event_id: string
+          id: string
+          kind: string
+          name: string
+        }
+        Insert: {
+          archived_at?: string | null
+          class_year?: number | null
+          club_name?: string | null
+          created_at?: string
+          created_by: string
+          event_id: string
+          id?: string
+          kind: string
+          name: string
+        }
+        Update: {
+          archived_at?: string | null
+          class_year?: number | null
+          club_name?: string | null
+          created_at?: string
+          created_by?: string
+          event_id?: string
+          id?: string
+          kind?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crews_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "opportunity_events"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       hours_batches: {
         Row: {
@@ -421,6 +573,42 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "hours_requests_student_email_roster_fkey"
+            columns: ["student_email"]
+            isOneToOne: false
+            referencedRelation: "roster"
+            referencedColumns: ["email"]
+          },
+        ]
+      }
+      // notifications: hand-written to match 0045_notifications.sql (verify with CI regen).
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          kind: string
+          read_at: string | null
+          student_email: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          kind: string
+          read_at?: string | null
+          student_email: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          read_at?: string | null
+          student_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_student_email_fkey"
             columns: ["student_email"]
             isOneToOne: false
             referencedRelation: "roster"
@@ -762,6 +950,70 @@ export type Database = {
         }
         Relationships: []
       }
+      // Hand-written for migration 0044 (#152): verify with CI regen.
+      asb_tables: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      asb_table_members: {
+        Row: {
+          created_at: string
+          student_email: string
+          table_id: string
+        }
+        Insert: {
+          created_at?: string
+          student_email: string
+          table_id: string
+        }
+        Update: {
+          created_at?: string
+          student_email?: string
+          table_id?: string
+        }
+        Relationships: []
+      }
+      lta_records: {
+        Row: {
+          id: string
+          marked_at: string
+          marked_by: string
+          status: string
+          table_id: string
+          week_start: string
+        }
+        Insert: {
+          id?: string
+          marked_at?: string
+          marked_by: string
+          status?: string
+          table_id: string
+          week_start: string
+        }
+        Update: {
+          id?: string
+          marked_at?: string
+          marked_by?: string
+          status?: string
+          table_id?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
       school_days: {
         Row: {
           day: string
@@ -797,6 +1049,8 @@ export type Database = {
           opportunity_id: string
           overlap_exempt: boolean
           promoted_at: string | null
+          reflected_at: string | null
+          reflection: string | null
           seq: number
           shift_range: unknown
           slot: string
@@ -817,6 +1071,8 @@ export type Database = {
           opportunity_id: string
           overlap_exempt?: boolean
           promoted_at?: string | null
+          reflected_at?: string | null
+          reflection?: string | null
           shift_range: unknown
           slot?: string
           state?: string
@@ -836,6 +1092,8 @@ export type Database = {
           opportunity_id?: string
           overlap_exempt?: boolean
           promoted_at?: string | null
+          reflected_at?: string | null
+          reflection?: string | null
           shift_range?: unknown
           slot?: string
           state?: string
@@ -1053,6 +1311,22 @@ export type Database = {
       }
     }
     Functions: {
+      add_crew_members: {
+        Args: { p_actor: string; p_crew_id: string; p_emails: string[] }
+        Returns: number
+      }
+      create_crew: {
+        Args: { p_actor: string; p_class_year: number | null; p_club_name: string | null; p_kind: string; p_location: string | null; p_name: string }
+        Returns: string
+      }
+      create_crew_practice: {
+        Args: { p_actor: string; p_added: Json; p_crew_id: string; p_series: Json }
+        Returns: Json
+      }
+      remove_crew_members: {
+        Args: { p_actor: string; p_crew_id: string; p_emails: string[] }
+        Returns: number
+      }
       archive_event: {
         Args: { p_actor: string; p_id: string }
         Returns: undefined
@@ -1215,9 +1489,22 @@ export type Database = {
         Args: { p_sig: Database["public"]["Tables"]["signups"]["Row"] }
         Returns: Json
       }
+      issue_calendar_token: {
+        Args: { p_actor: string; p_email: string; p_token_hash: string }
+        Returns: string
+      }
       issue_reset_code: {
         Args: { p_actor: string; p_code_hash: string; p_email: string }
         Returns: string
+      }
+      at_risk_period_hours: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          email: string
+          last_shift_on: string
+          name: string
+          period_hours: number
+        }[]
       }
       leaderboard_students: {
         Args: never
@@ -1266,6 +1553,31 @@ export type Database = {
         Args: { p_actor: string; p_attended: boolean; p_signup_id: string }
         Returns: undefined
       }
+      // Hand-written for migration 0044 (#152): verify with CI regen.
+      create_asb_table: {
+        Args: { p_actor: string; p_name: string }
+        Returns: string
+      }
+      rename_asb_table: {
+        Args: { p_actor: string; p_name: string; p_table_id: string }
+        Returns: undefined
+      }
+      delete_asb_table: {
+        Args: { p_actor: string; p_table_id: string }
+        Returns: undefined
+      }
+      add_asb_table_member: {
+        Args: { p_actor: string; p_student_email: string; p_table_id: string }
+        Returns: undefined
+      }
+      remove_asb_table_member: {
+        Args: { p_actor: string; p_student_email: string; p_table_id: string }
+        Returns: undefined
+      }
+      set_lta_status: {
+        Args: { p_actor: string; p_done: boolean; p_table_id: string; p_week_start: string }
+        Returns: undefined
+      }
       set_school_day: {
         Args: {
           p_actor: string
@@ -1274,6 +1586,10 @@ export type Database = {
           p_note: string
         }
         Returns: undefined
+      }
+      set_signup_reflection: {
+        Args: { p_email: string; p_signup_id: string; p_text: string }
+        Returns: Json
       }
       set_attendance_bulk: {
         Args: {

@@ -1,13 +1,14 @@
 import type { Signup } from "../../types";
 import type { DataAPI } from "../api";
 import { DataRejection } from "../errors";
-import { NotFoundError, assertAttendanceAllowed, assertSlipForSignup, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, gzRejection, overlapRejection } from "../core";
+import { NotFoundError, assertAttendanceAllowed, assertCanReflect, cleanReflection, assertSlipForSignup, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, gzRejection, overlapRejection } from "../core";
 import { id, store, log, reslot } from "./store";
+import { pushNotification } from "./notifications";
 import { assertRostered, resolve, resolveStudentName } from "./helpers";
 import { slipOnFileFor } from "./slips";
 
-export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "clearCheckinDevice" | "setAttendanceMany"> = {
-  async signUp({ opportunityId, studentEmail, wantsReminder }) {
+export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "setAttendance" | "clearCheckinDevice" | "setAttendanceMany" | "setReflection"> = {
+  async signUp({ opportunityId, studentEmail, requestId }) {
     const s = store();
     // Always the name on file, never one the caller sent (sync on purpose).
     const studentName = resolveStudentName(s, studentEmail);
@@ -33,7 +34,8 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
 
     const mine = s.signups.filter((x) => x.studentEmail === studentEmail && x.state === "active");
     // Like signup_atomic step 5: a repeat (double-tap) replays the existing row.
-    const existing = mine.find((x) => x.opportunityId === opportunityId);
+    const existing = (requestId ? s.signups.find((x) => x.clientRequestId === requestId) : undefined)
+      ?? mine.find((x) => x.opportunityId === opportunityId);
     if (existing) return resolve(s, opportunityId).find((x) => x.id === existing.id)!;
     const clash = findOverlap(
       opp,
@@ -43,10 +45,10 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     assertRostered(s, studentEmail);
     const su: Signup = {
       id: id(s, "su"), opportunityId, studentEmail, studentName,
-      state: "active", attended: null, wantsReminder: !!wantsReminder,
+      state: "active", attended: null,
       createdAt: new Date().toISOString(),
       slot: decideSlot(s.confirmedCounts.get(opportunityId) ?? 0, opp.capacity),
-      seq: s.signupSeq++,
+      seq: s.signupSeq++, clientRequestId: requestId,
     };
     s.signups.push(su);
     reslot(s, opportunityId);
@@ -75,7 +77,10 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     su.state = asAdmin ? "removed_admin" : "cancelled_self";
     su.stateChangedBy = actor;
     su.stateReason = reason ?? null;
-    reslot(s, su.opportunityId); // promotes the waitlist head, once
+    // Promotes the waitlist head, once; cancel_signup notifies them in the same step (0045_notifications.sql).
+    for (const head of reslot(s, su.opportunityId)) {
+      pushNotification(s, head.studentEmail, "promoted", `A spot opened up. You are confirmed for ${opp.title}.`);
+    }
     if (asAdmin && studentMessage?.trim()) {
       s.studentMessages.unshift({
         id: id(s, "sm"), studentEmail: su.studentEmail, body: studentMessage.trim(), author: actor,
@@ -100,10 +105,6 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
       opportunity: s.opportunities.find((o) => o.id === x.opportunityId)!,
     }));
   },
-  async getSignup(signupId) {
-    const s = store();
-    return s.signups.find((x) => x.id === signupId) ?? null;
-  },
   async clearCheckinDevice({ signupId, actor, reason }) {
     const s = store();
     const su = s.signups.find((x) => x.id === signupId);
@@ -116,7 +117,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     const s = store();
     const su = s.signups.find((x) => x.id === signupId);
     if (!su) throw new NotFoundError(`signup ${signupId} not found`);
-    // One check-in per phone (#186), same rule as check_in_atomic (0047). Staff pass no deviceId and skip it.
+    // One check-in per phone (#186), same rule as check_in_atomic (0051). Staff pass no deviceId and skip it.
     if (deviceId && attended && s.signups.some((x) => x.id !== signupId && x.opportunityId === su.opportunityId && x.checkinDevice === deviceId)) {
       throw gzRejection("GZ013");
     }
@@ -125,7 +126,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     // is callable directly — the guard has to be here too. Un-ticking stays
     // allowed at any slot so a past mis-award can still be undone.
     assertAttendanceAllowed({ attended, slot: resolve(s, su.opportunityId).find((x) => x.id === signupId)?.slot });
-    su.attended = attended;
+    su.attended = attended ? true : null; // unticking clears the mark
     if (deviceId && attended && !su.checkinDevice) su.checkinDevice = deviceId;
     const opp = s.opportunities.find((o) => o.id === su.opportunityId);
     // bonusHours is ADDITIVE, never a replacement rate: the gold-star pitch on
@@ -161,6 +162,21 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
       `${su.studentName}: ${attended
         ? `attended (+${total}h — ${base}h base + ${bonus}h bonus)`
         : "marked not attended"}`);
+  },
+  async setReflection({ signupId, studentEmail, text }) {
+    const s = store();
+    const su = s.signups.find((x) => x.id === signupId);
+    if (!su || su.studentEmail.toLowerCase() !== studentEmail.toLowerCase()) throw new NotFoundError(`signup ${signupId} not found`);
+    const opp = s.opportunities.find((o) => o.id === su.opportunityId);
+    if (!opp) throw new NotFoundError(`opportunity ${su.opportunityId} not found`);
+    assertCanReflect({
+      state: su.state, attended: su.attended, endsAt: opp.endsAt, now: Date.now(),
+      hasLiveCredit: s.hours.some((h) => h.signupId === signupId && !h.voidedAt),
+    });
+    const clean = cleanReflection(text);
+    su.reflection = clean;
+    su.reflectedAt = clean ? new Date().toISOString() : null;
+    return { reflection: su.reflection, reflectedAt: su.reflectedAt };
   },
   async setAttendanceMany({ marks, actor }) {
     // Synchronous per mark; a single store turn, so no other request can

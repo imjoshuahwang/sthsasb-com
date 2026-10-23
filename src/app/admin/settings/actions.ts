@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { db } from "@/lib/data";
 import { validateGradeBands } from "@/lib/data/core/grade-forecast";
+import { validateGradingPeriods } from "@/lib/data/core/pace-line";
 import { ActionError, requireAdmin, staffAction, type ActionResult } from "@/lib/actions";
 import { revalidateFor } from "../revalidate";
 
@@ -76,6 +77,31 @@ export async function setGradeBandsAction(bands: unknown): Promise<ActionResult>
       throw new ActionError(e instanceof Error ? e.message : "Those grade bands aren't valid.");
     }
     await db.setSetting({ key: "grade_bands", value: bands, actor: session.email });
+    revalidateFor("admin");
+  });
+}
+
+/** Any staff: the grading-period deadlines behind the pace line on /. */
+export async function setGradingPeriodsAction(periods: unknown): Promise<ActionResult> {
+  return staffAction("Couldn't save the grading periods.", async (session) => {
+    try {
+      validateGradingPeriods(periods);
+    } catch (e) {
+      throw new ActionError(e instanceof Error ? e.message : "Those grading periods aren't valid.");
+    }
+    await db.setSetting({ key: "grading_periods", value: periods, actor: session.email });
+    revalidateFor("admin");
+  });
+}
+
+const atRiskLeadDaysSchema = z.number().int().min(1).max(60);
+
+/** Any staff: how many days before a grading period closes the at-risk list appears. */
+export async function setAtRiskLeadDaysAction(days: unknown): Promise<ActionResult> {
+  return staffAction("Couldn't save the at-risk window.", async (session) => {
+    const parsed = atRiskLeadDaysSchema.safeParse(days);
+    if (!parsed.success) throw new ActionError("Enter a whole number of days from 1 to 60.");
+    await db.setSetting({ key: "at_risk_lead_days", value: parsed.data, actor: session.email });
     revalidateFor("admin");
   });
 }

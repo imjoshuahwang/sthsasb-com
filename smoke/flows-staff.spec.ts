@@ -1,4 +1,4 @@
-import { expect, login, STAFF, test } from "./fixtures";
+import { expect, login, STAFF, STUDENT, test } from "./fixtures";
 
 // Mock state lives in the server process and is shared by the phone and laptop
 // projects, so every flow restores what it changed and asserts relatively.
@@ -139,9 +139,28 @@ test("staff print report hides the shell and starts at the left edge (#159)", as
   expect(box.x + box.width, "table is not clipped").toBeLessThanOrEqual(701);
 });
 
-test.fixme("staff roster upload with column mapping and dry-run (blocked by #142)", async () => {});
 test.fixme("staff tables grid with weekly LTA done/not done (blocked by #152)", async () => {});
-test.fixme("staff advisor-issued one-time reset code (blocked by #160)", async () => {});
+test("staff issues a one-time reset code; the student reset screen is reachable", async ({ page, checkA11y }) => {
+  // Redeeming is covered by src/lib/auth/__tests__/reset-codes.test.ts: the production build
+  // fails closed without the distributed throttle (which needs Supabase), so smoke stops at the form.
+  await page.goto("/admin/settings?tab=security");
+  await page.getByLabel("Student email").fill(STUDENT.email);
+  await page.getByRole("button", { name: "Get reset code" }).click();
+  const status = page.getByRole("status").filter({ hasText: `Code for ${STUDENT.email}` });
+  await expect(status).toBeVisible();
+  expect((await status.locator("strong").innerText()).trim()).toMatch(/^\d{6}$/);
+  await expect(page).toHaveTitle(/./);
+  await checkA11y("/admin/settings security tab with a code");
+
+  await page.getByLabel("Student email").fill("nobody@students.esuhsd.org");
+  await page.getByRole("button", { name: "Get reset code" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /\S/ }).first()).toBeVisible();
+
+  await page.goto("/login/reset");
+  for (const name of ["School email", "6-digit code", "New password"]) await expect(page.getByLabel(name)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Set new password" })).toBeVisible();
+  await checkA11y("/login/reset");
+});
 
 test("staff hours roster passes axe (#170: aria + button-name)", async ({ page, checkA11y }) => {
   await page.goto("/admin/hours");

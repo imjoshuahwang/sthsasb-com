@@ -9,16 +9,19 @@ export interface Signup {
   studentName: string; // canonical full name from the signed-in account
   state: SignupState;
   attended: boolean | null; // null until an admin confirms attendance
-  wantsReminder: boolean;
   createdAt: string; // click order — decides confirmed vs waitlist
   stateChangedBy?: string | null;
   stateReason?: string | null;
+  /** One plain line the student adds after a shift (max 280). Null until written. */
+  reflection?: string | null;
+  reflectedAt?: string | null;
   /** Mock backend only: stored slot and insertion order, mirroring migration
    *  0031 (signups.slot, signups.seq). Optional so Supabase rows need not set them. */
   slot?: "confirmed" | "waitlist";
   seq?: number;
-  /** Mock backend only: mirrors signups.checkin_device (0047). Never mapped from Supabase rows. */
+  /** Mock backend only: mirrors signups.checkin_device (0051). Never mapped from Supabase rows. */
   checkinDevice?: string | null;
+  clientRequestId?: string;
 }
 
 // Confirmed vs waitlist is DERIVED, never stored: active signups for an
