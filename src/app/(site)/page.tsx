@@ -8,6 +8,8 @@ import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { HoursProgress, NextShift, nextShiftOf } from "@/components/hours-progress";
 import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { gradeBandsOf, gradeForecastLine } from "@/lib/data/core/grade-forecast";
+import { PaceLine } from "@/components/pace-line";
+import { gradingPeriodsOf } from "@/lib/data/core/pace-line";
 import { loadStudentStreak } from "@/lib/student-streak";
 import { StreakLine } from "@/components/streak-line";
 import { GoalCelebration } from "@/components/goal-celebration";
@@ -73,6 +75,7 @@ export default async function Home() {
       {isStudent ? (
         <div className="flex flex-col gap-4">
           <HoursProgress total={hours.total} goal={goal}>
+            <PaceLine periods={gradingPeriodsOf(settings)} entries={hours.entries} />
             {gradeLine ? <p>{gradeLine}</p> : null}
             {streak && streak.weeks > 0 ? <StreakLine weeks={streak.weeks} pickItBackUp={streak.pickItBackUp} /> : null}
             <GoalCelebration total={hours.total} goal={goal} />
