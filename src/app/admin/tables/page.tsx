@@ -4,16 +4,21 @@ import { weekKeyOf } from "@/lib/data/core/tables";
 import { isStudentEmail } from "@/lib/students";
 import { PageHeader } from "@/components/shell/page-header";
 import { TablesBoard } from "@/components/admin/tables-board";
-import { buildLtaGrid, termWeeks } from "./grid-model";
+import { buildLtaGrid, buildRotaRows, termWeeks, upcomingWeeks } from "./grid-model";
 
 export default async function AdminTablesPage() {
   const today = pacificToday();
-  const weeks = termWeeks(today);
-  const [tables, summaries, records, students] = await Promise.all([
+  const upcoming = upcomingWeeks(today);
+  const weeks = [...termWeeks(today), ...upcoming];
+  const rotaWeeks = [weekKeyOf(today), ...upcoming];
+  const lastWeek = weeks[weeks.length - 1];
+  const [tables, summaries, records, students, rota, skipDates] = await Promise.all([
     db.listTables(),
     db.listTableSummaries(today),
-    db.listLtaRecords(weeks[0], weeks[weeks.length - 1]),
+    db.listLtaRecords(weeks[0], lastWeek),
     db.listStudents(),
+    db.listLtaRota(weeks[0], lastWeek),
+    db.listLtaSkipDates(rotaWeeks[0], lastWeek),
   ]);
   const roster = students.filter((s) => isStudentEmail(s.email)).map(({ email, name }) => ({ email, name }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -22,7 +27,8 @@ export default async function AdminTablesPage() {
       <PageHeader title="Tables" />
       <TablesBoard
         tables={tables} summaries={summaries} weeks={weeks} currentWeek={weekKeyOf(today)}
-        grid={buildLtaGrid(tables, records, weeks)} roster={roster}
+        grid={buildLtaGrid(tables, records, weeks, rota)} roster={roster}
+        rotaRows={buildRotaRows(rotaWeeks, rota, new Set(skipDates.map((d) => d.day)))}
       />
     </div>
   );
