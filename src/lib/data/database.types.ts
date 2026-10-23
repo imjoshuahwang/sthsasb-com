@@ -1421,10 +1421,6 @@ export type Database = {
         Args: { p_actor: string; p_done: boolean; p_table_id: string; p_week_start: string }
         Returns: undefined
       }
-      set_signup_reflection: {
-        Args: { p_email: string; p_signup_id: string; p_text: string }
-        Returns: Json
-      }
       set_school_day: {
         Args: {
           p_actor: string
