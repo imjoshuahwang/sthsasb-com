@@ -56,6 +56,13 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect((await api.getSettings()).hours_goal).toBe(30);
         await expect(api.setSetting({ key: "hours_goal", value: 0, actor: "contract@example.test" })).rejects.toThrow();
       });
+
+      it("grade_bands round-trip and reject bands that do not ascend", async () => {
+        const bands = [{ min_hours: 4, letter: "C" }, { min_hours: 8, letter: "A" }];
+        await api.setSetting({ key: "grade_bands", value: bands, actor: "contract@example.test" });
+        expect((await api.getSettings()).grade_bands).toEqual(bands);
+        await expect(api.setSetting({ key: "grade_bands", value: [bands[1], bands[0]], actor: "contract@example.test" })).rejects.toThrow(/ascend/i);
+      });
     });
 
     describe("accounts", () => {

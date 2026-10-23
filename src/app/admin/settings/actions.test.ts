@@ -3,7 +3,7 @@ const m = vi.hoisted(() => ({ getSession: vi.fn(), getAccount: vi.fn(), setAccou
 vi.mock("@/lib/auth", () => ({ getSession: m.getSession }));
 vi.mock("@/lib/data", () => ({ db: { getAccount: m.getAccount, setAccountStatus: m.setAccountStatus, setSetting: m.setSetting } }));
 vi.mock("../revalidate", () => ({ revalidateFor: vi.fn() }));
-import { approveStaffAction, rejectStaffAction, setHoursGoalAction } from "./actions";
+import { approveStaffAction, rejectStaffAction, setGradeBandsAction, setHoursGoalAction } from "./actions";
 
 const pending = { email: "new@esuhsd.org", role: "staff", status: "pending" };
 beforeEach(() => { vi.clearAllMocks(); m.getSession.mockResolvedValue({ email: "boss@esuhsd.org", isStaff: true, isAdmin: true }); m.getAccount.mockResolvedValue(pending); });
@@ -39,6 +39,24 @@ describe("hours goal action (#144)", () => {
     expect((await setHoursGoalAction(2.5)).ok).toBe(false);
     m.getSession.mockResolvedValue(null);
     expect((await setHoursGoalAction(30)).ok).toBe(false);
+    expect(m.setSetting).not.toHaveBeenCalled();
+  });
+});
+
+describe("grade bands action (#202)", () => {
+  const bands = [{ min_hours: 5, letter: "C" }, { min_hours: 10, letter: "B" }];
+  it("any staff can save ascending bands", async () => {
+    m.getSession.mockResolvedValue({ email: "s@esuhsd.org", isStaff: true, isAdmin: false });
+    expect((await setGradeBandsAction(bands)).ok).toBe(true);
+    expect(m.setSetting).toHaveBeenCalledWith({ key: "grade_bands", value: bands, actor: "s@esuhsd.org" });
+  });
+  it("rejects bad bands with the reason, and non-staff", async () => {
+    const result = await setGradeBandsAction([bands[1], bands[0]]);
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error).toMatch(/ascend/i);
+    expect((await setGradeBandsAction("A")).ok).toBe(false);
+    m.getSession.mockResolvedValue(null);
+    expect((await setGradeBandsAction(bands)).ok).toBe(false);
     expect(m.setSetting).not.toHaveBeenCalled();
   });
 });

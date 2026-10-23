@@ -97,7 +97,14 @@ const EXCEPTIONS: readonly (readonly [string, DayType, string])[] = [
   ["2027-06-03", "minimum", "LAST DAY. S2 finals periods 4,6; end of grading period 6; STHS graduation that evening (bell times NOT confirmed)"],
 ];
 
-export const SEED_SETTINGS = { school_year: SEED_SCHOOL_YEAR, hours_goal: 25 } as const;
+export const SEED_GRADE_BANDS = [
+  { min_hours: 5, letter: "D" },
+  { min_hours: 10, letter: "C" },
+  { min_hours: 15, letter: "B" },
+  { min_hours: 20, letter: "A" },
+];
+
+export const SEED_SETTINGS = { school_year: SEED_SCHOOL_YEAR, hours_goal: 25, grade_bands: SEED_GRADE_BANDS } as const;
 
 /** Every weekday SEED_FIRST_DAY..SEED_LAST_DAY, pattern first, exceptions on top. */
 export function buildSchoolDaySeed(): SchoolDaySeedRow[] {

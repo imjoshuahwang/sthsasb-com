@@ -8,6 +8,8 @@ import { db } from "@/lib/data";
 import { PendingStaffCard } from "@/components/admin/pending-staff-card";
 import { PasswordResetCard } from "@/components/admin/password-reset-card";
 import { HoursGoalCard } from "@/components/admin/hours-goal-card";
+import { GradeBandsCard } from "@/components/admin/grade-bands-card";
+import { gradeBandsOf } from "@/lib/data/core/grade-forecast";
 import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { RosterUpload } from "./roster-upload";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,7 +47,9 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
   const requestedTab = typeof rawTab === "string" ? rawTab : Array.isArray(rawTab) ? rawTab[0] : undefined;
   const defaultTab: SettingsTab = isSettingsTab(requestedTab) ? requestedTab : "security";
 
-  const hoursGoal = hoursGoalOf(await db.getSettings());
+  const settings = await db.getSettings();
+  const hoursGoal = hoursGoalOf(settings);
+  const gradeBands = gradeBandsOf(settings);
   const pendingStaff = session.isAdmin ? (await db.listPendingStaff()).map((a) => ({ email: a.email, name: a.name })) : [];
 
   return (
@@ -106,7 +110,7 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
             </Card>
           </TabsContent>
 
-          <TabsContent value="hours" className="t-settings-content">
+          <TabsContent value="hours" className="t-settings-content flex flex-col gap-4">
             <Card>
               <CardHeader>
                 <CardTitle>Hours goal</CardTitle>
@@ -114,6 +118,14 @@ async function SettingsContent(props: PageProps<"/admin/settings">) {
               </CardHeader>
               <CardContent>
                 <HoursGoalCard goal={hoursGoal} />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Grade bands</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <GradeBandsCard bands={gradeBands} />
               </CardContent>
             </Card>
           </TabsContent>

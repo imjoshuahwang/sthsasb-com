@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { db } from "@/lib/data";
+import { validateGradeBands } from "@/lib/data/core/grade-forecast";
 import { ActionError, requireAdmin, staffAction, type ActionResult } from "@/lib/actions";
 import { revalidateFor } from "../revalidate";
 
@@ -62,6 +63,19 @@ export async function setHoursGoalAction(goal: unknown): Promise<ActionResult> {
     const parsed = hoursGoalSchema.safeParse(goal);
     if (!parsed.success) throw new ActionError("Enter a whole number of hours from 1 to 500.");
     await db.setSetting({ key: "hours_goal", value: parsed.data, actor: session.email });
+    revalidateFor("admin");
+  });
+}
+
+/** Any staff: the hours-to-grade bands behind the forecast line on /. */
+export async function setGradeBandsAction(bands: unknown): Promise<ActionResult> {
+  return staffAction("Couldn't save the grade bands.", async (session) => {
+    try {
+      validateGradeBands(bands);
+    } catch (e) {
+      throw new ActionError(e instanceof Error ? e.message : "Those grade bands aren't valid.");
+    }
+    await db.setSetting({ key: "grade_bands", value: bands, actor: session.email });
     revalidateFor("admin");
   });
 }
