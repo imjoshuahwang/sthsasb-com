@@ -13,9 +13,9 @@ describe("signups go through the Postgres RPCs", () => {
 
   it("signUp calls signup_atomic and resolves slot + position from its result", async () => {
     fake.respondWith((c) => c.table === "signup_atomic" ? { data: { signup: row, slot: "waitlist", position: 2 } } : undefined);
-    const r = await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "a@x.test", wantsReminder: true, requestId: "r1" });
+    const r = await supabaseDb.signUp({ opportunityId: "o1", studentEmail: "a@x.test", requestId: "r1" });
     expect(rpcs("signup_atomic")[0].payload).toMatchObject({
-      p_opportunity_id: "o1", p_email: "a@x.test", p_wants_reminder: true, p_request_id: "r1", p_actor: "a@x.test",
+      p_opportunity_id: "o1", p_email: "a@x.test", p_wants_reminder: false, p_request_id: "r1", p_actor: "a@x.test",
     });
     expect(r).toMatchObject({ id: "s1", slot: "waitlist", position: 2, studentName: "Ann" });
   });
@@ -70,6 +70,25 @@ describe("signups go through the Postgres RPCs", () => {
     expect(e).toMatchObject({ name: "DataRejection", status: 409, code: "GZ004", message: GZ_ERRORS.GZ004.message() });
     // The RPC owns the rule: nothing else was written.
     expect(fake.calls.filter((c) => c.kind === "from" && c.op !== "select")).toHaveLength(0);
+  });
+
+  it("cancelSignup on a vanished signup throws the mock's 404 text", async () => {
+    fake.respondWith((c) => c.table === "cancel_signup" ? { error: { code: "P0002", message: "That signup is gone." } } : undefined);
+    await expect(supabaseDb.cancelSignup({ signupId: "s1", actor: "a@x.test" }))
+      .rejects.toMatchObject({ name: "NotFoundError", status: 404, message: "signup s1 not found" });
+  });
+
+  it("signUp maps a roster FK from signup_atomic to the friendly 422 (callRpc, not a local unwrap)", async () => {
+    fake.respondWith((c) => c.table === "signup_atomic" ? { error: { code: "23503", message: 'violates foreign key constraint "signups_student_email_roster_fkey"' } } : undefined);
+    await expect(supabaseDb.signUp({ opportunityId: "o1", studentEmail: "a@x.test" }))
+      .rejects.toMatchObject({ name: "DataRejection", status: 422 });
+  });
+
+  it("no signups write remains in the supabase signups module", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../supabase/signups.ts", import.meta.url), "utf8");
+    expect(src).not.toMatch(/from\("signups"\)\s*\.(insert|update|upsert|delete)/);
+    expect(src).not.toMatch(/function unwrap/);
   });
 
   it("setAttendance calls set_attendance_bulk with one mark; unticking clears to null", async () => {

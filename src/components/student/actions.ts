@@ -63,3 +63,42 @@ export async function markMyNotificationsRead(): Promise<void> {
     // Best effort: the badge simply stays until the next open.
   }
 }
+
+export type ReflectionResult = { ok: true; reflection: string | null } | { ok: false; message: string };
+
+/** The student's own one-line note on a shift they attended. Session email only;
+ *  GZ022-24 rejections (not attended, window closed, too long) reach the caller as their friendly text. */
+export async function saveShiftReflection(signupId: string, text: string): Promise<ReflectionResult> {
+  const session = await getSession();
+  if (!session) return { ok: false, message: "You're not signed in." };
+
+  try {
+    const r = await db.setReflection({ signupId, studentEmail: session.email, text });
+    revalidatePath("/me");
+    return { ok: true, reflection: r.reflection };
+  } catch (err) {
+    return { ok: false, message: publicActionError(err, "Couldn't save that.") };
+  }
+}
+
+/** Crew members only: the backend rejects anyone else with a friendly sentence
+ *  (crewRejection / rosterRejection are DataRejections, so publicActionError
+ *  passes them through). Hours credit through the normal signUp + attendance path. */
+export async function checkInCrewPracticeAction(opportunityId: string): Promise<SignUpResult> {
+  const session = await getSession();
+  if (!session) return { ok: false, reason: "unauthenticated" };
+
+  try {
+    const signup = await db.checkInCrewPractice({
+      opportunityId,
+      studentEmail: session.email,
+      actor: session.email,
+    });
+    revalidatePath(`/o/${opportunityId}`);
+    revalidatePath("/me");
+    revalidatePublicBoardsSwr();
+    return { ok: true, signup };
+  } catch (err) {
+    return { ok: false, reason: "error", message: publicActionError(err, "Couldn't check you in.") };
+  }
+}

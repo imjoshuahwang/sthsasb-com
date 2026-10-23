@@ -1,3 +1,6 @@
+import { atRiskWindow, rankAtRisk, type AtRiskRow } from "../core/at-risk";
+import { schoolDateOf, shiftDateBy } from "../../opportunities/schedule";
+import { calendarDb } from "./calendar";
 import type { HoursEntry, HoursRequest, Leaderboard } from "../../types";
 import type { DataAPI } from "../api";
 import { assertBatchUndoable, assertHoursAdjustment, assertHoursRequest, planBulkAdjust } from "../core";
@@ -7,7 +10,7 @@ import { id, store, log } from "./store";
 import { pushNotification } from "./notifications";
 import { assertRostered, rosterName } from "./helpers";
 
-export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "getStudentTotal" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"> = {
+export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHoursReport" | "adjustHours" | "adjustHoursBulk" | "undoHoursBatch" | "leaderboard" | "listAtRiskStudents" | "getStudentTotal" | "createHoursRequest" | "listHoursRequests" | "resolveHoursRequest"> = {
   async getHours(studentEmail) {
     const s = store();
     // "Hours earned" (the label this feeds on /me and /admin/hours) excludes
@@ -103,6 +106,25 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
     log(s, actor, "hours.batch_undo", "hours_batch", batchId, `Voided ${voided} entries`);
     return { voided };
   },
+  async listAtRiskStudents(now = new Date()) {
+    const today = schoolDateOf(now);
+    const window = atRiskWindow(await calendarDb.getSettings(), today);
+    if (!window) return [];
+    const calendar = await calendarDb.listSchoolDays(window.start ?? shiftDateBy(window.period.closes_on, -400), shiftDateBy(window.period.closes_on, 60));
+    const s = store();
+    const stamp = now.getTime();
+    const rows: AtRiskRow[] = [...s.roster.values()].filter((r) => r.active).map((r) => {
+      const earned = s.hours.filter((h) => h.studentEmail === r.email && !h.voidedAt && Date.parse(h.createdAt) <= stamp);
+      const inPeriod = earned.filter((h) => schoolDateOf(h.createdAt) <= window.period.closes_on && (window.start === null || schoolDateOf(h.createdAt) >= window.start));
+      const last = earned.filter((h) => h.hours > 0).map((h) => h.createdAt).sort().pop();
+      return {
+        email: r.email, name: `${r.firstName} ${r.lastName}`.trim(),
+        periodHours: inPeriod.reduce((t, h) => t + h.hours, 0), lastShiftOn: last ? schoolDateOf(last) : null,
+      };
+    });
+    return rankAtRisk(window, rows, calendar, today);
+  },
+
   async getStudentTotal(email) {
     const me = email.trim().toLowerCase();
     return earnedEntries(store().hours.filter((h) => h.studentEmail === me && !h.voidedAt), Date.now())
@@ -153,6 +175,8 @@ export const hoursDb: Pick<DataAPI, "getHours" | "getHoursForEmails" | "getHours
         studentEmail: req.studentEmail,
         hours: req.hours, note: req.justification, actor,
       });
+      const stored = s.hours.find((h) => h.id === entry.id);
+      if (stored) stored.requestId = req.id; // mirrors hours_entries.request_id (0039)
       awardedHoursEntryId = entry.id;
     }
     pushNotification(s, req.studentEmail, decision === "approved" ? "hours_approved" : "hours_denied",

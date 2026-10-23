@@ -13,6 +13,7 @@ import { RuleSkeleton } from "@/components/shell/rule-skeleton";
 import { StatTile } from "@/components/shell/stat-tile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/shell/empty-state";
+import { AtRiskPanel } from "@/components/admin/at-risk-panel";
 import { AnnouncementsPanel } from "@/components/admin/announcements-panel";
 import { cn } from "@/lib/utils";
 import { DashboardAuditTime } from "./dashboard-audit-time";
@@ -48,6 +49,10 @@ export default function AdminDashboardPage() {
 
       <Suspense fallback={<Skeleton className="h-20 w-full" />}>
         <MetricTiles />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <AtRisk />
       </Suspense>
 
       <Panel title="Announcements" className="t-dashboard-announcement">
@@ -297,6 +302,17 @@ function RecentChangeRow({ event }: { event: Awaited<ReturnType<typeof getCached
       <Link href="/admin/audit" className="line-clamp-2 text-foreground hover:underline" title={event.detail}>{event.detail}</Link>
       <DashboardAuditTime at={event.at} />
     </li>
+  );
+}
+
+/** Appears only inside the lead window and only when someone is projected short. */
+async function AtRisk() {
+  const list = await db.listAtRiskStudents();
+  if (list.length === 0) return null;
+  return (
+    <Panel title="At risk">
+      <AtRiskPanel list={list} today={schoolDateOf(new Date())} />
+    </Panel>
   );
 }
 

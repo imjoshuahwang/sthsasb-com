@@ -5,6 +5,7 @@ import { DEFAULT_SHIFT_LOCATION } from "../../types";
 import { slotSignups, type HoursBatch } from "../core";
 import type { TriageHistoryRow } from "./helpers";
 import type { RosterRecord } from "../core/roster";
+import type { Crew } from "../api/crews";
 import { buildSchoolDaySeed, SEED_SETTINGS } from "../core/school-calendar-seed";
 import type { SchoolDay } from "../api/calendar";
 import { hoursAgo, seedSchoolShift } from "../seed/dates";
@@ -27,10 +28,14 @@ export interface ResetCodeRow {
   attempts: number; usedAt?: number; revokedAt?: number;
 }
 
+export interface CalendarTokenRow { email: string; tokenHash: string; createdAt: number; revokedAt?: number }
+
 export interface Store {
   accounts: Map<string, Account>;
   /** Reset codes (migration 0037). Mirrors public.reset_codes. */
   resetCodes: ResetCodeRow[];
+  /** Calendar feed tokens (migration 0047). Mirrors public.calendar_tokens. */
+  calendarTokens: CalendarTokenRow[];
   /** The plan the ASB advisor thinks of ("Homecoming setup"). Mirrors
    *  `public.opportunity_events` from migration 0013. Every Opportunity points
    *  at exactly one of these; the seed below wraps each of its shifts in its
@@ -42,6 +47,10 @@ export interface Store {
    *  it produced (`series_id` is `on delete set null` in the migration), so
    *  the mock clears `seriesId` rather than dropping shifts. */
   series: OpportunitySeries[];
+  /** Mirrors public.crews / crew_members / crew_practices (0050). */
+  crews: Crew[];
+  crewMembers: { crewId: string; email: string }[];
+  crewPractices: { crewId: string; seriesId: string }[];
   opportunities: Opportunity[];
   signups: Signup[];
   hours: HoursEntry[];
@@ -130,7 +139,7 @@ export function reslot(s: Store, opportunityId: string): Signup[] {
 }
 
 /** Id for a parent event ("ev") or a series ("sr") — see Store.planSeq. */
-export function planId(s: Store, prefix: "ev" | "sr") {
+export function planId(s: Store, prefix: "ev" | "sr" | "cr") {
   s.planSeq += 1;
   return `${prefix}_${s.planSeq.toString(36).padStart(4, "0")}`;
 }
@@ -175,7 +184,9 @@ export function seed(): Store {
   const s: Store = {
     accounts: new Map(),
     resetCodes: [],
+    calendarTokens: [],
     events: [], series: [],
+    crews: [], crewMembers: [], crewPractices: [],
     opportunities: [], signups: [], hours: [], hoursBatches: new Map(), hoursRequests: [], audit: [],
     announcements: [], studentMessages: [], notifications: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
@@ -328,7 +339,7 @@ export function seed(): Store {
   roster.forEach(([email, name], i) => {
     s.signups.push({
       id: id(s, "su"), opportunityId: game.id, studentEmail: email, studentName: name,
-      state: "active", attended: null, wantsReminder: i % 2 === 0,
+      state: "active", attended: null,
       createdAt: ago(48 - i),
     });
   });
@@ -337,7 +348,7 @@ export function seed(): Store {
   roster.slice(0, 4).forEach(([email, name], i) => {
     s.signups.push({
       id: id(s, "su"), opportunityId: past.id, studentEmail: email, studentName: name,
-      state: "active", attended: null, wantsReminder: false,
+      state: "active", attended: null,
       createdAt: ago(96 - i),
     });
   });
@@ -345,7 +356,7 @@ export function seed(): Store {
   for (const [email, name] of roster.slice(0, 3)) {
     s.signups.push({
       id: id(s, "su"), opportunityId: tue.id, studentEmail: email, studentName: name,
-      state: "active", attended: null, wantsReminder: false, createdAt: ago(30),
+      state: "active", attended: null, createdAt: ago(30),
     });
   }
   // Existing earned hours so My Hours and the leaderboard have shape.
@@ -405,6 +416,31 @@ export function seed(): Store {
     body: "Hi Alex, you're confirmed for the football concessions. Arrive 15 minutes early and check in at the Snack Shack.",
     author: "ASB Advisor", createdAt: ago(12), signupId: null,
   });
+  // Playwright only (smoke/checkin-device.spec.ts, #186): the seed shifts sit at fixed
+  // clock times, so the check-in window is rarely open. One live shift and two logged-in,
+  // signed-up students per smoke project, so the phone and laptop runs never share state.
+  if (process.env.SMOKE_LIVE_CHECKIN === "1") {
+    const pairs: [string, number][] = [["phone", 1], ["laptop", 3]];
+    const startMs = clock.getTime() - 10 * 60_000;
+    for (const [project, first] of pairs) {
+      const live = op({
+        title: `Smoke check-in ${project}`, location: "Room 803", category: "Workroom",
+        description: "Playwright check-in shift, in its check-in window right now (closed so the board never offers it).",
+        startsAt: new Date(startMs).toISOString(), endsAt: new Date(startMs + 2 * 3_600_000).toISOString(),
+        capacity: 4, hoursValue: 1, color: paletteHex("Navy"), status: "closed",
+      });
+      for (const [email, name] of roster.slice(first, first + 2)) {
+        s.accounts.set(email, {
+          email, name, passwordHash: seedPasswordHash(process.env.MOCK_STUDENT_PASSWORD?.trim() || DEMO_STUDENT_PASSWORD),
+          role: "student", sessionGeneration: 1, status: "active", createdAt: now, updatedAt: now,
+        });
+        s.signups.push({
+          id: id(s, "su"), opportunityId: live.id, studentEmail: email, studentName: name,
+          state: "active", attended: null, createdAt: ago(1),
+        });
+      }
+    }
+  }
   for (const o of s.opportunities) reslot(s, o.id);
   return s;
 }

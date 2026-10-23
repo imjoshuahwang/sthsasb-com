@@ -32,6 +32,20 @@ export async function setAttendanceManyAction(
   });
 }
 
+const deviceReasonSchema = z.string().trim().min(1, "Add a reason for clearing this phone.");
+
+/** Frees the phone that checked this student in (shared or dead phone); audited by the data layer. */
+export async function clearCheckinDeviceAction(
+  signupId: string,
+  reason: string,
+): Promise<ActionResult> {
+  return staffAction("Failed to clear the phone.", async (session) => {
+    const why = deviceReasonSchema.parse(reason);
+    await db.clearCheckinDevice({ signupId, actor: session.email, reason: why });
+    revalidateFor("signups");
+  });
+}
+
 export async function removeSignupAction(
   signupId: string,
   reason: string,

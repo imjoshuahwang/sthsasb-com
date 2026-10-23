@@ -115,7 +115,7 @@ describe("admin server pages", () => {
   it("formats the dashboard's late UTC event using the school civil date", async () => {
     adminState.listOpportunities.mockResolvedValue([opportunity()]);
     const root = AdminDashboardPage();
-    const panelGrid = elementChildren(root)[3];
+    const panelGrid = elementChildren(root)[4];
     const comingUpPanel = elementChildren(panelGrid)[1];
     const suspense = propsOf<{ children: ReactElement }>(comingUpPanel).children;
     const comingUpElement = propsOf<{ children: ReactElement }>(suspense).children;

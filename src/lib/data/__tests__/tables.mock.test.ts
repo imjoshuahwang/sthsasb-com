@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { mockDb } from "../mock";
-import { summarizeTables, TABLE_ERRORS } from "../core/tables";
+import { LTA_OVERDUE_AFTER_WEEKDAY, ltaOverdue, summarizeTables, TABLE_ERRORS } from "../core/tables";
+import { changeRosterEmail, deleteRosterRow } from "../mock/helpers";
+import { store } from "../mock/store";
 import { seedMockRoster } from "./seed-roster";
 
 const actor = "advisor@esuhsd.org";
@@ -96,6 +98,60 @@ describe("tables mock backend", () => {
     const expected = summarizeTables(tables, records, "2026-10-21");
     expect(await mockDb.listTableSummaries("2026-10-21")).toEqual(expected);
     expect(expected.find((s) => s.tableId === t.id)).toMatchObject({ lastLta: MON2, doneThisTerm: 2, overdue: false });
-    expect(expected.find((s) => s.tableId === u.id)).toMatchObject({ lastLta: null, overdue: true });
+    expect(expected.find((s) => s.tableId === u.id)).toMatchObject({ lastLta: null, overdue: false });
+  });
+
+  it("LTA is neutral Monday through Friday of its week and Overdue from Saturday", () => {
+    expect(LTA_OVERDUE_AFTER_WEEKDAY).toBe(5);
+    expect(ltaOverdue(MON, "2026-10-12")).toBe(false); // Monday
+    expect(ltaOverdue(MON, "2026-10-16")).toBe(false); // Friday, still open
+    expect(ltaOverdue(MON, "2026-10-17")).toBe(true); // Saturday
+    expect(ltaOverdue(MON, "2026-10-18")).toBe(true); // Sunday
+    expect(ltaOverdue(MON, MON2)).toBe(true); // a past week
+    expect(ltaOverdue(MON2, MON)).toBe(false); // a future week
+  });
+
+  it("summaries mark an undone table overdue only after the Friday cutoff", () => {
+    const tables = [{ id: "t" }, { id: "u" }];
+    const records = [{ tableId: "t", weekStart: MON2 }];
+    const at = (today: string) => summarizeTables(tables, records, today).map((s) => s.overdue);
+    expect(at("2026-10-23")).toEqual([false, false]); // Friday
+    expect(at("2026-10-24")).toEqual([false, true]); // Saturday
+  });
+
+  it("roster email change and delete cascade to table membership (0044 FK)", async () => {
+    const C = "c.student@students.esuhsd.org";
+    const D = "d.student@students.esuhsd.org";
+    const t1 = await mockDb.createTable({ name: "One", actor });
+    const t2 = await mockDb.createTable({ name: "Two", actor });
+    for (const e of [A, B]) await mockDb.addTableMember({ tableId: t1.id, studentEmail: e, actor });
+    seedMockRoster(C, "33333333");
+    await mockDb.addTableMember({ tableId: t2.id, studentEmail: C, actor });
+
+    // ON UPDATE CASCADE: membership follows the new email, same table.
+    changeRosterEmail(store(), A, D);
+    expect(store().roster.has(A)).toBe(false);
+    expect(store().roster.get(D)?.email).toBe(D);
+    expect((await mockDb.getMyTable(D, MON))?.id).toBe(t1.id);
+    expect(await mockDb.getMyTable(A, MON)).toBeNull();
+    expect((await mockDb.listTables()).find((t) => t.id === t1.id)?.members.map((m) => m.email).sort()).toEqual([B, D]);
+
+    // ON DELETE CASCADE: the membership row goes; others are untouched.
+    deleteRosterRow(store(), B);
+    expect(store().tableMembers.map((m) => m.email).sort()).toEqual([C, D]);
+    expect(await mockDb.getMyTable(B, MON)).toBeNull();
+
+    // Deleting a roster row with no membership is a no-op for tables.
+    deleteRosterRow(store(), "nobody@students.esuhsd.org");
+    expect(store().tableMembers).toHaveLength(2);
+  });
+
+  it("permanently deleting a student drops their table membership", async () => {
+    const t = await mockDb.createTable({ name: "One", actor });
+    await mockDb.createAccount({ email: A, name: "Test Student", passwordHash: "x", role: "student" });
+    await mockDb.addTableMember({ tableId: t.id, studentEmail: A, actor });
+    await mockDb.permanentlyDeleteStudent({ email: A, actor });
+    expect(store().tableMembers).toEqual([]);
+    expect((await mockDb.listTables())[0].members).toEqual([]);
   });
 });

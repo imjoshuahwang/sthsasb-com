@@ -69,6 +69,11 @@ describe("GoalCelebration", () => {
     expect(container.textContent).toBe("");
   });
 
+  it("never appears when the goal is 0", async () => {
+    const { container } = await mount({ total: 0, goal: 0 });
+    expect(container.textContent).toBe("");
+  });
+
   it("appears when the total crosses the goal", async () => {
     const { container, rerender } = await mount({ total: 24, goal: 25 });
     expect(container.textContent).toBe("");

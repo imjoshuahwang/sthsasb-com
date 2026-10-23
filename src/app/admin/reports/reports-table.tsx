@@ -4,7 +4,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 import { todayStamp } from "@/components/admin/csv";
 
-export type ReportColumn = { id: string; label: string; numeric?: boolean };
+export type ReportColumn = { id: string; label: string; numeric?: boolean; wrap?: boolean };
 
 /** One report view: row count and CSV export (same columns as the screen), then the table. */
 export function ReportsTable({
@@ -36,7 +36,7 @@ export function ReportsTable({
             ) : rows.map((r, i) => (
               <TableRow key={i}>
                 {columns.map((c) => (
-                  <TableCell key={c.id} className={c.numeric ? "text-right tabular-nums" : "whitespace-nowrap"}>
+                  <TableCell key={c.id} className={c.numeric ? "text-right tabular-nums" : c.wrap ? "min-w-64 whitespace-normal break-words" : "whitespace-nowrap"}>
                     {r[c.id]}
                   </TableCell>
                 ))}

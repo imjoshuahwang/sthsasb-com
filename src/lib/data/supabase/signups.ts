@@ -1,11 +1,9 @@
 import type { DataAPI } from "../api";
 import type { Opportunity, ResolvedSignup } from "../../types";
-import { NotFoundError, assertAttendanceAllowed } from "../core";
+import { NotFoundError, assertAttendanceAllowed, cleanReflection } from "../core";
 import { assertSlipGate } from "./slips";
-import { mapPostgresError } from "../core/signups";
 import { OpportunityRow, SignupRow, oppFromRow, signupFromRow } from "./rows";
-import { client, resolveRows, resolveForOpportunity, fetchActiveSignupRows, chunk, touchStudent, resolveStudentName, fetchAllRows, fetchOpportunityRow } from "./helpers";
-import { rosterFkRejection } from "../errors";
+import { callRpc, client, resolveRows, resolveForOpportunity, fetchActiveSignupRows, chunk, fetchAllRows, fetchOpportunityRow } from "./helpers";
 
 /** Triage fails fast on a waitlisted card before the credit RPC runs; the
  *  database refuses it too (GZ005). */
@@ -20,47 +18,33 @@ export async function assertNotWaitlisted(signupId: string) {
   assertAttendanceAllowed({ attended: true, slot: resolved.find((x) => x.id === signupId)?.slot });
 }
 
-/** One RPC result with one error mapping: GZxxx / 23P01 / roster FK become the same
- *  DataRejection the mock throws; P0002 is a 404; anything else is a failure. */
-function unwrap<T = unknown>(fn: string, res: { data: unknown; error: { code?: string; message: string } | null }): T {
-  const { data, error } = res;
-  if (error) {
-    if (error.code === "P0002") throw new NotFoundError(error.message);
-    const known = rosterFkRejection(error) ?? mapPostgresError(error);
-    if (known) throw known;
-    throw new Error(`${fn} failed: ${error.message}`);
-  }
-  return data as T;
-}
-
 export const signupsDb: Pick<
   DataAPI,
-  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "getSignup" | "setAttendance" | "setAttendanceMany"
+  "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "setAttendance" | "clearCheckinDevice" | "setAttendanceMany" | "setReflection"
 > = {
-  async signUp({ opportunityId, studentEmail, wantsReminder, requestId }) {
+  async signUp({ opportunityId, studentEmail, requestId }) {
     const sb = client();
     // Permission slip (#178): early, friendly mirror of the 0043 trigger (GZ012),
     // which still fires inside signup_atomic's insert and is the real enforcement.
     const gateRow = await fetchOpportunityRow(sb, opportunityId);
     // A missing row is signup_atomic's to report.
     if (gateRow) await assertSlipGate(oppFromRow(gateRow).eventId, studentEmail);
-    await touchStudent(sb, studentEmail, await resolveStudentName(sb, studentEmail));
     // Gate, roster, grade, overlap, slot and idempotency all live in
     // signup_atomic. A repeat (same request id, or same student + shift)
     // replays the existing row. Seam: a future "swap" is one more optional
     // arg here (p_swap_from) and one branch in the function.
-    const out = unwrap<{ signup: SignupRow; slot: "confirmed" | "waitlist"; position: number }>("signup_atomic", await sb.rpc("signup_atomic", {
-      p_opportunity_id: opportunityId, p_email: studentEmail, p_wants_reminder: !!wantsReminder,
+    const out = await callRpc<{ signup: SignupRow; slot: "confirmed" | "waitlist"; position: number }>(sb.rpc("signup_atomic", {
+      p_opportunity_id: opportunityId, p_email: studentEmail, p_wants_reminder: false,
       p_request_id: requestId ?? null, p_actor: studentEmail,
-    }));
+    }), "signup_atomic");
     return { ...signupFromRow(out.signup), slot: out.slot, position: Number(out.position) };
   },
 
   async cancelSignup({ signupId, actor, asAdmin, reason, studentMessage }) {
-    unwrap("cancel_signup", await client().rpc("cancel_signup", {
+    await callRpc(client().rpc("cancel_signup", {
       p_signup_id: signupId, p_actor: actor, p_as_staff: !!asAdmin,
       p_reason: reason ?? null, p_student_message: studentMessage ?? null,
-    }));
+    }), "cancel_signup", signupId);
   },
 
   async listSignups(opportunityId) {
@@ -124,15 +108,19 @@ export const signupsDb: Pick<
     return results;
   },
 
-  async getSignup(signupId) {
-    const sb = client();
-    const { data, error } = await sb.from("signups").select("*").eq("id", signupId).maybeSingle();
-    if (error) throw new Error(`signups select failed: ${error.message}`);
-    return data ? signupFromRow(data as SignupRow) : null;
+  async clearCheckinDevice({ signupId, actor, reason }) {
+    await callRpc(client().rpc("clear_checkin_device",
+      { p_signup_id: signupId, p_actor: actor, p_reason: reason }), "clear_checkin_device", signupId);
   },
 
-  async setAttendance({ signupId, attended, actor }) {
+  async setAttendance({ signupId, attended, actor, deviceId }) {
     if (attended) await assertNotWaitlisted(signupId);
+    // Student check-in (#186): one RPC that refuses a second student on this phone (GZ013).
+    if (deviceId && attended) {
+      await callRpc(client().rpc("check_in_atomic",
+        { p_signup_id: signupId, p_device: deviceId, p_actor: actor }), "check_in_atomic", signupId);
+      return;
+    }
     // One transaction in the database (migration 0023): waitlist guard,
     // attendance flag, hours award/removal and audit row commit or roll back
     // together.
@@ -141,11 +129,18 @@ export const signupsDb: Pick<
     if (error) throw new Error(`signups select failed: ${error.message}`);
     if (!data) throw new NotFoundError(`signup ${signupId} not found`);
     // Unticking clears the mark (null), it is not "absent".
-    unwrap("set_attendance_bulk", await sb.rpc("set_attendance_bulk", {
+    await callRpc(sb.rpc("set_attendance_bulk", {
       p_opportunity_id: (data as { opportunity_id: string }).opportunity_id,
       p_marks: [{ signup_id: signupId, attended: attended ? true : null }],
       p_actor: actor, p_batch_id: crypto.randomUUID(),
-    }));
+    }), "set_attendance_bulk", signupId);
+  },
+
+  async setReflection({ signupId, studentEmail, text }) {
+    cleanReflection(text); // same too-long refusal as the mock, before the round trip
+    const r = await callRpc<{ reflection: string | null; reflected_at: string | null }>(client().rpc("set_signup_reflection",
+      { p_signup_id: signupId, p_email: studentEmail, p_text: text }), "set_signup_reflection");
+    return { reflection: r.reflection, reflectedAt: r.reflected_at };
   },
 
   async setAttendanceMany({ marks, actor }) {

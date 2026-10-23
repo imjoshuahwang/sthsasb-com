@@ -25,8 +25,10 @@ export default defineConfig({
       AUTH_SECRET: "smoke-only-secret-not-real-0123456789abcd",
       MOCK_STAFF_PASSWORD: "smoke-staff-pass",
       MOCK_STUDENT_PASSWORD: "smoke-student-pass",
+      RESET_CODE_PEPPER: "smoke-only-reset-pepper-0123456789abcdef0123",
       ADMIN_EMAILS: "phamma@esuhsd.org",
       SMOKE_FORCE_ERROR: "1",
+      SMOKE_LIVE_CHECKIN: "1",
     },
   },
 });

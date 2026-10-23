@@ -35,6 +35,13 @@ describe("supabase backend writes issue the right queries (recording fake)", () 
     expect(fake.on("accounts", "update")).toHaveLength(0);
   });
 
+  it("issueCalendarToken calls issue_calendar_token with a bytea hash and never a raw token", async () => {
+    fake.respondWith((c) => c.kind === "rpc" ? { data: "2099-01-01T00:00:00+00:00" } : undefined);
+    const out = await supabaseDb.issueCalendarToken({ email: " Ann@Example.Test ", tokenHash: new Uint8Array(32).fill(171), actor: "ann@example.test" });
+    expect(fake.on("issue_calendar_token", "rpc")[0].payload).toEqual({ p_email: "ann@example.test", p_token_hash: "\\x" + "ab".repeat(32), p_actor: "ann@example.test" });
+    expect(out.createdAt).toBe("2099-01-01T00:00:00.000Z");
+  });
+
   it("issueResetCode calls issue_reset_code with a bytea hash and returns the expiry", async () => {
     fake.respondWith((c) => c.kind === "rpc" ? { data: "2099-01-01T00:15:00+00:00" } : undefined);
     const out = await supabaseDb.issueResetCode({ email: " Ann@Example.Test ", codeHash: new Uint8Array(32).fill(171), actor: "staff@example.test" });
@@ -135,6 +142,20 @@ describe("atomic RPC paths leave no partial write when the RPC fails (no network
     await expect(supabaseDb.setAttendance({ signupId: SU, attended: false, actor: "admin" }))
       .rejects.toMatchObject({ name: "NotFoundError", status: 404 });
     expect(fake.on("set_attendance_bulk")).toHaveLength(0);
+  });
+
+  it("a device check-in calls check_in_atomic and maps GZ013 to a 409; staff clear is one audited RPC (#186)", async () => {
+    knowSignup();
+    await supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "qr:a@x.test", deviceId: "dev1" });
+    expect(fake.on("check_in_atomic")[0].payload).toEqual({ p_signup_id: SU, p_device: "dev1", p_actor: "qr:a@x.test" });
+    expect(fake.on("set_attendance_bulk")).toHaveLength(0);
+    fake.reset(); knowSignup();
+    fake.respondWith((c) => c.kind === "rpc" && c.table === "check_in_atomic" ? { error: { code: "GZ013", message: "This phone already checked in someone else for this shift. Ask your ASB advisor." } } : undefined);
+    await expect(supabaseDb.setAttendance({ signupId: SU, attended: true, actor: "qr:b@x.test", deviceId: "dev1" }))
+      .rejects.toMatchObject({ name: "DataRejection", status: 409, message: expect.stringMatching(/phone already checked in someone else/) });
+    fake.reset();
+    await supabaseDb.clearCheckinDevice({ signupId: SU, actor: "staff@x.test", reason: "shared phone" });
+    expect(fake.on("clear_checkin_device")[0].payload).toEqual({ p_signup_id: SU, p_actor: "staff@x.test", p_reason: "shared phone" });
   });
 
   it("setAttendanceMany calls set_attendance_bulk once per signup, in order, and nothing else", async () => {

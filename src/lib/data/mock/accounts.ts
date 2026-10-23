@@ -3,6 +3,7 @@ import type { DataAPI } from "../api";
 import { rosterIdentity, rosterIdentityFromName } from "../core/roster";
 import { earnedEntries } from "../derive";
 import { DataRejection, ROSTER_MISSING_MESSAGE } from "../errors";
+import { deleteRosterRow } from "./helpers";
 import { store, log } from "./store";
 import { RESET_CODE_MAX_ATTEMPTS, RESET_CODE_TTL_MS, resetCodeNoStudent, resetCodeRejected } from "../errors";
 
@@ -113,6 +114,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     const signupIds = new Set(s.signups.filter((signup) => signup.studentEmail === normalized).map((signup) => signup.id));
     const requestIds = new Set(s.hoursRequests.filter((request) => request.studentEmail === normalized).map((request) => request.id));
     const hourIds = new Set(s.hours.filter((entry) => entry.studentEmail === normalized).map((entry) => entry.id));
+    s.calendarTokens = s.calendarTokens.filter((t) => t.email !== normalized);
     s.studentMessages = s.studentMessages.filter((message) => message.studentEmail !== normalized);
     s.notifications = s.notifications.filter((n) => n.studentEmail !== normalized);
     s.hours = s.hours.filter((entry) => entry.studentEmail !== normalized);
@@ -120,7 +122,7 @@ export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | 
     s.signups = s.signups.filter((signup) => signup.studentEmail !== normalized);
     s.studentProfiles.delete(normalized);
     s.importedPeople.delete(normalized);
-    s.roster.delete(normalized);
+    deleteRosterRow(s, normalized);
     s.accounts.delete(normalized);
     s.triageHistory = s.triageHistory.filter((entry) =>
       !signupIds.has(entry.revert.kind === "attendance" ? entry.revert.signupId : "")

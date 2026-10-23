@@ -11,6 +11,9 @@ import type { CalendarAPI } from "./calendar";
 import type { SlipsAPI } from "./slips";
 import type { NotificationsAPI } from "./notifications";
 import type { TablesAPI } from "./tables";
+import type { CalendarFeedAPI } from "./calendar-feed";
+import type { CrewsAPI } from "./crews";
+import type { RecapAPI } from "./recap";
 
 export interface DataAPI extends
   AccountsAPI,
@@ -25,4 +28,7 @@ export interface DataAPI extends
   CalendarAPI,
   SlipsAPI,
   NotificationsAPI,
-  TablesAPI {}
+  RecapAPI,
+  TablesAPI,
+  CalendarFeedAPI,
+  CrewsAPI {}

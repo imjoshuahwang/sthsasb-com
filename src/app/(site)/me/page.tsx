@@ -14,18 +14,26 @@ import { BonusBadge, formatHoursNumber, parseBonusNote } from "@/components/card
 import { HoursProgress } from "./hours-progress";
 import { SignupRow } from "./signup-row";
 import { RequestHoursForm } from "./request-hours-form";
+import { CalendarFeed } from "./calendar-feed";
+import { RecapCard } from "./recap-card";
 import { sourceLabel } from "@/lib/my-hours";
+import { ReflectionPrompt } from "@/components/student/reflection-prompt";
 
 export default async function MyHoursPage() {
   const session = await getSession();
   if (!session) redirect("/login?next=/me");
 
-  const [{ entries, total }, mySignups, myRequests, settings] = await Promise.all([
+  const [{ entries, total }, mySignups, myRequests, settings, feedInfo, recap] = await Promise.all([
     db.getHours(session.email),
     db.listSignupsForStudent(session.email),
     db.listHoursRequests({ studentEmail: session.email }),
     db.getSettings(),
+    db.getCalendarTokenInfo(session.email),
+    db.recapSince(session.email),
   ]);
+  // Read the recap first, then stamp: the session guard keeps the stamp put
+  // while anything is unseen, so a reload or second tab still shows the card.
+  await db.markSeen(session.email);
 
   // This Server Component runs fresh per request (no "use cache" on this
   // route), so reading the current time here is safe — it can't go stale
@@ -52,6 +60,8 @@ export default async function MyHoursPage() {
     <Container className="flex flex-col gap-10 py-10">
       <h1 className="text-2xl">My Hours</h1>
 
+      <RecapCard since={recap.since} lines={recap.lines} />
+
       <section className="flex flex-col gap-3">
         <HoursProgress total={total} goal={goal} />
         {streak.weeks > 0 ? (
@@ -67,6 +77,8 @@ export default async function MyHoursPage() {
           </p>
         ) : null}
       </section>
+
+      <ReflectionPrompt signups={mySignups} now={now} />
 
       <RequestHoursForm />
 
@@ -90,7 +102,7 @@ export default async function MyHoursPage() {
         </section>
       ) : null}
 
-      <section className="flex flex-col gap-2">
+      <section id="history" className="flex flex-col gap-2">
         <h2 className="label text-muted-foreground">Hours history</h2>
         {entries.length === 0 ? (
           <EmptyState
@@ -146,6 +158,8 @@ export default async function MyHoursPage() {
           </div>
         )}
       </section>
+
+      <CalendarFeed hasLink={feedInfo !== null} />
     </Container>
   );
 }

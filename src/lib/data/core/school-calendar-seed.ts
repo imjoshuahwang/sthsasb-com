@@ -104,7 +104,14 @@ export const SEED_GRADE_BANDS = [
   { min_hours: 20, letter: "A" },
 ];
 
-export const SEED_SETTINGS = { school_year: SEED_SCHOOL_YEAR, hours_goal: 25, grade_bands: SEED_GRADE_BANDS } as const;
+export const SEED_GRADING_PERIODS = [
+  { name: "S1", closes_on: "2026-12-18", target_hours: 12 },
+  { name: "S2", closes_on: "2027-06-03", target_hours: 13 },
+];
+
+export const SEED_SETTINGS = {
+  school_year: SEED_SCHOOL_YEAR, hours_goal: 25, grade_bands: SEED_GRADE_BANDS, grading_periods: SEED_GRADING_PERIODS,
+} as const;
 
 /** Every weekday SEED_FIRST_DAY..SEED_LAST_DAY, pattern first, exceptions on top. */
 export function buildSchoolDaySeed(): SchoolDaySeedRow[] {

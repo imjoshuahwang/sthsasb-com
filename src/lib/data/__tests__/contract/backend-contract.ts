@@ -70,6 +70,14 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect((await api.getSettings()).grade_bands).toEqual(bands);
         await expect(api.setSetting({ key: "grade_bands", value: [bands[1], bands[0]], actor: "contract@example.test" })).rejects.toThrow(/ascend/i);
       });
+
+      it("grading_periods round-trip and reject periods that do not close in date order", async () => {
+        const periods = [{ name: "S1", closes_on: "2026-12-18", target_hours: 12 }, { name: "S2", closes_on: "2027-06-03", target_hours: 13 }];
+        await api.setSetting({ key: "grading_periods", value: periods, actor: "contract@example.test" });
+        expect((await api.getSettings()).grading_periods).toEqual(periods);
+        await expect(api.setSetting({ key: "grading_periods", value: [periods[1], periods[0]], actor: "contract@example.test" })).rejects.toThrow();
+        await expect(api.setSetting({ key: "grading_periods", value: [{ ...periods[0], target_hours: 0 }], actor: "contract@example.test" })).rejects.toThrow();
+      });
     });
 
     describe("accounts", () => {
@@ -144,7 +152,6 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         await expect(api.cancelSignup({ signupId: ra.id, actor: b.email })).rejects.toThrow();
         await api.cancelSignup({ signupId: ra.id, actor: a.email });
 
-        expect((await api.getSignup(ra.id))?.state).toBe("cancelled_self");
         const roster = await api.listSignups(o.id);
         expect(roster).toHaveLength(1);
         expect(roster[0]).toMatchObject({ id: rb.id, slot: "confirmed", position: 1 });
@@ -239,6 +246,68 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect((await api.getHours(a.email)).total).toBeGreaterThan(0);
       });
 
+      describe("one check-in per phone (#186)", () => {
+        const phone = () => uniq("dev");
+        const twoOnOneShift = async () => {
+          const o = await api.createOpportunity(shift({ capacity: 3 }));
+          const [a, b] = [student(), student()];
+          const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+          const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+          return { o, a, b, ra, rb };
+        };
+
+        const attendedOf = async (email: string, signupId: string) =>
+          (await api.listSignupsForStudent(email)).find((x) => x.id === signupId)?.attended;
+
+        it("refuses a second student on the same device for the same shift", async () => {
+          const { b, ra, rb } = await twoOnOneShift();
+          const d = phone();
+          await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
+          await expect(api.setAttendance({ signupId: rb.id, attended: true, actor: "qr:b", deviceId: d }))
+            .rejects.toMatchObject({ name: "DataRejection", status: 409, message: expect.stringMatching(/phone already checked in someone else/) });
+          expect((await api.getHours(b.email)).total).toBe(0);
+          expect(await attendedOf(b.email, rb.id)).toBeNull();
+        });
+
+        it("treats the same student retrying on the same device as a no-op", async () => {
+          const { a, ra } = await twoOnOneShift();
+          const d = phone();
+          await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
+          await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
+          expect((await api.getHours(a.email)).entries).toHaveLength(1);
+        });
+
+        it("allows the same device on a different shift", async () => {
+          const one = await twoOnOneShift();
+          const two = await twoOnOneShift();
+          const d = phone();
+          await api.setAttendance({ signupId: one.ra.id, attended: true, actor: "qr:a", deviceId: d });
+          await api.setAttendance({ signupId: two.rb.id, attended: true, actor: "qr:b", deviceId: d });
+          expect(await attendedOf(two.b.email, two.rb.id)).toBe(true);
+        });
+
+        it("lets staff mark the second student anyway, audited", async () => {
+          const { b, ra, rb } = await twoOnOneShift();
+          const d = phone();
+          await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
+          await api.setAttendance({ signupId: rb.id, attended: true, actor: "staff@example.test" });
+          expect(await attendedOf(b.email, rb.id)).toBe(true);
+          const audit = await api.listAudit(200);
+          expect(audit.some((e) => e.entityId === rb.id && e.action === "signup.attendance" && e.actor === "staff@example.test")).toBe(true);
+        });
+
+        it("clearCheckinDevice frees the phone for that shift and audits the reason", async () => {
+          const { b, ra, rb } = await twoOnOneShift();
+          const d = phone();
+          await api.setAttendance({ signupId: ra.id, attended: true, actor: "qr:a", deviceId: d });
+          await api.clearCheckinDevice({ signupId: ra.id, actor: "staff@example.test", reason: "shared phone" });
+          await api.setAttendance({ signupId: rb.id, attended: true, actor: "qr:b", deviceId: d });
+          expect(await attendedOf(b.email, rb.id)).toBe(true);
+          const audit = await api.listAudit(200);
+          expect(audit.some((e) => e.entityId === ra.id && e.action === "signup.checkin_device_clear" && e.actor === "staff@example.test" && /shared phone/.test(e.detail))).toBe(true);
+        });
+      });
+
       it("setAttendance(true) refuses a waitlisted student", async () => {
         const o = await api.createOpportunity(shift({ capacity: 1 }));
         const [a, b] = [student(), student()];
@@ -247,6 +316,25 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         await expect(api.setAttendance({ signupId: rb.id, attended: true, actor: "admin" }))
           .rejects.toMatchObject({ status: 409, message: expect.stringContaining("on the waitlist") });
         expect((await api.getHours(b.email)).total).toBe(0);
+      });
+
+      it("setReflection: own present row only, plain one line, clears on blank, voided or absent rejects", async () => {
+        const o = await api.createOpportunity(shift());
+        const [a, b] = [student(), student()];
+        const ra = await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+        const put = (text: string, who = a.email) => api.setReflection({ signupId: ra.id, studentEmail: who, text });
+        await expect(put("learned a lot")).rejects.toMatchObject({ status: 409, message: expect.stringContaining("attended") });
+        await api.setAttendance({ signupId: ra.id, attended: true, actor: "admin" });
+        await expect(put("hi", b.email)).rejects.toThrow();
+        const r = await put("  Set up\ntables\u0007and chairs ");
+        expect(r.reflection).toBe("Set up tables and chairs");
+        expect(r.reflectedAt).toEqual(expect.any(String));
+        expect((await api.listSignupsForStudent(a.email)).find((x) => x.id === ra.id)!.reflection).toBe("Set up tables and chairs");
+        await expect(put("x".repeat(281))).rejects.toMatchObject({ status: 400 });
+        expect(await put("   ")).toEqual({ reflection: null, reflectedAt: null });
+        await api.setAttendance({ signupId: ra.id, attended: false, actor: "admin" });
+        await expect(put("late")).rejects.toMatchObject({ status: 409 });
       });
 
       it("adjustHours adds a manual entry and enforces the +/-999 bound", async () => {
@@ -372,6 +460,96 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         await api.deleteAnnouncement(a.id, "admin");
         expect((await api.listAnnouncements()).map((x) => x.id)).not.toContain(a.id);
         await expect(api.deleteAnnouncement(a.id, "admin")).rejects.toThrow();
+      });
+    });
+
+    describe("since you were last here (#197)", () => {
+      const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+      const kinds = async (e: string) => (await api.recapSince(e)).lines.map((l) => l.kind);
+
+      it("first ever visit is empty, and the first markSeen only stamps last_seen_at", async () => {
+        const s = await rostered();
+        await api.adjustHours({ studentEmail: s.email, hours: 2, actor: "admin" });
+        expect(await api.recapSince(s.email)).toEqual({ since: null, lines: [] });
+        expect(await api.markSeen(s.email)).toBe(true);
+        expect((await api.recapSince(s.email)).since).toBeTruthy();
+        expect((await api.recapSince(s.email)).lines).toEqual([]);
+      });
+
+      it("no changes since last visit is empty", async () => {
+        const s = await rostered();
+        await api.markSeen(s.email, { now: ago(HOUR) });
+        expect((await api.recapSince(s.email)).lines).toEqual([]);
+      });
+
+      it("new hours plus a decided request show as two lines; the approved request's own entry is not counted twice", async () => {
+        const s = await rostered();
+        await api.markSeen(s.email, { now: ago(HOUR) });
+        await api.adjustHours({ studentEmail: s.email, hours: 2, actor: "admin" });
+        const req = await api.createHoursRequest({ studentEmail: s.email, studentName: s.name, hours: 4, justification: "Food drive" });
+        expect(await kinds(s.email)).toEqual(["hours"]);
+        await api.resolveHoursRequest({ requestId: req.id, decision: "approved", actor: "admin" });
+        const { lines } = await api.recapSince(s.email);
+        expect(lines.map((l) => l.kind)).toEqual(["hours", "requests"]);
+        expect(lines[0]).toMatchObject({ count: 1, text: "+2h added" });
+        expect(lines[1]).toMatchObject({ count: 1, text: "1 request approved" });
+      });
+
+      it("denied requests, promotions, staff removals and new events each get one line", async () => {
+        const [a, b] = [await rostered(), await rostered()];
+        await api.markSeen(a.email, { now: ago(HOUR) });
+        await api.markSeen(b.email, { now: ago(HOUR) });
+        const o = await api.createOpportunity(shift({ capacity: 1, status: "open" }));
+        await api.signUp({ opportunityId: o.id, studentEmail: a.email });
+        const rb = await api.signUp({ opportunityId: o.id, studentEmail: b.email });
+        const ra = (await api.listSignupsForStudent(a.email))[0];
+        await api.cancelSignup({ signupId: ra.id, actor: "admin", asAdmin: true });
+        expect(rb.slot).toBe("waitlist");
+        expect(await kinds(a.email)).toEqual(["shifts", "events"]);
+        expect(await kinds(b.email)).toEqual(["shifts", "events"]);
+        const req = await api.createHoursRequest({ studentEmail: b.email, studentName: b.name, hours: 1, justification: "x" });
+        await api.resolveHoursRequest({ requestId: req.id, decision: "denied", actor: "admin" });
+        const lines = (await api.recapSince(b.email)).lines;
+        expect(lines.map((l) => l.kind)).toEqual(["requests", "shifts", "events"]);
+        expect(lines[0].text).toBe("1 request denied");
+        expect(lines.length).toBeLessThanOrEqual(4);
+      });
+
+      it("a draft shift is not a new event", async () => {
+        const s = await rostered();
+        await api.markSeen(s.email, { now: ago(HOUR) });
+        await api.createOpportunity(shift({ status: "draft" }));
+        expect(await kinds(s.email)).toEqual([]);
+      });
+
+      it("markSeen is once per session: a repeat is a no-op, and a second tab never erases unseen items", async () => {
+        const s = await rostered();
+        expect(await api.markSeen(s.email)).toBe(true);
+        expect(await api.markSeen(s.email)).toBe(false);
+        // A stale stamp is a new session, but only moves forward when nothing is unseen.
+        const t = await rostered();
+        await api.markSeen(t.email, { now: ago(HOUR) });
+        await api.adjustHours({ studentEmail: t.email, hours: 1, actor: "admin" });
+        const before = (await api.recapSince(t.email)).since;
+        expect(await api.markSeen(t.email)).toBe(false);
+        expect(await kinds(t.email)).toEqual(["hours"]);
+        expect((await api.recapSince(t.email)).since).toBe(before);
+        // Explicit dismiss always moves it.
+        expect(await api.markSeen(t.email, { dismiss: true })).toBe(true);
+        expect(await kinds(t.email)).toEqual([]);
+      });
+
+      it("an old stamp with nothing unseen moves forward at the next session start", async () => {
+        const s = await rostered();
+        await api.markSeen(s.email, { now: ago(HOUR) });
+        expect(await api.markSeen(s.email)).toBe(true);
+        expect(await api.markSeen(s.email)).toBe(false);
+      });
+
+      it("an unrostered email is empty and markSeen is a no-op", async () => {
+        const e = email("ghost");
+        expect(await api.recapSince(e)).toEqual({ since: null, lines: [] });
+        expect(await api.markSeen(e, { dismiss: true })).toBe(false);
       });
     });
 

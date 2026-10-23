@@ -51,13 +51,21 @@ export function termRangeOf(day: string): { from: string; to: string } {
   return Number(day.slice(5, 7)) >= 7 ? { from: `${y}-07-01`, to: `${y}-12-31` } : { from: `${y}-01-01`, to: `${y}-06-30` };
 }
 
+/** Last weekday an LTA can still be done on time (1 = Mon ... 5 = Fri). A week reads Overdue from the day after, school-local. */
+export const LTA_OVERDUE_AFTER_WEEKDAY = 5;
+
+/** True once `today` (a school-local date) is past the end-of-week cutoff of the week keyed `weekKey`. */
+export function ltaOverdue(weekKey: string, today: string): boolean {
+  return dayMs(today) > dayMs(weekKey) + (LTA_OVERDUE_AFTER_WEEKDAY - 1) * 86_400_000;
+}
+
 export interface TableSummary {
   tableId: string;
   /** Week key (Monday) of the latest LTA done, or null if never. */
   lastLta: string | null;
   /** Weeks done within the current semester. */
   doneThisTerm: number;
-  /** No LTA done in the current week. */
+  /** No LTA done in the current week and its Friday cutoff has passed. */
   overdue: boolean;
 }
 
@@ -74,7 +82,7 @@ export function summarizeTables(
       tableId: id,
       lastLta: mine.reduce<string | null>((a, w) => (a === null || w > a ? w : a), null),
       doneThisTerm: mine.filter((w) => w >= term.from && w <= term.to).length,
-      overdue: !mine.includes(week),
+      overdue: !mine.includes(week) && ltaOverdue(week, today),
     };
   });
 }
