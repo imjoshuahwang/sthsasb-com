@@ -10,6 +10,12 @@ describe("home and shift page structure", () => {
     expect(home).toMatch(/isStudent\s*\?\s*\(\s*<div[^>]*>\s*<HoursProgress/);
     expect(home).toContain("getHours");
   });
+  it("home puts the streak line and goal celebration in the hours progress slot, student only", () => {
+    const home = read("src/app/(site)/page.tsx");
+    expect(home).toMatch(/<HoursProgress[^>]*>[\s\S]*<StreakLine[\s\S]*<GoalCelebration[\s\S]*<\/HoursProgress>/);
+    expect(home).toContain("isStudent ? await loadStudentStreak(");
+    expect(read("src/app/(site)/me/page.tsx")).toContain("loadStudentStreak(");
+  });
   it("shift page is dl rows with BackLink and a sticky sign-up bar", () => {
     const page = read("src/app/(site)/o/[id]/page.tsx");
     expect(page).toContain("<dl");
