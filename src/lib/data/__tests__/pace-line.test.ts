@@ -162,8 +162,8 @@ describe("grading periods", () => {
   });
 });
 
-describe("migration 0044", () => {
-  const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/0044_grading_periods_setting.sql"), "utf8");
+describe("migration 0046", () => {
+  const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/0046_grading_periods_setting.sql"), "utf8");
   it("allows the key, checks its value, and seeds the same periods as the mock", () => {
     expect(sql).toContain("'grade_bands', 'grading_periods'");
     expect(sql).toContain("when 'grading_periods' then public.valid_grading_periods(value)");

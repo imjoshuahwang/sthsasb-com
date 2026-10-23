@@ -1,6 +1,6 @@
 // Grading-period deadlines and the pace line (#203). Pure and shared by the
 // mock and Supabase backends; validateGradingPeriods is mirrored by
-// valid_grading_periods() in migration 0044. paceLine takes plain dates, so
+// valid_grading_periods() in migration 0046. paceLine takes plain dates, so
 // the advisor at-risk list can call it for a whole roster off one calendar load.
 
 import { DataRejection } from "../errors";
