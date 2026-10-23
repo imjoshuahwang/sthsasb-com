@@ -10,6 +10,7 @@ export * from "./signups";
 export * from "./hours-batches";
 export * from "./slips";
 export * from "./crews";
+export * from "./recap";
 
 /** Raised by a write action when its target row doesn't exist, so callers
  *  can tell "nothing to do" (a real 404) apart from an unstructured 500.

@@ -34,3 +34,9 @@ export interface Notification {
   readAt: string | null;
   createdAt: string;
 }
+
+/** One line of the "Since you were last here" card (#197). */
+export type RecapKind = "hours" | "requests" | "shifts" | "events";
+export interface RecapLine { kind: RecapKind; count: number; text: string }
+/** `since` is the student's last_seen_at; null (first ever visit) always comes with no lines. */
+export interface Recap { since: string | null; lines: RecapLine[] }

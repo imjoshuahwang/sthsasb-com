@@ -15,6 +15,8 @@ export interface Signup {
   /** One plain line the student adds after a shift (max 280). Null until written. */
   reflection?: string | null;
   reflectedAt?: string | null;
+  /** Mock only: when it left active (mirrors signups.cancelled_at). */
+  cancelledAt?: string | null;
   /** Mock backend only: stored slot and insertion order, mirroring migration
    *  0031 (signups.slot, signups.seq). Optional so Supabase rows need not set them. */
   slot?: "confirmed" | "waitlist";
