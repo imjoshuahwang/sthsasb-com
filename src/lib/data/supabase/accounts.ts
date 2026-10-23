@@ -1,7 +1,7 @@
 import type { DataAPI } from "../api";
 import { rosterIdentity, rosterIdentityFromName } from "../core/roster";
 import type { AccountStatus, OfficerRole, OfficerScope, StudentSummary } from "../../types";
-import { writeError } from "../errors";
+import { rejectionFromPgError, writeError } from "../errors";
 import { toGradeLevel } from "../../students";
 import { AccountRow, StudentProfileRow, accountFromRow } from "./rows";
 import { resetCodeNoStudent, resetCodeRejected } from "../errors";
@@ -177,32 +177,8 @@ export const accountsDb: Pick<
     const from = oldEmail.trim().toLowerCase();
     const to = newEmail.trim().toLowerCase();
     if (from === to) return;
-    const { data: existing, error: existingError } = await sb.from("accounts")
-      .select("email").eq("email", from).maybeSingle();
-    if (existingError) throw new Error(`accounts select failed: ${existingError.message}`);
-    if (!existing) throw new Error("No account found for that email.");
-    const { data: taken, error: takenError } = await sb.from("accounts")
-      .select("email").eq("email", to).maybeSingle();
-    if (takenError) throw new Error(`accounts select failed: ${takenError.message}`);
-    if (taken) throw new Error("An account with that email already exists.");
-
-    const { error: accountsError } = await sb.from("accounts")
-      .update({ email: to, updated_at: new Date().toISOString() }).eq("email", from);
-    if (accountsError) throw new Error(`accounts update failed: ${accountsError.message}`);
-    const { error: studentsError } = await sb.from("students").update({ email: to }).eq("email", from);
-    if (studentsError) throw new Error(`students update failed: ${studentsError.message}`);
-    const { error: signupsError } = await sb.from("signups").update({ student_email: to }).eq("student_email", from);
-    if (signupsError) throw new Error(`signups update failed: ${signupsError.message}`);
-    const { error: hoursError } = await sb.from("hours_entries").update({ student_email: to }).eq("student_email", from);
-    if (hoursError) throw new Error(`hours_entries update failed: ${hoursError.message}`);
-    const { error: requestsError } = await sb.from("hours_requests").update({ student_email: to }).eq("student_email", from);
-    if (requestsError) throw new Error(`hours_requests update failed: ${requestsError.message}`);
-    const { error: messagesError } = await sb.from("student_messages").update({ student_email: to }).eq("student_email", from);
-    if (messagesError) throw new Error(`student_messages update failed: ${messagesError.message}`);
-    const { error: notificationsError } = await sb.from("notifications").update({ student_email: to }).eq("student_email", from);
-    if (notificationsError) throw new Error(`notifications update failed: ${notificationsError.message}`);
-
-    await logAudit(sb, actor, "account.email_change", "account", to, `Email changed from ${from} to ${to}`);
+    const { error } = await sb.rpc("change_account_email", { p_from: from, p_to: to, p_actor: actor });
+    if (error) throw rejectionFromPgError(error) ?? new Error(`account email change failed: ${error.message}`);
   },
 
   async listStudents(): Promise<StudentSummary[]> {
@@ -281,10 +257,10 @@ export const accountsDb: Pick<
     const sb = client();
     const normalized = email.trim().toLowerCase();
     const resolvedRole = officerScope === "none" ? null : officerRole;
-    const { error } = await sb.from("students").upsert({
-      email: normalized, name, grade_level: gradeLevel, student_id: studentId,
-      asb_period: asbPeriod, officer_scope: officerScope, officer_role: resolvedRole,
-    }, { onConflict: "email" });
+    const { error } = await sb.rpc("upsert_student_profile", {
+      p_email: normalized, p_name: name, p_if_rostered: false,
+      p_fields: { grade_level: gradeLevel, student_id: studentId, asb_period: asbPeriod, officer_scope: officerScope, officer_role: resolvedRole },
+    });
     if (error) throw writeError("students profile upsert", error);
     const officerNote = officerScope === "none" ? "" : ` · ${officerScope === "class" ? "class" : "exec board"} ${resolvedRole}`;
     await logAudit(sb, actor, "student.profile", "student", normalized,
@@ -293,9 +269,9 @@ export const accountsDb: Pick<
 
   async setStudentGrade({ email, name, gradeLevel, actor }) {
     const sb = client();
-    const { error } = await sb
-      .from("students")
-      .upsert({ email, name, grade_level: gradeLevel }, { onConflict: "email" });
+    const { error } = await sb.rpc("upsert_student_profile", {
+      p_email: email.trim().toLowerCase(), p_name: name, p_if_rostered: false, p_fields: { grade_level: gradeLevel },
+    });
     if (error) throw writeError("students grade upsert", error);
     await logAudit(sb, actor, "student.grade", "student", email,
       `${name}: ${gradeLevel ? `grade ${gradeLevel}` : "grade cleared"}`);
