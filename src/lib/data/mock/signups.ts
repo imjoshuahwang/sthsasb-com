@@ -119,16 +119,19 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     const su = s.signups.find((x) => x.id === signupId);
     if (!su) throw new NotFoundError(`signup ${signupId} not found`);
     // One check-in per phone (#186), same rule as check_in_atomic (0052). Staff pass no deviceId and skip it.
-    if (deviceId && attended && s.signups.some((x) => x.id !== signupId && x.opportunityId === su.opportunityId && x.checkinDevice === deviceId)) {
+    if (deviceId && attended === true && s.signups.some((x) => x.id !== signupId && x.opportunityId === su.opportunityId && x.checkinDevice === deviceId)) {
       throw gzRejection("GZ013");
     }
     // A waitlisted student never worked the shift, so awarding hours is always
     // a mistake. signups-view.tsx already disables the checkbox, but the action
     // is callable directly — the guard has to be here too. Un-ticking stays
     // allowed at any slot so a past mis-award can still be undone.
-    assertAttendanceAllowed({ attended, slot: resolve(s, su.opportunityId).find((x) => x.id === signupId)?.slot });
-    su.attended = attended ? true : null; // unticking clears the mark
-    if (deviceId && attended && !su.checkinDevice) su.checkinDevice = deviceId;
+    const slot = resolve(s, su.opportunityId).find((x) => x.id === signupId)?.slot;
+    assertAttendanceAllowed({ attended: attended === true, slot });
+    // Absent on a waitlisted signup has nothing to record (same no-op as set_attendance_bulk).
+    if (attended === false && slot === "waitlist") return;
+    su.attended = attended; // true present, false absent, null cleared
+    if (deviceId && attended === true && !su.checkinDevice) su.checkinDevice = deviceId;
     const opp = s.opportunities.find((o) => o.id === su.opportunityId);
     // bonusHours is ADDITIVE, never a replacement rate: the gold-star pitch on
     // the card is on top of the base credit, and the audit line below records
@@ -146,7 +149,7 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     // between the find and the push — the whole block is synchronous for the
     // same reason signUp's is.
     const existing = s.hours.find((h) => h.signupId === signupId && !h.voidedAt);
-    if (attended && !existing && opp) {
+    if (attended === true && !existing && opp) {
       s.hours.push({
         id: id(s, "hr"), studentEmail: su.studentEmail, studentName: su.studentName,
         signupId, opportunityId: opp.id, opportunityTitle: opp.title,
@@ -156,13 +159,13 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
         note: bonus > 0 ? `${base}h base + ${bonus}h bonus` : null,
         createdAt: new Date().toISOString(),
       });
-    } else if (!attended && existing) {
+    } else if (attended !== true && existing) {
       s.hours = s.hours.filter((h) => h.signupId !== signupId);
     }
     log(s, actor, "signup.attendance", "signup", signupId,
-      `${su.studentName}: ${attended
+      `${su.studentName}: ${attended === true
         ? `attended (+${total}h — ${base}h base + ${bonus}h bonus)`
-        : "marked not attended"}`);
+        : attended === false ? "marked absent" : "attendance cleared"}`);
   },
   async setReflection({ signupId, studentEmail, text }) {
     const s = store();

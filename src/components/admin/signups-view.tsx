@@ -36,11 +36,11 @@ export function SignupsView({
   const router = useRouter();
   const [tab, setTab] = useState<RosterTab>("confirmed");
   // Marks shown at once while the server action runs; cleared when it settles.
-  const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
+  const [optimistic, setOptimistic] = useState<Record<string, boolean | null>>({});
   const roster = serverRoster.map((s) => (s.id in optimistic ? { ...s, attended: optimistic[s.id] } : s));
 
   async function apply(
-    marks: { signupId: string; attended: boolean }[], message: string, undoMarks?: typeof marks,
+    marks: { signupId: string; attended: boolean | null }[], message: string, undoMarks?: typeof marks,
   ) {
     if (marks.length === 0) return;
     setOptimistic((o) => ({ ...o, ...Object.fromEntries(marks.map((m) => [m.signupId, m.attended])) }));
@@ -70,13 +70,12 @@ export function SignupsView({
     toast(message, undo(marks.length));
   }
 
-  function mark(targets: ResolvedSignup[], next: boolean, message: string) {
-    const changing = targets.filter((s) => !!s.attended !== next);
+  function mark(targets: ResolvedSignup[], next: boolean | null, message: string) {
+    const changing = targets.filter((s) => s.attended !== next);
     void apply(
       changing.map((s) => ({ signupId: s.id, attended: next })),
       message,
-      // A never-marked row comes back as "not attended"; null needs set_attendance_bulk (#146).
-      changing.map((s) => ({ signupId: s.id, attended: !!s.attended })),
+      changing.map((s) => ({ signupId: s.id, attended: s.attended })),
     );
   }
 
@@ -227,7 +226,7 @@ export function SignupsView({
               showPosition={activeTab === "waitlist"}
               pending={s.id in optimistic}
               onMark={(row, next) =>
-                mark([row], next, next ? `${row.studentName} attended — +${hoursValue}h.` : `${row.studentName} marked not attended.`)
+                mark([row], next ? true : null, next ? `${row.studentName} attended — +${hoursValue}h.` : `${row.studentName} attendance cleared.`)
               }
             />
           ))}

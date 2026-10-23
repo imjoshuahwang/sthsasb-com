@@ -17,14 +17,15 @@ export interface SignupsAPI {
   /** The student's own one-line reflection on a shift they attended (max 280, up to
    *  7 days after it ends). Blank clears it. Staff cannot call this. */
   setReflection(input: { signupId: string; studentEmail: string; text: string }): Promise<{ reflection: string | null; reflectedAt: string | null }>;
-  /** `deviceId` marks a student-initiated check-in (#186): a second student on the
-   *  same device for the same shift is refused (GZ013, 409). Staff marking omits it. */
-  setAttendance(input: { signupId: string; attended: boolean; actor: string; deviceId?: string | null }): Promise<void>;
+  /** attended: true = present (awards hours), false = absent (staff-recorded; QR check-in refuses it), null = clear the mark.
+   *  `deviceId` marks a student-initiated check-in (#186, only with attended true): a second student
+   *  on the same device for the same shift is refused (GZ013, 409). Staff marking omits it. */
+  setAttendance(input: { signupId: string; attended: boolean | null; actor: string; deviceId?: string | null }): Promise<void>;
   /** Staff: free a phone on one signup (shared or dead phone). Audited with the reason. */
   clearCheckinDevice(input: { signupId: string; actor: string; reason: string }): Promise<void>;
   /** Many attendance marks as one seam (staff bulk mark and undo). Applied in
    *  order through the same guarded path as setAttendance; the first refusal
    *  stops the run and is returned as `failure`; earlier marks stay applied,
    *  `applied` counts them. Can later become a single RPC. */
-  setAttendanceMany(input: { marks: { signupId: string; attended: boolean }[]; actor: string }): Promise<{ applied: number; failure?: unknown }>;
+  setAttendanceMany(input: { marks: { signupId: string; attended: boolean | null }[]; actor: string }): Promise<{ applied: number; failure?: unknown }>;
 }
