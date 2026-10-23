@@ -12,7 +12,7 @@ export const GOAL_SEEN_KEY = "gatsby:goal-celebration-seen";
 export function GoalCelebration({ total, goal }: { total: number; goal: number }) {
   const [seen, setSeen] = useLocalStorageFlag(GOAL_SEEN_KEY, true);
   const reduced = useReducedMotion();
-  if (seen || total < goal) return null;
+  if (seen || goal <= 0 || total < goal) return null;
   return (
     <div
       role="status"
