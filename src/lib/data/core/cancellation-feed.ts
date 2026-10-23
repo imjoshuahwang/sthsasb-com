@@ -20,11 +20,12 @@ export function cancellationRows(
       const shift = signup && shiftById.get(signup.opportunityId);
       if (!signup || !shift) return [];
       const hoursBeforeStart = Date.parse(shift.startsAt) - Date.parse(event.at);
+      const vacantSeats = shift.capacity - shift.confirmedCount;
       return [{
         id: event.id, at: event.at, studentName: rosterNames.get(signup.studentEmail.toLowerCase()) ?? signup.studentName,
         shiftTitle: shift.title, shiftId: shift.id, startsAt: shift.startsAt,
-        hasOpenSeat: shift.confirmedCount < shift.capacity,
-        hasShortCrew: shift.confirmedCount === 0,
+        hasOpenSeat: vacantSeats === 1,
+        hasShortCrew: vacantSeats >= 2,
         isLate: hoursBeforeStart >= 0 && hoursBeforeStart <= 86_400_000,
         isNew: !seenAt || event.at > seenAt,
       }];
