@@ -1,7 +1,6 @@
-import { ADVISOR_CHANNEL_ID } from "../../../../config/db-literals";
 // In-memory store: one singleton on globalThis.__asbStore, reseeded on cold start.
 
-import type { Account, Announcement, AsbMessage, AsbTask, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, PaperworkItem, Signup, StudentMessage, StudentProfile } from "../../types";
+import type { Account, Announcement, AuditEvent, ClubSubmission, GradeLevel, HoursEntry, HoursRequest, Opportunity, OpportunityEvent, OpportunitySeries, Signup, StudentMessage, StudentProfile } from "../../types";
 import { DEFAULT_SHIFT_LOCATION } from "../../types";
 import { slotSignups, type HoursBatch } from "../core";
 import type { TriageHistoryRow } from "./helpers";
@@ -51,9 +50,6 @@ export interface Store {
   hoursRequests: HoursRequest[];
   clubs: ClubSubmission[];
   audit: AuditEvent[];
-  tasks: AsbTask[];
-  messages: AsbMessage[];
-  paperwork: PaperworkItem[];
   announcements: Announcement[];
   studentMessages: StudentMessage[];
   /** Mirrors public.school_days (0035), keyed by local date; seeded from the same module as the SQL. */
@@ -174,7 +170,6 @@ export function seed(): Store {
     resetCodes: [],
     events: [], series: [],
     opportunities: [], signups: [], hours: [], hoursBatches: new Map(), hoursRequests: [], clubs: [], audit: [],
-    tasks: [], messages: [], paperwork: [],
     announcements: [], studentMessages: [], studentProfiles: new Map(), triageDecisions: new Map(),
     triageSnoozedUntil: new Map(), triageHistory: [], importedPeople: new Map(),
     roster: new Map(), rosterImports: [],
@@ -398,14 +393,8 @@ export function seed(): Store {
       createdBy: ADMIN, createdAt: ago(20), kind: "info",
     });
   }
-  s.tasks.push(
-    { id: id(s, "task"), title: "Confirm spirit-week themes", stage: "backlog", event: "Homecoming", assignee: null, createdBy: ADMIN, createdAt: ago(70) },
-    { id: id(s, "task"), title: "Hang HOCO posters", stage: "in_progress", event: "Homecoming", assignee: "Underclassmen team", createdBy: ADMIN, createdAt: ago(46) },
-    { id: id(s, "task"), title: "Review rally run of show", stage: "review", event: "Rallies", assignee: "Rally committee", createdBy: ADMIN, createdAt: ago(22) },
-  );
-  s.messages.push({ id: id(s, "msg"), channel: ADVISOR_CHANNEL_ID, body: "Homecoming poster plan is ready for review.", author: "Gatsby", createdAt: ago(3) });
-  // A real week has things waiting on the ASB advisor: a pending hours request, a
-  // student note, and paperwork in flight. Fake people only.
+  // A real week has things waiting on the ASB advisor: a pending hours request and a
+  // student note. Fake people only.
   s.hoursRequests.push({
     id: id(s, "hq"), studentEmail: "blee34@students.esuhsd.org", studentName: "Bailey Lee", hours: 2,
     justification: "Helped Ms. Rivera hang spirit-week banners after school.",
@@ -416,10 +405,6 @@ export function seed(): Store {
     id: id(s, "sm"), studentEmail: "atran12@students.esuhsd.org",
     body: "Hi Alex, you're confirmed for the football concessions. Arrive 15 minutes early and check in at the Snack Shack.",
     author: "ASB Advisor", createdAt: ago(12), signupId: null,
-  });
-  s.paperwork.push({
-    id: id(s, "pw"), title: "Homecoming dance facilities request", type: "Facilities form",
-    state: "submitted", createdBy: ADMIN, createdAt: ago(26),
   });
   for (const o of s.opportunities) reslot(s, o.id);
   return s;

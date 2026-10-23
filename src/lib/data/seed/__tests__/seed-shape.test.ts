@@ -62,21 +62,20 @@ describe("seed shape: a real school week", () => {
     }
   });
 
-  it("has a pending hours request, a student message and paperwork", async () => {
+  it("has a pending hours request, and a student message", async () => {
     const { store } = await load();
     const s = store();
     expect(s.hoursRequests.some((r) => r.status === "pending")).toBe(true);
     expect(s.studentMessages.length).toBeGreaterThan(0);
-    expect(s.paperwork.length).toBeGreaterThan(0);
   });
 
   it("resetMockStore restores the seed", async () => {
     const { store, resetMockStore } = await load();
     const before = store().opportunities.length;
     store().opportunities.length = 0;
-    store().paperwork.length = 0;
+    store().studentMessages.length = 0;
     resetMockStore();
     expect(store().opportunities).toHaveLength(before);
-    expect(store().paperwork.length).toBeGreaterThan(0);
+    expect(store().studentMessages.length).toBeGreaterThan(0);
   });
 });

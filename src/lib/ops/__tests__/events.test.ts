@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { publicActionError, DataRejection } from "@/lib/data/errors";
 import { emitOperationalEvent, emitOperationalEventForSubject, normalizeOperationalError } from "../events";
 
-const valid = { category: "db", name: "operation_failure", outcome: "failed", operation: "hours_adjust", error_class: "internal" } as const;
+const valid = { category: "db", name: "operation_failure", outcome: "failed", operation: "student_profile_create", error_class: "internal" } as const;
 afterEach(() => { delete process.env.OPS_EVENTS_ENABLED; delete process.env.OPS_CORRELATION_KEY; delete process.env.VERCEL_DEPLOYMENT_ID; vi.restoreAllMocks(); });
 
 function capture() { process.env.OPS_EVENTS_ENABLED = "true"; return vi.spyOn(process.stdout, "write").mockImplementation(() => true); }

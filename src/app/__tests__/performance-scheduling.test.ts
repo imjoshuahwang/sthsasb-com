@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => ({
     getPublicOpportunityDetail: vi.fn(),
     getStudentProfile: vi.fn(),
     listAnnouncements: vi.fn(),
-    listMessages: vi.fn(),
     listOpportunities: vi.fn(),
     listSignups: vi.fn(),
     listSignupsForStudent: vi.fn(),
@@ -121,7 +120,6 @@ beforeEach(() => {
   mocks.db.getPublicOpportunityDetail.mockResolvedValue({ opportunity: opportunity(), event: null, siblings: [opportunity()] });
   mocks.db.getStudentProfile.mockResolvedValue({});
   mocks.db.listAnnouncements.mockResolvedValue([]);
-  mocks.db.listMessages.mockResolvedValue([]);
   mocks.db.listOpportunities.mockResolvedValue([]);
   mocks.db.listSignups.mockResolvedValue([]);
   mocks.db.listSignupsForStudent.mockResolvedValue([]);

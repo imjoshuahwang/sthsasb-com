@@ -2,21 +2,18 @@ import "server-only";
 import { createHmac, randomUUID } from "node:crypto";
 
 export type OperationalErrorClass = "validation" | "auth_denied" | "throttled" | "forbidden" | "not_found" | "conflict" | "timeout" | "unavailable" | "db_constraint" | "db_connection" | "migration_mismatch" | "internal" | "unknown";
-type DbOperation = "hours_adjust" | "student_profile_create";
-type AdminOperation = "student_deactivate" | "student_restore" | "student_delete_permanent" | "student_rename" | "student_email_change" | "student_profile_update" | "password_reset" | "hours_adjust" | "attendance_set" | "signup_cancel" | "event_create" | "event_update" | "event_delete";
+type DbOperation = "student_profile_create";
 export type OperationalEvent =
   | { category: "auth"; name: "signin_failure" | "register_failure"; outcome: "denied" | "failed"; reason: "invalid_credentials" | "validation" | "invite" | "domain" | "duplicate" | "provider_failure" }
   | { category: "auth"; name: "throttle"; outcome: "throttled"; scope: "signin" | "register"; window_s: 900; limit: 10 }
   | { category: "auth"; name: "throttle_store_error"; outcome: "failed"; operation: "reserve" | "reset" | "support_clear" }
   | { category: "auth"; name: "throttle_support_clear"; outcome: "success"; operation: "support_clear" }
-  | { category: "db"; name: "operation_failure"; outcome: "failed"; operation: DbOperation; error_class: OperationalErrorClass }
-  | { category: "admin_mutation"; name: "outcome"; outcome: "success" | "failed"; operation: AdminOperation; error_class?: OperationalErrorClass };
+  | { category: "db"; name: "operation_failure"; outcome: "failed"; operation: DbOperation; error_class: OperationalErrorClass };
 
 type Correlation = { kind: "subject"; key_version: "v1"; digest: string };
 const ERROR_CLASSES = new Set<OperationalErrorClass>(["validation", "auth_denied", "throttled", "forbidden", "not_found", "conflict", "timeout", "unavailable", "db_constraint", "db_connection", "migration_mismatch", "internal", "unknown"]);
 const AUTH_REASONS = new Set(["invalid_credentials", "validation", "invite", "domain", "duplicate", "provider_failure"]);
-const ADMIN_OPERATIONS = new Set<AdminOperation>(["student_deactivate", "student_restore", "student_delete_permanent", "student_rename", "student_email_change", "student_profile_update", "password_reset", "hours_adjust", "attendance_set", "signup_cancel", "event_create", "event_update", "event_delete"]);
-const DB_OPERATIONS = new Set<DbOperation>(["hours_adjust", "student_profile_create"]);
+const DB_OPERATIONS = new Set<DbOperation>(["student_profile_create"]);
 const IDENTITY = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const KEY = /^[A-Za-z0-9_-]{32,128}$/;
 const RELEASE_ID = /^[A-Za-z0-9._-]{1,64}$/;
@@ -40,7 +37,6 @@ function validEvent(input: unknown): OperationalEvent | undefined {
   if (event.name === "throttle_store_error" && keys === "category,name,operation,outcome" && event.category === "auth" && event.outcome === "failed" && (event.operation === "reserve" || event.operation === "reset" || event.operation === "support_clear")) return event as OperationalEvent;
   if (event.name === "throttle_support_clear" && keys === "category,name,operation,outcome" && event.category === "auth" && event.outcome === "success" && event.operation === "support_clear") return event as OperationalEvent;
   if (event.name === "operation_failure" && keys === "category,error_class,name,operation,outcome" && event.category === "db" && event.outcome === "failed" && typeof event.operation === "string" && DB_OPERATIONS.has(event.operation as DbOperation) && typeof event.error_class === "string" && ERROR_CLASSES.has(event.error_class as OperationalErrorClass)) return event as OperationalEvent;
-  if (event.name === "outcome" && (keys === "category,name,operation,outcome" || keys === "category,error_class,name,operation,outcome") && event.category === "admin_mutation" && (event.outcome === "success" || event.outcome === "failed") && typeof event.operation === "string" && ADMIN_OPERATIONS.has(event.operation as AdminOperation) && (event.error_class === undefined || (typeof event.error_class === "string" && ERROR_CLASSES.has(event.error_class as OperationalErrorClass)))) return event as OperationalEvent;
   return undefined;
 }
 

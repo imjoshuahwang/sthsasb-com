@@ -3,7 +3,7 @@
 // re-exported module declares it.
 export type { ActionResult } from "@/lib/actions";
 export {
-  updateOpportunityAction, createOpportunityAction, deleteOpportunityAction, archiveOpportunityAction,
+  updateOpportunityAction, deleteOpportunityAction, archiveOpportunityAction,
 } from "./opportunities/actions";
 export {
   resolveTriageCardAction, listTriageHistoryAction, undoTriageDecisionAction, undoTriageFromAction,

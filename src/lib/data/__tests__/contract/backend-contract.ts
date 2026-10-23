@@ -350,22 +350,5 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
         expect(log[0]).toMatchObject({ actor: "audit-actor@example.test", action: "announcement.create", entityId: a.id });
       });
     });
-
-    describe("tasks and paperwork", () => {
-      it("createTask then updateTaskStage", async () => {
-        const t = await api.createTask({ title: uniq("Task "), stage: "backlog", event: null, assignee: null, createdBy: "admin" });
-        expect(t.stage).toBe("backlog");
-        const moved = await api.updateTaskStage(t.id, "review", "admin");
-        expect(moved.stage).toBe("review");
-        expect((await api.listTasks()).find((x) => x.id === t.id)?.stage).toBe("review");
-      });
-
-      it("createPaperwork then updatePaperworkState", async () => {
-        const p = await api.createPaperwork({ title: uniq("Form "), type: "Fundraiser", state: "draft", createdBy: "admin" });
-        const moved = await api.updatePaperworkState(p.id, "submitted", "admin");
-        expect(moved.state).toBe("submitted");
-        expect((await api.listPaperwork()).find((x) => x.id === p.id)?.state).toBe("submitted");
-      });
-    });
   });
 }
