@@ -79,13 +79,13 @@ export function swapRotaWeeks(rota: readonly LtaRotaEntry[], tableA: string, tab
   });
 }
 
-/** The table's first slot dated on or after `today`, or null. */
 /** Sunday that closes the week starting `week` (a Monday key). */
 export const weekEnd = (week: string) => addDays(week, 6);
 
 /** Last week key the "next LTA" lookup scans: one year past `fromWeek`, a finite date bound. */
 export const nextLtaHorizon = (fromWeek: string) => addDays(fromWeek, 364);
 
+/** The table's first slot dated on or after `today`, or null. */
 export function nextLtaSlot(slots: readonly LtaSlot[], tableId: string, today: string): LtaSlot | null {
   return slots.filter((s) => s.tableId === tableId && s.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
 }
