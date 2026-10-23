@@ -35,6 +35,13 @@ describe("supabase backend writes issue the right queries (recording fake)", () 
     expect(fake.on("accounts", "update")).toHaveLength(0);
   });
 
+  it("issueCalendarToken calls issue_calendar_token with a bytea hash and never a raw token", async () => {
+    fake.respondWith((c) => c.kind === "rpc" ? { data: "2099-01-01T00:00:00+00:00" } : undefined);
+    const out = await supabaseDb.issueCalendarToken({ email: " Ann@Example.Test ", tokenHash: new Uint8Array(32).fill(171), actor: "ann@example.test" });
+    expect(fake.on("issue_calendar_token", "rpc")[0].payload).toEqual({ p_email: "ann@example.test", p_token_hash: "\\x" + "ab".repeat(32), p_actor: "ann@example.test" });
+    expect(out.createdAt).toBe("2099-01-01T00:00:00.000Z");
+  });
+
   it("issueResetCode calls issue_reset_code with a bytea hash and returns the expiry", async () => {
     fake.respondWith((c) => c.kind === "rpc" ? { data: "2099-01-01T00:15:00+00:00" } : undefined);
     const out = await supabaseDb.issueResetCode({ email: " Ann@Example.Test ", codeHash: new Uint8Array(32).fill(171), actor: "staff@example.test" });

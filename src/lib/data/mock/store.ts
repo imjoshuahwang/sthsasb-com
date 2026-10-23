@@ -28,10 +28,14 @@ export interface ResetCodeRow {
   attempts: number; usedAt?: number; revokedAt?: number;
 }
 
+export interface CalendarTokenRow { email: string; tokenHash: string; createdAt: number; revokedAt?: number }
+
 export interface Store {
   accounts: Map<string, Account>;
   /** Reset codes (migration 0037). Mirrors public.reset_codes. */
   resetCodes: ResetCodeRow[];
+  /** Calendar feed tokens (migration 0047). Mirrors public.calendar_tokens. */
+  calendarTokens: CalendarTokenRow[];
   /** The plan the ASB advisor thinks of ("Homecoming setup"). Mirrors
    *  `public.opportunity_events` from migration 0013. Every Opportunity points
    *  at exactly one of these; the seed below wraps each of its shifts in its
@@ -177,6 +181,7 @@ export function seed(): Store {
   const s: Store = {
     accounts: new Map(),
     resetCodes: [],
+    calendarTokens: [],
     events: [], series: [],
     opportunities: [], signups: [], hours: [], hoursBatches: new Map(), hoursRequests: [], clubs: [], audit: [],
     announcements: [], studentMessages: [], notifications: [], studentProfiles: new Map(), triageDecisions: new Map(),

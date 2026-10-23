@@ -144,6 +144,23 @@
         ]
     },
     {
+      "file": "supabase/migrations/0047_calendar_tokens.sql",
+      "mustContain": [
+        "create table if not exists public.calendar_tokens",
+        "check (octet_length(token_hash) = 32)",
+        "references public.roster (email) on update cascade on delete cascade",
+        "create unique index if not exists calendar_tokens_one_active_idx",
+        "alter table public.calendar_tokens enable row level security",
+        "revoke all on table public.calendar_tokens from public, anon, authenticated",
+        "grant all on table public.calendar_tokens to service_role",
+        "create or replace function public.issue_calendar_token(",
+        "security definer",
+        "set search_path = public, pg_catalog",
+        "revoke all on function public.issue_calendar_token(text, bytea, text) from public, anon, authenticated",
+        "grant execute on function public.issue_calendar_token(text, bytea, text) to service_role"
+      ]
+    },
+    {
       "file": "supabase/migrations/0041_delete_guards.sql",
       "mustContain": [
         "on delete restrict not valid",

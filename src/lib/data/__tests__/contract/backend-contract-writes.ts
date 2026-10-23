@@ -69,6 +69,24 @@ export function describeWriteContract(getApi: () => DataAPI) {
       await expect(api.issueResetCode({ email: email("ghost"), codeHash: h(5), actor: "a" })).rejects.toThrow();
     });
 
+    it("calendar tokens: roster-bound, one active hash per student, regenerating revokes the old one, unknown student rejected", async () => {
+      const api = getApi();
+      const h = (n: number) => new Uint8Array(32).fill(n);
+      const e = `${uniq("ct")}@students.esuhsd.org`;
+      const row = { email: e, studentId: String(30_000_000 + (Date.now() % 1_000_000)).slice(-9), firstName: "Cal", lastName: "Feed", gradeLevel: 10 };
+      const dry = await api.upsertRosterBatch({ rows: [row], dryRun: true, actor: "admin", fileName: "contract.csv" });
+      await api.upsertRosterBatch({ rows: [row], dryRun: false, actor: "admin", fileName: "contract.csv", diffHash: dry.hash });
+      expect(await api.getCalendarTokenInfo(e)).toBeNull();
+      await api.issueCalendarToken({ email: e, tokenHash: h(21), actor: e });
+      expect(await api.findCalendarTokenOwner(h(21))).toBe(e);
+      expect(await api.getCalendarTokenInfo(e)).not.toBeNull();
+      await api.issueCalendarToken({ email: e, tokenHash: h(22), actor: e });
+      expect(await api.findCalendarTokenOwner(h(21))).toBeNull();
+      expect(await api.findCalendarTokenOwner(h(22))).toBe(e);
+      expect(await api.findCalendarTokenOwner(h(23))).toBeNull();
+      await expect(api.issueCalendarToken({ email: email("ghost"), tokenHash: h(24), actor: "a" })).rejects.toThrow();
+    });
+
     it("setAccountName renames the account", async () => {
       const api = getApi();
       const e = await mk("Old Name");

@@ -184,6 +184,39 @@ export type Database = {
         }
         Relationships: []
       }
+      calendar_tokens: {
+        // Hand-written to match supabase/migrations/0047_calendar_tokens.sql; verify with CI regen (npm run schema:generate).
+        Row: {
+          created_at: string
+          email: string
+          id: string
+          revoked_at: string | null
+          token_hash: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          id?: string
+          revoked_at?: string | null
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+          revoked_at?: string | null
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_tokens_email_fkey"
+            columns: ["email"]
+            isOneToOne: false
+            referencedRelation: "roster"
+            referencedColumns: ["email"]
+          },
+        ]
+      }
       club_submissions: {
         Row: {
           advisor1: string
@@ -1301,6 +1334,10 @@ export type Database = {
       gz_signup_result: {
         Args: { p_sig: Database["public"]["Tables"]["signups"]["Row"] }
         Returns: Json
+      }
+      issue_calendar_token: {
+        Args: { p_actor: string; p_email: string; p_token_hash: string }
+        Returns: string
       }
       issue_reset_code: {
         Args: { p_actor: string; p_code_hash: string; p_email: string }
