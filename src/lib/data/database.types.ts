@@ -1531,6 +1531,15 @@ export type Database = {
           total_hours: number
         }[]
       }
+      // Hand-written for migration 0054: verify with CI regen.
+      change_account_email: {
+        Args: { p_actor: string; p_from: string; p_to: string }
+        Returns: undefined
+      }
+      upsert_student_profile: {
+        Args: { p_email: string; p_fields?: Json; p_if_rostered?: boolean; p_name: string }
+        Returns: undefined
+      }
       permanently_delete_student: {
         Args: { p_actor: string; p_email: string }
         Returns: undefined
