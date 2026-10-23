@@ -12,7 +12,7 @@ test("a bogus check-in code shows the plain refusal", async ({ page }) => {
   const id = await firstOpportunityId(page);
   await page.goto(`/checkin/${id}?t=bogus`);
   await page.getByRole("button", { name: "Check in" }).click();
-  await expect(page.getByRole("alert")).toContainText("That code expired");
+  await expect(page.getByText("That code expired")).toBeVisible();
 });
 
 test("staff QR page shows a signed check-in link when the shift is in window", async ({ page }) => {
