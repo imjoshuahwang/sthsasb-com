@@ -27,15 +27,12 @@ export default async function LoginPage(props: PageProps<"/login">) {
               render a small copy in a bordered header above the card and this
               slot held a plain-text "Gatsby" echo of it; the header is gone,
               so the wordmark can be the title instead of competing with one.
-              `` lives inside GatsbyWordmark and is load-bearing —
-              the asset is black-on-transparent PNG with no vector source, so
-              inverting is the only way it survives dark mode. Read the header
-              comment in src/components/shell/brand.tsx before changing it.
-              Sized here, at the call site, so the shared component keeps
+              is live text (font-display, --meadow-light), so it needs no
+              dark-mode inversion. Sized here, at the call site, so the shared component keeps
               behaving for the admin sidebar and student shell. */}
           <h1 className="mx-auto">
             <Link href="/" aria-label="Gatsby — Santa Teresa ASB" className="block">
-              <GatsbyWordmark priority className="h-14 w-auto sm:h-16" />
+              <GatsbyWordmark priority className="text-3xl sm:text-4xl" />
             </Link>
           </h1>
         </header>

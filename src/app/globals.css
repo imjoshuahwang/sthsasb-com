@@ -64,32 +64,32 @@
 
 :root {
   color-scheme: light;
-  /* Daisy palette: white page, forest ink, meadow green lead, daisy-yellow highlight, Saints orange only for urgency. */
+  /* Gatsby palette: white page, deep violet-ink text, muted pastel violet lead, lavender highlight, Saints orange only for urgency. */
   --background: #ffffff;
-  --foreground: #1b2a1f;
+  --foreground: #231e30;
   --card: #ffffff;
-  --card-foreground: #1b2a1f;
+  --card-foreground: #231e30;
   --popover: #ffffff;
-  --popover-foreground: #1b2a1f;
-  --primary: #3f6b2a; /* meadow green, 6.3:1 on white */
+  --popover-foreground: #231e30;
+  --primary: #5b4a8a; /* muted violet */
   --primary-foreground: #ffffff;
-  --secondary: #f3f7ee;
-  --secondary-foreground: #1b2a1f;
-  --muted: #f3f7ee; /* light meadow wash */
-  --muted-foreground: #5e6b5f; /* 5.6:1 on white */
-  --accent: #fff6d6; /* daisy-center cream, fills only */
-  --accent-foreground: #1b2a1f;
+  --secondary: #f5f2fa;
+  --secondary-foreground: #231e30;
+  --muted: #f5f2fa; /* light violet wash */
+  --muted-foreground: #6a6378; 
+  --accent: #ede7f7; /* lavender wash, fills only */
+  --accent-foreground: #231e30;
   --destructive: #b42318;
-  --border: #e3eadb;
-  --input: #d2dcc8;
-  --ring: #3f6b2a;
-  --meadow-light: #2f5a26; /* deep meadow for display type: 7.9:1 on white */
-  --forest: #24462a; /* deep forest: secondary accent, 10:1 on white */
-  --daisy: #f2c14e; /* daisy yellow: dots, underlines, highlights; never text */
+  --border: #e7e2ef;
+  --input: #d9d2e5;
+  --ring: #5b4a8a;
+  --meadow-light: #4b3e74; /* deep violet for display type */
+  --forest: #2f2848; /* deep ink-violet for small headings */
+  --daisy: #b8a6e0; /* lavender: dots, underlines, highlights; never text */
   --saints: #b5520f; /* Saints orange: deadlines and "needs action" only */
   --caution: #8a4b08; /* amber text for bonus and warning notes: 6.8:1 on white, 6.3:1 on --accent */
-  --chart-1: #3f6b2a;
-  --chart-2: #f2c14e;
+  --chart-1: #5b4a8a;
+  --chart-2: #b8a6e0;
   --chart-3: #8a8a8a;
   --chart-4: #c9c9c9;
   --chart-5: #b5520f;

@@ -40,7 +40,7 @@ export function StudentSidebar({
     <SidebarShell
       items={STUDENT_NAV_ITEMS}
       logoHref="/"
-      logo={<GatsbyWordmark className="h-14 w-auto" />}
+      logo={<GatsbyWordmark className="text-2xl" />}
       topBarAction={session ? <NotificationBell notifications={notifications} /> : undefined}
       footer={
         session ? (
