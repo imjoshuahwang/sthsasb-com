@@ -91,7 +91,7 @@ export function Sidebar({ session }: SidebarProps) {
     <div className="flex h-full flex-col gap-1 p-2">
       <div className="-mx-2 -mt-2 flex flex-col gap-1 px-3 pt-3 pb-3">
         <Link href="/admin" className="flex justify-center">
-          <GatsbyWordmark priority className="h-14 w-auto" />
+          <GatsbyWordmark priority className="text-2xl" />
         </Link>
       </div>
 
@@ -170,7 +170,7 @@ export function Sidebar({ session }: SidebarProps) {
         >
           <Menu className="size-5" />
         </button>
-        <Link href="/admin" className="mx-auto flex items-center"><GatsbyWordmark className="h-8 w-auto" /></Link>
+        <Link href="/admin" className="mx-auto flex items-center"><GatsbyWordmark className="text-base" /></Link>
         <span aria-hidden className="size-11" />
       </header>
 

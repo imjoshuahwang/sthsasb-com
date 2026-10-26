@@ -8,7 +8,7 @@ const sans = Inter_Tight({ variable: "--font-sans", subsets: ["latin"] });
 const jost = Jost({ variable: "--font-jost", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "Santa Teresa ASB", template: "%s · Santa Teresa ASB" },
+  title: { default: "Gatsby", template: "%s · Gatsby" },
   description:
     "Signup and volunteer-hours site for Santa Teresa High School ASB.",
 };
