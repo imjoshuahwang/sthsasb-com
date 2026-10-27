@@ -2,10 +2,10 @@
 
 import dynamic from "next/dynamic";
 import { useActionState, useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FormErrorSummary } from "@/components/ui/form-feedback";
 import Link from "next/link";
 import { ADVISOR_LABEL_CAP } from "@/lib/copy";
 import { useShake } from "@/lib/use-shake";
@@ -19,15 +19,11 @@ const RegisterWizard = dynamic(
   { loading: () => <p className="py-4 text-center text-sm text-muted-foreground">Loading registration…</p> },
 );
 
-/** Toasts the action error and, when a shake ref is passed, replays the
- *  .t-shake animation on the form so a bad submit gets both a message and a
- *  percussive hint. */
-export function useErrorToast(state: AuthActionState, shake?: () => void) {
+/** Replays the .t-shake animation on the form when the action returns an
+ *  error; the message itself renders inline via FormErrorSummary (#342). */
+export function useErrorShake(state: AuthActionState, shake?: () => void) {
   useEffect(() => {
-    if (state?.error) {
-      toast.error(state.error);
-      shake?.();
-    }
+    if (state?.error) shake?.();
   }, [state, shake]);
 }
 
@@ -36,7 +32,7 @@ const toggleLink = "label hit focus-ring transition-ui self-start text-muted-for
 function SignInForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState(signIn, undefined);
   const { ref, shake } = useShake<HTMLFormElement>();
-  useErrorToast(state, shake);
+  useErrorShake(state, shake);
 
   return (
     <form ref={ref} action={action} className="flex flex-col gap-3">
@@ -49,6 +45,7 @@ function SignInForm({ next }: { next: string }) {
         <Label htmlFor="signin-password">Password</Label>
         <Input id="signin-password" name="password" type="password" autoComplete="current-password" required />
       </div>
+      <FormErrorSummary id="signin-error" error={state?.error ?? null} />
       <Button type="submit" loading={pending} className="mt-1">
         {pending ? "Signing in…" : "Sign in"}
       </Button>
@@ -63,7 +60,7 @@ function SignInForm({ next }: { next: string }) {
 function StaffRegisterForm({ next, onBack }: { next: string; onBack: () => void }) {
   const [state, action, pending] = useActionState(register, undefined);
   const { ref, shake } = useShake<HTMLFormElement>();
-  useErrorToast(state, shake);
+  useErrorShake(state, shake);
 
   return (
     <form ref={ref} action={action} className="flex flex-col gap-3">
@@ -84,6 +81,7 @@ function StaffRegisterForm({ next, onBack }: { next: string; onBack: () => void 
         <Label htmlFor="register-invite">Staff invite code</Label>
         <Input id="register-invite" name="inviteCode" type="password" placeholder="Invite code" />
       </div>
+      <FormErrorSummary id="register-error" error={state?.error ?? null} />
       <Button type="submit" loading={pending} className="mt-1">
         {pending ? "Creating account…" : "Create account"}
       </Button>
