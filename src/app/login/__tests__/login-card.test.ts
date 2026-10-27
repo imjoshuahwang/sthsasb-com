@@ -4,7 +4,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../actions", () => ({ signIn: vi.fn(async () => undefined), register: vi.fn(async () => undefined) }));
+vi.mock("../actions", () => ({ signIn: vi.fn(async () => ({ error: "Incorrect email or password." })), register: vi.fn(async () => undefined) }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
@@ -41,5 +41,15 @@ describe("LoginCard", () => {
     expect(c.querySelector("#signin-email")).toBeNull();
     const back = [...c.querySelectorAll("button")].find((b) => /^already have an account/i.test(b.textContent ?? ""));
     expect(back).toBeTruthy();
+  });
+
+  it("renders a failed sign-in error inline under the form (#342)", async () => {
+    const c = await mount();
+    (c.querySelector("#signin-email") as HTMLInputElement).value = "pham@esuhsd.org";
+    (c.querySelector("#signin-password") as HTMLInputElement).value = "wrong";
+    await act(async () => c.querySelector("form")!.requestSubmit());
+    const alert = c.querySelector("#signin-error");
+    expect(alert?.getAttribute("role")).toBe("alert");
+    expect(alert?.textContent).toBe("Incorrect email or password.");
   });
 });
