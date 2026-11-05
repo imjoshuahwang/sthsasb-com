@@ -26,6 +26,8 @@ export interface AccountsAPI {
   /** True when a roster row exists for this email (0030: the identity table
    *  every student-email FK points at). */
   hasRosterRow(email: string): Promise<boolean>;
+  /** Grade used by signup_atomic, read from the active roster row. */
+  getSignupGrade(email: string): Promise<{ gradeLevel: GradeLevel | null } | null>;
   /** Staff accounts awaiting admin approval, oldest first. */
   listPendingStaff(): Promise<Account[]>;
   setAccountStatus(input: { email: string; status: AccountStatus; actor: string }): Promise<void>;

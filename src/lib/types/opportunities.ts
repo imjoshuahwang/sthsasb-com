@@ -20,6 +20,7 @@ export interface Opportunity {
   imageUrl?: string | null;
   status: OpportunityStatus;
   publishAt?: string | null; // when status === "scheduled"
+  eligibleGrades?: number[] | null; // null means all grades; mirrors signup_atomic
   createdBy: string;
   createdAt: string;
   /** The parent OpportunityEvent this dated shift belongs to. An Opportunity

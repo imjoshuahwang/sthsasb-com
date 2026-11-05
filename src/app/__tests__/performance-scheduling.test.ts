@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
     getOpportunity: vi.fn(),
     getPublicOpportunityDetail: vi.fn(),
     getStudentProfile: vi.fn(),
+    getSignupGrade: vi.fn(),
+    getSlipStatus: vi.fn(),
+    getEventsByIds: vi.fn(),
     listAnnouncements: vi.fn(),
     listOpportunities: vi.fn(),
     listSignups: vi.fn(),
@@ -120,6 +123,9 @@ beforeEach(() => {
   mocks.db.getOpportunity.mockResolvedValue(opportunity());
   mocks.db.getPublicOpportunityDetail.mockResolvedValue({ opportunity: opportunity(), event: null, siblings: [opportunity()] });
   mocks.db.getStudentProfile.mockResolvedValue({});
+  mocks.db.getSignupGrade.mockResolvedValue({ gradeLevel: 11 });
+  mocks.db.getSlipStatus.mockResolvedValue(false);
+  mocks.db.getEventsByIds.mockResolvedValue([]);
   mocks.db.listAnnouncements.mockResolvedValue([]);
   mocks.db.listOpportunities.mockResolvedValue([]);
   mocks.db.listSignups.mockResolvedValue([]);
@@ -214,6 +220,8 @@ describe("public route scheduling", () => {
     expect(mocks.db.listSignupsForStudent).toHaveBeenCalledWith("student@example.com");
     expect(mocks.db.listStudentMessages).toHaveBeenCalledWith("student@example.com");
     expect(mocks.db.listAnnouncements).toHaveBeenCalledWith({ activeOnly: true });
+    expect(mocks.db.getSignupGrade).toHaveBeenCalledWith("student@example.com");
+    expect(mocks.db.getSlipStatus).toHaveBeenCalledWith("student@example.com");
     board.resolve({ opportunities: [], eventNames: {} });
     await load;
   });

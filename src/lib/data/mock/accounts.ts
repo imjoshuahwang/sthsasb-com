@@ -6,13 +6,18 @@ import { DataRejection, ROSTER_MISSING_MESSAGE } from "../errors";
 import { deleteRosterRow } from "./helpers";
 import { store, log } from "./store";
 import { RESET_CODE_MAX_ATTEMPTS, RESET_CODE_TTL_MS, resetCodeNoStudent, resetCodeRejected } from "../errors";
+import { toGradeLevel } from "../../students";
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const live = (r: { usedAt?: number; revokedAt?: number }) => r.usedAt === undefined && r.revokedAt === undefined;
 
-export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "issueResetCode" | "redeemResetCode" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "rosterIdentity" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
+export const accountsDb: Pick<DataAPI, "getAccount" | "bumpSessionGeneration" | "createAccount" | "issueResetCode" | "redeemResetCode" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "rosterIdentity" | "hasRosterRow" | "getSignupGrade" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"> = {
   async getAccount(email) {
     return store().accounts.get(email.trim().toLowerCase()) ?? null;
+  },
+  async getSignupGrade(email) {
+    const row = store().roster.get(email.trim().toLowerCase());
+    return row?.active ? { gradeLevel: toGradeLevel(row.gradeLevel) } : null;
   },
   async bumpSessionGeneration(email) {
     const s = store();

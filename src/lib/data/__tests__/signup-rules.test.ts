@@ -75,6 +75,31 @@ describe("mock backend signup rules", () => {
     return e as { status: number; message: string };
   };
 
+  it.each([
+    ["archived", { archivedAt: new Date(NOW - 1).toISOString() }],
+    ["unpublished", { publishAt: new Date(NOW + 1).toISOString() }],
+    ["already started", { startsAt: new Date(NOW).toISOString() }],
+  ])("refuses an %s shift with GZ001", async (_reason, patch) => {
+    const opportunity = await shift("Restricted", "2031-03-02T12:00:00Z", "2031-03-02T13:00:00Z");
+    Object.assign(store().opportunities.find((o) => o.id === opportunity.id)!, patch);
+    expect(await rej(su(opportunity.id, "x"))).toMatchObject({
+      status: 409, code: "GZ001", message: GZ_ERRORS.GZ001.message(),
+    });
+    expect(store().signups.filter((s) => s.opportunityId === opportunity.id)).toHaveLength(0);
+  });
+
+  it("refuses a wrong-grade signup with GZ002", async () => {
+    const opportunity = await shift("Upper grades", "2031-03-02T12:00:00Z", "2031-03-02T13:00:00Z");
+    store().opportunities.find((o) => o.id === opportunity.id)!.eligibleGrades = [11, 12];
+    const email = "x@students.sths.org";
+    store().roster.set(email, { email, studentId: "12345678", firstName: "Test", lastName: "Student",
+      preferredName: null, gradeLevel: 10, active: true, source: "manual", importBatch: null });
+    expect(await rej(su(opportunity.id, "x"))).toMatchObject({
+      status: 403, code: "GZ002", message: "This shift is for grades 11-12.",
+    });
+    expect(store().signups.filter((s) => s.opportunityId === opportunity.id)).toHaveLength(0);
+  });
+
   it("rejects an overlap (waitlist counts) naming the clash; allows back-to-back", async () => {
     const a = await shift("Club Rush", "2031-03-02T12:00:00Z", "2031-03-02T12:30:00Z", 1);
     const b = await shift("Bake Sale", "2031-03-02T12:15:00Z", "2031-03-02T13:00:00Z");

@@ -11,13 +11,19 @@ const toBytea = (b: Uint8Array) => `\\x${[...b].map((x) => x.toString(16).padSta
 
 export const accountsDb: Pick<
   DataAPI,
-  "getAccount" | "bumpSessionGeneration" | "createAccount" | "issueResetCode" | "redeemResetCode" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "rosterIdentity" | "hasRosterRow" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
+  "getAccount" | "bumpSessionGeneration" | "createAccount" | "issueResetCode" | "redeemResetCode" | "setAccountPassword" | "setAccountStatus" | "matchRoster" | "rosterIdentity" | "hasRosterRow" | "getSignupGrade" | "listPendingStaff" | "permanentlyDeleteStudent" | "setAccountName" | "renameStudentEmail" | "listStudents" | "getStudentProfile" | "setStudentProfile" | "setStudentGrade"
 > = {
   async getAccount(email) {
     const sb = client();
     const { data, error } = await sb.from("accounts").select("*").eq("email", email.trim().toLowerCase()).maybeSingle();
     if (error) throw new Error(`accounts select failed: ${error.message}`);
     return data ? accountFromRow(data as AccountRow) : null;
+  },
+  async getSignupGrade(email) {
+    const { data, error } = await client().from("roster").select("grade_level")
+      .eq("email", email.trim().toLowerCase()).eq("active", true).maybeSingle();
+    if (error) throw new Error(`roster select failed: ${error.message}`);
+    return data ? { gradeLevel: toGradeLevel(data.grade_level) } : null;
   },
 
   async bumpSessionGeneration(email) {

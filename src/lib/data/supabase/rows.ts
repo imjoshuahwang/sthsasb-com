@@ -35,6 +35,7 @@ export interface OpportunityRow {
   starts_at: string; ends_at: string; capacity: number; hours_value: string | number;
   color: string; image_url: string | null; status: OpportunityStatus;
   publish_at: string | null; created_by: string; created_at: string;
+  eligible_grades?: number[] | null;
   // Added by 0013, which deliberately leaves event_id NULLABLE so that
   // migration can be applied in any order relative to this deploy. The NOT NULL
   // constraint arrives separately in 0015, run after the code is live.
@@ -129,6 +130,7 @@ export function oppFromRow(r: OpportunityRow): Opportunity {
     category: r.category ?? "",
     startsAt: r.starts_at, endsAt: r.ends_at, capacity: r.capacity, hoursValue: num(r.hours_value),
     color: r.color, imageUrl: r.image_url, status: r.status, publishAt: r.publish_at,
+    eligibleGrades: r.eligible_grades ?? null,
     createdBy: r.created_by, createdAt: r.created_at,
     eventId: r.event_id ?? r.id,
     seriesId: r.series_id ?? null,

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { supabaseDb, setClientForTests } from "../supabase";
 import { GZ_ERRORS } from "../core";
+import { rankShifts } from "../core/rank-shifts";
 import { createFakeSupabase } from "./fake-supabase";
 
 const fake = createFakeSupabase();
@@ -18,6 +19,15 @@ describe("signups go through the Postgres RPCs", () => {
       p_opportunity_id: "o1", p_email: "a@x.test", p_wants_reminder: false, p_request_id: "r1", p_actor: "a@x.test",
     });
     expect(r).toMatchObject({ id: "s1", slot: "waitlist", position: 2, studentName: "Ann" });
+  });
+
+  it("sends a recommended shift through signup_atomic", async () => {
+    fake.respondWith((c) => c.table === "signup_atomic" ? { data: { signup: row, slot: "confirmed", position: 1 } } : undefined);
+    const [best] = rankShifts({ gradeLevel: 11 }, [{ id: "o1", title: "Rally", startsAt: "2099-03-02T13:00:00Z",
+      endsAt: "2099-03-02T15:00:00Z", status: "open", spotsLeft: 1, hoursValue: 2, bonusHours: 0 }],
+    [], 2, Date.parse("2099-03-01T12:00:00Z"));
+    await supabaseDb.signUp({ opportunityId: best.id, studentEmail: "a@x.test" });
+    expect(rpcs("signup_atomic")[0].payload).toMatchObject({ p_opportunity_id: "o1", p_email: "a@x.test" });
   });
 
   it("maps GZ errors to the shared catalog (status and warm copy)", async () => {
