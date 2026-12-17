@@ -293,6 +293,7 @@ export const opportunityScheduleSchema = z.union([
 
 /** The template fields the expander needs. A full ShiftTemplate satisfies it. */
 export const shiftTemplateSchema = z.object({
+  details: z.string().max(500).optional(),
   title: z.string().min(1),
   description: z.string(),
   location: z.string(),

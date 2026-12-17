@@ -10,6 +10,7 @@ export interface Opportunity {
   id: string;
   title: string;
   description: string; // the why + how to coordinate
+  details?: string; // optional student instructions, max 500 characters
   location: string;
   category: string; // tab bucket on the board; "" means uncategorised
   startsAt: string; // ISO

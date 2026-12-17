@@ -14,6 +14,7 @@ import type { OpportunityStatus, ResolvedSignup } from "@/lib/types";
 
 export interface SignupButtonProps {
   opportunityId: string;
+  details?: string;
   status: OpportunityStatus;
   spotsLeft: number;
   /** When the shift ends; once past, the control reads "Ended". */
@@ -34,6 +35,7 @@ export interface SignupButtonProps {
 
 export function SignupButton({
   opportunityId,
+  details,
   status,
   spotsLeft,
   endsAt,
@@ -138,6 +140,7 @@ export function SignupButton({
           startTransition(async () => {
             const res = await signUpForOpportunity(opportunityId);
             if (res.ok) {
+              if (details) toast.success(res.signup.slot === "waitlist" ? "Added to waitlist" : "Signup confirmed", { description: details });
               if (bonusHours > 0) {
                 toast.success(`Bonus hours: ${bonusMathLabel(hoursValue, bonusHours)}.`);
               }

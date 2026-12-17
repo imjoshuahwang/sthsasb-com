@@ -1,3 +1,4 @@
+import { validateShiftDetails } from "../core/shift-details";
 import type { DataAPI } from "../api";
 import type { OpportunitySchedule, SchoolDate, ShiftTemplate } from "../../types";
 import { expandSchedule, schoolDateOf, schoolWallClockToInstant } from "../../opportunities";
@@ -9,6 +10,7 @@ export const seriesDb: Pick<
   "updateSeries" | "updateEvent" | "deleteEvent" | "archiveEvent" | "listSeries"
 > = {
   async updateSeries({ seriesId, opportunityId, scope, template, schedule, actor }) {
+    validateShiftDetails(template?.details);
     // Same rule and message as the mock.
     if (scope === "occurrence" && schedule) {
       throw new Error('A schedule change only means something at "future" or "series" scope.');
@@ -46,7 +48,7 @@ export const seriesDb: Pick<
       const merged: ShiftTemplate = { ...templateOfRow(pivot), ...template };
       const startsAt = schoolWallClockToInstant(pivotDate, merged.startTime);
       const { error } = await sb.from("opportunities").update(opportunityWrite({
-        title: merged.title, description: merged.description, location: merged.location,
+        title: merged.title, description: merged.description, details: merged.details ?? "", location: merged.location,
         capacity: merged.capacity, hours_value: merged.hoursValue, bonus_hours: merged.bonusHours,
         starts_at: startsAt.toISOString(),
         ends_at: new Date(startsAt.getTime() + merged.durationMinutes * 60_000).toISOString(),
@@ -124,7 +126,7 @@ export const seriesDb: Pick<
       p_series_id: seriesId, p_pivot_id: opportunityId, p_scope: scope,
       p_event_id: series.eventId, p_actor: actor,
       p_series: {
-        title: mergedTemplate.title, description: mergedTemplate.description,
+        title: mergedTemplate.title, description: mergedTemplate.description, details: mergedTemplate.details ?? "",
         location: mergedTemplate.location, start_time: mergedTemplate.startTime,
         duration_minutes: mergedTemplate.durationMinutes, capacity: mergedTemplate.capacity,
         hours_value: mergedTemplate.hoursValue, bonus_hours: mergedTemplate.bonusHours,

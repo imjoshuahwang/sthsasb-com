@@ -4,6 +4,10 @@ type PublicSchema = Database["public"];
 type Relation = keyof PublicSchema["Tables"] | keyof PublicSchema["Views"];
 type Rpc = keyof PublicSchema["Functions"];
 
+// Keep the shift note in the generated column contract for both the stored
+// occurrence and the series template that stamps later occurrences.
+export const shiftDetailsColumns = ["details"] as const satisfies readonly (keyof PublicSchema["Tables"]["opportunities"]["Row"] & keyof PublicSchema["Tables"]["opportunity_series"]["Row"])[];
+
 export const applicationRelations = [
   "accounts", "announcements", "app_settings", "asb_table_members", "asb_tables", "audit_log", "calendar_tokens",
   "crew_members", "crew_practices", "crews", "hours_entries", "hours_requests", "lta_records",

@@ -63,6 +63,16 @@ describe("opportunity writers never carry the counter or slot columns (no networ
     expectOnlyAllowedColumns();
   });
 
+  it("writes shift details and rejects overlong notes before a Supabase call", async () => {
+    fake.respondWith((c) => c.table === "opportunities" && c.op === "select" ? { data: OPP_ROW } : undefined);
+    fake.respondWith((c) => c.table === "opportunities" && c.op === "update" ? { data: { ...OPP_ROW, details: "Meet at the gate." } } : undefined);
+    expect((await supabaseDb.updateOpportunity("o1", { details: "Meet at the gate." }, "admin")).details).toBe("Meet at the gate.");
+    expect(opportunityPayloads()[0]).toEqual({ details: "Meet at the gate." });
+    fake.calls.length = 0;
+    await expect(supabaseDb.updateOpportunity("o1", { details: "x".repeat(501) }, "admin")).rejects.toThrow(/500 characters/);
+    expect(fake.calls).toHaveLength(0);
+  });
+
   it("updateOpportunity drops a smuggled confirmedCount / confirmed_count", async () => {
     fake.respondWith((c) => c.table === "opportunities" && c.op === "select" ? { data: OPP_ROW } : undefined);
     fake.respondWith((c) => c.table === "opportunities" && c.op === "update" ? { data: OPP_ROW } : undefined);

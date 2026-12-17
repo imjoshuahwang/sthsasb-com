@@ -103,6 +103,32 @@ export function describeBackendContract(name: string, makeBackend: () => DataAPI
     });
 
     describe("opportunities", () => {
+      it("inherits a series note and lets one shift override it", async () => {
+        const start = Date.now() + 48 * HOUR;
+        const dates = [schoolDateOf(new Date(start)), schoolDateOf(new Date(start + 24 * HOUR))];
+        const plan = await api.createEventPlan({
+          event: { name: uniq("Details event "), welcomeMessage: "", category: "", defaultLocation: "Gym", color: "#336699", createdBy: "admin" },
+          series: {
+            template: { title: "Setup", description: "", details: "Bring gloves.", location: "Gym", startTime: "15:00", durationMinutes: 60, capacity: 2, hoursValue: 1, bonusHours: 0 },
+            schedule: { kind: "dates", dates },
+          },
+          status: "open", actor: "admin",
+        });
+        expect(plan.shifts.map((o) => o.details)).toEqual(["Bring gloves.", "Bring gloves."]);
+        const first = plan.shifts[0];
+        await api.updateSeries({ seriesId: first.seriesId!, opportunityId: first.id, scope: "occurrence", template: { details: "Meet at the gate." }, actor: "admin" });
+        expect((await api.getOpportunity(first.id))?.details).toBe("Meet at the gate.");
+        expect((await api.getOpportunity(plan.shifts[1].id))?.details).toBe("Bring gloves.");
+      });
+      it("keeps shift details through signup reads and refuses notes over 500 characters", async () => {
+        const o = await api.createOpportunity(shift({ details: "Bring gloves. Meet at the gym." }));
+        const s = await rostered();
+        await api.signUp({ opportunityId: o.id, studentEmail: s.email });
+        expect((await api.listSignupsForStudent(s.email))[0].opportunity.details).toBe("Bring gloves. Meet at the gym.");
+        expect((await api.updateOpportunity(o.id, { details: "Wear closed-toe shoes." }, "admin")).details).toBe("Wear closed-toe shoes.");
+        await expect(api.updateOpportunity(o.id, { details: "x".repeat(501) }, "admin")).rejects.toThrow();
+        expect((await api.getOpportunity(o.id))?.details).toBe("Wear closed-toe shoes.");
+      });
       it("create, get, update, list (hidden vs visible), delete", async () => {
         const o = await api.createOpportunity(shift({ capacity: 3 }));
         expect(o.eventId).toBeTruthy();

@@ -10,6 +10,7 @@ import { revalidateFor } from "../revalidate";
 const patchSchema = z.object({
   title: z.string().min(1).optional(),
   location: z.string().min(1).optional(),
+  details: z.string().max(500).optional(),
   category: z.string().optional(),
   // min(1): an edit used to be able to drop a live
   // event to zero capacity, silently waitlisting everyone already signed up.
@@ -22,7 +23,7 @@ const patchSchema = z.object({
 
 export async function updateOpportunityAction(
   id: string,
-  patch: Partial<Pick<Opportunity, "title" | "location" | "category" | "capacity" | "hoursValue" | "bonusHours" | "status" | "color">>
+  patch: Partial<Pick<Opportunity, "title" | "location" | "details" | "category" | "capacity" | "hoursValue" | "bonusHours" | "status" | "color">>
 ): Promise<ActionResult<Opportunity>> {
   return staffAction("Failed to update opportunity.", async (session) => {
     const parsed = patchSchema.parse(patch);

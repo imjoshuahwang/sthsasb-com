@@ -1,3 +1,4 @@
+import { validateShiftDetails } from "../core/shift-details";
 import type { DataAPI } from "../api";
 import { assertCapacity, assertEndsAfterStarts, NotFoundError } from "../core";
 import { OpportunityRow, OpportunityEventRow, oppFromRow } from "./rows";
@@ -33,6 +34,7 @@ export const opportunitiesDb: Pick<
   },
 
   async createOpportunity(input) {
+    validateShiftDetails(input.details);
     const sb = client();
 
     // An omitted eventId means the caller predates parent events (admin
@@ -52,7 +54,7 @@ export const opportunitiesDb: Pick<
     }
 
     const { data, error } = await sb.from("opportunities").insert(opportunityWrite({
-      title: input.title, description: input.description, location: input.location,
+      title: input.title, description: input.description, details: input.details ?? "", location: input.location,
       category: input.category ?? "", starts_at: input.startsAt, ends_at: input.endsAt, capacity: input.capacity,
       hours_value: input.hoursValue, color: input.color, image_url: input.imageUrl ?? null,
       status: input.status, publish_at: input.publishAt ?? null, created_by: input.createdBy,
@@ -70,6 +72,7 @@ export const opportunitiesDb: Pick<
   },
 
   async updateOpportunity(id, patch, actor) {
+    validateShiftDetails(patch.details);
     const sb = client();
     const before = await fetchOpportunityRow(sb, id);
     if (!before) throw new Error("opportunity not found");
@@ -86,6 +89,7 @@ export const opportunitiesDb: Pick<
     const dbPatch: OpportunityWrite = {};
     if ("title" in patch) dbPatch.title = patch.title;
     if ("description" in patch) dbPatch.description = patch.description;
+    if ("details" in patch) dbPatch.details = patch.details;
     if ("location" in patch) dbPatch.location = patch.location;
     if ("category" in patch) dbPatch.category = patch.category;
     if ("startsAt" in patch) dbPatch.starts_at = patch.startsAt;

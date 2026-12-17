@@ -72,6 +72,7 @@ export interface PlannerDraft {
 
   // Step 2 — what every generated shift looks like
   description: string;
+  details: string;
   startTime: string;
   durationMinutes: number;
   capacity: number;
@@ -123,6 +124,7 @@ export function emptyDraft(today: SchoolDate = todaySchoolDate()): PlannerDraft 
     weekday,
 
     description: "",
+    details: "",
     startTime: "15:00",
     durationMinutes: DEFAULT_SHIFT_DURATION_MINUTES,
     capacity: 8,
@@ -195,6 +197,7 @@ export function buildTemplate(d: PlannerDraft): ShiftTemplate {
   return {
     title: d.name.trim() || "Untitled shift",
     description: d.description.trim(),
+    details: d.details.trim(),
     location: d.defaultLocation.trim() || DEFAULT_SHIFT_LOCATION,
     startTime: d.startTime,
     durationMinutes: d.durationMinutes,

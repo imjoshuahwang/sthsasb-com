@@ -35,6 +35,7 @@ export function OpportunityRow({ opportunity, hasSession, existingSignup, return
       <div className="shrink-0">
         <SignupButton
           opportunityId={opportunity.id}
+          details={opportunity.details}
           status={opportunity.status}
           spotsLeft={opportunity.spotsLeft}
           endsAt={opportunity.endsAt}

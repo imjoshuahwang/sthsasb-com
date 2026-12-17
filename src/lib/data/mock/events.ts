@@ -3,6 +3,7 @@ import type { DataAPI } from "../api";
 import { daysBetweenSchoolDates, expandSchedule, expandScheduleDates, opportunityScheduleSchema, schoolDateOf, schoolDateSchema, schoolTimeOf, schoolWallClockToInstant, shiftDateBy, shiftTemplateSchema } from "../../opportunities";
 import { planId, store, log } from "./store";
 import { assertCapacity } from "../core";
+import { validateShiftDetails } from "../core/shift-details";
 import { resolve, assertDeletable, archiveShifts, withCounts, planFor, buildShift, templateOf, applyTemplate, earliestScheduleDate } from "./helpers";
 
 export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getEventPlan" | "getEventPlanForOpportunity" | "getPublicOpportunityDetail" | "createEventPlan" | "copyEvent" | "updateSeries" | "updateEvent" | "deleteEvent" | "archiveEvent" | "listSeries"> = {
@@ -223,6 +224,7 @@ export const eventsDb: Pick<DataAPI, "getEventsByIds" | "listEventPlans" | "getE
   },
 
   async updateSeries({ seriesId, opportunityId, scope, template, schedule, actor }) {
+    validateShiftDetails(template?.details);
     const s = store();
     const sr = s.series.find((x) => x.id === seriesId);
     if (!sr) throw new Error("series not found");

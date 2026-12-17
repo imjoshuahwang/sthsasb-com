@@ -319,6 +319,7 @@ export function StepShifts({
                 <NumberField id={`role-hours-${index}`} label="Base credit (hours)" value={role.hoursValue} min={0} step={0.5} onChange={(n) => update({ hoursValue: n })} />
                 <NumberField id={`role-bonus-${index}`} label="Bonus hours" value={role.bonusHours} min={0} step={0.5} onChange={(n) => update({ bonusHours: n })} />
                 <div className="grid gap-1 sm:col-span-2"><Label htmlFor={`role-description-${index}`}>Description</Label><Textarea id={`role-description-${index}`} value={role.description} onChange={(e) => update({ description: e.target.value })} /></div>
+                <div className="grid gap-1 sm:col-span-2"><Label htmlFor={`role-details-${index}`}>Shift details</Label><Textarea id={`role-details-${index}`} maxLength={500} value={role.details ?? ""} onChange={(e) => update({ details: e.target.value })} /></div>
                 <Button type="button" variant="ghost" onClick={() => patch({ roles: draft.roles.filter((_, i) => i !== index) })}>Remove role</Button>
               </div>
             );
@@ -411,6 +412,10 @@ export function StepShifts({
             placeholder="What the shift actually is, and how to coordinate."
             rows={2}
           />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="plan-details">Shift details</Label>
+          <Textarea id="plan-details" maxLength={500} value={draft.details} onChange={(e) => patch({ details: e.target.value })} rows={2} />
         </div>
       </div>}
 

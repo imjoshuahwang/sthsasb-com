@@ -67,6 +67,7 @@ export interface OpportunityEvent {
  */
 export interface ShiftTemplate {
   title: string;
+  details?: string;
   description: string;
   location: string;
   startTime: TimeOfDay;

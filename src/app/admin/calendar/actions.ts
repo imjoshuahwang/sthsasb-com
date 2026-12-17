@@ -19,6 +19,7 @@ import { revalidateFor } from "../revalidate";
 const shiftTemplateActionSchema = z.object({
   title: z.string().trim().min(1, "Give the shift a title."),
   description: z.string().default(""),
+  details: z.string().max(500).optional(),
   location: z.string().trim().min(1, "Location is required."),
   startTime: timeOfDaySchema,
   durationMinutes: z.number().int().min(1, "A shift has to last at least a minute.").max(24 * 60),
