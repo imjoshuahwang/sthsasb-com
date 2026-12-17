@@ -10,6 +10,18 @@ describe("supabase backend writes issue the right queries (recording fake)", () 
   beforeEach(() => { fake.reset(); setClientForTests(fake.client); });
   afterEach(() => setClientForTests(null));
 
+  it("signUp returns the bound phone from the RPC signup row", async () => {
+    fake.respondWith((c) => c.kind === "rpc" && c.table === "signup_atomic" ? { data: {
+      signup: {
+        id: "su1", opportunity_id: "opp1", student_email: "sam@example.test", student_name: "Sam",
+        state: "active", attended: true, created_at: "2026-01-01T00:00:00Z",
+        state_changed_by: null, state_reason: null, checkin_device: "phone-1",
+      }, slot: "confirmed", position: 1,
+    } } : undefined);
+    const signup = await supabaseDb.signUp({ opportunityId: "opp1", studentEmail: "sam@example.test" });
+    expect(signup.checkinDevice).toBe("phone-1");
+  });
+
   it("bumpSessionGeneration reads the generation then updates accounts.session_generation + 1", async () => {
     fake.respondWith((c) => c.table === "accounts" && c.op === "select" ? { data: { session_generation: 4 } } : undefined);
     await supabaseDb.bumpSessionGeneration("  Ann@Example.Test ");

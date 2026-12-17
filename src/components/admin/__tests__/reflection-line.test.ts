@@ -54,6 +54,12 @@ describe("advisor surfaces", () => {
     expect(mount(createElement("ul", null, createElement(AttendanceRow, { ...props, signup: signup(WITH) }))).textContent).toContain("Ran the ticket table");
     expect(mount(createElement("ul", null, createElement(AttendanceRow, { ...props, signup: signup() }))).querySelector("time")).toBeNull();
   });
+  it("shows Clear phone only for a signup with a bound device", () => {
+    const unbound = mount(createElement("ul", null, createElement(AttendanceRow, { ...props, signup: signup({ checkinDevice: null }) })));
+    const bound = mount(createElement("ul", null, createElement(AttendanceRow, { ...props, signup: signup({ checkinDevice: "phone-1" }) })));
+    expect(unbound.textContent).not.toContain("Clear phone");
+    expect(bound.textContent).toContain("Clear phone");
+  });
   it("student detail lists the reflection under its shift", () => {
     const opportunity = { title: "Bake sale", startsAt: "2026-10-21T16:00:00Z" } as Opportunity;
     expect(mount(createElement(StudentSignupsPanel, { signups: [{ ...signup(WITH), opportunity }] })).textContent).toContain("Ran the ticket table");

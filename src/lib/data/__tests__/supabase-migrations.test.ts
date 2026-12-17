@@ -200,3 +200,10 @@ describe("0052 checkin device (#186)", () => {
     expect(sql).toMatch(/grant execute on function public\.check_in_atomic[^;]*to service_role/);
   });
 });
+
+describe("9999 clear phone only when bound (#316)", () => {
+  it("returns before update and audit when the locked signup has no device", () => {
+    const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/9999_clear_unbound_checkin_device.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+    expect(sql).toMatch(/select \* into v_sig from public\.signups where id = p_signup_id for update;[\s\S]*?if not found then raise exception[\s\S]*?if v_sig\.checkin_device is null then\s*return;\s*end if;[\s\S]*?update public\.signups set checkin_device = null[\s\S]*?insert into public\.audit_log/);
+  });
+});
