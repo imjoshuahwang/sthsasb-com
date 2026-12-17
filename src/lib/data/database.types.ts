@@ -1638,6 +1638,11 @@ export type Database = {
         }
         Returns: Json
       }
+      // add_walkin_atomic is hand-written (0055): verify with CI regen
+      add_walkin_atomic: {
+        Args: { p_actor: string; p_email: string; p_opportunity_id: string }
+        Returns: Json
+      }
       signup_atomic: {
         Args: {
           p_actor: string

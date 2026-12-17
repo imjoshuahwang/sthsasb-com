@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { db } from "@/lib/data";
+import type { RosterMatch } from "@/lib/data/api/walkins";
 import { actionErrorMessage, staffAction, type ActionResult } from "@/lib/actions";
 import { revalidatePublicBoards, revalidatePublicOpportunities } from "@/lib/data/public-cache";
 import { revalidateFor } from "../revalidate";
@@ -43,6 +44,27 @@ export async function clearCheckinDeviceAction(
     const why = deviceReasonSchema.parse(reason);
     await db.clearCheckinDevice({ signupId, actor: session.email, reason: why });
     revalidateFor("signups");
+  });
+}
+
+const walkInSchema = z.object({ opportunityId: z.string().min(1), studentEmail: z.string().trim().min(1) });
+
+/** Roster search for the check-in box: name or ID, 3+ characters, up to 10 matches. */
+export async function searchRosterAction(query: string): Promise<ActionResult<RosterMatch[]>> {
+  return staffAction("Failed to search the roster.", async () => db.searchRoster(z.string().parse(query)));
+}
+
+/** Creates the signup if the student has none, then marks it attended. */
+export async function addWalkInAction(
+  opportunityId: string,
+  studentEmail: string,
+): Promise<ActionResult<{ created: boolean }>> {
+  return staffAction("Failed to add the walk-in.", async (session) => {
+    const input = walkInSchema.parse({ opportunityId, studentEmail });
+    const { created } = await db.addWalkIn({ ...input, actor: session.email });
+    revalidateFor("signups");
+    revalidatePublicBoards();
+    return { created };
   });
 }
 

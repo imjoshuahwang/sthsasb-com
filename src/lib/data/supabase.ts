@@ -28,6 +28,7 @@ import { tablesDb } from "./supabase/tables";
 import { calendarFeedDb } from "./supabase/calendar-feed";
 import { crewsDb } from "./supabase/crews";
 import { rotaDb } from "./supabase/rota";
+import { walkinsDb } from "./supabase/walkins";
 import { bindSupabaseDb } from "./supabase/registry";
 
 export { NotFoundError, pacificToday } from "./core";
@@ -52,6 +53,7 @@ export const supabaseDb: DataAPI = {
   ...calendarFeedDb,
   ...crewsDb,
   ...rotaDb,
+  ...walkinsDb,
 };
 
 bindSupabaseDb(supabaseDb);

@@ -198,3 +198,55 @@ test("staff hours roster passes axe (#170: aria + button-name)", async ({ page, 
   await page.goto("/admin/hours");
   await checkA11y("/admin/hours");
 });
+
+test("staff walk-in: search a student, add them, see them on the roster", async ({ page }) => {
+  await page.goto("/admin/signups");
+  const picker = page.getByRole("combobox").first();
+  await picker.click();
+  await expect(page.getByRole("option").first()).toBeVisible();
+  const total = await page.getByRole("option").count();
+  expect(total, "opportunities to choose from").toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+
+  // Mock state is shared by both projects: take the first shift with room and the first demo
+  // student the server accepts. A full shift must refuse inline instead.
+  // Mock walk-ins without an account show their email as the roster name, so match either.
+  const candidates = ["Gia", "Felix", "Elena", "Devan", "Casey", "Bailey"];
+  const emailOf: Record<string, string> = { Gia: "gsingh22", Felix: "fkim11", Elena: "egarcia90", Devan: "dpatel78", Casey: "cnguyen56", Bailey: "blee34" };
+  let added = "";
+  let refusedInline = false;
+  for (let i = 0; i < total; i++) {
+    if (i > 0) {
+      await picker.click();
+      await page.getByRole("option").nth(i).click();
+    }
+    const search = page.getByRole("searchbox", { name: "Search students to add a walk-in" });
+    await expect(search).toBeVisible();
+    await search.fill("zz");
+    await expect(page.getByTestId("walk-in-matches")).toHaveCount(0);
+    for (const first of candidates) {
+      await search.fill(first);
+      const add = page.getByRole("button", { name: new RegExp(`^Add walk-in ${first}`) });
+      await expect(add).toBeVisible();
+      const name = (await add.getAttribute("aria-label"))!.replace("Add walk-in ", "");
+      if ((await page.getByText(new RegExp(`^(${name}|${emailOf[first]}@.*)`)).count()) > 1) continue; // already on this roster
+
+      const box = (await add.boundingBox())!;
+      expect(box.height, "44px tap target").toBeGreaterThanOrEqual(44);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, "no horizontal scroll").toBeLessThanOrEqual(0);
+
+      await add.click();
+      const refused = page.getByRole("alert").filter({ hasText: /\S/ });
+      const gone = page.getByTestId("walk-in-matches");
+      await expect.poll(async () => (await refused.count()) + ((await gone.count()) === 0 ? 1 : 0)).toBeGreaterThan(0);
+      if ((await gone.count()) === 0) { added = `${name}|${emailOf[first]}@`; break; }
+      refusedInline = true;
+      break; // a refusal (full shift, waitlisted student) is the same for every candidate here: next shift
+    }
+    if (added) break;
+  }
+  expect(refusedInline || added, "walk-in either lands or refuses inline").toBeTruthy();
+  expect(added, "a shift with room took a walk-in").not.toBe("");
+  await expect(page.getByText(new RegExp(`^(${added})`)).filter({ visible: true }).first()).toBeVisible();
+});
