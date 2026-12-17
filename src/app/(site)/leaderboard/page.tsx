@@ -9,6 +9,7 @@ import { getCachedPublicLeaderboard } from "@/lib/data/public-cache";
 import { getCachedRoster } from "@/lib/data/admin-cache";
 import { getSession } from "@/lib/auth";
 import { isStudentEmail } from "@/lib/students";
+import { TableStandingsPanel } from "./table-standings";
 import { ownRankFromBoard } from "@/lib/my-hours";
 import { GRADE_LEVELS, GRADE_LABELS, type Leaderboard, type StudentSummary } from "@/lib/types";
 
@@ -31,6 +32,7 @@ export default async function LeaderboardPage(props: PageProps<"/leaderboard">) 
     (Array.isArray(rawSide) ? rawSide[0] : rawSide) === "teachers" ? "teachers" : "students";
 
   const leaderboardPromise = getCachedPublicLeaderboard();
+  const tableStandingsPromise = db.getTableStandings();
   const session = await getSession();
   // Staff/admin only: students must never reach the teacher side, even by
   // typing ?side=teachers directly, so the side is re-derived from the
@@ -44,7 +46,7 @@ export default async function LeaderboardPage(props: PageProps<"/leaderboard">) 
   const isStudent = !!session && isStudentEmail(session.email);
   const peoplePromise = isStaff ? getCachedRoster() : Promise.resolve([]);
   const ownTotalPromise = isStudent && session ? db.getStudentTotal(session.email) : Promise.resolve(0);
-  const [leaderboard, people, ownTotal] = await Promise.all([leaderboardPromise, peoplePromise, ownTotalPromise]);
+  const [leaderboard, people, ownTotal, tableStandings] = await Promise.all([leaderboardPromise, peoplePromise, ownTotalPromise, tableStandingsPromise]);
 
   const mine = isStudent ? ownRankFromBoard(leaderboard.earnerHours, ownTotal) : null;
   const inTop = !!mine && mine.rank <= leaderboard.top.length;
@@ -59,6 +61,7 @@ export default async function LeaderboardPage(props: PageProps<"/leaderboard">) 
       {side === "students" ? (
         <>
           <LeaderboardStats leaderboard={leaderboard} />
+          <TableStandingsPanel rows={tableStandings.rows} visible={tableStandings.leaderboardVisible} />
 
           <section className="flex flex-col gap-3">
             <h2 className="label text-muted-foreground">Class standings</h2>
