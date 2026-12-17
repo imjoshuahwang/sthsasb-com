@@ -7,7 +7,7 @@ import { isStudentEmail, properName } from "@/lib/students";
 import { bucketOpportunities } from "@/lib/opportunity-buckets";
 import { schoolDateOf } from "@/lib/opportunities/schedule";
 import { AuditBadge } from "@/components/admin/audit-badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
 import { RuleSkeleton } from "@/components/shell/rule-skeleton";
 import { StatTile } from "@/components/shell/stat-tile";
@@ -106,11 +106,12 @@ async function DashboardHeader() {
           : `Queue clear · ${people.length} students`
       }
       actions={
-        cards.length > 0 ? (
-          <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/admin/triage" />}>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/today" className={buttonVariants({ size: "sm", variant: "outline" })}>Today at lunch</Link>
+          {cards.length > 0 ? <Button size="sm" variant="outline" nativeButton={false} render={<Link href="/admin/triage" />}>
             Open triage ({cards.length})
-          </Button>
-        ) : null
+          </Button> : null}
+        </div>
       }
     />
   );

@@ -74,7 +74,7 @@ export const attachCounts = countsFor;
  *  locked down by 0039) and the 0031 slot/seq/shift_range/overlap_exempt
  *  columns, which belong to signups. Adding a column here is a decision. */
 export const OPPORTUNITY_WRITE_COLUMNS = [
-  "event_id", "series_id", "title", "description", "location", "category", "starts_at", "ends_at",
+  "event_id", "series_id", "title", "role_label", "description", "location", "category", "starts_at", "ends_at",
   "capacity", "hours_value", "bonus_hours", "color", "image_url", "status", "publish_at", "created_by",
 ] as const;
 export type OpportunityWriteColumn = typeof OPPORTUNITY_WRITE_COLUMNS[number];

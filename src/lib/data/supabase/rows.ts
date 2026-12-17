@@ -31,7 +31,7 @@ export function accountFromRow(r: AccountRow): Account {
 }
 
 export interface OpportunityRow {
-  id: string; title: string; description: string; location: string; category: string | null;
+  id: string; title: string; role_label?: string | null; description: string; location: string; category: string | null;
   starts_at: string; ends_at: string; capacity: number; hours_value: string | number;
   color: string; image_url: string | null; status: OpportunityStatus;
   publish_at: string | null; created_by: string; created_at: string;
@@ -125,7 +125,7 @@ export const num = (v: string | number): number => (typeof v === "number" ? v : 
 
 export function oppFromRow(r: OpportunityRow): Opportunity {
   return {
-    id: r.id, title: r.title, description: r.description, location: r.location,
+    id: r.id, title: r.title, roleLabel: r.role_label ?? null, description: r.description, location: r.location,
     category: r.category ?? "",
     startsAt: r.starts_at, endsAt: r.ends_at, capacity: r.capacity, hoursValue: num(r.hours_value),
     color: r.color, imageUrl: r.image_url, status: r.status, publishAt: r.publish_at,
