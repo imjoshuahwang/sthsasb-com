@@ -4,6 +4,7 @@ import { hoursGoalOf } from "@/lib/data/core/school-calendar";
 import { getCachedRoster } from "@/lib/data/admin-cache";
 import { isStudentEmail } from "@/lib/students";
 import { GRADE_LEVELS } from "@/lib/types";
+import { gradingPeriodsOf } from "@/lib/data/core/pace-line";
 import { PageHeader } from "@/components/shell/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +39,7 @@ export default async function AdminReportsPage({ searchParams }: PageProps<"/adm
     db.listOpportunities({ includeHidden: true }), getCachedRoster(), db.getSettings(),
   ]);
   const students = roster.filter((s) => isStudentEmail(s.email));
+  const gradingPeriods = gradingPeriodsOf(settings);
 
   const events = await db.getEventsByIds([...new Set(opps.map((o) => o.eventId))]);
   const eventNames = new Map(events.map((e) => [e.id, e.name]));
@@ -94,6 +96,18 @@ export default async function AdminReportsPage({ searchParams }: PageProps<"/adm
           <Link href={`/admin/reports?view=${f.view}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Clear</Link>
         </FilterBar>
       </form>
+      {gradingPeriods.length > 0 ? (
+        <form method="get" action="/api/admin/grading-export" className="flex flex-wrap items-center gap-2">
+          <select name="period" aria-label="Grading period" className={SELECT_CLASS} required>
+            {gradingPeriods.map((period) => <option key={period.name} value={period.name}>{period.name}</option>)}
+          </select>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="includeInactive" value="1" className="size-4 rounded border border-input accent-primary" />
+            Include inactive students
+          </label>
+          <Button type="submit" size="sm">Download grades CSV</Button>
+        </form>
+      ) : null}
       <ReportsTable view={f.view} columns={columns} rows={rows} />
     </div>
   );
