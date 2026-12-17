@@ -54,6 +54,7 @@ export const opportunitiesDb: Pick<
     const { data, error } = await sb.from("opportunities").insert(opportunityWrite({
       title: input.title, description: input.description, location: input.location,
       category: input.category ?? "", starts_at: input.startsAt, ends_at: input.endsAt, capacity: input.capacity,
+      eligible_grades: input.eligibleGrades ?? null,
       hours_value: input.hoursValue, color: input.color, image_url: input.imageUrl ?? null,
       status: input.status, publish_at: input.publishAt ?? null, created_by: input.createdBy,
       event_id: eventId, series_id: input.seriesId ?? null, bonus_hours: input.bonusHours ?? 0,
@@ -91,6 +92,7 @@ export const opportunitiesDb: Pick<
     if ("startsAt" in patch) dbPatch.starts_at = patch.startsAt;
     if ("endsAt" in patch) dbPatch.ends_at = patch.endsAt;
     if ("capacity" in patch) dbPatch.capacity = patch.capacity;
+    if ("eligibleGrades" in patch) dbPatch.eligible_grades = patch.eligibleGrades;
     if ("hoursValue" in patch) dbPatch.hours_value = patch.hoursValue;
     if ("color" in patch) dbPatch.color = patch.color;
     if ("imageUrl" in patch) dbPatch.image_url = patch.imageUrl;

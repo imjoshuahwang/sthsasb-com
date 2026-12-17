@@ -22,7 +22,7 @@ export const signupsDb: Pick<
   DataAPI,
   "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "setAttendance" | "clearCheckinDevice" | "setAttendanceMany" | "setReflection"
 > = {
-  async signUp({ opportunityId, studentEmail, requestId }) {
+  async signUp({ opportunityId, studentEmail, requestId, fromSignupId }) {
     const sb = client();
     // Permission slip (#178): early, friendly mirror of the 0043 trigger (GZ012),
     // which still fires inside signup_atomic's insert and is the real enforcement.
@@ -31,11 +31,11 @@ export const signupsDb: Pick<
     if (gateRow) await assertSlipGate(oppFromRow(gateRow).eventId, studentEmail);
     // Gate, roster, grade, overlap, slot and idempotency all live in
     // signup_atomic. A repeat (same request id, or same student + shift)
-    // replays the existing row. Seam: a future "swap" is one more optional
-    // arg here (p_swap_from) and one branch in the function.
+    // replays the existing row. A move passes its source id into the same
+    // transaction, which reserves B before the source change can commit.
     const out = await callRpc<{ signup: SignupRow; slot: "confirmed" | "waitlist"; position: number }>(sb.rpc("signup_atomic", {
       p_opportunity_id: opportunityId, p_email: studentEmail, p_wants_reminder: false,
-      p_request_id: requestId ?? null, p_actor: studentEmail,
+      p_request_id: requestId ?? null, p_actor: studentEmail, p_from_signup_id: fromSignupId ?? null,
     }), "signup_atomic");
     return { ...signupFromRow(out.signup), slot: out.slot, position: Number(out.position) };
   },

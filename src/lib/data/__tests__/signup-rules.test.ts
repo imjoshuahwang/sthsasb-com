@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  GZ_ERRORS, assertCanCancel, assertEligible, canCancel, decideSlot, findOverlap, mapPostgresError,
+  GZ_ERRORS, assertCanCancel, assertEligible, assertSwapSeat, assertSwapTargetOpen, canCancel, decideSlot, findOverlap, mapPostgresError,
 } from "../core";
 import { isDataRejection } from "../errors";
 import { mockDb } from "../mock";
@@ -45,13 +45,22 @@ describe("core signup rules", () => {
     expect(thrown(() => assertEligible(9, [11, 12]))).toMatchObject({ status: 403, message: "This shift is for grades 11-12." });
   });
 
+  it("swap helpers reject a full seat and a closed target with their SQL codes", () => {
+    expect(() => assertSwapSeat(0, 1)).not.toThrow();
+    expect(thrown(() => assertSwapSeat(1, 1))).toMatchObject({ status: 409, code: "GZ016" });
+    const target = { status: "open", startsAt: new Date(NOW + 60_000).toISOString() };
+    expect(() => assertSwapTargetOpen(target, NOW)).not.toThrow();
+    expect(thrown(() => assertSwapTargetOpen({ ...target, status: "closed" }, NOW))).toMatchObject({ status: 409, code: "GZ001" });
+  });
+
   it("mapPostgresError", () => {
     expect(mapPostgresError({ code: "GZ003", message: "You're already signed up for Club Rush at that time." })?.status).toBe(409);
     expect(mapPostgresError({ code: "23P01", message: "conflicting key" })?.message).toContain("at that time");
     expect(mapPostgresError({ code: "23514", message: 'violates check constraint "opportunities_confirmed_count_check"' })?.status).toBe(409);
     expect(mapPostgresError({ code: "23514", message: "other check" })).toBeNull();
     expect(mapPostgresError({ code: "42P01" })).toBeNull();
-    expect(Object.keys(GZ_ERRORS)).toHaveLength(16);
+    expect(Object.keys(GZ_ERRORS)).toHaveLength(19);
+    expect(mapPostgresError({ code: "GZ016" })?.message).toBe("That time is full. You still have your original spot.");
   });
 });
 

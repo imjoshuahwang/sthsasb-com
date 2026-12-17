@@ -1,14 +1,14 @@
 import type { Signup } from "../../types";
 import type { DataAPI } from "../api";
 import { DataRejection } from "../errors";
-import { NotFoundError, assertAttendanceAllowed, assertCanReflect, cleanReflection, assertSlipForSignup, assertCanCancel, assertSignupOpen, decideSlot, findOverlap, gzRejection, overlapRejection } from "../core";
+import { NotFoundError, assertAttendanceAllowed, assertCanReflect, cleanReflection, assertSlipForSignup, assertCanCancel, assertSignupOpen, assertSwapSeat, assertSwapTargetOpen, assertEligible, decideSlot, findOverlap, gzRejection, overlapRejection } from "../core";
 import { id, store, log, reslot } from "./store";
 import { pushNotification } from "./notifications";
 import { assertRostered, resolve, resolveStudentName } from "./helpers";
 import { slipOnFileFor } from "./slips";
 
 export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" | "listSignupsForOpportunities" | "listSignupsForStudent" | "setAttendance" | "clearCheckinDevice" | "setAttendanceMany" | "setReflection"> = {
-  async signUp({ opportunityId, studentEmail, requestId }) {
+  async signUp({ opportunityId, studentEmail, requestId, fromSignupId }) {
     const s = store();
     // Always the name on file, never one the caller sent (sync on purpose).
     const studentName = resolveStudentName(s, studentEmail);
@@ -31,6 +31,37 @@ export const signupsDb: Pick<DataAPI, "signUp" | "cancelSignup" | "listSignups" 
     assertSignupOpen(opp);
     // Permission slip (#178): same refusal as the 0043 trigger. Sync on purpose, like the checks around it.
     assertSlipForSignup(s.events.find((e) => e.id === opp.eventId)?.requiresSlip, slipOnFileFor(s, studentEmail));
+
+    if (fromSignupId) {
+      assertSwapTargetOpen(opp);
+      const source = s.signups.find((x) => x.id === fromSignupId);
+      if (!source || source.state !== "active" || source.studentEmail.toLowerCase() !== studentEmail.toLowerCase()) {
+        throw gzRejection("GZ014");
+      }
+      const old = s.opportunities.find((o) => o.id === source.opportunityId);
+      if (!old || !old.eventId || old.eventId !== opp.eventId || old.id === opp.id) {
+        throw gzRejection("GZ015");
+      }
+      assertCanCancel({ asStaff: false, attended: source.attended, startsAt: old.startsAt, now: Date.now() });
+      assertEligible(s.roster.get(studentEmail.toLowerCase())?.gradeLevel, opp.eligibleGrades);
+      assertSwapSeat(s.confirmedCounts.get(opportunityId) ?? 0, opp.capacity);
+      const other = s.signups.filter((x) => x.id !== source.id && x.studentEmail === studentEmail && x.state === "active");
+      if (other.some((x) => x.opportunityId === opportunityId)) throw gzRejection("GZ003");
+      const clash = findOverlap(opp, other.flatMap((x) => s.opportunities.filter((o) => o.id === x.opportunityId)));
+      if (clash) throw overlapRejection(clash);
+      assertRostered(s, studentEmail);
+      const moved: Signup = { id: id(s, "su"), opportunityId, studentEmail, studentName, state: "active", attended: null,
+        createdAt: new Date().toISOString(), slot: "confirmed", seq: s.signupSeq++, clientRequestId: requestId };
+      source.state = "cancelled_self";
+      source.cancelledAt = new Date().toISOString();
+      source.stateChangedBy = studentEmail;
+      source.stateReason = "moved to another time";
+      s.signups.push(moved);
+      reslot(s, opportunityId);
+      for (const head of reslot(s, old.id)) pushNotification(s, head.studentEmail, "promoted", `A spot opened up. You are confirmed for ${old.title}.`);
+      log(s, studentEmail, "signup.move", "signup", moved.id, `${studentName} moved from ${old.title} to ${opp.title}`);
+      return resolve(s, opportunityId).find((x) => x.id === moved.id)!;
+    }
 
     const mine = s.signups.filter((x) => x.studentEmail === studentEmail && x.state === "active");
     // Like signup_atomic step 5: a repeat (double-tap) replays the existing row.

@@ -6,7 +6,7 @@ import { DataRejection } from "../errors";
 
 export type GzCode =
   | "GZ001" | "GZ002" | "GZ003" | "GZ004" | "GZ005"
-  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ012" | "GZ013" | "GZ021" | "GZ022" | "GZ023" | "GZ024";
+  | "GZ006" | "GZ007" | "GZ008" | "GZ009" | "GZ010" | "GZ012" | "GZ013" | "GZ014" | "GZ015" | "GZ016" | "GZ021" | "GZ022" | "GZ023" | "GZ024";
 
 type Detail = Record<string, string | number>;
 
@@ -30,6 +30,9 @@ export const GZ_ERRORS: Record<GzCode, { status: number; message: (d?: Detail) =
   GZ010: { status: 409, message: (d) => `${d?.detail ?? "This has signups and credit"}. Archive it instead.` },
   GZ012: { status: 409, message: () => "This event needs a permission slip on file." },
   GZ013: { status: 409, message: () => "This phone already checked in someone else for this shift. Ask your ASB advisor." },
+  GZ014: { status: 409, message: () => "That signup is no longer yours to move." },
+  GZ015: { status: 409, message: () => "Choose another time in the same event." },
+  GZ016: { status: 409, message: () => "That time is full. You still have your original spot." },
   GZ022: { status: 409, message: () => "You can only reflect on a shift you attended." },
   GZ023: { status: 409, message: () => "Reflections close 7 days after the shift." },
   GZ024: { status: 400, message: () => "Keep it to 280 characters." },
@@ -101,6 +104,17 @@ export function canCancel(input: CancelInput): boolean {
 
 export function assertCanCancel(input: CancelInput): void {
   if (!canCancel(input)) throw gzRejection("GZ004");
+}
+
+/** A move may claim only a confirmed seat; a full target leaves the source alone. */
+export function assertSwapSeat(confirmedCount: number, capacity: number): void {
+  if (confirmedCount >= capacity) throw gzRejection("GZ016");
+}
+
+export function assertSwapTargetOpen(input: { status: string; startsAt: string; publishAt?: string | null; archivedAt?: string | null }, now: number = Date.now()): void {
+  if (input.status !== "open" || input.archivedAt || Date.parse(input.startsAt) <= now || (input.publishAt && Date.parse(input.publishAt) > now)) {
+    throw gzRejection("GZ001");
+  }
 }
 
 /** `eligibleGrades` null/empty = open to everyone. */

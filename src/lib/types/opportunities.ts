@@ -15,6 +15,7 @@ export interface Opportunity {
   startsAt: string; // ISO
   endsAt: string; // ISO
   capacity: number;
+  eligibleGrades?: number[] | null;
   hoursValue: number; // hours earned when attendance is confirmed
   color: string; // Canvas-style card band color (hex); imageUrl wins if set
   imageUrl?: string | null;

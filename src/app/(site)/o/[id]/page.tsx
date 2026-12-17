@@ -18,6 +18,10 @@ function Row({ term, children }: { term: string; children: React.ReactNode }) {
   );
 }
 
+function isUpcoming(startsAt: string) {
+  return new Date(startsAt).getTime() > Date.now();
+}
+
 export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">) {
   const { id } = await props.params;
   // [id] is still an OPPORTUNITY id — one dated shift and the only signup
@@ -117,6 +121,8 @@ export default async function OpportunityDetailPage(props: PageProps<"/o/[id]">)
           bonusHours={opportunity.bonusHours}
           hasSession={!!session}
           existingSignup={mySignup}
+          startsAt={opportunity.startsAt}
+          moveOptions={siblings.filter((s) => s.id !== opportunity.id && s.status === "open" && s.spotsLeft > 0 && isUpcoming(s.startsAt))}
           returnTo={`/o/${opportunity.id}`}
           className="w-full"
         />

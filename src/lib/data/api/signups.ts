@@ -5,6 +5,8 @@ export interface SignupsAPI {
     opportunityId: string; studentEmail: string;
     /** Idempotency key for one click intent; a repeat returns the same signup. */
     requestId?: string;
+    /** Move this active signup to an open seat in the same event. */
+    fromSignupId?: string;
   }): Promise<ResolvedSignup>;
   cancelSignup(input: {
     signupId: string; actor: string; asAdmin?: boolean; reason?: string; studentMessage?: string;
