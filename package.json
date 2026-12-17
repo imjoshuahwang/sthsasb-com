@@ -15,7 +15,8 @@
     "schema:generate": "node scripts/generate-schema-types.mjs",
     "schema:types:check": "node scripts/generate-schema-types.mjs --check",
     "smoke": "playwright test",
-    "test:db-integrity": "node scripts/run-db-integrity.mjs"
+    "test:db-integrity": "node scripts/run-db-integrity.mjs",
+    "ci": "bash scripts/ci-local.sh"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
